@@ -2074,7 +2074,7 @@ scripts/release/workflow_hygiene.py:65 SPACED_KEY, :238-241 (seules les lignes d
 
 - **Axe** : Qualité · **Effort** : S · **Sprint** : hors sprint
 - **Dépend de** : aucun · **Débloque** : aucun
-- **Statut** : Info · **Changement** : Nouveau · **Vérification du 2026-11-15** (`7ec5c5dc`) : Nouveau constat — Relevé gh du 15/11 : ruleset « Protect main » (20503835), required_status_checks strict = true, 8 checks requis ; la doc courante (branch-governance.md, ci-and-supply-chain.md) le dit, ROADMAP.md:91 dit le contraire.
+- **Statut** : Fermé · **Changement** : Corrigé par la PR #398 et la garde du contrat `governance_docs` · **Fermeture du 2026-11-16** (`a4dd3a32`) : ROADMAP.md exige la PR à jour avec main avant merge et renvoie vers branch-governance.md ; « resynchroniser une PR avec sa base » est un motif interdit de `governance_docs` dans test-final-audit-contracts.sh (contrat vert, en échec si la phrase revient) · **Vérification du 2026-11-15** (`7ec5c5dc`) : Nouveau constat — Relevé gh du 15/11 : ruleset « Protect main » (20503835), required_status_checks strict = true, 8 checks requis ; la doc courante (branch-governance.md, ci-and-supply-chain.md) le dit, ROADMAP.md:91 dit le contraire.
 
 **Preuve**
 

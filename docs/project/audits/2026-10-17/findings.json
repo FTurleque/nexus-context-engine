@@ -9149,12 +9149,16 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info",
-   "changement": "Nouveau",
+   "statut": "Fermé",
+   "changement": "Corrigé par la PR #398 et la garde du contrat governance_docs",
    "historique": [
     {
      "date": "2026-11-15",
      "statut": "Info"
+    },
+    {
+     "date": "2026-11-16",
+     "statut": "Fermé"
     }
    ],
    "verification": {
@@ -9162,6 +9166,13 @@
     "commit": "7ec5c5dc",
     "verdict": "Nouveau constat",
     "preuve": "Relevé gh du 15/11 : ruleset « Protect main » (20503835), required_status_checks strict = true, 8 checks requis ; la doc courante (branch-governance.md, ci-and-supply-chain.md) le dit, ROADMAP.md:91 dit le contraire.",
+    "reserve": null
+   },
+   "verification_mainteneur": {
+    "date": "2026-11-16",
+    "commit": "a4dd3a32",
+    "verdict": "Fermé",
+    "preuve": "docs/project/governance/ROADMAP.md, « Gouvernance effective » : le ruleset Protect main exige les checks permanents en mode strict (PR à jour avec main avant merge, renvoi vers docs/developer/branch-governance.md) ; le modèle solo ne garde que l'absence de seconde revue humaine. ROADMAP.md : PR #398 fusionnée en exact-head sur a4dd3a32, 11 checks verts. scripts/release/test-final-audit-contracts.sh : « resynchroniser une PR avec sa base » ajouté aux motifs interdits de governance_docs (ROADMAP.md inclus) ; contrat vert, et en échec quand la phrase est remise dans ROADMAP.md.",
     "reserve": null
    }
   },

@@ -407,7 +407,7 @@ Ils ne demandent aucune action. Ceux marqués ★ expliquent pourquoi un risque 
 - `AUD-QUA-20` — Configuration .claude/ hygiénique et exclue de l'indexation NEXUS
 - `AUD-QUA-31` — nexus-docker-up.cmd garde un message accentué écrit en ANSI : « prêt » affiché « prÛt » en console 850
 - `AUD-QUA-32` — workflow_hygiene forms : faux positif « key followed by a space » sur le texte d'un scalaire bloc autre que run:/script:
-- `AUD-QUA-34` — ROADMAP.md affirme encore que la resynchronisation d'une PR avec main avant merge n'est pas exigée, contre la nouvelle politique stricte
+- `AUD-QUA-34` — ROADMAP.md affirme encore que la resynchronisation d'une PR avec main avant merge n'est pas exigée, contre la nouvelle politique stricte (fermé le 16/11, PR #398)
 - `AUD-SEC-09` — NXA-20260914-01 corrigé : les clés JSON/JS citées et les scalaires non cités sont redigés, index historiques invalidés par V009/V010
 - `AUD-SEC-10` — NXA-20260914-02 corrigé : le timeout Ollama couvre désormais en-têtes et corps (sendAsync + get(timeout)), redirections non suivies
 - `AUD-SEC-11` — NXA-20260914-03 corrigé : les principaux Windows de confiance sont résolus par SID (S-1-5-18, S-1-5-32-544, S-1-3-0), sans fallback par nom
