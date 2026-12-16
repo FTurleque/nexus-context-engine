@@ -272,11 +272,14 @@ governance_docs=(
   docs/developer/current-limitations.md
 )
 
+obsolete_solo_governance='#199|#202|required_approving_review_count|strict_required_status_checks_policy=false'
+obsolete_solo_governance+='|resynchroniser une PR avec sa base'
+
 for path in "${governance_docs[@]}"; do
   if grep -Eq 'protected=false|#130 (reste|demeure).*(ouvert|non satisfait)|NXA3-14.*reste.*ouvert' "$path"; then
     fail "stale develop governance state remains in $path"
   fi
-  if grep -Eq '#199|#202|required_approving_review_count|strict_required_status_checks_policy=false' "$path"; then
+  if grep -Eq "$obsolete_solo_governance" "$path"; then
     fail "obsolete solo-maintainer governance finding remains in $path"
   fi
 done

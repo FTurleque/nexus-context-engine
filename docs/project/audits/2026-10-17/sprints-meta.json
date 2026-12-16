@@ -557,11 +557,11 @@
   },
   "ordre_interne": [],
   "prerequis_anterieurs": [],
-  "fermes": 0,
-  "etat": "À faire",
+  "fermes": 2,
+  "etat": "Clôturé",
   "reste_jours": [
-   0.5,
-   2
+   0,
+   0
   ]
  }
 ]
