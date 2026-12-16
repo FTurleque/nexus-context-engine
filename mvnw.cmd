@@ -1,7 +1,7 @@
 @ECHO OFF
 SETLOCAL EnableExtensions
 
-SET "MAVEN_VERSION=3.10.0"
+SET "MAVEN_VERSION=3.10.2"
 SET "MAVEN_DIST_URL=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/%MAVEN_VERSION%/apache-maven-%MAVEN_VERSION%-bin.zip"
 SET "WRAPPER_HOME=%USERPROFILE%\.m2\wrapper\dists\nexus\apache-maven-%MAVEN_VERSION%"
 SET "MAVEN_HOME=%WRAPPER_HOME%\apache-maven-%MAVEN_VERSION%"
@@ -69,7 +69,7 @@ IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
 
 :INSTALL_MAVEN
 ECHO [NEXUS] Extraction de Maven %MAVEN_VERSION% depuis l'archive verifiee...
-"%POWERSHELL_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $archive=[Environment]::ExpandEnvironmentVariables('%ARCHIVE%'); $homeDir=[Environment]::ExpandEnvironmentVariables('%WRAPPER_HOME%'); Expand-Archive -Force -Path $archive -DestinationPath $homeDir"
+"%POWERSHELL_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $archive=[Environment]::ExpandEnvironmentVariables('%ARCHIVE%'); $homeDir=[Environment]::ExpandEnvironmentVariables('%WRAPPER_HOME%'); $mavenHome=[Environment]::ExpandEnvironmentVariables('%MAVEN_HOME%'); if (Test-Path -LiteralPath $mavenHome) { Remove-Item -Recurse -Force -LiteralPath $mavenHome }; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $homeDir)"
 IF ERRORLEVEL 1 EXIT /B %ERRORLEVEL%
 IF NOT EXIST "%MAVEN_HOME%\bin\mvn.cmd" (
   ECHO [NEXUS] L'archive Maven verifiee n'a pas produit le launcher attendu : %MAVEN_HOME%\bin\mvn.cmd

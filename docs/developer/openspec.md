@@ -47,7 +47,7 @@ openspec instructions tasks --change <nom>
 openspec validate <nom> --strict
 ```
 
-Les skills `/opsx:propose`, `/opsx:apply`, `/opsx:sync` et `/opsx:archive` appellent ces mêmes instructions. Ne lancer ni la synchronisation ni l'archivage d'un comportement seulement proposé, ni sans demande explicite.
+Les skills OpenSpec `openspec-propose`, `openspec-apply-change`, `openspec-sync-specs` et `openspec-archive-change` (plugin `openspec@ai-toolkit-registry` installé sur le poste) appellent ces mêmes instructions. Ne lancer ni la synchronisation ni l'archivage d'un comportement seulement proposé, ni sans demande explicite.
 
 Un changement purement documentaire ou d'outillage pose `skip_specs: true` dans son `.openspec.yaml`, déclare son type `documentaire` ou `outillage` et garde un `design.md` au profil `court` (la tâche `tasks` en dépend toujours).
 

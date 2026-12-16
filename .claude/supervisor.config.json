@@ -3,6 +3,7 @@
   "log_subdir": "docs/project/rapport-supervisor",
   "quiet_paths": ["docs/project/audits/**", "docs/project/history/**"],
   "llm": {
+    "on_subagent_stop": false,
     "convention_files": [".claude/rules/code-review.md", ".claude/CLAUDE.md", "AGENTS.md"]
   }
 }
