@@ -1,7 +1,11 @@
 # Audit NEXUS — 17 octobre 2026
 
-**Verdict : socle sain et vérifié, dette concentrée sur cinq causes ; aucun constat critique ni élevé.** Le build complet passe, la CI de `develop` était verte le 17/10, les constats de sécurité du 14 septembre sont corrigés. Aucun code applicatif n'a été modifié pendant l'audit. **Au 15 novembre**, 113 des 115 constats actionnables sont fermés, les sprints 1 à 15 sont clôturés et la version 0.2.1 est publiée en release immuable ; il reste 2 constats Faibles.
+**Verdict : socle sain et vérifié, dette concentrée sur cinq causes ; aucun constat critique ni élevé.** Le build complet passe, la CI de `develop` était verte le 17/10, les constats de sécurité du 14 septembre sont corrigés. Aucun code applicatif n'a été modifié pendant l'audit. **Au 15 novembre après-midi**, les 115 constats actionnables sont fermés, dont 52 avec réserve, les sprints 1 à 16 sont clôturés et la version 0.2.1 est publiée en release immuable ; il ne reste que des constats Info.
 
+> **Fermeture du 16 novembre 2026** (`origin/main` @ `a4dd3a32`) : le constat Info `AUD-QUA-34` est fermé par la PR #398 : ROADMAP.md exige la PR à jour avec `main` avant merge, et le contrat `governance_docs` de `scripts/release/test-final-audit-contracts.sh` refuse l’ancienne phrase. Il reste 44 constats Info.
+>
+> **Vérification du 15 novembre 2026, après-midi** (`origin/main` @ `7ec5c5dc`, vérification dans le code, build réel, relevé GitHub et rejeu Windows) : les 2 constats du sprint 16 sont fermés avec réserve (PR #394 à #396), sans désaccord. **Les 115 constats actionnables sont fermés**, dont 52 avec réserve ; il ne reste que des constats Info. Réserve principale : un marqueur BEGIN coupé sur deux lignes reste publié en clair, risque accepté et documenté par le mainteneur (`AUD-SEC-27`). Aucune régression sur les 26 constats fermés revérifiés. Build réel : 1 159 tests verts. Détail : [`etat-2026-11-15b.md`](etat-2026-11-15b.md).
+>
 > **Vérification du 15 novembre 2026** (`origin/main` @ `58399279`, vérification dans le code, build réel, relevé GitHub et rejeu Windows) : les 4 constats du sprint 15 sont fermés (PR #388 à #392), dont 3 avec réserve, sans désaccord sur les clôtures. Le rejeu Windows confirme que « ^ », « % », « ! », « & » et les parenthèses passent dans tous les fichiers générés et que les lanceurs chargent leur configuration depuis un dossier « in^st & 50% (x) ». Aucune régression sur les 45 constats fermés revérifiés. 2 constats nouveaux, Faibles, au sprint 16 : `AUD-SEC-27` (la reconnaissance v10 des blocs de clé laisse en clair deux formes que v9 masquait, rejoué) et `AUD-QUA-33` (boîte non supprimable après l'installation automatique de Docker Desktop, préexistante). Build réel : 1 110 tests verts. Détail : [`etat-2026-11-15.md`](etat-2026-11-15.md).
 >
 > **Vérification du 14 novembre 2026** (`origin/main` @ `8a50fc47`) : aucun fichier de code modifié depuis le 12/11. Les deux PR fusionnées (#386, #387) versent l'audit du 12/11 et proposent quatre changes OpenSpec, un par constat ouvert du sprint 15, avec les décisions du mainteneur ; aucune tâche n'est encore cochée. Conceptions relues sans désaccord ; statuts, notes et build du 12/11 inchangés. Réglages GitHub inchangés (releases immuables, rulesets du 11/11), CI de `8a50fc47` verte. Détail : [`etat-2026-11-14.md`](etat-2026-11-14.md).
@@ -32,27 +36,25 @@
 
 Deux réserves avant de lire ces notes. Performance (71) repose sur des coûts lus dans le code, pas chronométrés ; les choix déjà assumés par un ADR (journal rollback, cache Git de 16 entrées, lecture intégrale des fichiers) ont été ramenés en Faible. Architecture (78) compte séparément les cinq cycles d'un même bloc ; le constat chapeau AUD-ARC-01 n'est pas compté une seconde fois. Aucune note ne descend sous 70 parce qu'aucun constat critique ni élevé n'a tenu après vérification.
 
-Au 15/11, il ne reste que deux constats Faibles : chaque axe ne perd qu'un point par constat ouvert. Ces notes mesurent ce qui reste à corriger dans la liste de l'audit, pas l'absence de défaut.
+Au 15/11 après-midi, aucun constat actionnable n'est ouvert : toutes les notes valent 100. Elles mesurent ce qui reste à corriger dans la liste de l'audit, pas l'absence de défaut ; 52 constats sont fermés avec une réserve, et 45 constats Info restent à connaître.
 
 | Axe | 17/10 | 29/10 | 07/11 | 09/11 | 11/11 | 12/11 | 15/11 | Calcul au 15/11 (constats non fermés) |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | Architecture | 78 | 78 | 87 | 99 | 100 | 100 | **100** | 100 (aucun constat ouvert) |
-| Qualité | 72 | 72 | 90 | 86 | 88 | 98 | **99** | 100 − 1×1 Faible |
-| Sécurité | 80 | 80 | 89 | 99 | 95 | 99 | **99** | 100 − 1×1 Faible |
+| Qualité | 72 | 72 | 90 | 86 | 88 | 98 | **100** | 100 (aucun constat ouvert) |
+| Sécurité | 80 | 80 | 89 | 99 | 95 | 99 | **100** | 100 (aucun constat ouvert) |
 | Tests | 82 | 82 | 93 | 93 | 99 | 100 | **100** | 100 (aucun constat ouvert) |
 | Performance | 71 | 71 | 76 | 91 | 100 | 100 | **100** | 100 (aucun constat ouvert) |
 | Dépendances | 73 | 72 | 82 | 96 | 98 | 99 | **100** | 100 (aucun constat ouvert) |
 
 Barème : 100 − 25 par Critique − 10 par Élevée − 4 par Moyenne − 1 par Faible, plancher 0, sur l'axe principal de chaque constat (un constat fusionné ne compte qu'une fois).
 
-Répartition : 159 constats — 2 élevée, 25 moyenne, 88 faible, 44 info ; 2 actionnables répartis en 16 sprints.
+Répartition : 160 constats — 2 élevée, 25 moyenne, 88 faible, 45 info ; 0 actionnables répartis en 16 sprints.
 
 ## Constats restants
 
-Les cinq majeurs du 17/10 (`AUD-QUA-09`, `AUD-SEC-01`, `AUD-TST-01`, `AUD-ARC-07`, `AUD-PRF-01`) sont fermés, trois d'entre eux avec réserve, ainsi que ceux du 09/11 et du 11/11. Restent, au 15/11 :
+Les cinq majeurs du 17/10 (`AUD-QUA-09`, `AUD-SEC-01`, `AUD-TST-01`, `AUD-ARC-07`, `AUD-PRF-01`) sont fermés, trois d'entre eux avec réserve, ainsi que ceux du 09/11 et du 11/11. Au 15/11 après-midi, plus aucun constat actionnable n'est ouvert.
 
-1. **`AUD-SEC-27` — La reconnaissance des blocs de clé v10 laisse en clair deux formes que v9 masquait : un -----END suivi d'un -----BEGIN sur la même ligne, et un marqueur BEGIN coupé sur deux lignes** (Faible, Ouvert, effort S, S16). Deuxième clé privée d'un fichier commenté ou concaténé sans saut de ligne (README, fixture, .env multi-clés) publiée en clair dans Lucene, les embeddings et les sorties CLI/REST/MCP.
-1. **`AUD-QUA-33` — Installation silencieuse en mode Docker bloquée par une MsgBox non supprimable après l'installation automatique de Docker Desktop** (Faible, Ouvert, effort S, S16). Déploiement /VERYSILENT en mode Docker sur un poste sans Docker : l'installation reste en attente d'une boîte modale (invisible en session non interactive) après le lancement de Docker Desktop.
 
 ## Thèmes transverses
 
@@ -62,7 +64,7 @@ Les cinq majeurs du 17/10 (`AUD-QUA-09`, `AUD-SEC-01`, `AUD-TST-01`, `AUD-ARC-07
 - **Des frontières logiques que rien n'outille.** Les dépendances techniques sont bien confinées (Lucene, SQLite, JGit), mais 12 packages du cœur se dépendent mutuellement et aucun test d'architecture ne l'empêche de s'étendre. La configuration est lue dans 12 classes au lieu de la composition root. Au 07/11, le test d'architecture existe et le bloc est scindé en deux (22 arêtes de cycle au lieu de 36), mais il ne voit pas les références qualifiées (AUD-ARC-20). Au 09/11, le cœur est acyclique ; reste à faire voir au test les références qualifiées (AUD-ARC-20). (`AUD-ARC-20`, `AUD-ARC-07`, `AUD-ARC-01`, `AUD-ARC-02`, `AUD-ARC-04`…)
 - **Une chaîne de release jamais exécutée.** La release est conçue en échec fermé (tag égal à main, attestations, Trivy, Authenticode), mais elle n'a jamais tourné : aucun tag, aucun environnement protégé, une clé de signature visible de toutes les étapes du job Windows, une version codée en dur. Le premier run réel sera aussi le premier test. Au 07/11, rien n'a bougé : toujours aucun run de release, aucun environnement protégé. Au 09/11, la pré-release rc.2 est publiée depuis un environnement protégé, avec des assets attestés mais non signés ; la release finale reste à exercer (AUD-DEP-34). (`AUD-DEP-34`, `AUD-SEC-21`, `AUD-DEP-02`, `AUD-SEC-06`, `AUD-DEP-03`…)
 
-## Sprints au 15 novembre
+## Sprints au 15 novembre (après-midi)
 
 | Sprint | Titre | État | Fermés | Reste (j) | Critère de sortie |
 |---|---|---|---:|---|---|
@@ -81,14 +83,14 @@ Les cinq majeurs du 17/10 (`AUD-QUA-09`, `AUD-SEC-01`, `AUD-TST-01`, `AUD-ARC-07
 | S13 | Installateur et release finale | Clôturé | 5/5 | 0 à 0 | Connecter puis déconnecter NEXUS laisse intacts octet pour octet les autres serveurs d'une configuration UTF-8 contenant des chemins accentués, et refuse d'écrire sur un JSON invalide (tests de l'installateur) ; aucun tag GHCR hors chaîne de release ; labels OCI renseignés. |
 | S14 | Suites de la vérification du 11 novembre | Clôturé | 8/8 | 0 à 0 | 1 Mo de « eyJ- » redigé en moins d'1 s (test) ; <db-password> et <db_password> masqués ; une fixture négative par forme de contournement relevée, rejetée par les contrats ; plafond 1M dur et page de benchmark exacte ; releases immuables activées. |
 | S15 | Suites de la vérification du 12 novembre | Clôturé | 4/4 | 0 à 0 | Clé privée masquée derrière un « -----BEGIN » incomplet (test) ; profil « a^b » accepté en mode Docker ; guides sous contrat du wrapper ; aucune version finale non immuable ne reçoit le badge Latest. |
-| S16 | Suites de la vérification du 15 novembre | À faire | 0/2 | 0,5 à 2 | « END … BEGIN » sur une ligne et marqueur BEGIN coupé : masqués ou explicitement refusés, avec un test ; aucune MsgBox non gardée dans la source durcie (contrat). |
+| S16 | Suites de la vérification du 15 novembre | Clôturé | 2/2 | 0 à 0 | « END … BEGIN » sur une ligne et marqueur BEGIN coupé : masqués ou explicitement refusés, avec un test ; aucune MsgBox non gardée dans la source durcie (contrat). |
 
-Charge restante : 0,5 à 2 jours, enveloppe hors revue, CI et ADR. Détail et ordre interne : [`sprints.md`](sprints.md).
+Charge restante : 0 à 0 jours, enveloppe hors revue, CI et ADR. Détail et ordre interne : [`sprints.md`](sprints.md).
 
 ## Chemin critique
 
-- Livré : sprints 1 à 15 ; le cœur est acyclique et gardé (`AUD-ARC-01`, `AUD-ARC-20`), la version 0.2.1 est publiée en release immuable et attestée par `release.yml` (`AUD-DEP-34`, `AUD-DEP-37`).
-- Reste, sans dépendance entre eux : `AUD-SEC-27` (redaction) et `AUD-QUA-33` (installateur).
+- Livré : sprints 1 à 16 ; le cœur est acyclique et gardé (`AUD-ARC-01`, `AUD-ARC-20`), la version 0.2.1 est publiée en release immuable et attestée par `release.yml` (`AUD-DEP-34`, `AUD-DEP-37`).
+- Reste : rien d'actionnable ; les réserves et les constats Info sont listés dans `findings.md`.
 
 ## Suivi de l'audit du 14 septembre
 
@@ -124,6 +126,7 @@ Charge restante : 0,5 à 2 jours, enveloppe hors revue, CI et ADR. Détail et or
 - [`sprints.md`](sprints.md) / [`sprints-meta.json`](sprints-meta.json) — ordre de correction.
 - [`architecture.md`](architecture.md) — découpage observé et diagramme.
 - [`plan-action.md`](plan-action.md) — classement par urgence.
+- [`etat-2026-11-15b.md`](etat-2026-11-15b.md) — vérification du sprint 16 : tous les constats actionnables fermés.
 - [`etat-2026-11-15.md`](etat-2026-11-15.md) — vérification du sprint 15, rejeu Windows et nouveaux constats.
 - [`etat-2026-11-14.md`](etat-2026-11-14.md) — contrôle sans changement de code ; changes du sprint 15 proposés.
 - [`etat-2026-11-12.md`](etat-2026-11-12.md) — vérification du sprint 14, du passage à `main` seule et des releases 0.2.1.
