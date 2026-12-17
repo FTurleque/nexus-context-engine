@@ -61,7 +61,7 @@ Ordre imposé : groupe 1 avant les groupes 3, 4 et 5 ; groupes 3 et 4 avant le g
 
 ## 10. Vérification d'ensemble
 
-- [ ] 10.1 Tous constats — Build complet et contrats sur le HEAD de la branche : `./mvnw -B -ntp clean install`, `bash .claude/scripts/contracts.sh`, `archgate check`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1`, `openspec validate audit-1116-s5-frontieres-coeur-api-index --strict`. Couvre `core-package-boundaries › Le découpage ne change aucun comportement observable` (exigence existante) et CS1 à CS6. Vérifier : résultats consignés dans la PR avec le SHA ; une preuve vaut pour un HEAD exact.
+- [x] 10.1 Tous constats — Build complet et contrats sur le HEAD de la branche : `./mvnw -B -ntp clean install`, `bash .claude/scripts/contracts.sh`, `archgate check`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1`, `openspec validate audit-1116-s5-frontieres-coeur-api-index --strict`. Couvre `core-package-boundaries › Le découpage ne change aucun comportement observable` (exigence existante) et CS1 à CS6. Vérifier : résultats consignés dans la PR avec le SHA ; une preuve vaut pour un HEAD exact. **Preuve (2026-12-17)** sur le HEAD `c0c836b1` (le commit suivant ne change que cette ligne) : `./mvnw -B -ntp clean install` BUILD SUCCESS, `bash .claude/scripts/contracts.sh` sans échec, `archgate check` 60/60, `pwsh -NoProfile -File scripts/self-smoke.ps1` SUCCESS, `Test-Hooks.ps1` vert, `openspec validate audit-1116-s5-frontieres-coeur-api-index --strict` valide.
 
 ## Workflow follow-up
 
