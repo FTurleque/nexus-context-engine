@@ -1,4 +1,4 @@
-package com.nexus.index;
+package com.nexus.index.lock;
 
 import com.nexus.security.PrivateStoragePolicy;
 

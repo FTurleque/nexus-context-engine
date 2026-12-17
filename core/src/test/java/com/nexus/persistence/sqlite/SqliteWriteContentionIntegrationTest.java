@@ -8,7 +8,7 @@ import com.nexus.index.CodeSymbol;
 import com.nexus.index.FileCategory;
 import com.nexus.index.IndexedFileUpdate;
 import com.nexus.index.IndexedSymbol;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SymbolKind;
 import com.nexus.persistence.PersistenceException;

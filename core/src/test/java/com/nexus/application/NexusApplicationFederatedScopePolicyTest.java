@@ -3,7 +3,7 @@ package com.nexus.application;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
 import com.nexus.project.FederatedScopePolicy;

@@ -22,7 +22,7 @@ import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.service.ProjectIndexingService;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;

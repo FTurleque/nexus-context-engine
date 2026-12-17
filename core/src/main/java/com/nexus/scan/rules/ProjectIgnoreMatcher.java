@@ -1,4 +1,4 @@
-package com.nexus.index.scan;
+package com.nexus.scan.rules;
 
 import com.nexus.paths.RepositoryPath;
 

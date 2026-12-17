@@ -1,7 +1,7 @@
 package com.nexus.application;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.search.QueryPolicy;
 import com.nexus.config.ResultLimitPolicy;
 import com.nexus.search.semantic.SemanticSearchConfiguration;

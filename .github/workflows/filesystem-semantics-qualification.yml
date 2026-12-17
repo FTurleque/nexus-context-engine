@@ -7,11 +7,11 @@ on:
       - main
     paths:
       - 'core/src/main/java/com/nexus/config/NexusPaths.java'
-      - 'core/src/main/java/com/nexus/index/ProjectIndexLockManager.java'
+      - 'core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java'
       - 'core/src/main/java/com/nexus/security/ProjectPathGuard.java'
       - 'core/src/main/java/com/nexus/security/SafeFileIO.java'
-      - 'core/src/test/java/com/nexus/index/ProjectIndexLockManagerTest.java'
-      - 'core/src/test/java/com/nexus/index/ProjectIndexLockProbe.java'
+      - 'core/src/test/java/com/nexus/index/lock/ProjectIndexLockManagerTest.java'
+      - 'core/src/test/java/com/nexus/index/lock/ProjectIndexLockProbe.java'
       - 'core/src/test/java/com/nexus/security/FilesystemSemanticsQualificationTest.java'
       - 'core/src/test/java/com/nexus/security/SafeFileIOTest.java'
       - 'docs/developer/filesystem-support.md'
@@ -23,11 +23,11 @@ on:
       - main
     paths:
       - 'core/src/main/java/com/nexus/config/NexusPaths.java'
-      - 'core/src/main/java/com/nexus/index/ProjectIndexLockManager.java'
+      - 'core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java'
       - 'core/src/main/java/com/nexus/security/ProjectPathGuard.java'
       - 'core/src/main/java/com/nexus/security/SafeFileIO.java'
-      - 'core/src/test/java/com/nexus/index/ProjectIndexLockManagerTest.java'
-      - 'core/src/test/java/com/nexus/index/ProjectIndexLockProbe.java'
+      - 'core/src/test/java/com/nexus/index/lock/ProjectIndexLockManagerTest.java'
+      - 'core/src/test/java/com/nexus/index/lock/ProjectIndexLockProbe.java'
       - 'core/src/test/java/com/nexus/security/FilesystemSemanticsQualificationTest.java'
       - 'core/src/test/java/com/nexus/security/SafeFileIOTest.java'
       - 'docs/developer/filesystem-support.md'

@@ -12,7 +12,7 @@ import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.service.ProjectIndexingService;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.SymbolRelation;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.IndexStatus;

@@ -1,5 +1,6 @@
 package com.nexus.index;
 
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.config.NexusPaths;

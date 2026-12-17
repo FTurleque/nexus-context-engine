@@ -139,7 +139,7 @@ grep -q 'NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS' docs/developer/context-buildi
 
 # Post-audit 2026-09-07: the provider circuit breaker check/start transition is
 # linearized against timeout quarantine; the historical stale-check race must not return.
-EXTERNAL_RUNNER="core/src/main/java/com/nexus/index/ExternalTaskRunner.java"
+EXTERNAL_RUNNER="core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java"
 grep -q 'ReentrantReadWriteLock' "$EXTERNAL_RUNNER" \
   || fail 'external provider circuit breaker must use a linearization lock'
 grep -q 'CIRCUIT_LOCK_STRIPES = 128' "$EXTERNAL_RUNNER" \

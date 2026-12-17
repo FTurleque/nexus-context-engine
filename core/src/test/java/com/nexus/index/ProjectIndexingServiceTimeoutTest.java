@@ -12,6 +12,7 @@ import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectRegistry;
 import com.nexus.project.ProjectRepository;
 import com.nexus.search.lucene.LuceneSearchIndex;
+import com.nexus.testsupport.NonCooperativeTaskSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

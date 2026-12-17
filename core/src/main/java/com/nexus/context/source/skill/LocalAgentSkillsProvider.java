@@ -2,7 +2,7 @@ package com.nexus.context.source.skill;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimitExceededException;
-import com.nexus.index.scan.ProjectIgnoreMatcher;
+import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.security.ProjectPathGuard;
 
 import java.io.IOException;

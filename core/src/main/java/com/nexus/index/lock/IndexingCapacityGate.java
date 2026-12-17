@@ -1,4 +1,6 @@
-package com.nexus.index;
+package com.nexus.index.lock;
+
+import com.nexus.index.IndexingCapacityExceededException;
 
 import java.util.Map;
 import java.util.Objects;

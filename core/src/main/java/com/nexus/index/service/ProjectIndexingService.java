@@ -10,7 +10,7 @@ import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.LanguageAnalyzer;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.scan.ProjectScanResult;
