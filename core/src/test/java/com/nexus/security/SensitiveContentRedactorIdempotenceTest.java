@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Random;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,6 +49,78 @@ class SensitiveContentRedactorIdempotenceTest {
             String neighbour = inputs.get((index * 7 + 3) % inputs.size());
             assertIdempotent(inputs.get(index) + " " + neighbour + "\n" + neighbour + inputs.get(index));
         }
+    }
+
+    /** Graine fixe : les cas générés sont les mêmes à chaque exécution, sous Windows comme sous Linux. */
+    private static final long SEED = 20_261_217L;
+    private static final int GENERATED_CASES = 20_000;
+
+    private static final String[] KEYS = {
+        "password", "passwd", "pwd", "token", "secret", "api_key", "apiKey", "client_secret", "access_key",
+        "access_token", "private_key", "auth", "credentials", "db.password", "DB_PASSWORD", "secretKey"};
+    private static final String[] SEPARATORS = {"=", " = ", ": ", ":", "\": \"", "\" : ", " := "};
+    private static final String[] FILLERS = {
+        "plain text", "int count = 3;", "// comment", "return value;", "<item>", "name: demo", "tokenizer", ""};
+
+    @Test
+    void redactingTwiceEqualsRedactingOnceOnSeededGeneratedCompositions() {
+        Random random = new Random(SEED);
+        for (int index = 0; index < GENERATED_CASES; index++) {
+            String lineSeparator = random.nextInt(3) == 0 ? "\r\n" : "\n";
+            int lines = 1 + random.nextInt(6);
+            StringBuilder content = new StringBuilder();
+            for (int line = 0; line < lines; line++) {
+                content.append(generatedLine(random)).append(lineSeparator);
+            }
+            String generated = content.toString();
+            try {
+                assertIdempotent(generated);
+            } catch (AssertionError | RuntimeException failure) {
+                throw new AssertionError("cas " + index + " (graine " + SEED + ") : " + generated, failure);
+            }
+        }
+    }
+
+    private static String generatedLine(Random random) {
+        String key = KEYS[random.nextInt(KEYS.length)];
+        String separator = SEPARATORS[random.nextInt(SEPARATORS.length)];
+        String value = generatedValue(random);
+        return switch (random.nextInt(9)) {
+            case 0 -> key + separator + value;
+            case 1 -> "\"" + key + "\": \"" + value + "\"";
+            case 2 -> key + " = '" + value + "';";
+            case 3 -> "--" + key.toLowerCase(Locale.ROOT) + " " + value + " --verbose";
+            case 4 -> "<" + key + ">" + value + "</" + key + ">";
+            case 5 -> "Authorization: Bearer " + value + value;
+            case 6 -> "jdbc://user:" + value + "@host/db " + FILLERS[random.nextInt(FILLERS.length)];
+            case 7 -> privateKeyBlock(random, value);
+            default -> FILLERS[random.nextInt(FILLERS.length)] + " " + value + " " + key + separator + value;
+        };
+    }
+
+    private static String generatedValue(Random random) {
+        String alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./+=";
+        int length = 3 + random.nextInt(48);
+        StringBuilder value = new StringBuilder();
+        for (int index = 0; index < length; index++) {
+            value.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return switch (random.nextInt(8)) {
+            // Jetons à préfixe fixe, assemblés à l'exécution : aucun littéral au format d'un vrai jeton.
+            case 0 -> "gh" + "p_" + value.toString().replaceAll("[^A-Za-z0-9_]", "x") + "abcdefghijklmnopqrstuv";
+            case 1 -> "sk" + "-" + value + "abcdefghijklmnopqrstuvwxyz";
+            case 2 -> "eyJ" + "hbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0." + "abcdefghijklmnop";
+            case 3 -> value.toString().replace("\"", "") + "\\\"escaped";
+            case 4 -> "AK" + "IA" + "ABCDEFGHIJKLMNOP";
+            default -> value.toString();
+        };
+    }
+
+    private static String privateKeyBlock(Random random, String body) {
+        String dashes = "-".repeat(5);
+        String type = random.nextBoolean() ? "RSA PRIVATE KEY" : "PGP PRIVATE KEY BLOCK";
+        String separator = random.nextBoolean() ? "\r\n" : "\n";
+        return dashes + "BEGIN " + type + dashes + separator + body + separator + dashes + "END " + type + dashes;
     }
 
     private static void assertIdempotent(String content) {

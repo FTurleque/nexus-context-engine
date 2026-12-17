@@ -43,7 +43,7 @@ Cette section présente un index synthétique avec statut, date et relations de 
 | [DATA-0088](../adr/DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | Proposed | 2026-11-09 |
 | [GEN-0089](../adr/GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | Accepted | 2026-11-12 |
 | [BE-0090](../adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | Accepted | 2026-11-12 |
-| [ARCH-0091](../adr/ARCH-0091-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) | Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée | Proposed | 2026-12-17 |
+| [ARCH-0092](../adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) | Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée | Proposed | 2026-12-17 |
 | [ADR-0000](../adr/archive/0000-adopter-les-adr-madr.md) | Adopter MADR comme format et définir la gouvernance des ADR | Superseded (GEN-0057) | 2026-07-19 |
 | [ARCH-0001](../adr/archive/ARCH-0001-positionner-nexus-comme-moteur-intelligence-contexte.md) | Positionner NEXUS comme moteur d'intelligence de contexte indépendant des modèles | Superseded (ARCH-0077) | 2026-07-19 |
 | [ARCH-0003](../adr/archive/ARCH-0003-conserver-un-coeur-java-sans-framework-applicatif.md) | Conserver un cœur Java sans framework applicatif obligatoire | Superseded (ARCH-0076) | 2026-07-19 |
@@ -108,7 +108,7 @@ Cette section présente un index synthétique avec statut, date et relations de 
 
 ### Fondations
 
-ARCH-0077, GEN-0002, ARCH-0005, ARCH-0076, ARCH-0091, ARCH-0086 — positionnement, Java 21, local-first et
+ARCH-0077, GEN-0002, ARCH-0005, ARCH-0076, ARCH-0092, ARCH-0086 — positionnement, Java 21, local-first et
 opt-in, cœur sans framework aux packages acycliques, configuration résolue par la composition root.
 
 ### Persistance et indexation

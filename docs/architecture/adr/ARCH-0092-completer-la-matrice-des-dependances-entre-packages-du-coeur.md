@@ -1,5 +1,5 @@
 ---
-id: ARCH-0091
+id: ARCH-0092
 title: "Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée"
 domain: architecture
 rules: false
@@ -37,7 +37,7 @@ La question est : **quelle matrice complète des sens de dépendance entre packa
 
 ## Decision
 
-**Options retenues : table fermée `package → packages autorisés`, package feuille `com.nexus.scan.rules`, sous-package `com.nexus.index.lock`, `ExternalTaskRunner` package-private, deux arêtes autorisées nommément, tableau tenu dans l'ADR et contrôlé, fixtures générées avec contrôle de complétude.**
+**Options retenues : table fermée `package → packages autorisés`, package feuille `com.nexus.scan.rules`, sous-package `com.nexus.index.lock`, `ExternalTaskRunner` package-private, quatre arêtes autorisées nommément (`context ─► index` et `search.semantic.lucene ─► search.lucene`, relevées par l'audit, plus `index.jdt ─► index.scan` et `index.minos ─► index.scan`), tableau tenu dans l'ADR et contrôlé, fixtures générées avec contrôle de complétude.**
 
 ### Matrice des sens
 

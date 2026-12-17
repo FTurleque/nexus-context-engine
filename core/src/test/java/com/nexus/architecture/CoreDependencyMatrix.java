@@ -8,7 +8,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Matrice complète des sens de dépendance entre packages de production du cœur (ARCH-0091, qui complète
+ * Matrice complète des sens de dépendance entre packages de production du cœur (ARCH-0092, qui complète
  * ARCH-0076) : pour chaque package, l'ensemble fermé des packages {@code com.nexus} qu'il peut référencer,
  * importés ou pleinement qualifiés.
  *
@@ -29,8 +29,15 @@ final class CoreDependencyMatrix {
             "persistence.sqlite", "search.lucene", "search.semantic.lucene", "search.semantic.ollama",
             "index.jdt", "index.scip", "index.minos");
 
-    /** Arêtes autorisées nommément vers un adaptateur technique autre que depuis {@code application}. */
-    static final SortedSet<String> NAMED_ADAPTER_EDGES = new TreeSet<>(Arrays.asList(
+    /**
+     * Arêtes autorisées nommément (ARCH-0092, « Arêtes autorisées nommément »), hors du schéma en couches :
+     * {@code package -> package}. La seule qui vise un adaptateur technique sans venir de la composition est
+     * {@code search.semantic.lucene -> search.lucene}.
+     */
+    static final SortedSet<String> NAMED_EDGES = new TreeSet<>(Arrays.asList(
+            ROOT + "context -> " + ROOT + "index",
+            ROOT + "index.jdt -> " + ROOT + "index.scan",
+            ROOT + "index.minos -> " + ROOT + "index.scan",
             ROOT + "search.semantic.lucene -> " + ROOT + "search.lucene"));
 
     private static final SortedMap<String, SortedSet<String>> ENTRIES = build();

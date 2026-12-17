@@ -34,7 +34,7 @@ class CoreArchitectureTest {
     private static final Path CORE_SOURCES = Path.of("core", "src", "main", "java");
     private static final String CYCLE_BASELINE = "/architecture/package-cycles.txt";
     private static final Path ADR_MATRIX = Path.of("docs", "architecture", "adr",
-            "ARCH-0091-completer-la-matrice-des-dependances-entre-packages-du-coeur.md");
+            "ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md");
 
     private static JavaSourceGraph core;
 
@@ -110,7 +110,7 @@ class CoreArchitectureTest {
         matrix.forEach((pkg, allowed) -> {
             for (String adapter : CoreDependencyMatrix.TECHNICAL_ADAPTERS) {
                 if (allowed.contains(adapter) && !pkg.equals(CoreDependencyMatrix.APPLICATION)
-                        && !CoreDependencyMatrix.NAMED_ADAPTER_EDGES.contains(pkg + " -> " + adapter)) {
+                        && !CoreDependencyMatrix.NAMED_EDGES.contains(pkg + " -> " + adapter)) {
                     offenders.add(pkg + " -> " + adapter);
                 }
             }
@@ -166,17 +166,19 @@ class CoreArchitectureTest {
                     + pkg + ".Fixture -> " + target + ".Marker"), violations, pkg);
             fixtured.add(pkg);
         }
-        assertEquals(List.of(), CoreArchitectureRules.entriesWithoutFixture(matrix, fixtured));
+        SortedSet<String> sources = CoreArchitectureRules.sourcePackages(core);
+        assertEquals(sources, matrix.keySet(), "la matrice classe exactement les packages des sources");
+        assertEquals(List.of(), CoreArchitectureRules.entriesWithoutFixture(sources, fixtured));
     }
 
     @Test
     void matrixEntryWithoutNegativeFixtureFailsTheCompletenessCheck() {
-        SortedMap<String, SortedSet<String>> matrix = CoreDependencyMatrix.entries();
-        SortedSet<String> fixtured = new TreeSet<>(matrix.keySet());
-        matrix.put("com.nexus.added", new TreeSet<>());
+        SortedSet<String> fixtured = new TreeSet<>(CoreArchitectureRules.sourcePackages(core));
+        SortedSet<String> expected = new TreeSet<>(fixtured);
+        expected.add("com.nexus.added");
 
         assertEquals(List.of("[matrice-fixture-manquante] com.nexus.added"),
-                CoreArchitectureRules.entriesWithoutFixture(matrix, fixtured));
+                CoreArchitectureRules.entriesWithoutFixture(expected, fixtured));
     }
 
     @Test
@@ -813,7 +815,7 @@ class CoreArchitectureTest {
         }
     }
 
-    /** Lit le tableau de la matrice dans l'ADR ARCH-0091 : {@code | `package` | `cible`, `cible` |}. */
+    /** Lit le tableau de la matrice dans l'ADR ARCH-0092 : {@code | `package` | `cible`, `cible` |}. */
     private static SortedMap<String, SortedSet<String>> readAdrMatrix() throws IOException {
         List<String> lines = Files.readAllLines(ADR_MATRIX, StandardCharsets.UTF_8);
         SortedMap<String, SortedSet<String>> table = new TreeMap<>();

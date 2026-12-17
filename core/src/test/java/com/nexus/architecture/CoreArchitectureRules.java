@@ -168,7 +168,7 @@ final class CoreArchitectureRules {
                 file -> file.className().equals(COMPOSITION_ROOT), edge -> false);
     }
     /**
-     * Matrice complète des sens (ARCH-0091) : chaque classe de production ne référence, importé ou
+     * Matrice complète des sens (ARCH-0092) : chaque classe de production ne référence, importé ou
      * pleinement qualifié, que les packages que la matrice autorise à son package. Une violation nomme
      * {@code matrice-dependances:<package>}, la classe et le nom référencé ; un package absent de la
      * matrice échoue sous {@value #UNCLASSIFIED_PACKAGE}.
@@ -194,9 +194,16 @@ final class CoreArchitectureRules {
         return violations;
     }
 
-    /** Entrées de la matrice qui n'ont pas de fixture négative, nommées une par ligne. */
-    static List<String> entriesWithoutFixture(SortedMap<String, SortedSet<String>> matrix, Set<String> fixtured) {
-        return matrix.keySet().stream()
+    /** Packages qui ont au moins une source de production, relevés indépendamment de la matrice. */
+    static SortedSet<String> sourcePackages(JavaSourceGraph graph) {
+        SortedSet<String> packages = new TreeSet<>();
+        graph.files().forEach(file -> packages.add(file.packageName()));
+        return packages;
+    }
+
+    /** Packages attendus (sources) sans fixture négative exécutée, nommés un par ligne. */
+    static List<String> entriesWithoutFixture(Set<String> expectedPackages, Set<String> fixtured) {
+        return expectedPackages.stream().sorted()
                 .filter(entry -> !fixtured.contains(entry))
                 .map(entry -> "[" + MISSING_FIXTURE + "] " + entry)
                 .toList();

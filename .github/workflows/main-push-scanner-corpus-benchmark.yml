@@ -6,7 +6,9 @@ on:
       - main
     paths:
       - 'core/src/main/java/com/nexus/index/scan/**'
+      - 'core/src/main/java/com/nexus/scan/**'
       - 'core/src/test/java/com/nexus/index/scan/**'
+      - 'core/src/test/java/com/nexus/scan/**'
       - 'core/src/test/java/com/nexus/index/ProjectIndexingCorpusLimitTest.java'
       - 'core/src/test/java/com/nexus/benchmark/ProjectScannerCorpusBudgetBenchmarkTest.java'
       - 'core/pom.xml'

@@ -7,12 +7,12 @@ import com.nexus.ranking.SemanticHybridContextRanker;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
+import com.nexus.search.semantic.SemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NexusApplicationSemanticConfigurationTest {
@@ -83,15 +83,19 @@ class NexusApplicationSemanticConfigurationTest {
         NexusApplication application = NexusApplication.create(
                 new NexusPaths(temporaryDirectory.resolve("disabled-home")),
                 SemanticSearchConfiguration.disabled());
-
-        assertFalse(application.readiness().semanticSearchEnabled());
-        for (Field field : NexusApplication.class.getDeclaredFields()) {
-            if (!Modifier.isStatic(field.getModifiers())) {
-                field.setAccessible(true);
-                assertNotNull(field.get(application), "champ nul : " + field.getName());
+        boolean closed = false;
+        try {
+            assertFalse(application.readiness().semanticSearchEnabled());
+            Field semanticIndex = NexusApplication.class.getDeclaredField("semanticSearchIndex");
+            semanticIndex.setAccessible(true);
+            assertSame(SemanticSearchIndex.disabled(), semanticIndex.get(application));
+            application.close();
+            closed = true;
+        } finally {
+            if (!closed) {
+                application.close();
             }
         }
-        application.close();
     }
 
     @Test
