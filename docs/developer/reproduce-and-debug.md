@@ -573,11 +573,11 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 **Port `IndexRepository`** (exigence `Le port IndexRepository ne porte pas de comportement non exécuté`)
 
 - **[Existant vérifié]** `core/src/main/java/com/nexus/index/IndexRepository.java` (66 lignes) ne contient aucune méthode `default` : la recherche du mot-clé `default` y est vide. Le commit `239af54c` (« make every IndexRepository projection abstract ») a rendu abstraites les neuf méthodes `default` jadis en repli mémoire, `SqliteIndexRepository` les implémentant toutes, et a adapté le fake du test de projection du voisinage, `core/src/test/java/com/nexus/ranking/graph/GraphNeighborhoodProjectionTest.java` (`delegatesOnlyToBoundedNeighborhoodProjection`, `:23`).
-- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, `.github/workflows/ci.yml:166`) mais les règles de `jacoco:check` de `core` sont au niveau `BUNDLE` et `PACKAGE` (`core/pom.xml:68-152` ; aucune règle `CLASS` ni mention d'`IndexRepository`).
+- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, `.github/workflows/ci.yml:168`) mais les règles de `jacoco:check` de `core` sont au niveau `BUNDLE` et `PACKAGE` (`core/pom.xml:68-152` ; aucune règle `CLASS` ni mention d'`IndexRepository`).
 
 **Tests opt-in** (exigence `Chaque test opt-in a un lanceur automatisé`)
 
-- **[Existant vérifié]** Treize classes de `core/src/test` sont désactivées par défaut : trois par `Assumptions` (les trois premières lignes du tableau), dix par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
+- **[Existant vérifié]** Quinze classes de `core/src/test` sont désactivées par défaut : trois par `Assumptions` (les trois premières lignes du tableau), douze par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
 
 | Test | Désactivé tant que | Lanceur (workflow, job) |
 |---|---|---|
@@ -591,9 +591,11 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 | `LuceneLifecycleQualificationBenchmarkTest` | `nexus.scale.benchmark.enabled` | `lucene-lifecycle-benchmark.yml` (`:105-107`) |
 | `ProjectScannerCorpusBudgetBenchmarkTest` | `nexus.scale.benchmark.enabled` | `scanner-corpus-benchmark.yml` (`:79-80`) |
 | `GitContextCacheQualificationBenchmarkTest` | `nexus.git.cache.benchmark.enabled` | `git-context-cache-qualification.yml` (`:92-94`) |
+| `RedactionThroughputBenchmarkTest` | `nexus.scale.benchmark.enabled` | `redaction-throughput-benchmark.yml`, job `benchmark`, sur PR qui touche `core/src/main/java/com/nexus/security/**` et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py redaction` |
+| `IndexingHeapPeakBenchmarkTest` | `nexus.scale.benchmark.enabled` | `indexing-heap-benchmark.yml`, job `benchmark`, chaque lundi et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py heap` |
 
-- **[Existant vérifié]** `IndexingHeapPeakBenchmarkTest` porte la même propriété `nexus.scale.benchmark.enabled` mais n'a volontairement aucun workflow : c'est un relevé manuel du pic de heap d'un rebuild complet, décrit dans [indexing-pipeline.md](indexing-pipeline.md#reproduire-les-mesures). Il n'est pas compté parmi les treize classes ci-dessus.
-- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:215-231` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 219-223), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:230-231`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
+- **[Existant vérifié]** `IndexingHeapPeakBenchmarkTest` et `RedactionThroughputBenchmarkTest` ont un lanceur seuillé depuis le sprint S1 de l'audit du 2026-11-16 (`.github/workflows/indexing-heap-benchmark.yml`, `.github/workflows/redaction-throughput-benchmark.yml`) ; leurs seuils et le relevé qui les fonde sont décrits dans [ci-and-supply-chain.md](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds). Avant, la page présentait l'absence de lanceur du premier comme volontaire.
+- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 237-241) et les deux bancs `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` (lignes 242-243, aiguille `-Dtest=<classe>` dans leur workflow), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:250-251`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
 
 **Découpage d'un fichier en fenêtres de contexte** (exigence `Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut`)
 

@@ -115,7 +115,7 @@ Le cache des runtimes longue durée ne conserve pas ce résultat (`repositoryAva
 
 `GitRepositoryLocatorTest` couvre la règle de découverte : dépôt à la racine sans contrôle de propriétaire, dépôt parent de l'utilisateur, dépôt parent d'un autre compte écarté avant lecture de sa configuration, propriétaire non déterminable simulé par injection, gitlink et cible contrôlés, arrêt au premier `.git`, diagnostic public sans chemin, et résolution réelle du propriétaire sous Windows et Linux.
 
-`GitContextCacheQualificationBenchmarkTest` couvre Linux et Windows sur plusieurs repositories ainsi que HEAD/index/working-tree/rename/rebase/worktrees liés. Les benchmarks et tests exact-head restent l'autorité de qualification.
+`GitContextCacheQualificationBenchmarkTest` couvre Linux et Windows sur plusieurs repositories ainsi que HEAD/index/working-tree/rename/rebase/worktrees liés. Les benchmarks et tests exact-head restent l'autorité de qualification. Les étapes de vérification de `git-context-cache-qualification.yml` (Linux et Windows) lancent `scripts/verify-benchmark-thresholds.py git` : le job échoue quand `latency.warmP95ImprovementRatio` passe sous le plancher de 0,20, affiché avec le gain mesuré ; le plancher et le relevé qui le fonde (minimum observé 0,34 sur les runners) sont dans [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md).
 
 ## OpenSpec git-recency-diagnostics
 

@@ -254,22 +254,22 @@ Cette section relie les exigences de la spec au workflow, au test de corpus et a
 
 - corpus : `pr` sur `pull_request`, sinon `inputs.corpus`, sinon `full` (`.github/workflows/semantic-search-qualification.yml:69`) ;
 - `timeout-minutes` : 45 sur `pull_request`, 180 sinon ; l'expression ne regarde que `github.event_name`, donc un `workflow_dispatch` avec `corpus=pr` a aussi 180 (`.github/workflows/semantic-search-qualification.yml:66`) ;
-- SHA qualifié : `github.event.pull_request.head.sha` sur PR, `github.sha` sinon (`.github/workflows/semantic-search-qualification.yml:68`), vérifié par `git rev-parse HEAD` après checkout (`.github/workflows/semantic-search-qualification.yml:78-86`) ;
+- SHA qualifié : `github.event.pull_request.head.sha` sur PR, `github.sha` sinon (`.github/workflows/semantic-search-qualification.yml:68`), vérifié par `git rev-parse HEAD` après checkout (`.github/workflows/semantic-search-qualification.yml:79-87`) ;
 - concurrence : groupe `pr-<numéro>` avec annulation sur PR, groupe `github.sha` sans annulation sinon (`.github/workflows/semantic-search-qualification.yml:53-55`). Un run en attente du même SHA peut être remplacé (commentaire `:52-53`) ; un run en cours n'est jamais annulé hors PR.
 
-**[Existant vérifié]** Contrôle du rapport (étape `Enforce semantic quality floor`, `.github/workflows/semantic-search-qualification.yml:120-176`), identique pour les deux corpus : `snapshotCommit` égal au SHA attendu (`:133-135`), `corpus` égal à `SEMANTIC_CORPUS` (`:136-137`), `modelId` attendu (`:138-139`), endpoint loopback (`:140-141`), au moins 6 requêtes (`:142-143`), index sémantique non vide (`:147-148`), seuils `recallAt3` 0,25, `hitAt3` 0,33, `mrrAt3` 0,20 (`:150-158`), et aucune baisse de plus de 0,10 face au baseline lexical (`:160-166`). Le rapport est écrit par `RealSemanticSearchBenchmarkTest` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:79`, propriété `nexus.semantic.realBenchmark.commit` passée à `.github/workflows/semantic-search-qualification.yml:111`). Le rapport, les `.txt` et les `.log` sont téléversés avec `if: always()` et `retention-days: 90` (`.github/workflows/semantic-search-qualification.yml:234-244`).
+**[Existant vérifié]** Contrôle du rapport (étape `Enforce semantic quality floor`, `.github/workflows/semantic-search-qualification.yml:121-177`), identique pour les deux corpus : `snapshotCommit` égal au SHA attendu (`:134-136`), `corpus` égal à `SEMANTIC_CORPUS` (`:137-138`), `modelId` attendu (`:139-140`), endpoint loopback (`:141-142`), au moins 6 requêtes (`:143-144`), index sémantique non vide (`:148-149`), seuils `recallAt3` 0,25, `hitAt3` 0,33, `mrrAt3` 0,20 (`:151-159`), et aucune baisse de plus de 0,10 face au baseline lexical (`:161-167`). Le rapport est écrit par `RealSemanticSearchBenchmarkTest` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:79`, propriété `nexus.semantic.realBenchmark.commit` passée à `.github/workflows/semantic-search-qualification.yml:112`). Le rapport, les `.txt` et les `.log` sont téléversés avec `if: always()` et `retention-days: 90` (`.github/workflows/semantic-search-qualification.yml:235-245`).
 
 **[Existant vérifié]** Le corpus `pr` est déclaré dans `RealSemanticBenchmarkCorpus` : sept tranches (`docs/developer/**`, ADR `BE-*.md` et `DATA-*.md`, classes de premier niveau de `com.nexus.context` et de `com.nexus.search`, `com.nexus.context.source.git`, `adapters/mcp-java/src/main`) (`core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpus.java:33-40`). La copie du corpus refuse un chemin pertinent absent (`:147-153`). Le paquet `com.nexus.search.semantic` lui-même n'est dans aucune tranche : seuls les `*.java` de premier niveau de `com.nexus.search` y sont.
 
-**[Existant vérifié]** Rôle dans la release : le job `publish` de `release.yml` liste treize `needs`, dont aucun n'est la qualification sémantique (`.github/workflows/release.yml:155-170`). Cette règle est écrite dans cette page (« Qualification réelle et release », ligne `La release n'exige pas la qualification sémantique réelle`) et épinglée par le contrat `scripts/release/test-final-audit-contracts.sh:193-211`.
+**[Existant vérifié]** Rôle dans la release : le job `publish` de `release.yml` liste treize `needs`, dont aucun n'est la qualification sémantique (`.github/workflows/release.yml:156-171`). Cette règle est écrite dans cette page (« Qualification réelle et release », ligne `La release n'exige pas la qualification sémantique réelle`) et épinglée par le contrat `scripts/release/test-final-audit-contracts.sh:193-211`.
 
 **[Existant vérifié]** Ce qui s'exécute où :
 
 | Élément | Où | Source |
 |---|---|---|
-| Forme du workflow (déclencheurs, `NEXUS_HEAD_SHA`, borne 45/180, sélection du corpus, concurrence, absence dans les `needs` de `publish`) | local et CI, par `bash .claude/scripts/contracts.sh` et le job `Linux reactor Maven build` | `scripts/release/test-final-audit-contracts.sh:139-211`, `.github/workflows/ci.yml:91-95` |
+| Forme du workflow (déclencheurs, `NEXUS_HEAD_SHA`, borne 45/180, sélection du corpus, concurrence, absence dans les `needs` de `publish`) | local et CI, par `bash .claude/scripts/contracts.sh` et le job `Linux reactor Maven build` | `scripts/release/test-final-audit-contracts.sh:139-211`, `.github/workflows/ci.yml:93-97` |
 | Tranches du corpus `pr` et présence des chemins pertinents | local et CI, dans le build normal de `core` | `core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpusTest.java#repositoryPrCorpusContainsEveryRelevantPath`, `#materializationFailsWhenARelevantPathLeavesThePrCorpus`, `#corpusDefaultsToFullAndAcceptsOnlyFullOrPr` |
-| Run Ollama réel, seuils, `snapshotCommit` du rapport, durée réelle | **preuve CI seulement** (runtime Ollama et modèle téléchargés ; `RealSemanticSearchBenchmarkTest` est désactivé sans `nexus.semantic.realBenchmark.enabled=true`, `core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:33`) | `.github/workflows/semantic-search-qualification.yml:102-176` |
+| Run Ollama réel, seuils, `snapshotCommit` du rapport, durée réelle | **preuve CI seulement** (runtime Ollama et modèle téléchargés ; `RealSemanticSearchBenchmarkTest` est désactivé sans `nexus.semantic.realBenchmark.enabled=true`, `core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:33`) | `.github/workflows/semantic-search-qualification.yml:103-177` |
 
 ### Vues
 
@@ -329,7 +329,7 @@ flowchart TD
     C8 -- oui --> OK["JSON résumé imprimé, étape verte"]
 ```
 
-Le contrôle est le même quel que soit le corpus : aucune branche ne lit `SEMANTIC_CORPUS` pour choisir un seuil (`.github/workflows/semantic-search-qualification.yml:149-165`). La première garde (`snapshotCommit`) est celle du scénario « Rapport rattaché au SHA ».
+Le contrôle est le même quel que soit le corpus : aucune branche ne lit `SEMANTIC_CORPUS` pour choisir un seuil (`.github/workflows/semantic-search-qualification.yml:150-166`). La première garde (`snapshotCommit`) est celle du scénario « Rapport rattaché au SHA ».
 
 Exigences : `semantic-search-qualification › Une PR exécute un corpus réduit borné`, `semantic-search-qualification › Le corpus complet s'exécute sur main`.
 

@@ -1,0 +1,36 @@
+# Fixture paths.
+name: fixture
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packaging/docker/**'
+      - '.dockerignore'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - '.mvn/**'
+      - 'config/tool-integrity.properties'
+      - 'scripts/release/verify-pinned-checksum.sh'
+      - 'scripts/release/ToolArchiveVerifier.java'
+      - 'LICENSE'
+      - 'core/**'
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/docker/**'
+      - '.dockerignore'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - '.mvn/**'
+      - 'config/tool-integrity.properties'
+      - 'scripts/release/verify-pinned-checksum.sh'
+      - 'scripts/release/ToolArchiveVerifier.java'
+      - 'LICENSE'
+      - 'core/**'
+  workflow_dispatch:
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo done
