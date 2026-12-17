@@ -67,6 +67,8 @@ public final class SensitiveContentRedactor {
      */
     private static final String SLACK_WEBHOOK_PATH = "(?<=hooks\\.slack\\.com\\\\?/services\\\\?/)"
             + "[A-Za-z0-9_/\\\\-]{1," + MAX_SECRET_CHARS + "}+";
+    /** Quantificateur d'un corps de jeton un caractère au-delà de sa borne de masquage (255). */
+    private static final String ABOVE_TOKEN_BOUND = "{256}";
     /** Corps d'un jeton d'accès Google {@code ya29.} : le point en fait partie ({@code ya29.c.…}). */
     private static final String GOOGLE_TOKEN_CHAR = "[A-Za-z0-9._-]";
 
@@ -191,10 +193,10 @@ public final class SensitiveContentRedactor {
      * de façon possessive ; {@code [A-Za-z0-9._-]} après {@code ya29.}.
      */
     private static final List<Pattern> OVERSIZED_TOKENS = List.of(
-            Pattern.compile("\\b(?:gh[pousr]_|github_pat_|hf_|(?:sk|rk)_(?:live|test)_)\\w{256}"),
-            Pattern.compile(notAfterDashToken() + "sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + "{256}"),
-            Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + "{256}"),
-            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + "{256}"));
+            Pattern.compile("\\b(?:gh[pousr]_|github_pat_|hf_|(?:sk|rk)_(?:live|test)_)\\w" + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + ABOVE_TOKEN_BOUND));
 
     private SensitiveContentRedactor() {
     }

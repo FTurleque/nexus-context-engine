@@ -1763,8 +1763,8 @@ class SensitiveContentRedactorTest {
         String prefix = "ya" + "29.";
         String dotted = prefix + "c." + syntheticAlphanumeric(40) + "." + syntheticAlphanumeric(10);
         assertEquals("token [REDACTED] end", SensitiveContentRedactor.redact("token " + dotted + " end"));
-        assertThrows(OversizedSecretException.class,
-                () -> SensitiveContentRedactor.redact("x " + prefix + syntheticAlphanumeric(128) + "." + syntheticAlphanumeric(127)));
+        String aboveBound = "x " + prefix + syntheticAlphanumeric(128) + "." + syntheticAlphanumeric(127);
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(aboveBound));
     }
 
     @Test
