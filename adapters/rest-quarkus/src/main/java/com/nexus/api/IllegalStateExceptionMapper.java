@@ -1,6 +1,7 @@
 package com.nexus.api;
 
 import com.nexus.api.ApiModels.ErrorResponse;
+import com.nexus.application.InternalFailureTrace;
 import com.nexus.project.IndexStatus;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -12,7 +13,7 @@ import jakarta.ws.rs.ext.Provider;
  *
  * <p>Only the two lifecycle messages emitted by the core are promoted to HTTP 409.
  * Every other {@link IllegalStateException} remains an internal server failure with a
- * stable public message.</p>
+ * stable public message and is logged server-side with a correlation id.</p>
  */
 @Provider
 public class IllegalStateExceptionMapper implements ExceptionMapper<IllegalStateException> {
@@ -35,11 +36,14 @@ public class IllegalStateExceptionMapper implements ExceptionMapper<IllegalState
                     "project_index_busy",
                     "Une mutation d'index est déjà en cours pour ce projet");
         }
+        InternalFailureTrace.Trace trace = InternalFailureTrace.log(
+                System.Logger.Level.ERROR, "internal_state_error", exception);
         return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
                 .type(MediaType.APPLICATION_JSON)
                 .entity(new ErrorResponse(
                         "internal_state_error",
-                        "Une erreur interne d'état s'est produite"))
+                        "Une erreur interne d'état s'est produite",
+                        trace.correlationId()))
                 .build();
     }
 
