@@ -13,6 +13,7 @@ import com.nexus.index.SemanticIndexing;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchIndexSession;
 import com.nexus.security.OversizedSecretException;
+import com.nexus.security.RedactedText;
 import com.nexus.security.SafeFileIO;
 import com.nexus.security.SensitiveContentRedactor;
 
@@ -185,14 +186,14 @@ final class IndexDocumentPublisher {
     private void addSearchDocument(DocumentSink sink, ScannedFile scannedFile,
             AnalysisResult analysis, String snapshotContent, DocumentRequirements requirements,
             Set<String> excludedPaths, List<String> diagnostics) throws IOException {
-        String redactedContent = redactedOrNull(snapshotContent);
+        RedactedText redactedContent = redactedOrNull(snapshotContent);
         if (redactedContent == null) {
             excludedPaths.add(scannedFile.relativePath());
             diagnostics.add("INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : "
                     + scannedFile.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
             return;
         }
-        SearchDocument document = new SearchDocument(
+        SearchDocument document = SearchDocument.redacted(
                 scannedFile.relativePath(),
                 scannedFile.language(),
                 scannedFile.category(),
@@ -209,9 +210,9 @@ final class IndexDocumentPublisher {
     }
 
     /** Contenu redigé publié aux index dérivés, ou {@code null} si la redaction refuse le fichier. */
-    private static String redactedOrNull(String content) {
+    private static RedactedText redactedOrNull(String content) {
         try {
-            return SensitiveContentRedactor.redact(content);
+            return SensitiveContentRedactor.redactMarked(content);
         } catch (OversizedSecretException exception) {
             return null;
         }

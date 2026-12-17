@@ -4,6 +4,8 @@ import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.FileCategory;
 import com.nexus.search.LexicalSearchHit;
+import com.nexus.security.RedactedTextFixtures;
+import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.index.SearchDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,6 +65,28 @@ class LuceneSearchIndexTest {
 
         assertEquals(1, hits.size());
         assertEquals("singleton.md", hits.getFirst().relativePath());
+    }
+
+    @Test
+    void doesNotRedactAgainContentMarkedAtTheCurrentPolicyButRedactsOtherMarks() throws Exception {
+        LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("marked-home")));
+        UUID projectId = UUID.randomUUID();
+        String text = "password=\"forgedmarkedvalue2026\"; markerword";
+        SearchIndexWrites.rebuild(index, projectId, List.of(
+                SearchDocument.redacted("trusted.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, SensitiveContentRedactor.POLICY_VERSION), List.of()),
+                SearchDocument.redacted("stale.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, "secret-redaction-v0"), List.of()),
+                document("raw.md", text),
+                SearchDocument.redacted("pipeline.md", "markdown", FileCategory.DOCUMENTATION,
+                        SensitiveContentRedactor.redactMarked(text), List.of())));
+
+        List<String> paths = index.search(projectId, "forgedmarkedvalue2026", 10).stream()
+                .map(LexicalSearchHit::relativePath)
+                .toList();
+
+        assertEquals(List.of("trusted.md"), paths, "seul le contenu marqué à la version courante est indexé tel quel");
+        assertEquals(4, index.search(projectId, "markerword", 10).size());
     }
 
     @Test

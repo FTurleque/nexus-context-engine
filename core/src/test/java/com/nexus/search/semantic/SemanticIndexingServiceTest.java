@@ -3,6 +3,8 @@ package com.nexus.search.semantic;
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
+import com.nexus.security.RedactedTextFixtures;
+import com.nexus.security.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -42,6 +44,38 @@ class SemanticIndexingServiceTest {
             assertTrue(value.contains("[REDACTED]"));
         }
         assertTrue(service.profileId().startsWith("content-v10;"));
+    }
+
+    @Test
+    void embedsAndExcerptsRedactedTextForEveryMarkKind() throws Exception {
+        String text = "password = \"embedded-secret-value-0123\"; visible";
+        var embedded = new ArrayList<String>();
+        EmbeddingProvider provider = new EmbeddingProvider() {
+            public String modelId() { return "local/mark-fixture"; }
+            public int dimensions() { return 3; }
+            public float[] embed(String value) { embedded.add(value); return new float[]{1, 0, 0}; }
+        };
+        var index = new CapturingSemanticIndex(3);
+        var service = new SemanticIndexingService(provider, index);
+
+        rebuild(service, UUID.randomUUID(), List.of(
+                SearchDocument.redacted("trusted.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, SensitiveContentRedactor.POLICY_VERSION), List.of()),
+                SearchDocument.redacted("stale.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, "secret-redaction-v0"), List.of()),
+                document("raw.md", text),
+                SearchDocument.redacted("pipeline.md", "markdown", FileCategory.DOCUMENTATION,
+                        SensitiveContentRedactor.redactMarked(text), List.of())));
+
+        assertEquals(4, embedded.size());
+        // Le contenu marqué à la version courante n'est pas redigé de nouveau (texte forgé laissé tel quel) ;
+        // tout autre contenu, brut ou marqué sous une autre version, l'est avant l'embedding.
+        assertTrue(embedded.get(0).contains("embedded-secret-value-0123"));
+        for (int position = 1; position < 4; position++) {
+            assertFalse(embedded.get(position).contains("embedded-secret-value-0123"), embedded.get(position));
+            assertTrue(embedded.get(position).contains("[REDACTED]"));
+            assertFalse(index.rebuilt.get(position).excerpt().contains("embedded-secret-value-0123"));
+        }
     }
 
     @Test

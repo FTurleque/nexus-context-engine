@@ -204,7 +204,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
         List<SearchDocument> redactable = new ArrayList<>(documents.size());
         for (SearchDocument document : documents) {
             try {
-                redactedContents.add(SensitiveContentRedactor.redact(document.content()));
+                redactedContents.add(document.safeContent());
                 redactable.add(document);
             } catch (OversizedSecretException exception) {
                 LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "

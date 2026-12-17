@@ -276,7 +276,7 @@ public final class LuceneSearchIndex implements SearchIndex {
     }
 
     private static Document toLuceneDocument(UUID projectId, SearchDocument source) {
-        String safeContent = SensitiveContentRedactor.redact(source.content());
+        String safeContent = source.safeContent();
         Document document = new Document();
         document.add(new StringField(
                 FIELD_DOCUMENT_KEY,

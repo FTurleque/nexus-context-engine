@@ -74,6 +74,44 @@ class ProjectIndexingBatchingTest {
         assertTrue(searchIndex.batches.stream().allMatch(batch -> batchBytes(batch) <= batchBytes));
     }
 
+    @Test
+    void publishesEveryDocumentRedactedOnceAndMarkedAtTheCurrentPolicy() throws Exception {
+        Path projectRoot = Files.createDirectory(temporaryDirectory.resolve("marked-project"));
+        Files.writeString(projectRoot.resolve("config.md"),
+                "password = \"pipeline-secret-value-0123\"\nplain visible text\n");
+        Files.writeString(projectRoot.resolve("plain.md"), "only plain text\n");
+
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("marked-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository indexRepository = new SqliteIndexRepository(database);
+        ProjectDescriptor project = new ProjectRegistry(projectRepository).register(projectRoot, "marked-demo");
+        CapturingSearchIndex searchIndex = new CapturingSearchIndex();
+
+        ProjectIndexingService service = ProjectIndexingServices.withBatching(
+                projectRepository,
+                indexRepository,
+                new ProjectScanner(),
+                List.of(),
+                searchIndex,
+                List.of(),
+                List.of(),
+                SemanticIndexing.disabled(),
+                Duration.ofSeconds(5),
+                ProjectIndexLockManagers.processLocalOnly(),
+                100,
+                1_000_000L);
+        service.index(project.id());
+
+        List<SearchDocument> published = searchIndex.batches.stream().flatMap(List::stream).toList();
+        assertEquals(2, published.size());
+        for (SearchDocument document : published) {
+            assertTrue(document.redacted() != null && document.redacted().isCurrent(), document.relativePath());
+            assertEquals(document.redacted().value(), document.content());
+            assertTrue(!document.content().contains("pipeline-secret-value-0123"), document.relativePath());
+        }
+    }
+
     private static long batchBytes(List<SearchDocument> documents) {
         return documents.stream()
                 .map(SearchDocument::content)

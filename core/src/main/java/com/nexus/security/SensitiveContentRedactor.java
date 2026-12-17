@@ -186,6 +186,15 @@ public final class SensitiveContentRedactor {
     }
 
     /**
+     * Redige {@code content} et marque le résultat de {@link #POLICY_VERSION}. Seul point de
+     * construction d'un {@link RedactedText} : les index dérivés s'en servent pour ne pas redire un
+     * contenu déjà redigé par l'indexation.
+     */
+    public static RedactedText redactMarked(String content) {
+        return new RedactedText(redact(content), POLICY_VERSION);
+    }
+
+    /**
      * Redaction d'un champ court de sortie publique (signature, nom qualifié, identifiant) : un champ
      * que la redaction refuse devient {@code [REDACTED]} en entier, sans faire échouer la réponse.
      */
