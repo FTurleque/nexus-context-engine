@@ -18,6 +18,7 @@ on:
       - 'core/src/test/java/com/nexus/benchmark/GitContextCacheQualificationBenchmarkTest.java'
       - 'docs/developer/git-context.md'
       - 'docs/architecture/adr/BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md'
+      - 'scripts/verify-benchmark-thresholds.py'
       - '.github/workflows/git-context-cache-qualification.yml'
   push:
     branches:
@@ -29,6 +30,7 @@ on:
       - 'core/src/test/java/com/nexus/benchmark/GitContextCacheQualificationBenchmarkTest.java'
       - 'docs/developer/git-context.md'
       - 'docs/architecture/adr/BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md'
+      - 'scripts/verify-benchmark-thresholds.py'
       - '.github/workflows/git-context-cache-qualification.yml'
   workflow_dispatch:
     inputs:
@@ -67,6 +69,7 @@ jobs:
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
@@ -161,6 +164,7 @@ jobs:
           print('recommendation=', decision['recommendation'])
           print('git-context-cache-qualification=PASS')
           PY
+          python3 scripts/verify-benchmark-thresholds.py git target/git-context-cache-qualification.json
 
       - name: Verify qualification report (Windows)
         if: runner.os == 'Windows'
@@ -215,6 +219,8 @@ jobs:
           Write-Host "persistent-cache-candidate=$($report.decision.persistentCacheCandidate)"
           Write-Host "recommendation=$($report.decision.recommendation)"
           Write-Host 'git-context-cache-qualification=PASS'
+          python scripts/verify-benchmark-thresholds.py git $path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Retain qualification report
         if: always()

@@ -41,6 +41,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
@@ -130,13 +131,15 @@ jobs:
       - name: Run hermetic scale benchmark
         if: steps.changes.outputs.measure == 'true'
         shell: bash
+        env:
+          BENCHMARK_PROFILE: ${{ steps.profile.outputs.value }}
         run: |
           chmod +x ./mvnw
           ./mvnw -B -pl core \
             -Dtest=ScaleRegressionBenchmarkTest,GraphScaleRegressionBenchmarkTest,FederatedContextBudgetScaleBenchmarkTest,NativeContextDiscoveryBudgetBenchmarkTest \
             -Djunit.jupiter.execution.timeout.test.method.default=20m \
             -Dnexus.scale.benchmark.enabled=true \
-            -Dnexus.scale.benchmark.profile=${{ steps.profile.outputs.value }} \
+            -Dnexus.scale.benchmark.profile="$BENCHMARK_PROFILE" \
             -Dnexus.scale.benchmark.output=target/scale-benchmark.json \
             -Dnexus.graph.scale.benchmark.output=target/graph-scale-benchmark.json \
             -Dnexus.federated.scale.benchmark.output=target/federated-budget-scale-benchmark.json \
@@ -159,9 +162,11 @@ jobs:
       - name: Benchmark PR base SQLite storage on the same runner
         if: steps.changes.outputs.measure == 'true' && github.event_name == 'pull_request'
         shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          BASE_SHA="$PR_BASE_SHA"
           PROTOCOL_FILE="config/scale-benchmark-protocol"
           BENCHMARK_HARNESS="core/src/test/java/com/nexus/benchmark/ScaleRegressionBenchmarkTest.java"
           CANDIDATE_REPORT="$RUNNER_TEMP/scale-benchmark-candidate.json"

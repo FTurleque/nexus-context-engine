@@ -1,0 +1,65 @@
+name: Indexing Heap Benchmark
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/indexing-heap-benchmark.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexing-heap-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  benchmark:
+    name: Indexing heap peak benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+101.0.LTS'
+
+      - name: Qualify the threshold script
+        shell: bash
+        run: python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'
+
+      - name: Run indexing heap peak benchmark
+        shell: bash
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B -pl core \
+            -Dtest=IndexingHeapPeakBenchmarkTest \
+            -Dnexus.scale.benchmark.enabled=true \
+            -Dnexus.scale.benchmark.profile=ci \
+            -Dnexus.indexing.heap.benchmark.output=target/indexing-heap-benchmark.json \
+            test
+
+      - name: Verify indexing heap thresholds
+        shell: bash
+        run: python3 scripts/verify-benchmark-thresholds.py heap target/indexing-heap-benchmark.json
+
+      - name: Retain indexing heap report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-indexing-heap-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          retention-days: 90
+          if-no-files-found: warn
+          path: target/indexing-heap-benchmark.json

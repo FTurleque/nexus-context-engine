@@ -1,0 +1,13 @@
+# Fixture paths.
+name: fixture
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/windows/**'
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - run: echo ok
