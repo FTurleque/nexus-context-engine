@@ -36,7 +36,7 @@ interprétés comme des scalaires multilignes.
 
 Une quote non fermée masque la valeur jusqu’à la fin de la ligne courante.
 Le scanner ne traverse jamais une ligne pour chercher sa fermeture. LF, CRLF
-et CR sont conservés à l’identique. La redaction est déterministe et idempotente.
+et CR sont conservés à l’identique. La redaction est déterministe et idempotente : redigée une seconde fois, un texte déjà redigé est rendu à l’identique, sans refus (`SensitiveContentRedactorIdempotenceTest`, qui rejoue chaque cas de la sonde en LF et en CRLF et des contenus générés).
 Les noms composites sont parcourus linéairement, sans répétition regex récursive.
 Une valeur dépassant 4 096 caractères (1 024 pour la partie utilisateur d’une
 URL, 255 pour le corps d’un jeton à préfixe, compté après le préfixe `proj-` ou
@@ -99,7 +99,8 @@ Les références renvoient aux méthodes et aux tests ; les numéros de ligne ci
 | [Existant vérifié] | Un index Lucene n'est « présent » que si la donnée de commit `nexus.redaction.policy` égale `POLICY_VERSION` ; sinon l'indexation force une reconstruction complète. | `LuceneSearchIndex.isPresent`, `hasCurrentRedactionPolicy` ; `ProjectIndexingService` (`!searchIndex.isPresent(projectId)` force `fullRebuild`) ; `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` |
 | [Existant vérifié] | Les migrations `V011`, `V018`, `V019`, `V020`, `V021` et `V022` incrémentent `generation` de tous les projets et les repassent en `NOT_INDEXED` (`last_indexed_at = NULL`) ; le registre `projects` est conservé. | `core/src/main/resources/db/migration/V011__invalidate_secret_format_indexes.sql:6-21` ; `V018__invalidate_sk_token_bound_indexes.sql:6-15` ; `V019__invalidate_token_context_bound_indexes.sql:6-15` ; `V020__invalidate_composite_name_indexes.sql:6-15` ; `V021__invalidate_private_key_marker_indexes.sql:7-16` ; `V022__invalidate_end_begin_same_line_indexes.sql:6-15` ; `SchemaMigratorSkTokenBoundUpgradeTest`, `SchemaMigratorTokenContextBoundUpgradeTest`, `SchemaMigratorCompositeNameUpgradeTest`, `SchemaMigratorPrivateKeyMarkerUpgradeTest`, `SchemaMigratorEndBeginSameLineUpgradeTest` |
 | [Existant vérifié] | Le profil sémantique est `content-v` + `CONTENT_PROFILE_VERSION` (10) + `;redactionPolicy=` + `POLICY_VERSION` + bornes d'embedding ; un changement de `POLICY_VERSION` modifie donc le profil même sans toucher `CONTENT_PROFILE_VERSION`. | `SemanticIndexingService.java:27`, `:170-175` |
-| [Existant vérifié] | `SemanticIndexingService.vectorize` redige chaque document une fois (`redactOnce`) puis part de ce texte pour l'embedding et l'extrait. | `SemanticIndexingService.vectorize`, `redactOnce` |
+| [Existant vérifié] | `SemanticIndexingService.vectorize` obtient le texte sûr de chaque document par `SearchDocument.safeContent()` (une fois par document) puis part de ce texte pour l'embedding et l'extrait. | `SemanticIndexingService.vectorize`, `redactOnce` ; `SemanticIndexingServiceTest#embedsAndExcerptsRedactedTextForEveryMarkKind` |
+| [Existant vérifié] | `IndexDocumentPublisher` redige le contenu de chaque fichier une fois, par `SensitiveContentRedactor.redactMarked`, et publie un `SearchDocument` porteur d'un `RedactedText` marqué de `POLICY_VERSION`. `RedactedText` n'a aucun constructeur public ni fabrique hors du redacteur. Les sessions lexicale et sémantique réutilisent un contenu marqué à la version courante et redigent tout autre contenu (brut, ou marqué sous une autre version). | `core/src/main/java/com/nexus/security/RedactedText.java` ; `RedactedTextTest` ; `LuceneSearchIndexTest#doesNotRedactAgainContentMarkedAtTheCurrentPolicyButRedactsOtherMarks` ; `ProjectIndexingBatchingTest#publishesEveryDocumentRedactedOnceAndMarkedAtTheCurrentPolicy` |
 
 ### Vues
 
@@ -115,15 +116,15 @@ sequenceDiagram
 
     loop chaque fichier scanné à publier
         Pub->>Pub: analyzeScannedFile puis updates.add (index structurel)
-        Pub->>Red: redact(contenu) via redactedOrNull
+        Pub->>Red: redactMarked(contenu) via redactedOrNull
         alt valeur sensible trop longue (OversizedSecretException)
             Red-->>Pub: refus du contenu entier
             Pub->>Rep: diagnostic INDEX_REDACTION_LIMIT (chemin relatif, sans valeur)
             Note over Pub: chemin ajouté à excludedPaths, aucun SearchDocument créé
         else contenu redigé
             Red-->>Pub: texte avec [REDACTED]
-            Pub->>Lex: document dans le lot (redaction rejouée par toLuceneDocument)
-            Pub->>Sem: document dans le lot (redactOnce avant embedding)
+            Pub->>Lex: document marqué dans le lot (texte réutilisé tel quel par la session)
+            Pub->>Sem: document marqué dans le lot (texte réutilisé tel quel avant embedding)
         end
     end
     Pub->>Lex: removeStaleDocuments (applyChanges avec excludedPaths)
@@ -131,9 +132,11 @@ sequenceDiagram
     Note over Pub,Rep: le projet reste READY, les autres fichiers restent recherchables
 ```
 
-Le fichier fautif n'entre ni dans le lot lexical ni dans le lot sémantique et son éventuelle ancienne version en est retirée ; les autres fichiers sont indexés normalement. Il reste dans l'index structurel. Les index lexical et sémantique rejouent la redaction sur un texte déjà redigé : c'est la seconde barrière volontaire décrite dans [semantic-search.md](semantic-search.md).
+Le fichier fautif n'entre ni dans le lot lexical ni dans le lot sémantique et son éventuelle ancienne version en est retirée ; les autres fichiers sont indexés normalement. Il reste dans l'index structurel. Les sessions lexicale et sémantique ne rejouent pas la redaction sur ce texte, marqué comme redigé à la version courante ; la barrière reste en place pour tout contenu non marqué ou marqué sous une autre version, qu'elles redigent avant indexation (voir [semantic-search.md](semantic-search.md)).
 
 Exigences : `secret-redaction › Une valeur sensible trop longue n'exclut que son fichier`, `secret-redaction › Chaque document est redigé une fois avant l'embedding`.
+
+Exigences ajoutées par `audit-1116-s5-frontieres-coeur-api-index` (spec en attente de fusion dans `openspec/specs/`) : `secret-redaction › La redaction est idempotente` (« Corpus de la sonde de redaction », « Contenus générés »), `› Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés` (« Contenu marqué par le pipeline », « Contenu non marqué », « Contenu non marqué que la redaction refuse ») et le scénario modifié « Document redigé par le pipeline ». Les tests réels de chaque scénario sont dans la traçabilité du changement (`openspec/changes/audit-1116-s5-frontieres-coeur-api-index/design.md`, section « Traçabilité ») ; les lignes de [openspec-traceability.md](openspec-traceability.md) seront ajoutées à la synchronisation des specs, la matrice refusant une ligne sans scénario dans `openspec/specs/`.
 
 Vue Organigramme — Dans quel ordre `redact` refuse-t-il ou masque-t-il, et que font les appelants d'un refus ? (existant)
 
@@ -250,7 +253,7 @@ Exigences : `secret-redaction › Un changement de politique invalide les index 
 ### Écarts et limites
 
 - [Écart] 1 — Index lexical d'une ancienne politique : le code invalide et reconstruit (`LuceneSearchIndex.isPresent`, `ProjectIndexingService`). `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` prouve qu'une donnée de commit `nexus.redaction.policy` absente ou différente de `POLICY_VERSION` est rejetée ; aucun test n'enchaîne ce rejet et la reconstruction complète dans `ProjectIndexingService`. Scénario partiellement prouvé.
-- [Écart] 2 — « redigé une seule fois ». Vrai à l'intérieur de `SemanticIndexingService` (`redactOnce`), mais sur le chemin d'indexation le texte a déjà été redigé par `IndexDocumentPublisher` (`redactedOrNull`) et l'est encore par `LuceneSearchIndex` (`toLuceneDocument`). Aucun test ne compte les appels à `redact` ; la tâche archivée 8.1 prouvait ce point par une commande (`git grep -c`), pas par un test.
+- [Écart] 2 — « redigé une seule fois ». Levé pour le chemin de production par `audit-1116-s5-frontieres-coeur-api-index` : `IndexDocumentPublisher` redige et marque, les sessions réutilisent. Aucun compteur d'appels n'est ajouté au redacteur (une commodité de test dans l'API de production) ; la preuve est structurelle : un test vérifie que le pipeline ne publie que des documents marqués à la version courante, et un autre qu'une session ne redige pas de nouveau un contenu marqué courant (texte forgé laissé intact), contrairement à un contenu brut ou marqué sous une autre version.
 - [Écart] 3 — Profil `content-vN`. L'exigence demande d'incrémenter le profil sémantique à chaque changement de politique ; le profil inclut déjà `redactionPolicy=<POLICY_VERSION>` (`SemanticIndexingService.java:170-175`), donc il change de toute façon. L'incrément manuel de `CONTENT_PROFILE_VERSION` (règle de `.claude/rules/search-and-redaction.md`) n'est vérifié par aucun test ; seuls les contrats de documentation épinglent `secret-redaction-v11` et `content-v10` (`scripts/release/test-operational-doc-contracts.sh:242-256`).
 - [Écart] 4 — Le motif « chaque modification de redaction s'accompagne d'une migration » est une règle de processus : aucun test ne détecte une évolution de `SensitiveContentRedactor` sans nouvelle migration (preuve manquante).
 - Limites vérifiées : les 19 formats de la spec sont les 19 cas `auditFormat` de la sonde de 35 cas ; `SecretRedactionProbeTest#probeHasThirtyFiveCasesIncludingTheNineteenAuditFormats` affirme 35, 19 et 2 limites connues. Les valeurs `secret-redaction-v5`, `secret-redaction-v6`, `secret-redaction-v7`, `secret-redaction-v8` et `secret-redaction-v9`, `secret-redaction-v10` (scénarios de migration) et `secret-redaction-v11` (courante) correspondent à `SchemaMigratorSecretFormatUpgradeTest`, `SchemaMigratorSkTokenBoundUpgradeTest`, `SchemaMigratorTokenContextBoundUpgradeTest`, `SchemaMigratorCompositeNameUpgradeTest`, `SchemaMigratorPrivateKeyMarkerUpgradeTest`, `SchemaMigratorEndBeginSameLineUpgradeTest` et à `POLICY_VERSION`. Aucun écart sur ces trois points.

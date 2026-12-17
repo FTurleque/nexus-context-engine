@@ -182,6 +182,8 @@ flowchart TD
     idxsvc["index.service (orchestration de l'indexation)"]
     idx["index (modèle, ports, SearchDocument, SemanticIndexing)"]
     scan["index.scan"]
+    lock["index.lock (verrou de projet, jauge de capacité)"]
+    rules["scan.rules (ProjectIgnoreMatcher)"]
     srch["search"]
     cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger)"]
     rank["ranking"]
@@ -197,8 +199,11 @@ flowchart TD
     app --> sem
     idxsvc --> idx
     idxsvc --> scan
+    idxsvc --> lock
     idxsvc --> srch
     scan --> idx
+    scan --> rules
+    lock --> idx
     sem --> idx
     sem --> srch
     srch --> idx
@@ -213,7 +218,8 @@ flowchart TD
     ctx --> ctxs
     ctxs --> ctxm
     ctxs --> cand
-    idx --> cfg
+    ctxs --> rules
+    lock --> cfg
 ```
 
-`index` ne dépend ni de `search` ni de `context`, `ranking` et `context.source.*` ne dépendent pas des packages qui les orchestrent, et `search.semantic` ne construit pas son adaptateur Ollama : `NexusApplicationFactory` le fait. Détail des règles : [architecture-implementation.md](../../developer/architecture-implementation.md#frontières-vérifiées-du-cœur).
+`index` ne dépend ni de `search` ni de `context` et ne porte ni verrou ni exécuteur de tâches (`index.lock`, `index.service`) ; la politique d'exclusion `ProjectIgnoreMatcher` est dans `scan.rules`, que `index.scan` et les sources d'instructions et de skills partagent sans que `context.source.*` référence `index.scan` ; `ranking` et `context.source.*` ne dépendent pas des packages qui les orchestrent, et `search.semantic` ne construit pas son adaptateur Ollama : `NexusApplicationFactory` le fait. Détail des règles : [architecture-implementation.md](../../developer/architecture-implementation.md#frontières-vérifiées-du-cœur).
