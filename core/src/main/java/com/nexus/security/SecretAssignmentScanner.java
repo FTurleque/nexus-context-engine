@@ -17,6 +17,12 @@ import java.util.List;
 final class SecretAssignmentScanner {
     private static final int MAX_SECRET_CHARS = 4096;
     private static final String REDACTED = "[REDACTED]";
+    private static final String KEY = "key";
+    private static final String ACCESS = "access";
+    private static final String SECRET = "secret";
+    private static final String TOKEN = "token";
+    private static final String AUTH = "auth";
+    private static final String PASSWORD = "password";
     /**
      * Composants de clé sensibles, mot par mot. Chaque jointure entre deux mots accepte rien, {@code _}
      * ou {@code -} ({@code api_key}, {@code apikey}, {@code api-key}). {@code account_key} et
@@ -24,10 +30,10 @@ final class SecretAssignmentScanner {
      * {@code SharedAccessKey=}).
      */
     private static final String[][] COMPONENT_WORDS = {
-        {"api", "key"}, {"access", "token"}, {"auth", "token"}, {"client", "secret"},
-        {"secret", "access", "key"}, {"shared", "access", "key"}, {"access", "key"}, {"account", "key"},
-        {"private", "key"}, {"secret", "key"}, {"pgpassword"}, {"password"}, {"passwd"}, {"pwd"}, {"pass"},
-        {"secret"}, {"token"}, {"auth"}, {"credentials"}, {"authorization"}};
+        {"api", KEY}, {ACCESS, TOKEN}, {AUTH, TOKEN}, {"client", SECRET},
+        {SECRET, ACCESS, KEY}, {"shared", ACCESS, KEY}, {ACCESS, KEY}, {"account", KEY},
+        {"private", KEY}, {SECRET, KEY}, {"pgpassword"}, {PASSWORD}, {"passwd"}, {"pwd"}, {"pass"},
+        {SECRET}, {TOKEN}, {AUTH}, {"credentials"}, {"authorization"}};
     /**
      * Les composants développés en minuscules. Un composant est compris comme segment entier d'une clé
      * délimité par {@code _ . -}, pour ne pas viser {@code tokenizer}, {@code author} ou
@@ -210,7 +216,7 @@ final class SecretAssignmentScanner {
             blankOverflow = false;
             char first = text.charAt(cursor);
             boolean quoted = isQuote(first);
-            if (!quoted && !keyCharacter(first) || cursor > 0 && identifierCharacter(text.charAt(cursor - 1))) {
+            if (!startsKey(cursor, first, quoted)) {
                 next = cursor + 1;
                 return -1;
             }
@@ -226,19 +232,27 @@ final class SecretAssignmentScanner {
             }
             int afterKey = quoted ? end + 1 : end;
             next = Math.max(cursor + 1, afterKey);
-            boolean sensitiveKey = end > begin && isSensitive(begin, end);
-            int value;
-            if (!quoted) {
-                value = unquotedKeyValueStart(begin, end, sensitiveKey);
-            } else {
-                value = sensitiveKey ? quotedKeyValueStart(cursor, afterKey) : -1;
-            }
-            if (value >= 0 && blankOverflow) {
+            int value = valueStart(cursor, quoted, begin, end);
+            if (value < 0) return -1;
+            if (blankOverflow) {
                 // Une forme reconnue séparée de sa clé par plus de MAX_BLANKS blancs : refuser le contenu
                 // plutôt que laisser la valeur en clair.
                 throw new OversizedSecretException();
             }
-            return value < 0 ? -1 : acceptValue(quoted, begin, value);
+            return acceptValue(quoted, begin, value);
+        }
+
+        /** Vrai quand {@code cursor} peut commencer une clé : quote ou caractère de clé, hors milieu d'identifiant. */
+        private boolean startsKey(int cursor, char first, boolean quoted) {
+            if (!quoted && !keyCharacter(first)) return false;
+            return cursor == 0 || !identifierCharacter(text.charAt(cursor - 1));
+        }
+
+        /** Début de la valeur de la clé {@code [begin, end)}, ou {@code -1}. */
+        private int valueStart(int cursor, boolean quoted, int begin, int end) {
+            boolean sensitiveKey = end > begin && isSensitive(begin, end);
+            if (!quoted) return unquotedKeyValueStart(begin, end, sensitiveKey);
+            return sensitiveKey ? quotedKeyValueStart(cursor, end + 1) : -1;
         }
 
         /**
@@ -307,7 +321,7 @@ final class SecretAssignmentScanner {
                     && (text.charAt(separator) == ':' || text.charAt(separator) == '=')) {
                 return skipHorizontal(text, separator + 1);
             }
-            if (sensitiveKey && end - begin == "password".length() && asciiEquals(begin, "password")) {
+            if (sensitiveKey && end - begin == PASSWORD.length() && asciiEquals(begin, PASSWORD)) {
                 return sqlLiteral(end);
             }
             if (end - begin == "PasswordAuthentication".length() && asciiEquals(begin, "PasswordAuthentication")) {
@@ -415,13 +429,17 @@ final class SecretAssignmentScanner {
                 } else if (depth == 0 && (c == ',' || c == ')')) {
                     return index;
                 } else {
-                    if (c == '(') depth++;
-                    else if (c == ')') depth--;
+                    depth += nesting(c);
                     index++;
                 }
             }
             requireWindowNotExceeded(index, limit);
             return index < 0 || index >= limit ? -1 : index;
+        }
+
+        private static int nesting(char c) {
+            if (c == '(') return 1;
+            return c == ')' ? -1 : 0;
         }
 
         /**
