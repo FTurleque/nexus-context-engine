@@ -65,8 +65,10 @@ public final class SensitiveContentRedactor {
      * {@code hooks.slack.com/services/} (barres obliques éventuellement échappées en JSON), pour les
      * caractères d'un identifiant, de barre oblique et de barre oblique inverse ; l'hôte reste visible.
      */
-    private static final String SLACK_WEBHOOK_PATH = "(?<=hooks\\.slack\\.com\\\\?/services\\\\?/)"
-            + "[A-Za-z0-9_/\\\\-]{1," + MAX_SECRET_CHARS + "}+";
+    private static final String SLACK_WEBHOOK_PREFIX = "(?<=hooks\\.slack\\.com\\\\?/services\\\\?/)";
+    private static final String SLACK_WEBHOOK_CHAR = "[A-Za-z0-9_/\\\\-]";
+    private static final String SLACK_WEBHOOK_PATH = SLACK_WEBHOOK_PREFIX + SLACK_WEBHOOK_CHAR
+            + "{1," + MAX_SECRET_CHARS + "}+";
     /** Quantificateur d'un corps de jeton un caractère au-delà de sa borne de masquage (255). */
     private static final String ABOVE_TOKEN_BOUND = "{256}";
     /** Corps d'un jeton d'accès Google {@code ya29.} : le point en fait partie ({@code ya29.c.…}). */
@@ -196,7 +198,9 @@ public final class SensitiveContentRedactor {
             Pattern.compile("\\b(?:gh[pousr]_|github_pat_|hf_|(?:sk|rk)_(?:live|test)_)\\w" + ABOVE_TOKEN_BOUND),
             Pattern.compile(notAfterDashToken() + "sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
             Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
-            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + ABOVE_TOKEN_BOUND));
+            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            // Un chemin de webhook de plus de MAX_SECRET_CHARS caractères serait tronqué : refus du contenu.
+            Pattern.compile(SLACK_WEBHOOK_PREFIX + SLACK_WEBHOOK_CHAR + "{" + (MAX_SECRET_CHARS + 1) + "}"));
 
     private SensitiveContentRedactor() {
     }

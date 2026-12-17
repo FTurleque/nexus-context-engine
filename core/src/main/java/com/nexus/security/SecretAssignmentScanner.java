@@ -43,8 +43,6 @@ final class SecretAssignmentScanner {
     private static final int MAX_BLANKS = 32;
     /** Résultat de {@code literalArgumentEnd} pour un littéral non refermé. */
     private static final int UNCLOSED_LITERAL = -2;
-    /** Longueur maximale d'un premier argument non littéral de {@code PasswordAuthentication}. */
-    private static final int MAX_FIRST_ARGUMENT = 256;
 
     private SecretAssignmentScanner() { }
 
@@ -186,6 +184,8 @@ final class SecretAssignmentScanner {
         private char reexaminedQuote;
         /** Position à examiner ensuite, mise à jour par {@link #examine(int)}. */
         private int next;
+        /** Vrai quand une suite de blancs de la forme examinée dépasse {@code MAX_BLANKS}. */
+        private boolean blankOverflow;
 
         Scan(String text) {
             this.text = text;
@@ -207,6 +207,7 @@ final class SecretAssignmentScanner {
          * fixant {@code next} à la position suivante.
          */
         private int examine(int cursor) {
+            blankOverflow = false;
             char first = text.charAt(cursor);
             boolean quoted = isQuote(first);
             if (!quoted && !keyCharacter(first) || cursor > 0 && identifierCharacter(text.charAt(cursor - 1))) {
@@ -232,7 +233,23 @@ final class SecretAssignmentScanner {
             } else {
                 value = sensitiveKey ? quotedKeyValueStart(cursor, afterKey) : -1;
             }
+            if (value >= 0 && blankOverflow) {
+                // Une forme reconnue séparée de sa clé par plus de MAX_BLANKS blancs : refuser le contenu
+                // plutôt que laisser la valeur en clair.
+                throw new OversizedSecretException();
+            }
             return value < 0 ? -1 : acceptValue(quoted, begin, value);
+        }
+
+        /**
+         * Suite de blancs d'une forme reconnue, sans plafond : une suite de plus de {@code MAX_BLANKS}
+         * blancs est signalée par {@code blankOverflow}, qui fait refuser la forme si elle se confirme.
+         */
+        private int structuralBlanks(int from) {
+            int end = from;
+            while (end < text.length() && horizontal(text.charAt(end))) end++;
+            if (end - from > MAX_BLANKS) blankOverflow = true;
+            return end;
         }
 
         /** Valeur trouvée : vide (chaîne refermée juste après la clé) ou à masquer. */
@@ -285,7 +302,7 @@ final class SecretAssignmentScanner {
 
         /** Valeur après une clé non citée : {@code :} ou {@code =}, ou littéral SQL après un mot-clé. */
         private int unquotedKeyValueStart(int begin, int end, boolean sensitiveKey) {
-            int separator = skipHorizontal(text, end);
+            int separator = structuralBlanks(end);
             if (sensitiveKey && separator < text.length()
                     && (text.charAt(separator) == ':' || text.charAt(separator) == '=')) {
                 return skipHorizontal(text, separator + 1);
@@ -297,7 +314,7 @@ final class SecretAssignmentScanner {
                 return passwordAuthenticationSecret(end);
             }
             if (end - begin == "identified".length() && asciiEquals(begin, "identified")) {
-                int by = skipHorizontal(text, end);
+                int by = structuralBlanks(end);
                 if (by > end && asciiEquals(by, "by")) return sqlLiteral(by + 2);
             }
             return -1;
@@ -309,16 +326,16 @@ final class SecretAssignmentScanner {
          * {@code put}, {@code setProperty} ou {@code setenv} dont la clé est le premier argument.
          */
         private int quotedKeyValueStart(int quotePosition, int afterKey) {
-            int separator = skipHorizontal(text, afterKey);
+            int separator = structuralBlanks(afterKey);
             if (separator >= text.length()) return -1;
             char c = text.charAt(separator);
             if (c == ':' || c == '=') return skipHorizontal(text, separator + 1);
             if (c == ']' && quotePosition > 0 && text.charAt(quotePosition - 1) == '[') {
-                int equals = skipHorizontal(text, separator + 1);
+                int equals = structuralBlanks(separator + 1);
                 return equals < text.length() && text.charAt(equals) == '=' ? skipHorizontal(text, equals + 1) : -1;
             }
             if (c == ',' && isSecretCall(quotePosition)) {
-                return quoteAt(skipHorizontal(text, separator + 1));
+                return quoteAt(structuralBlanks(separator + 1));
             }
             return -1;
         }
@@ -331,8 +348,9 @@ final class SecretAssignmentScanner {
         /** Vrai quand la quote est le premier argument de {@code put(}, {@code setProperty(} ou {@code setenv(}. */
         private boolean isSecretCall(int quotePosition) {
             int index = quotePosition - 1;
-            while (index >= 0 && horizontal(text.charAt(index)) && quotePosition - index <= MAX_BLANKS) index--;
+            while (index >= 0 && horizontal(text.charAt(index))) index--;
             if (index < 0 || text.charAt(index) != '(') return false;
+            if (quotePosition - index - 1 > MAX_BLANKS) blankOverflow = true;
             int nameEnd = index;
             int nameStart = nameEnd;
             while (nameStart > 0 && nameEnd - nameStart <= MAX_CALL_NAME && asciiLetter(text.charAt(nameStart - 1))) {
@@ -350,20 +368,20 @@ final class SecretAssignmentScanner {
         /**
          * Mot de passe littéral de {@code new PasswordAuthentication(utilisateur, "…".toCharArray())} :
          * second argument, quand c'est un littéral cité, derrière un premier argument littéral ou un
-         * identifiant d'au plus 256 caractères ({@code MAX_FIRST_ARGUMENT}).
+         * identifiant d'au plus {@code MAX_SECRET_CHARS} caractères (au-delà, le contenu est refusé).
          */
         private int passwordAuthenticationSecret(int afterName) {
-            int open = skipHorizontal(text, afterName);
+            int open = structuralBlanks(afterName);
             if (open >= text.length() || text.charAt(open) != '(') return -1;
-            int argument = skipHorizontal(text, open + 1);
+            int argument = structuralBlanks(open + 1);
             if (argument >= text.length()) return -1;
             int end = literalArgumentEnd(argument);
             if (end == UNCLOSED_LITERAL) return -1;
             if (end < 0) end = firstArgumentEnd(argument);
             if (end < 0) return -1;
-            int comma = skipHorizontal(text, end);
+            int comma = structuralBlanks(end);
             if (comma >= text.length() || text.charAt(comma) != ',') return -1;
-            return quoteAt(skipHorizontal(text, comma + 1));
+            return quoteAt(structuralBlanks(comma + 1));
         }
 
         /**
@@ -375,17 +393,18 @@ final class SecretAssignmentScanner {
             if (!isQuote(first)) return -1;
             int end = quotedEnd(text, argument, first);
             if (end >= text.length() || text.charAt(end) != first) return UNCLOSED_LITERAL;
-            int comma = skipHorizontal(text, end + 1);
+            int comma = structuralBlanks(end + 1);
             return comma < text.length() && text.charAt(comma) == ',' ? comma : -1;
         }
 
         /**
          * Fin d'un premier argument non littéral, appels imbriqués et littéraux compris, ou {@code -1} :
-         * la virgule de premier niveau doit se trouver dans les {@code MAX_FIRST_ARGUMENT} caractères
-         * de la ligne ; un littéral cité se referme dans cette même fenêtre.
+         * la virgule de premier niveau doit se trouver sur la ligne, dans les {@code MAX_SECRET_CHARS}
+         * caractères de l'argument ; un littéral cité se referme dans cette même fenêtre. Un argument
+         * plus long est refusé ({@link OversizedSecretException}), jamais laissé en clair.
          */
         private int firstArgumentEnd(int from) {
-            int limit = Math.min(text.length(), from + MAX_FIRST_ARGUMENT);
+            int limit = Math.min(text.length(), from + MAX_SECRET_CHARS + 1);
             int depth = 0;
             int index = from;
             while (index >= 0 && index < limit) {
@@ -401,15 +420,25 @@ final class SecretAssignmentScanner {
                     index++;
                 }
             }
-            return index < 0 ? -1 : index;
+            requireWindowNotExceeded(index, limit);
+            return index < 0 || index >= limit ? -1 : index;
         }
 
-        /** Position après le littéral qui commence en {@code index} dans la fenêtre {@code limit}, ou {@code -1}. */
+        /**
+         * Position après le littéral qui commence en {@code index} dans la fenêtre {@code limit}, ou
+         * {@code -1} ; le littéral qui dépasse la fenêtre fait refuser le contenu.
+         */
         private int afterLiteral(int index, int limit) {
             char quote = text.charAt(index);
             int close = index + 1;
             while (close < limit && text.charAt(close) != quote && !newline(text.charAt(close))) close++;
+            requireWindowNotExceeded(close, limit);
             return close < limit && text.charAt(close) == quote ? close + 1 : -1;
+        }
+
+        /** Refuse le contenu quand la fenêtre de {@code MAX_SECRET_CHARS + 1} caractères est épuisée avant la fin du texte. */
+        private void requireWindowNotExceeded(int index, int limit) {
+            if (index >= limit && limit < text.length()) throw new OversizedSecretException();
         }
 
         /** Littéral entre apostrophes séparé de {@code from} par au moins un blanc, ou {@code -1}. */

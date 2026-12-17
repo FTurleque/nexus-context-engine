@@ -1520,6 +1520,39 @@ class SensitiveContentRedactorTest {
         assertEquals("https://hooks.slack.com/docs", SensitiveContentRedactor.redact("https://hooks.slack.com/docs"));
     }
 
+    @Test
+    void slackWebhookPathIsBoundedAtTheSecretLimit() {
+        String host = "https://hooks.slack" + ".com/services/";
+        assertEquals("u " + host + "[REDACTED] end",
+                SensitiveContentRedactor.redact("u " + host + syntheticAlphanumeric(4096) + " end"));
+        String above = "u " + host + syntheticAlphanumeric(4097) + " end";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+    }
+
+    @Test
+    void passwordAuthenticationFirstArgumentIsBoundedAtTheSecretLimit() {
+        String within = "new PasswordAuthentication(" + "a".repeat(4000) + ", \"FAKEpaLimit\")";
+        assertEquals("new PasswordAuthentication(" + "a".repeat(4000) + ", \"[REDACTED]\")",
+                SensitiveContentRedactor.redact(within));
+        String above = "new PasswordAuthentication(" + "a".repeat(4097) + ", \"FAKEpaLimit\")";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+        String aboveLiteral = "new PasswordAuthentication(f(\"" + "a".repeat(4097) + "\"), \"FAKEpaLimit\")";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(aboveLiteral));
+    }
+
+    @Test
+    void blanksBeforeTheValueOfAKnownFormAreBoundedAtThirtyTwo() {
+        assertEquals("map.put(\"password\"," + " ".repeat(32) + "\"[REDACTED]\")",
+                SensitiveContentRedactor.redact("map.put(\"password\"," + " ".repeat(32) + "\"FAKEpw32\")"));
+        String above = "map.put(\"password\"," + " ".repeat(33) + "\"FAKEpw33\")";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+        String aboveBefore = "map.put(" + " ".repeat(33) + "\"password\", \"FAKEpw34\")";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(aboveBefore));
+        // Sans valeur reconnue, les blancs ne provoquent aucun refus.
+        String noValue = "password" + " ".repeat(40) + "texte";
+        assertEquals(noValue, SensitiveContentRedactor.redact(noValue));
+    }
+
     private static String puttyKey(String newline, boolean withMac) {
         String[] lines = {"PuTTY-User-Key-File-3: ssh-rsa", "Encryption: none", "Comment: fixture",
                 "Public-Lines: 1", "AAAAB3NzaC1yc2E", "Private-Lines: 1", "FAKEputtyPrivateBody0123"};
