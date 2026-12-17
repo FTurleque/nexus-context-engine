@@ -1,0 +1,15 @@
+# Fixture négative : notation à crochets de steps.
+name: fixture
+on:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "x=1" >> "$GITHUB_OUTPUT"
+      - name: Use
+        shell: bash
+        run: |
+          echo "${{ steps['s'].outputs.x }}"
