@@ -176,10 +176,11 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(Files.exists(corpus.resolve("core/src/test")));
 
         Files.delete(root.resolve("docs/developer/mcp.md"));
+        Path secondTarget = temporaryDirectory.resolve("corpus-full-2");
         IllegalStateException rejected = assertThrows(
                 IllegalStateException.class,
                 () -> RealSemanticBenchmarkCorpus.materialize(
-                        RealSemanticBenchmarkCorpus.Kind.FULL, root, temporaryDirectory.resolve("corpus-full-2")));
+                        RealSemanticBenchmarkCorpus.Kind.FULL, root, secondTarget));
         assertTrue(rejected.getMessage().contains("docs/developer/mcp.md"));
     }
 
