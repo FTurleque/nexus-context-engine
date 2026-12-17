@@ -1,20 +1,18 @@
 package com.nexus.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.api.InternalErrorLoggingTest.LogCapture;
-import com.nexus.application.NexusApplication;
-import com.nexus.project.ProjectDescriptor;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.QuarkusTestProfile;
-import io.quarkus.test.junit.TestProfile;
-import jakarta.enterprise.inject.Alternative;
-import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
+import io.restassured.http.ContentType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.LogRecord;
 
@@ -24,92 +22,61 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Bout en bout : une 500 produite par le conteneur Quarkus atteint le journal de l'application,
- * avec l'identifiant renvoyé au client (capacité OpenSpec {@code operational-logging}).
+ * Bout en bout : une 500 produite dans le conteneur Quarkus atteint le journal de l'application, avec
+ * l'identifiant renvoyé au client (capacité OpenSpec {@code operational-logging}). La panne est réelle :
+ * la racine d'un projet enregistré disparaît avant son indexation. Le test ne change pas la configuration
+ * Quarkus (pas de profil) : un second démarrage de l'application dans la JVM de test perd le pilote JDBC
+ * SQLite (« No suitable driver »).
  */
 @QuarkusTest
-@TestProfile(InternalErrorLoggingQuarkusTest.FailingServiceProfile.class)
 class InternalErrorLoggingQuarkusTest {
 
-    private static final String PRIVATE_PATH = "C:\\private\\workspace\\secret.txt";
+    @TempDir
+    Path temporaryDirectory;
 
     @Test
-    void internalStateFailureReachesTheQuarkusLogWithTheReturnedCorrelationId() {
+    void anInternalFailureReachesTheQuarkusLogWithTheReturnedCorrelationId() throws Exception {
+        Path root = Files.createDirectories(temporaryDirectory.resolve("vanishing-" + UUID.randomUUID()));
+        Files.writeString(root.resolve("README.md"), "# disparait\n");
+        String projectId = given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("rootPath", root.toString(), "name", "vanishing-" + UUID.randomUUID()))
+                .when()
+                .post("/api/v1/projects")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
+        Files.delete(root.resolve("README.md"));
+        Files.delete(root);
+
         try (LogCapture capture = LogCapture.attach("com.nexus.application.InternalFailureTrace")) {
             String body = given()
                     .when()
-                    .get("/api/v1/projects")
+                    .post("/api/v1/projects/{id}/index", projectId)
                     .then()
                     .statusCode(500)
                     .extract()
                     .asString();
 
-            assertReturnedIdentifierIsLogged(capture, body, "internal_state_error");
+            JsonNode json = parse(body);
+            assertEquals("io_error", json.path("error").asText());
+            String correlationId = InternalErrorLoggingTest.correlationId(json);
+            assertFalse(body.contains(temporaryDirectory.toString()), body);
+            assertFalse(body.contains("stackTrace"), body);
+            List<LogRecord> records = capture.records();
+            assertEquals(1, records.size());
+            assertTrue(records.getFirst().getMessage().contains(correlationId));
+            assertTrue(records.getFirst().getMessage().contains("io_error"));
+            assertTrue(records.getFirst().getThrown() instanceof IOException);
         }
     }
 
-    @Test
-    void ioFailureReachesTheQuarkusLogWithTheReturnedCorrelationId() {
-        try (LogCapture capture = LogCapture.attach("com.nexus.application.InternalFailureTrace")) {
-            String body = given()
-                    .when()
-                    .post("/api/v1/projects/{id}/index", UUID.randomUUID())
-                    .then()
-                    .statusCode(500)
-                    .extract()
-                    .asString();
-
-            assertReturnedIdentifierIsLogged(capture, body, "io_error");
-        }
-    }
-
-    private static void assertReturnedIdentifierIsLogged(LogCapture capture, String body, String code) {
-        String correlationId = InternalErrorLoggingTest.correlationId(parse(body));
-        assertFalse(body.contains(PRIVATE_PATH));
-        assertFalse(body.contains("stackTrace"));
-        List<LogRecord> records = capture.records();
-        assertEquals(1, records.size());
-        LogRecord record = records.getFirst();
-        assertTrue(record.getMessage().contains(correlationId));
-        assertTrue(record.getMessage().contains(code));
-        assertTrue(record.getThrown().getMessage().contains(PRIVATE_PATH));
-    }
-
-    private static com.fasterxml.jackson.databind.JsonNode parse(String body) {
+    private static JsonNode parse(String body) {
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(body);
+            return new ObjectMapper().readTree(body);
         } catch (IOException exception) {
             throw new IllegalStateException(exception);
-        }
-    }
-
-    public static final class FailingServiceProfile implements QuarkusTestProfile {
-        @Override
-        public Set<Class<?>> getEnabledAlternatives() {
-            return Set.of(FailingApiService.class);
-        }
-    }
-
-    /** Service de test dont les lectures échouent ; actif uniquement avec {@link FailingServiceProfile} ; singleton, donc sans mandataire
-     * (le service de base n'a pas de constructeur sans argument). */
-    @Alternative
-    @Singleton
-    public static class FailingApiService extends NexusApiApplicationService {
-
-        @Inject
-        public FailingApiService(MeterRegistry meterRegistry) {
-            super(meterRegistry);
-        }
-
-        @Override
-        public List<ProjectDescriptor> listProjects() {
-            throw new IllegalStateException(PRIVATE_PATH);
-        }
-
-        @Override
-        public NexusApplication.IndexOperation index(UUID projectId, boolean rebuild, boolean deepJava)
-                throws IOException {
-            throw new IOException(PRIVATE_PATH);
         }
     }
 }

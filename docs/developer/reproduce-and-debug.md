@@ -84,7 +84,7 @@ Le driver SQLite charge une bibliothèque native. Le warning ne bloque pas actue
 No SLF4J providers were found
 ```
 
-NEXUS n'a pas encore choisi de backend de logging. SLF4J utilise donc une implémentation NOP pour les dépendances concernées.
+Ce message ne doit plus apparaître avec la CLI ni avec le serveur MCP : leurs JAR embarquent le fournisseur `slf4j-jdk14`, qui transmet les messages SLF4J de JGit et du SDK MCP à `java.util.logging`, donc sur stderr avec les autres journaux. Le niveau se règle par `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`) ; `JDK_JAVA_OPTIONS=-Djava.util.logging.config.file=<fichier>` reste possible et `NEXUS_LOG_LEVEL`, s'il est posé, règle ensuite le niveau racine. Côté REST, Quarkus fournit son propre fournisseur SLF4J et se règle par `quarkus.log.level`. Voir [OpenSpec operational-logging](#openspec-operational-logging).
 
 ### Lucene Vector API
 
@@ -595,6 +595,10 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 - **[Existant vérifié]** `IndexingHeapPeakBenchmarkTest` porte la même propriété `nexus.scale.benchmark.enabled` mais n'a volontairement aucun workflow : c'est un relevé manuel du pic de heap d'un rebuild complet, décrit dans [indexing-pipeline.md](indexing-pipeline.md#reproduire-les-mesures). Il n'est pas compté parmi les treize classes ci-dessus.
 - **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:215-231` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 219-223), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:230-231`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
 
+**Découpage d'un fichier en fenêtres de contexte** (exigence `Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut`)
+
+- **[Existant vérifié]** `ContextFragmentFactory#queryRanges`, `#queryTerms` et `#mergeRanges` n'avaient aucune ligne couverte (audit du 16/11/2026, rapports Windows de `7ec5c5dc`) : aucun test de `core/src/test/java/com/nexus/context/` n'utilisait de fichier au-dessus du seuil plein. `ContextFragmentFactoryFileWindowsTest` les exécute avec des fichiers générés (comportement : [context-building.md](context-building.md#openspec-context-file-fragments)). La couverture relevée dans `core/target/site/jacoco/jacoco.xml` et l'échec du test « Fenêtres contiguës » sous la mutation `last.endLine() + 1` → `last.endLine()` sont consignés dans la section « Preuves » de `openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/tasks.md`.
+
 ### Vues
 
 Vue organigramme (non UML) — quel lanceur exécute les cinq tests opt-in nommés par la spec, et sous quelle condition (existant) :
@@ -650,3 +654,112 @@ Un test crée tous ses fichiers sous le `@TempDir` que JUnit nettoie, y compris 
 ### Écarts et limites
 
 - **[Limite]** Aucun contrôle automatique n'empêche un nouveau test de créer un fichier à côté du `@TempDir` ; la propriété repose sur la revue et sur le `git grep` ci-dessus.
+
+## OpenSpec operational-logging
+
+Spec : [`openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/operational-logging/spec.md`](../../openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/operational-logging/spec.md) (déplacée sous `openspec/specs/operational-logging/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+
+Cette section dit ce que NEXUS journalise côté serveur pour qu'un opérateur diagnostique une erreur interne REST ou MCP ou une disponibilité dégradée sans que la réponse publique expose un détail interne, et comment se règlent les journaux de la CLI et du serveur MCP.
+
+### Comportement vérifié
+
+- **[Existant vérifié]** `InternalFailureTrace.log(niveau, code, exception)` tire un `UUID.randomUUID()` par erreur, écrit `Erreur interne NEXUS <code> [<identifiant>]` avec l'exception (message et pile) dans le `System.Logger` de `com.nexus.application.InternalFailureTrace`, et rend l'identifiant. REST et MCP l'appellent ; aucun ne réimplémente le format (`core/src/main/java/com/nexus/application/InternalFailureTrace.java`).
+- **[Existant vérifié]** REST : `IOExceptionMapper` (500 `io_error`) et la seule branche 500 d'`IllegalStateExceptionMapper` (500 `internal_state_error`) journalisent au niveau `ERROR` et renvoient `correlationId` dans le corps (`adapters/rest-quarkus/src/main/java/com/nexus/api/IOExceptionMapper.java:17`, `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java:39`). `ErrorResponse` porte un troisième composant `correlationId`, omis du JSON quand il est nul (`adapters/rest-quarkus/src/main/java/com/nexus/api/ApiModels.java:49`). Les conflits 409 et les 400 gardent leur corps et ne journalisent rien comme erreur interne.
+- **[Existant vérifié]** MCP : le catch générique de chaque outil appelle `toolError`, qui journalise toute exception sauf `IllegalArgumentException` (`WARNING` pour une `IllegalStateException`, `ERROR` sinon) et ajoute `correlationId` à `nexus_tool_error` ; le repli `serialization_error` de `textResult` journalise la `JsonProcessingException` et compose son JSON avec l'identifiant, sans Jackson (`adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:238`, `:250`, `:271`). Le message public reste celui de `safeMessage`.
+- **[Existant vérifié]** Disponibilité : `NexusApplication.readiness()` journalise en `WARNING`, avec l'identifiant du projet et l'exception, l'échec de `searchIndex.isPresent` avant de déclarer l'index absent ; l'instantané ne change pas (`core/src/main/java/com/nexus/application/NexusApplication.java:304`). `NexusReadinessCheck.call()` journalise l'exception de la sonde en `WARNING` ; la donnée `error` de la sonde reste le nom simple de la classe (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusReadinessCheck.java:40`).
+- **[Existant vérifié]** `LogLevelConfiguration.apply(environnement)` lit `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente), règle le niveau du logger racine `java.util.logging` et de ses gestionnaires console (stderr), et rend un avertissement en français pour une valeur inconnue (niveau par défaut conservé). Elle est appelée en première instruction de `NexusCli.main` et `NexusMcpServer.main`, par `NexusConfiguration.applyLogLevelFromEnvironment()`, seule lecture de l'environnement du processus du cœur (`core/src/main/java/com/nexus/config/LogLevelConfiguration.java`, `core/src/main/java/com/nexus/application/NexusConfiguration.java:76`, `core/src/main/java/com/nexus/cli/NexusCli.java:42`, `adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpServer.java:33`).
+- **[Existant vérifié]** Le fournisseur SLF4J `org.slf4j:slf4j-jdk14` (version `slf4j.version` du `pom.xml` racine, alignée sur `slf4j-api`) transmet les messages SLF4J de JGit et du SDK MCP à `java.util.logging`, donc au même gestionnaire console que `System.Logger`. Il est `optional` dans `core` pour entrer dans le JAR ombré `cli` sans devenir transitif vers REST (où Quarkus fournit `slf4j-jboss-logmanager`), et direct dans `adapters/mcp-java` (`pom.xml:51`, `core/pom.xml:55`, `adapters/mcp-java/pom.xml:49`).
+
+### Vues
+
+Vue UML de séquence — que devient une erreur interne REST ou MCP (cible livrée) ?
+
+```mermaid
+sequenceDiagram
+    participant C as Client REST ou MCP
+    participant A as Mapper REST ou NexusMcpTools
+    participant T as InternalFailureTrace
+    participant L as System.Logger
+    C->>A: requête ou appel d'outil
+    A->>A: exception levée par le cœur
+    alt IllegalArgumentException (400 REST, argument MCP)
+        A-->>C: erreur publique sans identifiant, sans journal d'erreur
+    else conflit de cycle de vie reconnu (REST)
+        A-->>C: 409 inchangé, sans journal d'erreur
+    else IllegalStateException (MCP)
+        A->>T: log(WARNING, "nexus_tool_error", e)
+        T->>L: enregistrement avec identifiant et pile
+        T-->>A: correlationId
+        A-->>C: nexus_tool_error, message public, correlationId
+    else autre exception (500 REST, MCP, sérialisation)
+        A->>T: log(ERROR, code, e)
+        T->>L: enregistrement avec identifiant et pile
+        T-->>A: correlationId
+        A-->>C: code, message public inchangé, correlationId
+    end
+```
+
+Vue de composants — qui journalise quoi, et où vont les enregistrements :
+
+```mermaid
+flowchart LR
+    subgraph REST["adapters/rest-quarkus (Quarkus)"]
+        IOM["IOExceptionMapper"]
+        ISM["IllegalStateExceptionMapper (branche 500)"]
+        RC["NexusReadinessCheck"]
+    end
+    subgraph MCP["adapters/mcp-java (JAR ombré)"]
+        TOOLS["NexusMcpTools (catch générique, repli de sérialisation)"]
+        MSRV["NexusMcpServer.main"]
+    end
+    subgraph CORE["core (JAR ombré cli)"]
+        APP["NexusApplication.readiness()"]
+        CLI["NexusCli.main"]
+        TRACE["InternalFailureTrace"]
+        LVL["LogLevelConfiguration"]
+    end
+    SLF["Dépendances SLF4J (SDK MCP, JGit)"] --> BRIDGE["slf4j-jdk14"]
+    IOM --> TRACE
+    ISM --> TRACE
+    TOOLS --> TRACE
+    APP --> SL["System.Logger"]
+    RC --> SL
+    TRACE --> SL
+    BRIDGE --> JUL
+    CLI --> LVL
+    MSRV --> LVL
+    LVL --> JUL["java.util.logging : niveau racine et ConsoleHandler sur stderr"]
+    SL --> JUL
+    SL -. "sous Quarkus" .-> JBOSS["JBoss LogManager : journal Quarkus"]
+```
+
+Le trait pointillé est vérifié par `InternalErrorLoggingQuarkusTest` : une 500 produite dans le conteneur Quarkus atteint le logger de `InternalFailureTrace`.
+
+Organigramme — la sonde de disponibilité :
+
+```mermaid
+flowchart TD
+    A["readiness() : pour chaque projet READY"] --> B{"searchIndex.isPresent lève IOException ou RuntimeException ?"}
+    B -- non --> C["présence rendue telle quelle ; absent = dégradé, sans journal"]
+    B -- oui --> D["LOGGER WARNING : identifiant du projet + exception"]
+    D --> E["index considéré absent : instantané dégradé (inchangé)"]
+    F["NexusReadinessCheck.call()"] --> G{"readiness() lève RuntimeException ?"}
+    G -- oui --> H["LOGGER WARNING : exception ; sonde DOWN (donnée error inchangée)"]
+    G -- non --> I["sonde construite comme avant"]
+```
+
+Exigences : `operational-logging › Une erreur interne REST est journalisée avec un identifiant renvoyé au client`, `› Une erreur interne d'outil MCP est journalisée avec un identifiant renvoyé au client`, `› Une disponibilité dégradée journalise sa cause`, `› Les messages SLF4J des dépendances atteignent le journal de la CLI et du serveur MCP`, `› Le niveau de journalisation de la CLI et du serveur MCP se règle par une variable documentée`, `› Les journaux de la CLI et du serveur MCP ne s'écrivent pas sur stdout`.
+
+### Retrouver une erreur dans le journal
+
+Une réponse REST 500 ou un résultat d'erreur MCP qui porte `correlationId` correspond à un enregistrement `Erreur interne NEXUS <code> [<correlationId>]` du journal de l'opérateur, avec l'exception d'origine et sa pile : stderr de la CLI ou du processus MCP, journal Quarkus (sortie du conteneur Docker) pour REST. Chercher l'identifiant dans ce journal, sans autre information du client. L'identifiant est tiré au hasard à chaque erreur : deux erreurs identiques ont deux identifiants.
+
+### Écarts et limites
+
+- **[Décision]** Le fournisseur SLF4J retenu est `slf4j-jdk14` et non `slf4j-jdk-platform-logging`, que la conception citait : ce dernier (`SLF4JSystemLoggerFinder`) fait l'inverse, il envoie `System.Logger` vers SLF4J, et ne remplace donc pas l'implémentation NOP (l'essai l'a montré : l'avertissement « No SLF4J providers were found » persistait). `slf4j-jdk14` est un fournisseur `SLF4JServiceProvider` vers `java.util.logging`, cible par défaut de `System.Logger`.
+- **[Limite]** Le message d'exception écrit dans le journal n'est pas redigé : il peut contenir un chemin absolu local. Le journal reste local à l'opérateur (stderr, journal Quarkus) ; dans Docker, la sortie du conteneur peut atteindre un collecteur. Question ouverte du design : passer le message par `SensitiveContentRedactor`.
+- **[Limite]** La sonde de disponibilité journalise un avertissement par projet et par appel tant que l'index reste illisible ; aucune limitation par changement d'état.
+- **[Limite]** La donnée `error` de la sonde de management reste le nom simple de la classe de l'exception ; le listener de management est loopback par défaut.
+- **[Limite]** Côté REST, le niveau se règle par `quarkus.log.level` ou `QUARKUS_LOG_LEVEL` ; `NEXUS_LOG_LEVEL` ne s'y applique pas. Les journaux JSON (`quarkus-logging-json`) sont décrits dans [la documentation Docker](../user/docker-installation.md#journaux), non ajoutés.
+- **[Limite]** Un `-Djava.util.logging.config.file` explicite reste lu par la JVM ; `NEXUS_LOG_LEVEL`, s'il est posé, règle ensuite le niveau racine et celui des gestionnaires console.
+- **[Limite]** Les exécutions réelles du JAR CLI de la distribution (`context` sur un projet Git indexé sans avertissement SLF4J) ne sont couvertes que par `scripts/self-smoke.ps1` et le test de processus `NexusCliLogLevelProcessTest` (classpath de test, pas JAR ombré).
