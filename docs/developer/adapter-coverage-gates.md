@@ -52,22 +52,27 @@ Chaque module exécute deux `jacoco:check` : `jacoco-check`, hérité du `pom.xm
 
 | Module | Exécution | Minimum lignes | Minimum branches |
 |---|---|---:|---:|
-| core | `jacoco-check-core` | 84 % | 69 % |
-| REST | `jacoco-check-rest` | 87 % | 75 % |
-| MCP | `jacoco-check-mcp` | 86 % | 75 % |
+| core | `jacoco-check-core` | 85 % | 71 % |
+| REST | `jacoco-check-rest` | 88 % | 75 % |
+| MCP | `jacoco-check-mcp` | 88 % | 76 % |
 | assistant-clients | `jacoco-check-assistant-clients` | 92 % | 84 % |
 
 ### Niveau paquet et classe
 
-Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement ou sur un importeur de code intelligence ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
+Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement, sur un importeur de code intelligence ou sur l'un des cinq paquets du cœur métier ci-dessous ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
-| core | `PACKAGE` | `com.nexus.security` | 87 % | 82 % |
+| core | `PACKAGE` | `com.nexus.security` | 90 % | 84 % |
+| core | `PACKAGE` | `com.nexus.persistence.sqlite` | 87 % | 78 % |
+| core | `PACKAGE` | `com.nexus.search.lucene` | 82 % | 67 % |
+| core | `PACKAGE` | `com.nexus.context` | 91 % | 78 % |
+| core | `PACKAGE` | `com.nexus.cli` | 74 % | 55 % |
+| core | `PACKAGE` | `com.nexus.application` | 82 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 80 % | 60 % |
-| REST | `PACKAGE` | `com.nexus.api` | 87 % | 75 % |
+| REST | `PACKAGE` | `com.nexus.api` | 88 % | 75 % |
 | core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
 | core | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 74 % | 68 % |
@@ -94,26 +99,31 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesure du reactor complet au commit `f8a27f89` : Linux dans l'artefact `nexus-ci-evidence` de NEXUS CI, Windows sur `./mvnw -B -ntp clean install` ; ligne `com.nexus.security` remesurée avec la politique `secret-redaction-v9`, Linux dans l'artefact `nexus-ci-evidence` du commit `c83c04ca`.
+Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean install`, tous les `jacoco.csv` lus). **Mesure partielle** : aucun relevé Linux n'existe pour ce commit. Les colonnes Linux reprennent le relevé Linux de l'artefact `nexus-ci-evidence` du commit `f8a27f89` pour les cibles dont le code et les dénominateurs n'ont pas changé depuis (`com.nexus.index.jdt`, `com.nexus.index.minos`, `com.nexus.index.scip`, `assistant-clients`), et la valeur Windows pour toutes les autres, faute de mieux. Les cibles recopiées sont : `core` `BUNDLE`, `com.nexus.security` (dont le dénominateur est passé de 700 à 792 lignes depuis `f8a27f89`), `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, les trois règles `CLASS` du core, et tout `rest-quarkus` et `mcp-java`. Le relevé Linux de ce commit remplace ces cellules dès que le job `Linux reactor Maven build` a produit l'artefact `nexus-ci-evidence-<sha>` ; le contrôle `coverage_floors.py --platform linux` du job signale alors toute cellule éloignée de plus de 3 points.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
-| `core` | `BUNDLE` | — | 9 635 / 11 099 (86,81 %) | 3 336 / 4 639 (71,91 %) | 9 643 / 11 099 (86,88 %) | 3 324 / 4 639 (71,65 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 625 / 700 (89,29 %) | 438 / 514 (85,21 %) | 636 / 700 (90,86 %) | 435 / 514 (84,63 %) |
+| `core` | `BUNDLE` | — | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 731 / 792 (92,30 %) | 540 / 622 (86,82 %) | 731 / 792 (92,30 %) | 540 / 622 (86,82 %) |
+| `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) |
+| `core` | `PACKAGE` | `com.nexus.search.lucene` | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) |
+| `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) |
+| `core` | `PACKAGE` | `com.nexus.application` | 300 / 356 (84,27 %) | 62 / 100 (62,00 %) | 300 / 356 (84,27 %) | 62 / 100 (62,00 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 387 / 468 (82,69 %) | 167 / 261 (63,98 %) | 386 / 468 (82,48 %) | 164 / 261 (62,84 %) |
 | `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |
 | `core` | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) |
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) |
-| `rest-quarkus` | `BUNDLE` | — | 488 / 544 (89,71 %) | 241 / 311 (77,49 %) | 488 / 544 (89,71 %) | 241 / 311 (77,49 %) |
-| `rest-quarkus` | `PACKAGE` | `com.nexus.api` | 488 / 544 (89,71 %) | 241 / 311 (77,49 %) | 488 / 544 (89,71 %) | 241 / 311 (77,49 %) |
+| `rest-quarkus` | `BUNDLE` | — | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
+| `rest-quarkus` | `PACKAGE` | `com.nexus.api` | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
 | `rest-quarkus` | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 69 / 82 (84,15 %) | 6 / 10 (60,00 %) | 69 / 82 (84,15 %) | 6 / 10 (60,00 %) |
 | `rest-quarkus` | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) |
-| `mcp-java` | `BUNDLE` | — | 297 / 336 (88,39 %) | 85 / 109 (77,98 %) | 297 / 336 (88,39 %) | 85 / 109 (77,98 %) |
+| `mcp-java` | `BUNDLE` | — | 314 / 347 (90,49 %) | 89 / 113 (78,76 %) | 314 / 347 (90,49 %) | 89 / 113 (78,76 %) |
 | `assistant-clients` | `BUNDLE` | — | 121 / 128 (94,53 %) | 77 / 89 (86,52 %) | 121 / 128 (94,53 %) | 79 / 89 (88,76 %) |
 
-`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`).
+`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) : sous Linux, `com.nexus.security` mesurait 1,6 point de lignes de moins que sous Windows au commit `f8a27f89` ; le plancher de lignes de ce paquet (90 %) est dérivé de la seule mesure Windows et doit être revérifié sur le relevé Linux.
 
 Un `./mvnw -B clean install` échoue si l'un des planchers n'est plus respecté.
 
