@@ -2,8 +2,10 @@ name: Test order and coverage floor proof
 
 # Deux contrôles hors des checks obligatoires de main (capacités OpenSpec adapter-contract-tests et
 # coverage-gates) :
-# - random-order : tests des modules REST et MCP en ordre aléatoire de classes et de méthodes, avec une
-#   graine publiée (input `seed` de workflow_dispatch, sinon l'identifiant du run) pour rejouer un échec ;
+# - random-order : tests du module MCP en ordre aléatoire de classes et de méthodes, avec une graine
+#   publiée (input `seed` de workflow_dispatch, sinon l'identifiant du run) pour rejouer un échec. Le module
+#   REST en est exclu : sa suite a des dépendances d'ordre préexistantes (état global partagé), à isoler
+#   dans un change séparé avant de l'ajouter (tâche 7.4 de audit-1116-s2-couverture-et-erreurs-tracees) ;
 # - class-floor-proof : rejoue la preuve qu'une règle JaCoCo de niveau classe fait échouer le build
 #   (scripts/release/prove-class-floor-regression.sh).
 # Documentation : docs/developer/adapter-coverage-gates.md et docs/developer/ci-and-supply-chain.md.
@@ -34,7 +36,7 @@ concurrency:
 
 jobs:
   random-order:
-    name: REST and MCP tests in random order
+    name: MCP tests in random order
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -69,12 +71,12 @@ jobs:
       - name: Build and install the parent POM and the core without running their tests
         run: ./mvnw -B -ntp -pl core -am install -DskipTests -Djacoco.skip=true
 
-      - name: Run REST and MCP tests in random class and method order
+      - name: Run MCP tests in random class and method order
         shell: bash
         run: |
           set -euo pipefail
           echo "Random order seed: $NEXUS_ORDER_SEED"
-          ./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java verify -Djacoco.skip=true \
+          ./mvnw -B -ntp -pl adapters/mcp-java verify -Djacoco.skip=true \
             '-Djunit.jupiter.testclass.order.default=org.junit.jupiter.api.ClassOrderer$Random' \
             '-Djunit.jupiter.testmethod.order.default=org.junit.jupiter.api.MethodOrderer$Random' \
             "-Djunit.jupiter.execution.order.random.seed=$NEXUS_ORDER_SEED"
@@ -87,7 +89,6 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
           path: |
-            adapters/rest-quarkus/target/surefire-reports
             adapters/mcp-java/target/surefire-reports
 
   class-floor-proof:

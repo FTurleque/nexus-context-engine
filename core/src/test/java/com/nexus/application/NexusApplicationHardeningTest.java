@@ -91,7 +91,7 @@ class NexusApplicationHardeningTest {
 
             assertTrue(snapshot.degraded());
             assertFalse(snapshot.allProjectsReady());
-            assertTrue(capture.records().stream().noneMatch(record -> record.getThrown() != null));
+            assertTrue(capture.records().stream().noneMatch(entry -> entry.getThrown() != null));
             assertTrue(capture.records().isEmpty());
         }
     }

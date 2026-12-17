@@ -52,10 +52,10 @@ class NexusMcpToolErrorLoggingTest {
             String correlationId = correlationId(body);
             assertPublicBody(result);
 
-            LogRecord record = onlyRecord(capture);
-            assertEquals(Level.SEVERE, record.getLevel());
-            assertTrue(record.getMessage().contains(correlationId));
-            assertSame(failure, record.getThrown());
+            LogRecord entry = onlyRecord(capture);
+            assertEquals(Level.SEVERE, entry.getLevel());
+            assertTrue(entry.getMessage().contains(correlationId));
+            assertSame(failure, entry.getThrown());
         }
     }
 
@@ -74,10 +74,10 @@ class NexusMcpToolErrorLoggingTest {
             String correlationId = correlationId(body);
             assertPublicBody(result);
 
-            LogRecord record = onlyRecord(capture);
-            assertEquals(Level.WARNING, record.getLevel());
-            assertTrue(record.getMessage().contains(correlationId));
-            assertSame(failure, record.getThrown());
+            LogRecord entry = onlyRecord(capture);
+            assertEquals(Level.WARNING, entry.getLevel());
+            assertTrue(entry.getMessage().contains(correlationId));
+            assertSame(failure, entry.getThrown());
         }
     }
 
@@ -110,10 +110,10 @@ class NexusMcpToolErrorLoggingTest {
             String correlationId = correlationId(body);
             assertPublicBody(result);
 
-            LogRecord record = onlyRecord(capture);
-            assertEquals(Level.SEVERE, record.getLevel());
-            assertTrue(record.getMessage().contains(correlationId));
-            assertSame(failure, record.getThrown());
+            LogRecord entry = onlyRecord(capture);
+            assertEquals(Level.SEVERE, entry.getLevel());
+            assertTrue(entry.getMessage().contains(correlationId));
+            assertSame(failure, entry.getThrown());
         }
     }
 

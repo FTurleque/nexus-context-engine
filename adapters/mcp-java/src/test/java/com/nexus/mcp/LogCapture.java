@@ -20,18 +20,20 @@ final class LogCapture implements AutoCloseable {
         this.previousLevel = logger.getLevel();
         this.handler = new Handler() {
             @Override
-            public void publish(LogRecord record) {
+            public void publish(LogRecord entry) {
                 synchronized (records) {
-                    records.add(record);
+                    records.add(entry);
                 }
             }
 
             @Override
             public void flush() {
+                // rien à vider : les enregistrements sont conservés en mémoire
             }
 
             @Override
             public void close() {
+                // aucune ressource à libérer : la capture se retire par LogCapture#close
             }
         };
         this.handler.setLevel(Level.ALL);

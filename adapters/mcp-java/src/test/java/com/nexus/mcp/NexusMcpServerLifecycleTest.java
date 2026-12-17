@@ -11,7 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,18 +76,19 @@ class NexusMcpServerLifecycleTest {
         Process process = builder.start();
         List<String> stdout = new CopyOnWriteArrayList<>();
         List<String> stderr = new CopyOnWriteArrayList<>();
-        Thread outReader = reader(process.getInputStream(), stdout);
-        Thread errReader = reader(process.getErrorStream(), stderr);
+        BlockingQueue<String> stdoutArrivals = new LinkedBlockingQueue<>();
+        Thread outReader = reader(process.getInputStream(), stdout, stdoutArrivals);
+        Thread errReader = reader(process.getErrorStream(), stderr, null);
         try {
             var input = process.getOutputStream();
             send(input, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
                     + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
                     + "\"clientInfo\":{\"name\":\"lifecycle-test\",\"version\":\"1\"}}}");
-            awaitResponse(stdout, 1);
+            awaitResponse(stdout, stdoutArrivals, 1);
             send(input, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
             send(input, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{"
                     + "\"name\":\"list_projects\",\"arguments\":{}}}");
-            awaitResponse(stdout, 2);
+            awaitResponse(stdout, stdoutArrivals, 2);
             input.close();
             boolean exited = process.waitFor(15, TimeUnit.SECONDS);
             if (!exited) {
@@ -120,12 +123,15 @@ class NexusMcpServerLifecycleTest {
         input.flush();
     }
 
-    private static Thread reader(java.io.InputStream stream, List<String> lines) {
+    private static Thread reader(java.io.InputStream stream, List<String> lines, BlockingQueue<String> arrivals) {
         Thread thread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     lines.add(line);
+                    if (arrivals != null) {
+                        arrivals.add(line);
+                    }
                 }
             } catch (java.io.IOException ignored) {
                 // flux fermé avec le processus
@@ -136,16 +142,17 @@ class NexusMcpServerLifecycleTest {
         return thread;
     }
 
-    private static void awaitResponse(List<String> stdout, int id) throws Exception {
+    /** Attend la réponse JSON-RPC {@code id} en bloquant sur la file des lignes reçues, jusqu'à 30 secondes. */
+    private static void awaitResponse(List<String> stdout, BlockingQueue<String> arrivals, int id) throws Exception {
         ObjectMapper json = new ObjectMapper();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        while (System.nanoTime() < deadline) {
-            for (String line : new ArrayList<>(stdout)) {
-                if (json.readTree(line).path("id").asInt(-1) == id) {
-                    return;
-                }
+        long remaining = deadline - System.nanoTime();
+        while (remaining > 0) {
+            String line = arrivals.poll(remaining, TimeUnit.NANOSECONDS);
+            if (line != null && json.readTree(line).path("id").asInt(-1) == id) {
+                return;
             }
-            Thread.sleep(50);
+            remaining = deadline - System.nanoTime();
         }
         throw new AssertionError("Pas de réponse JSON-RPC " + id + " : " + stdout);
     }

@@ -30,7 +30,9 @@ public final class NexusMcpServer {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         // Première instruction : NEXUS_LOG_LEVEL règle les journaux, qui restent sur stderr (stdout = JSON-RPC).
-        NexusConfiguration.applyLogLevelFromEnvironment().ifPresent(System.err::println);
+        // Un niveau inconnu est signalé par le journal lui-même, au niveau par défaut (WARNING), donc sur stderr.
+        NexusConfiguration.applyLogLevelFromEnvironment()
+                .ifPresent(warning -> LOGGER.log(System.Logger.Level.WARNING, warning));
         NexusApplication application = NexusApplication.createLongLived(NexusConfiguration.pathsFromEnvironment());
         NexusMcpTools tools = new NexusMcpTools(application, new ObjectMapper());
         List<McpServerFeatures.SyncToolSpecification> specifications = tools.specifications();

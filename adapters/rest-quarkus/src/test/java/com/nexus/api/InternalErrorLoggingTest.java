@@ -42,10 +42,10 @@ class InternalErrorLoggingTest {
             assertEquals("io_error", body.get("error").asText());
             String correlationId = correlationId(body);
 
-            LogRecord record = onlyRecord(capture);
-            assertEquals(Level.SEVERE, record.getLevel());
-            assertTrue(record.getMessage().contains(correlationId));
-            assertSame(failure, record.getThrown());
+            LogRecord entry = onlyRecord(capture);
+            assertEquals(Level.SEVERE, entry.getLevel());
+            assertTrue(entry.getMessage().contains(correlationId));
+            assertSame(failure, entry.getThrown());
         }
     }
 
@@ -60,10 +60,10 @@ class InternalErrorLoggingTest {
             assertEquals("internal_state_error", body.get("error").asText());
             String correlationId = correlationId(body);
 
-            LogRecord record = onlyRecord(capture);
-            assertEquals(Level.SEVERE, record.getLevel());
-            assertTrue(record.getMessage().contains(correlationId));
-            assertSame(failure, record.getThrown());
+            LogRecord entry = onlyRecord(capture);
+            assertEquals(Level.SEVERE, entry.getLevel());
+            assertTrue(entry.getMessage().contains(correlationId));
+            assertSame(failure, entry.getThrown());
         }
     }
 
@@ -153,18 +153,20 @@ class InternalErrorLoggingTest {
             this.previousLevel = logger.getLevel();
             this.handler = new Handler() {
                 @Override
-                public void publish(LogRecord record) {
+                public void publish(LogRecord entry) {
                     synchronized (records) {
-                        records.add(record);
+                        records.add(entry);
                     }
                 }
 
                 @Override
                 public void flush() {
+                    // rien à vider : les enregistrements sont conservés en mémoire
                 }
 
                 @Override
                 public void close() {
+                    // aucune ressource à libérer : la capture se retire par LogCapture#close
                 }
             };
             this.handler.setLevel(Level.ALL);
