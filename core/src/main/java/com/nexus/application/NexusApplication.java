@@ -51,6 +51,8 @@ import java.util.UUID;
  */
 public final class NexusApplication implements AutoCloseable {
 
+    private static final System.Logger LOGGER = System.getLogger(NexusApplication.class.getName());
+
     private final ProjectRepository projectRepository;
     private final IndexRepository indexRepository;
     private final ProjectRegistry projectRegistry;
@@ -299,6 +301,11 @@ public final class NexusApplication implements AutoCloseable {
                     try {
                         return searchIndex.isPresent(project.id());
                     } catch (IOException | RuntimeException failure) {
+                        LOGGER.log(
+                                System.Logger.Level.WARNING,
+                                "Index dérivé indisponible pour le projet " + project.id()
+                                        + " : disponibilité dégradée",
+                                failure);
                         return false;
                     }
                 });

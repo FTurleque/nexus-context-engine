@@ -13,6 +13,8 @@ import org.eclipse.microprofile.health.Readiness;
 @ApplicationScoped
 public class NexusReadinessCheck implements HealthCheck {
 
+    private static final System.Logger LOGGER = System.getLogger(NexusReadinessCheck.class.getName());
+
     @Inject
     NexusApiApplicationService service;
 
@@ -35,6 +37,7 @@ public class NexusReadinessCheck implements HealthCheck {
             }
             return response.build();
         } catch (RuntimeException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Sonde de disponibilité NEXUS en échec", exception);
             return HealthCheckResponse.named("nexus-context-engine")
                     .down()
                     .withData("error", exception.getClass().getSimpleName())
