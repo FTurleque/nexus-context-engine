@@ -39,10 +39,11 @@ class DisabledSemanticSearchIndexTest {
     @Test
     void refusesToOpenASessionAsACompositionDefect() {
         SemanticSearchIndex disabled = SemanticSearchIndex.disabled();
+        UUID projectId = UUID.randomUUID();
 
-        assertThrows(IllegalStateException.class, () -> disabled.openSession(UUID.randomUUID(), PROVENANCE, true));
+        assertThrows(IllegalStateException.class, () -> disabled.openSession(projectId, PROVENANCE, true));
         NullPointerException missingProvenance = assertThrows(NullPointerException.class,
-                () -> disabled.openSession(UUID.randomUUID(), null, false));
+                () -> disabled.openSession(projectId, null, false));
         assertTrue(missingProvenance.getMessage().contains("provenance"));
     }
 

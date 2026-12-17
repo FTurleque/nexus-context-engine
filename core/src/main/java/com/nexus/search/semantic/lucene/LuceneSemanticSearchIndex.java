@@ -286,6 +286,44 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
                 throw failure;
             }
         }
+
+        private void publishRecovery(Path indexRoot, Path recoveryGeneration) throws IOException {
+            Path temporaryPointer = indexRoot.resolve("current-generation-" + UUID.randomUUID() + ".tmp");
+            PrivateStoragePolicy.ensurePrivateFile(paths, temporaryPointer);
+            try {
+                Files.writeString(temporaryPointer, recoveryGeneration.getFileName().toString(), StandardCharsets.UTF_8,
+                        StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+                Files.move(temporaryPointer, indexRoot.resolve("current-generation"),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporaryPointer);
+            }
+        }
+
+        private void cleanupStaleRecoveryGenerations(Path indexRoot, Path activeGeneration) {
+            FileTime cutoff = FileTime.from(Instant.now().minus(RECOVERY_GENERATION_RETENTION));
+            try {
+                cleanupRecoveryGenerations(indexRoot, activeGeneration, cutoff);
+            } catch (IOException cleanupFailure) {
+                LOGGER.log(
+                        System.Logger.Level.DEBUG,
+                        "Impossible de nettoyer immédiatement les anciennes générations Lucene sémantiques",
+                        cleanupFailure);
+            }
+        }
+
+        private Document toLuceneDocument(SemanticVectorDocument semanticDocument) {
+            Objects.requireNonNull(semanticDocument, "semanticDocument");
+            float[] vector = semanticDocument.vector();
+            validateVector(vector);
+
+            Document document = new Document();
+            document.add(new StringField(PATH_FIELD, semanticDocument.relativePath(), Field.Store.YES));
+            document.add(new StringField(CATEGORY_FIELD, semanticDocument.category().name(), Field.Store.YES));
+            document.add(new StoredField(EXCERPT_FIELD, semanticDocument.excerpt()));
+            document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
+            return document;
+        }
     }
 
     @Override
@@ -359,31 +397,6 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
         return selected;
     }
 
-    private void publishRecovery(Path root, Path recovery) throws IOException {
-        Path temporaryPointer = root.resolve("current-generation-" + UUID.randomUUID() + ".tmp");
-        PrivateStoragePolicy.ensurePrivateFile(paths, temporaryPointer);
-        try {
-            Files.writeString(temporaryPointer, recovery.getFileName().toString(), StandardCharsets.UTF_8,
-                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
-            Files.move(temporaryPointer, root.resolve("current-generation"),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporaryPointer);
-        }
-    }
-
-    private void cleanupStaleRecoveryGenerations(Path root, Path activeGeneration) {
-        FileTime cutoff = FileTime.from(Instant.now().minus(RECOVERY_GENERATION_RETENTION));
-        try {
-            cleanupRecoveryGenerations(root, activeGeneration, cutoff);
-        } catch (IOException cleanupFailure) {
-            LOGGER.log(
-                    System.Logger.Level.DEBUG,
-                    "Impossible de nettoyer immédiatement les anciennes générations Lucene sémantiques",
-                    cleanupFailure);
-        }
-    }
-
     static void cleanupRecoveryGenerations(Path root, Path activeGeneration, FileTime cutoff) throws IOException {
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(activeGeneration, "activeGeneration");
@@ -435,19 +448,6 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
 
     private static void applyProvenance(IndexWriter writer, SemanticIndexProvenance provenance) {
         writer.setLiveCommitData(provenance.asCommitData().entrySet());
-    }
-
-    private Document toLuceneDocument(SemanticVectorDocument semanticDocument) {
-        Objects.requireNonNull(semanticDocument, "semanticDocument");
-        float[] vector = semanticDocument.vector();
-        validateVector(vector);
-
-        Document document = new Document();
-        document.add(new StringField(PATH_FIELD, semanticDocument.relativePath(), Field.Store.YES));
-        document.add(new StringField(CATEGORY_FIELD, semanticDocument.category().name(), Field.Store.YES));
-        document.add(new StoredField(EXCERPT_FIELD, semanticDocument.excerpt()));
-        document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
-        return document;
     }
 
     private void validateVector(float[] vector) {

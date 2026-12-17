@@ -125,6 +125,133 @@ public final class SemanticIndexingService implements SemanticIndexing {
         public void close() throws IOException {
             delegate.close();
         }
+
+        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents) throws IOException {
+            Objects.requireNonNull(documents, "documents");
+            if (documents.isEmpty()) {
+                return List.of();
+            }
+
+            List<String> redactedContents = new ArrayList<>(documents.size());
+            documents = redactOnce(documents, redactedContents);
+
+            List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
+            int documentIndex = 0;
+            while (documentIndex < documents.size()) {
+                int batchCapacity = Math.min(batchSize, documents.size() - documentIndex);
+                List<SearchDocument> batch = new ArrayList<>(batchCapacity);
+                List<String> texts = new ArrayList<>(batchCapacity);
+                List<String> contents = new ArrayList<>(batchCapacity);
+                int batchChars = 0;
+
+                while (documentIndex < documents.size() && batch.size() < batchSize) {
+                    SearchDocument document = documents.get(documentIndex);
+                    String content = redactedContents.get(documentIndex);
+                    String text = embeddingText(document, content);
+                    if (!batch.isEmpty() && text.length() > maxEmbeddingChars - batchChars) {
+                        break;
+                    }
+                    batch.add(document);
+                    texts.add(text);
+                    contents.add(content);
+                    batchChars += text.length();
+                    documentIndex++;
+                }
+
+                List<float[]> embedded = Objects.requireNonNull(
+                        embeddingProvider.embedAll(List.copyOf(texts)),
+                        "embedding vectors");
+                if (embedded.size() != batch.size()) {
+                    throw new IOException(
+                            "Le provider d'embeddings " + embeddingProvider.modelId()
+                                    + " a produit " + embedded.size() + " vecteur(s) pour " + batch.size() + " document(s)");
+                }
+                for (int index = 0; index < batch.size(); index++) {
+                    SearchDocument document = batch.get(index);
+                    float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
+                    validateDimensions(vector);
+                    vectors.add(new SemanticVectorDocument(
+                            document.relativePath(),
+                            document.category(),
+                            excerpt(document, contents.get(index)),
+                            vector));
+                }
+            }
+            return List.copyOf(vectors);
+        }
+
+        /**
+         * Redige chaque document une seule fois ; embedding et extrait partent de ce texte. Un document
+         * que la redaction refuse est écarté seul. Renvoie les documents retenus, alignés sur
+         * {@code redactedContents}.
+         */
+        private static List<SearchDocument> redactOnce(List<SearchDocument> documents, List<String> redactedContents) {
+            List<SearchDocument> redactable = new ArrayList<>(documents.size());
+            for (SearchDocument document : documents) {
+                try {
+                    redactedContents.add(document.safeContent());
+                    redactable.add(document);
+                } catch (OversizedSecretException exception) {
+                    LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "
+                            + document.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
+                }
+            }
+            return redactable;
+        }
+
+        private void validateDimensions(float[] vector) throws IOException {
+            if (vector.length != embeddingProvider.dimensions()) {
+                throw new IOException(
+                        "Le provider d'embeddings " + embeddingProvider.modelId()
+                                + " a produit un vecteur de dimension " + vector.length
+                                + " au lieu de " + embeddingProvider.dimensions());
+            }
+        }
+
+        private String embeddingText(SearchDocument document, String redactedContent) {
+            StringBuilder text = new StringBuilder();
+            text.append("path: ").append(document.relativePath()).append('\n');
+            text.append("language: ").append(document.language()).append('\n');
+            if (!document.symbols().isEmpty()) {
+                text.append("symbols:");
+                for (CodeSymbol symbol : document.symbols()) {
+                    text.append(' ').append(symbol.name());
+                }
+                text.append('\n');
+            }
+            int remaining = Math.max(0, maxEmbeddingChars - text.length());
+            if (remaining > 0) {
+                text.append(redactedContent, 0, safePrefixEnd(redactedContent, remaining));
+            }
+            String candidate = text.toString();
+            return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
+        }
+
+        private static String excerpt(SearchDocument document, String redactedContent) {
+            String normalized = WHITESPACE.matcher(redactedContent)
+                    .replaceAll(" ")
+                    .trim();
+            if (normalized.isEmpty()) {
+                return document.relativePath();
+            }
+            return normalized.substring(0, safePrefixEnd(normalized, DEFAULT_EXCERPT_CHARS));
+        }
+
+        /**
+         * Retourne une borne UTF-16 qui ne coupe jamais une paire surrogate. La limite
+         * publique reste exprimée en chars pour compatibilité, mais le préfixe produit
+         * reste toujours une chaîne Unicode valide.
+         */
+        private static int safePrefixEnd(String value, int maxChars) {
+            int end = Math.clamp(maxChars, 0, value.length());
+            if (end > 0
+                    && end < value.length()
+                    && Character.isHighSurrogate(value.charAt(end - 1))
+                    && Character.isLowSurrogate(value.charAt(end))) {
+                end--;
+            }
+            return end;
+        }
     }
 
     private SemanticIndexProvenance provenance(String canonicalFingerprint) {
@@ -141,130 +268,4 @@ public final class SemanticIndexingService implements SemanticIndexing {
                 + ";excerptChars=" + DEFAULT_EXCERPT_CHARS;
     }
 
-    private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents) throws IOException {
-        Objects.requireNonNull(documents, "documents");
-        if (documents.isEmpty()) {
-            return List.of();
-        }
-
-        List<String> redactedContents = new ArrayList<>(documents.size());
-        documents = redactOnce(documents, redactedContents);
-
-        List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
-        int documentIndex = 0;
-        while (documentIndex < documents.size()) {
-            int batchCapacity = Math.min(batchSize, documents.size() - documentIndex);
-            List<SearchDocument> batch = new ArrayList<>(batchCapacity);
-            List<String> texts = new ArrayList<>(batchCapacity);
-            List<String> contents = new ArrayList<>(batchCapacity);
-            int batchChars = 0;
-
-            while (documentIndex < documents.size() && batch.size() < batchSize) {
-                SearchDocument document = documents.get(documentIndex);
-                String content = redactedContents.get(documentIndex);
-                String text = embeddingText(document, content);
-                if (!batch.isEmpty() && text.length() > maxEmbeddingChars - batchChars) {
-                    break;
-                }
-                batch.add(document);
-                texts.add(text);
-                contents.add(content);
-                batchChars += text.length();
-                documentIndex++;
-            }
-
-            List<float[]> embedded = Objects.requireNonNull(
-                    embeddingProvider.embedAll(List.copyOf(texts)),
-                    "embedding vectors");
-            if (embedded.size() != batch.size()) {
-                throw new IOException(
-                        "Le provider d'embeddings " + embeddingProvider.modelId()
-                                + " a produit " + embedded.size() + " vecteur(s) pour " + batch.size() + " document(s)");
-            }
-            for (int index = 0; index < batch.size(); index++) {
-                SearchDocument document = batch.get(index);
-                float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
-                validateDimensions(vector);
-                vectors.add(new SemanticVectorDocument(
-                        document.relativePath(),
-                        document.category(),
-                        excerpt(document, contents.get(index)),
-                        vector));
-            }
-        }
-        return List.copyOf(vectors);
-    }
-
-    /**
-     * Redige chaque document une seule fois ; embedding et extrait partent de ce texte. Un document
-     * que la redaction refuse est écarté seul. Renvoie les documents retenus, alignés sur
-     * {@code redactedContents}.
-     */
-    private static List<SearchDocument> redactOnce(List<SearchDocument> documents, List<String> redactedContents) {
-        List<SearchDocument> redactable = new ArrayList<>(documents.size());
-        for (SearchDocument document : documents) {
-            try {
-                redactedContents.add(document.safeContent());
-                redactable.add(document);
-            } catch (OversizedSecretException exception) {
-                LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "
-                        + document.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
-            }
-        }
-        return redactable;
-    }
-
-    private void validateDimensions(float[] vector) throws IOException {
-        if (vector.length != embeddingProvider.dimensions()) {
-            throw new IOException(
-                    "Le provider d'embeddings " + embeddingProvider.modelId()
-                            + " a produit un vecteur de dimension " + vector.length
-                            + " au lieu de " + embeddingProvider.dimensions());
-        }
-    }
-
-    private String embeddingText(SearchDocument document, String redactedContent) {
-        StringBuilder text = new StringBuilder();
-        text.append("path: ").append(document.relativePath()).append('\n');
-        text.append("language: ").append(document.language()).append('\n');
-        if (!document.symbols().isEmpty()) {
-            text.append("symbols:");
-            for (CodeSymbol symbol : document.symbols()) {
-                text.append(' ').append(symbol.name());
-            }
-            text.append('\n');
-        }
-        int remaining = Math.max(0, maxEmbeddingChars - text.length());
-        if (remaining > 0) {
-            text.append(redactedContent, 0, safePrefixEnd(redactedContent, remaining));
-        }
-        String candidate = text.toString();
-        return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
-    }
-
-    private static String excerpt(SearchDocument document, String redactedContent) {
-        String normalized = WHITESPACE.matcher(redactedContent)
-                .replaceAll(" ")
-                .trim();
-        if (normalized.isEmpty()) {
-            return document.relativePath();
-        }
-        return normalized.substring(0, safePrefixEnd(normalized, DEFAULT_EXCERPT_CHARS));
-    }
-
-    /**
-     * Retourne une borne UTF-16 qui ne coupe jamais une paire surrogate. La limite
-     * publique reste exprimée en chars pour compatibilité, mais le préfixe produit
-     * reste toujours une chaîne Unicode valide.
-     */
-    private static int safePrefixEnd(String value, int maxChars) {
-        int end = Math.clamp(maxChars, 0, value.length());
-        if (end > 0
-                && end < value.length()
-                && Character.isHighSurrogate(value.charAt(end - 1))
-                && Character.isLowSurrogate(value.charAt(end))) {
-            end--;
-        }
-        return end;
-    }
 }

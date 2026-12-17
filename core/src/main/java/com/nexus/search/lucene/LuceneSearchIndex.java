@@ -245,25 +245,6 @@ public final class LuceneSearchIndex implements SearchIndex {
         return List.copyOf(terms);
     }
 
-    /** Fermer le writer sans commit annule les écritures en attente. */
-    private IndexResources open(UUID projectId) throws IOException {
-        Path indexPath = paths.projectLuceneIndex(projectId);
-        PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
-        Directory directory = FSDirectory.open(indexPath);
-        Analyzer analyzer = new StandardAnalyzer();
-        IndexWriterConfig configuration = new IndexWriterConfig(analyzer)
-                .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
-                .setCommitOnClose(false);
-        try {
-            IndexWriter writer = new IndexWriter(directory, configuration);
-            return new IndexResources(directory, analyzer, writer);
-        } catch (IOException | RuntimeException exception) {
-            analyzer.close();
-            directory.close();
-            throw exception;
-        }
-    }
-
     /** Un document que la redaction refuse est exclu seul ; le reste du lot est indexé. */
     private static Document toLuceneDocumentOrNull(UUID projectId, SearchDocument source) {
         try {
@@ -388,6 +369,25 @@ public final class LuceneSearchIndex implements SearchIndex {
                 // commitOnClose faux : les écritures non committées sont annulées.
                 resources.close();
                 resources = null;
+            }
+        }
+
+        /** Fermer le writer sans commit annule les écritures en attente. */
+        private IndexResources open(UUID projectId) throws IOException {
+            Path indexPath = paths.projectLuceneIndex(projectId);
+            PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
+            Directory directory = FSDirectory.open(indexPath);
+            Analyzer analyzer = new StandardAnalyzer();
+            IndexWriterConfig configuration = new IndexWriterConfig(analyzer)
+                    .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
+                    .setCommitOnClose(false);
+            try {
+                IndexWriter writer = new IndexWriter(directory, configuration);
+                return new IndexResources(directory, analyzer, writer);
+            } catch (IOException | RuntimeException exception) {
+                analyzer.close();
+                directory.close();
+                throw exception;
             }
         }
     }
