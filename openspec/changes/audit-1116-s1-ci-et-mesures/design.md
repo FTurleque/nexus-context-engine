@@ -98,6 +98,12 @@ Chaque étape de vérification affiche la mesure et le seuil, en succès comme e
 - [Existant vérifié] Aucun seuil n'est sourcé pour le débit de redaction, le pic de heap, les gains Lucene et Git, ni le budget resserré du scanner : l'audit les demande sans valeur (findings.md, `AUD-PRF-04`, Action). Le budget actuel du scanner est `scanMs <= 30_000` (`scanner-corpus-benchmark.yml:100`, `docs/developer/indexing-corpus-limits.md:71`).
 - [Existant vérifié] Relevé daté disponible pour le heap : `docs/project/history/indexing-heap-and-hashing-measures-2026-11-07.md`, poste et JDK de sa date ; il n'est pas pris sur `ubuntu-24.04`.
 - [Décision] Les valeurs se fixent à partir d'au moins un relevé sur le runner de référence (`ubuntu-24.04`, JDK `21.0.12+101.0.LTS`), consigné dans `docs/project/history/` avant d'écrire le seuil ; la page durable cite ce relevé et la valeur, le contrat vérifie leur concordance avec le script. Les questions ci-dessous décident de la métrique ; la tâche 5.1 les tranche avant 5.2.
+- [Décision] (tâche 5.1, 2026-12-17, sans porteur joignable : défaut du design ou option la plus prudente et réversible ; relevé : `docs/project/history/performance-benchmark-thresholds-measures-2026-12-17.md`) :
+  - débit de redaction : débit de `redact` d'au moins 1,0 Mio/s par corpus et `tokenPassesShareOfRedact` d'au moins 0,60 (rapport interne à un run, qui sépare le pré-filtre actif, 0,82 à 1,14, de son absence, 0,43 à 0,49) ; le rapport à la base de la PR est écarté ;
+  - pic de heap : `peakLiveHeapBytes` d'au plus 48 Mio (profil `ci`) et 256 Mio (profil `full`), soit environ 2,3 fois le relevé le plus haut ; le heap occupé échantillonné, instable, n'est pas retenu ;
+  - Lucene et Git : planchers absolus de 0,50 (gain p95 de la recherche, par domaine) et de 0,20 (gain p95 à chaud), sous le minimum observé sur les runners (0,78 et 0,34) ; le plancher Lucene est conservé et sa limite (il garde le harnais, pas le cache de readers de production) est écrite dans la page durable ;
+  - scanner : budget `ci` de 5 000 ms (pire scan relevé sur `ubuntu-24.04` : 452 ms), budget `full` inchangé à 30 000 ms faute de relevé.
+  Les seuils de redaction et de heap viennent de relevés locaux (aucun run `ubuntu-24.04` avec le JDK épinglé n'existait) : ils sont `partiel` dans `docs/developer/openspec-traceability.md` jusqu'au premier run des nouveaux workflows.
 
 ## Compatibilité, migration et retour arrière
 
@@ -167,7 +173,7 @@ Chaque étape de vérification affiche la mesure et le seuil, en succès comme e
 
 ## Questions ouvertes
 
-- [Question] Métrique et seuil du banc de débit de redaction : médiane absolue de `redact`, rapport à la base de la PR, ou plafond de `tokenPassesShareOfRedact` ? Ne change ni les specs (« seuil versionné ») ni le découpage ; tranchée par la tâche 5.1.
-- [Question] Seuil du pic de heap : `peakLiveHeapBytes` par fichier (recommandation de `docs/developer/indexing-pipeline.md:355`) ou absolu, et à partir de quel relevé sur `ubuntu-24.04` ?
-- [Question] Bancs Lucene et Git : plancher absolu ou seuil relatif à la base ? Pour Lucene, `p95ImprovementRatio` mesure le prototype `persistentPrototype` face au cycle de vie de production ; si le mainteneur juge que ce gain ne garde pas le cache de readers de production, la tâche 5.5 se limite au banc Git et l'exigence Lucene est retirée du delta avant implémentation.
-- [Question] Relevé de référence du budget du scanner : aucun relevé daté n'est cité dans `docs/developer/indexing-corpus-limits.md`.
+- [Question tranchée en 5.1, voir Performance et mesure] Métrique et seuil du banc de débit de redaction : médiane absolue de `redact`, rapport à la base de la PR, ou plafond de `tokenPassesShareOfRedact` ? Ne change ni les specs (« seuil versionné ») ni le découpage ; tranchée par la tâche 5.1.
+- [Question tranchée en 5.1] Seuil du pic de heap : `peakLiveHeapBytes` par fichier (recommandation de `docs/developer/indexing-pipeline.md:355`) ou absolu, et à partir de quel relevé sur `ubuntu-24.04` ?
+- [Question tranchée en 5.1] Bancs Lucene et Git : plancher absolu ou seuil relatif à la base ? Pour Lucene, `p95ImprovementRatio` mesure le prototype `persistentPrototype` face au cycle de vie de production ; si le mainteneur juge que ce gain ne garde pas le cache de readers de production, la tâche 5.5 se limite au banc Git et l'exigence Lucene est retirée du delta avant implémentation.
+- [Question tranchée en 5.1] Relevé de référence du budget du scanner : aucun relevé daté n'est cité dans `docs/developer/indexing-corpus-limits.md`.
