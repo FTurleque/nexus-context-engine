@@ -1553,6 +1553,34 @@ class SensitiveContentRedactorTest {
         assertEquals(noValue, SensitiveContentRedactor.redact(noValue));
     }
 
+    @Test
+    void blanksBetweenTheSeparatorAndTheValueAreBoundedAtThirtyTwo() {
+        String within = " ".repeat(32);
+        String above = " ".repeat(33);
+        List<String> forms = List.of("\"password\":%s\"FAKE1,FAKE2\"", "config[\"password\"] =%s\"FAKE1;FAKE2\"",
+                "ALTER USER app IDENTIFIED BY%s'FAKE1'", "CREATE USER app PASSWORD%s'FAKE1'",
+                "password =%s\"FAKE1\" +%s\"FAKE2\"");
+        for (String form : forms) {
+            String masked = SensitiveContentRedactor.redact(form.replace("%s", within));
+            assertFalse(masked.contains("FAKE"), masked);
+            String refused = form.replace("%s", above);
+            assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(refused));
+        }
+    }
+
+    @Test
+    void aQuoteThatOpensAValueInsideAScalarKeepsItsContentMasked() {
+        List<String> inputs = List.of("// \"token=abc then export API_KEY=\"FAKE1 FAKE2\"",
+                "\"dbPassword=x'  secret_access_key:  \"FAKE1 # c",
+                "config[\"password\"] = x 'secret'='FAKE1 # FAKE2'");
+        for (String input : inputs) {
+            String redacted = SensitiveContentRedactor.redact(input);
+            assertFalse(redacted.contains("FAKE"), redacted);
+        }
+        // Un remplissage base64 collé à la quote fermante ne l'ouvre pas : la suite reste visible.
+        assertEquals("\"AccountKey=[REDACTED]\" + suffix", SensitiveContentRedactor.redact("\"AccountKey=FAKEkey0==\" + suffix"));
+    }
+
     private static String puttyKey(String newline, boolean withMac) {
         String[] lines = {"PuTTY-User-Key-File-3: ssh-rsa", "Encryption: none", "Comment: fixture",
                 "Public-Lines: 1", "AAAAB3NzaC1yc2E", "Private-Lines: 1", "FAKEputtyPrivateBody0123"};

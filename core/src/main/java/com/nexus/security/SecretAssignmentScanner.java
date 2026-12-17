@@ -106,7 +106,10 @@ final class SecretAssignmentScanner {
         int plus = skipHorizontal(content, end);
         if (plus >= content.length() || content.charAt(plus) != '+') return -1;
         int literal = skipHorizontal(content, plus + 1);
-        return literal < content.length() && Scan.isQuote(content.charAt(literal)) ? literal : -1;
+        if (literal >= content.length() || !Scan.isQuote(content.charAt(literal))) return -1;
+        // Une concaténation séparée par plus de MAX_BLANKS blancs est refusée plutôt que laissée en clair.
+        if (plus - end > MAX_BLANKS || literal - plus - 1 > MAX_BLANKS) throw new OversizedSecretException();
+        return literal;
     }
 
     /**
@@ -319,7 +322,7 @@ final class SecretAssignmentScanner {
             int separator = structuralBlanks(end);
             if (sensitiveKey && separator < text.length()
                     && (text.charAt(separator) == ':' || text.charAt(separator) == '=')) {
-                return skipHorizontal(text, separator + 1);
+                return structuralBlanks(separator + 1);
             }
             if (sensitiveKey && end - begin == PASSWORD.length() && asciiEquals(begin, PASSWORD)) {
                 return sqlLiteral(end);
@@ -343,10 +346,10 @@ final class SecretAssignmentScanner {
             int separator = structuralBlanks(afterKey);
             if (separator >= text.length()) return -1;
             char c = text.charAt(separator);
-            if (c == ':' || c == '=') return skipHorizontal(text, separator + 1);
+            if (c == ':' || c == '=') return structuralBlanks(separator + 1);
             if (c == ']' && quotePosition > 0 && text.charAt(quotePosition - 1) == '[') {
                 int equals = structuralBlanks(separator + 1);
-                return equals < text.length() && text.charAt(equals) == '=' ? skipHorizontal(text, equals + 1) : -1;
+                return equals < text.length() && text.charAt(equals) == '=' ? structuralBlanks(equals + 1) : -1;
             }
             if (c == ',' && isSecretCall(quotePosition)) {
                 return quoteAt(structuralBlanks(separator + 1));
@@ -461,7 +464,7 @@ final class SecretAssignmentScanner {
 
         /** Littéral entre apostrophes séparé de {@code from} par au moins un blanc, ou {@code -1}. */
         private int sqlLiteral(int from) {
-            int literal = skipHorizontal(text, from);
+            int literal = structuralBlanks(from);
             return literal > from && literal < text.length() && text.charAt(literal) == '\'' ? literal : -1;
         }
 
@@ -520,7 +523,7 @@ final class SecretAssignmentScanner {
 
     private static int skipHorizontal(String text, int start) {
         int end = start;
-        while (end < text.length() && end - start < MAX_BLANKS && horizontal(text.charAt(end))) end++;
+        while (end < text.length() && horizontal(text.charAt(end))) end++;
         return end;
     }
 
@@ -578,6 +581,12 @@ final class SecretAssignmentScanner {
                 // Une apostrophe doublée reste dans une chaîne YAML entre apostrophes.
                 requireWithinLimit(end + 2 - start);
                 end += 2;
+            } else if (opensNestedLiteral(text, start, end)) {
+                // Une quote qui suit « = » ou « : » ouvre une valeur citée : elle ne ferme pas la chaîne
+                // englobante et ses virgules, « # » et « ; » ne terminent pas le scalaire.
+                end = afterNestedLiteral(text, end);
+                requireWithinLimit(end - start);
+                escaped = false;
             } else if (endsScalar(text, start, end, enclosing, escaped)) {
                 return end;
             } else {
@@ -587,6 +596,31 @@ final class SecretAssignmentScanner {
             }
         }
         return end;
+    }
+
+    /**
+     * Vrai quand la quote en {@code index} ouvre une valeur citée à l'intérieur d'un scalaire : elle suit
+     * {@code =} (qui n'est pas la seconde d'un {@code ==}) ou {@code :}, éventuellement après des blancs,
+     * et soit ces blancs la séparent du séparateur, soit la même quote se retrouve plus loin sur la ligne.
+     * Une quote collée à son séparateur et sans pendant sur la ligne ferme une chaîne ({@code abc=="}).
+     */
+    private static boolean opensNestedLiteral(String text, int start, int index) {
+        char quote = text.charAt(index);
+        if (!Scan.isQuote(quote) || index <= start) return false;
+        int before = index - 1;
+        while (before > start && horizontal(text.charAt(before))) before--;
+        char separator = text.charAt(before);
+        boolean separated = (separator == '=' && !(before > start && text.charAt(before - 1) == '='))
+                || separator == ':';
+        if (!separated || before < start) return false;
+        if (before < index - 1) return true;
+        return quotedEnd(text, index, quote) < text.length() && text.charAt(quotedEnd(text, index, quote)) == quote;
+    }
+
+    /** Fin d'un littéral cité qui s'ouvre en {@code index}, guillemet fermant compris quand la ligne le contient. */
+    private static int afterNestedLiteral(String text, int index) {
+        int end = quotedEnd(text, index, text.charAt(index));
+        return end < text.length() && text.charAt(end) == text.charAt(index) ? end + 1 : end;
     }
 
     private static boolean isDoubledApostrophe(String text, int index, char enclosing, boolean escaped) {
