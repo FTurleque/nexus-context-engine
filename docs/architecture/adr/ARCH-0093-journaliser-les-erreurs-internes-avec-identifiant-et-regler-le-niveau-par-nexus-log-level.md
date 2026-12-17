@@ -1,5 +1,5 @@
 ---
-id: ARCH-0092
+id: ARCH-0093
 title: "Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL"
 domain: architecture
 rules: false
