@@ -68,11 +68,13 @@ final class RealSemanticBenchmarkCorpus {
     /**
      * Plafond du texte embarqué du corpus {@code full}, en caractères (somme, par fichier supporté, de
      * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}). Les runs réels donnent environ 4,13 caractères
-     * par token ; 3 000 000 caractères font environ 726 000 tokens, soit environ 154 minutes au débit le
-     * plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261) pour un job borné à 180 minutes
-     * avec environ 8 minutes de préparation. Voir {@code docs/developer/semantic-search.md}.
+     * par token ; 2 700 000 caractères font environ 654 000 tokens, soit environ 139 minutes d'embeddings
+     * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 147 minutes
+     * de job avec environ 8 minutes de préparation : 33 minutes, soit 18 % de la borne de 180 minutes, de
+     * marge. Le corpus actuel (environ 2,5 M de caractères) en laisse environ 8 % de croissance. Voir
+     * {@code docs/developer/semantic-search.md}.
      */
-    static final long FULL_EMBEDDING_CHARS_BUDGET = 3_000_000L;
+    static final long FULL_EMBEDDING_CHARS_BUDGET = 2_700_000L;
 
     /** Répertoires jamais copiés ni comptés : le scanner NEXUS les ignore de toute façon. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(
@@ -188,7 +190,7 @@ final class RealSemanticBenchmarkCorpus {
                 String relative = normalize(root.relativize(directory));
                 boolean skipped = !relative.isEmpty()
                         && (SKIPPED_DIRECTORIES.contains(directory.getFileName().toString())
-                                || relative.equals(".claude/worktrees"));
+                                || isClaudeWorktrees(relative));
                 return skipped ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
 
@@ -221,6 +223,24 @@ final class RealSemanticBenchmarkCorpus {
             }
         }
         return total;
+    }
+
+    /** Répertoire {@code .claude/worktrees} à toute profondeur, comme le scanner (BUILT_IN_DIRECTORY_SEQUENCES). */
+    static boolean isClaudeWorktrees(String relativeDirectory) {
+        return relativeDirectory.equals(".claude/worktrees") || relativeDirectory.endsWith("/.claude/worktrees");
+    }
+
+    /** Vrai si {@code chars} caractères embarqués tiennent dans {@link #FULL_EMBEDDING_CHARS_BUDGET}. */
+    static boolean withinFullEmbeddingBudget(long chars) {
+        return chars <= FULL_EMBEDDING_CHARS_BUDGET;
+    }
+
+    /** Message d'échec du plafond du corpus {@code full}. */
+    static String fullEmbeddingBudgetMessage(long chars) {
+        return "Le corpus full embarque " + chars + " caractères pour un plafond de "
+                + FULL_EMBEDDING_CHARS_BUDGET
+                + " : borner le corpus (FULL_EXCLUDED_PREFIXES) avant d'augmenter la borne du workflow."
+                + " Voir docs/developer/semantic-search.md, budget de temps de la qualification réelle.";
     }
 
     private static boolean isFullCorpusFile(String relative) {

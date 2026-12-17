@@ -118,7 +118,7 @@ class RealSemanticBenchmarkCorpusTest {
     }
 
     @Test
-    void fullCorpusDropsDatedDocumentsTestsAndBuildOutputsOnly() throws IOException {
+    void fullCorpusDropsDatedDocumentsTestsBuildOutputsAndUnsupportedFilesOnly() throws IOException {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/architecture/adr/GEN-0099-en-vigueur.md");
         write(root, "docs/architecture/adr/archive/GEN-0001-remplace.md");
@@ -135,6 +135,9 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "node_modules/paquet/index.js");
         write(root, ".git/objets.md");
         write(root, ".claude/worktrees/autre/docs/developer/intrus.md");
+        write(root, "paquet/.claude/worktrees/autre/docs/developer/intrus-profond.md");
+        write(root, "docs/developer/schema.png");
+        write(root, "config/application.yml");
         write(root, "scripts/outil.ps1");
         write(root, ".gitignore");
         write(root, "docs/.nexusignore");
@@ -158,6 +161,9 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(files.contains("node_modules/paquet/index.js"));
         assertFalse(files.contains(".git/objets.md"));
         assertFalse(files.contains(".claude/worktrees/autre/docs/developer/intrus.md"));
+        assertFalse(files.contains("paquet/.claude/worktrees/autre/docs/developer/intrus-profond.md"));
+        assertFalse(files.contains("docs/developer/schema.png"));
+        assertFalse(files.contains("config/application.yml"));
         assertFalse(files.contains("scripts/outil.ps1"));
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
     }
@@ -201,6 +207,8 @@ class RealSemanticBenchmarkCorpusTest {
 
     // Lit le dépôt NEXUS lui-même : le travail du corpus full est le temps des embeddings Ollama
     // séquentiels, qui ne se voit sinon qu'à l'annulation du run réel sur main après 180 minutes.
+    // Il compte l'arbre de travail (hors répertoires ignorés par le scanner) : un document non suivi
+    // par Git compte aussi en local, ce que la CI, sur un checkout propre, ne voit pas.
     @Test
     void repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget() throws IOException {
         Path repositoryRoot = repositoryRoot();
@@ -209,12 +217,31 @@ class RealSemanticBenchmarkCorpusTest {
         long chars = RealSemanticBenchmarkCorpus.embeddingChars(repositoryRoot, files);
 
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
-        assertTrue(
-                chars <= RealSemanticBenchmarkCorpus.FULL_EMBEDDING_CHARS_BUDGET,
-                "Le corpus full embarque " + chars + " caractères pour un plafond de "
-                        + RealSemanticBenchmarkCorpus.FULL_EMBEDDING_CHARS_BUDGET
-                        + " : borner le corpus (FULL_EXCLUDED_PREFIXES) avant d'augmenter la borne du workflow."
-                        + " Voir docs/developer/semantic-search.md, budget de temps de la qualification réelle.");
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(chars),
+                () -> RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(chars));
+    }
+
+    @Test
+    void fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore() {
+        long limit = RealSemanticBenchmarkCorpus.FULL_EMBEDDING_CHARS_BUDGET;
+
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit - 1));
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit));
+        assertFalse(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit + 1));
+
+        String message = RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(limit + 1);
+        assertTrue(message.contains(Long.toString(limit + 1)));
+        assertTrue(message.contains(Long.toString(limit)));
+        assertTrue(message.contains("FULL_EXCLUDED_PREFIXES"));
+    }
+
+    @Test
+    void claudeWorktreesAreRecognizedAtAnyDepthOnly() {
+        assertTrue(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude/worktrees"));
+        assertTrue(RealSemanticBenchmarkCorpus.isClaudeWorktrees("paquet/.claude/worktrees"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude/worktrees-archive"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees("docs/worktrees"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude"));
     }
 
     private Path fixtureWithEveryRelevantPath() throws IOException {
