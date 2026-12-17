@@ -20,7 +20,7 @@ class InternalFailureTraceTest {
     private static final int LIMIT = com.nexus.config.LogText.MAX_MESSAGE_CODE_POINTS;
 
     @Test
-    void aClientControlledMessageCannotForgeALogLine() throws Exception {
+    void aClientControlledMessageCannotForgeALogLine() {
         String forged = "/x\n12:00:00,000 ERROR [c.n.a.InternalFailureTrace] Erreur interne NEXUS io_error [0]";
         try (LogCapture capture = LogCapture.attach(InternalFailureTrace.class)) {
             InternalFailureTrace.Trace trace = InternalFailureTrace.log(
@@ -38,7 +38,7 @@ class InternalFailureTraceTest {
     }
 
     @Test
-    void aMessageOfExactlyTheLimitIsNotTruncated() throws Exception {
+    void aMessageOfExactlyTheLimitIsNotTruncated() {
         String prefix = "java.io.IOException: ";
         String message = "m".repeat(LIMIT - prefix.length());
         try (LogCapture capture = LogCapture.attach(InternalFailureTrace.class)) {
@@ -51,7 +51,7 @@ class InternalFailureTraceTest {
     }
 
     @Test
-    void aMessageOneCodePointOverTheLimitIsTruncated() throws Exception {
+    void aMessageOneCodePointOverTheLimitIsTruncated() {
         String prefix = "java.io.IOException: ";
         String message = "m".repeat(LIMIT - prefix.length() + 1);
         try (LogCapture capture = LogCapture.attach(InternalFailureTrace.class)) {
@@ -64,7 +64,7 @@ class InternalFailureTraceTest {
     }
 
     @Test
-    void aMessageOfOneMegabyteWritesABoundedRecord() throws Exception {
+    void aMessageOfOneMegabyteWritesABoundedRecord() {
         try (LogCapture capture = LogCapture.attach(InternalFailureTrace.class)) {
             InternalFailureTrace.log(System.Logger.Level.ERROR, "io_error", new IOException("p".repeat(1_000_000)));
 
@@ -75,7 +75,7 @@ class InternalFailureTraceTest {
     }
 
     @Test
-    void unicodeLineSeparatorsAndBidirectionalControlsAreReplaced() throws Exception {
+    void unicodeLineSeparatorsAndBidirectionalControlsAreReplaced() {
         try (LogCapture capture = LogCapture.attach(InternalFailureTrace.class)) {
             InternalFailureTrace.log(System.Logger.Level.ERROR, "io_error",
                     new IOException("a\u0085b\u2028c\u2029d\u202Ee\u2066f\r"));

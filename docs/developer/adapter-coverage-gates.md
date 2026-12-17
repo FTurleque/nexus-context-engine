@@ -68,7 +68,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.search.lucene` | 82 % | 67 % |
 | core | `PACKAGE` | `com.nexus.context` | 91 % | 78 % |
 | core | `PACKAGE` | `com.nexus.cli` | 74 % | 55 % |
-| core | `PACKAGE` | `com.nexus.application` | 82 % | 60 % |
+| core | `PACKAGE` | `com.nexus.application` | 85 % | 61 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 80 % | 60 % |
@@ -109,7 +109,7 @@ Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean in
 | `core` | `PACKAGE` | `com.nexus.search.lucene` | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) |
 | `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) |
 | `core` | `PACKAGE` | `com.nexus.cli` | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) |
-| `core` | `PACKAGE` | `com.nexus.application` | 300 / 356 (84,27 %) | 62 / 100 (62,00 %) | 300 / 356 (84,27 %) | 62 / 100 (62,00 %) |
+| `core` | `PACKAGE` | `com.nexus.application` | 317 / 363 (87,33 %) | 66 / 104 (63,46 %) | 317 / 363 (87,33 %) | 66 / 104 (63,46 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 387 / 468 (82,69 %) | 167 / 261 (63,98 %) | 386 / 468 (82,48 %) | 164 / 261 (62,84 %) |
