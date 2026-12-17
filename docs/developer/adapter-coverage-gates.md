@@ -63,7 +63,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
-| core | `PACKAGE` | `com.nexus.security` | 87 % | 82 % |
+| core | `PACKAGE` | `com.nexus.security` | 90 % | 85 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 80 % | 60 % |
@@ -94,12 +94,12 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesure du reactor complet au commit `f8a27f89` : Linux dans l'artefact `nexus-ci-evidence` de NEXUS CI, Windows sur `./mvnw -B -ntp clean install` ; ligne `com.nexus.security` remesurée avec la politique `secret-redaction-v9`, Linux dans l'artefact `nexus-ci-evidence` du commit `c83c04ca`.
+Mesure du reactor complet au commit `f8a27f89` : Linux dans l'artefact `nexus-ci-evidence` de NEXUS CI, Windows sur `./mvnw -B -ntp clean install` ; ligne `com.nexus.security` remesurée avec la politique `secret-redaction-v9`, Linux dans l'artefact `nexus-ci-evidence` du commit `c83c04ca` ; ligne `com.nexus.security` remesurée avec la politique `secret-redaction-v12` (PR 428), Linux dans l'artefact `nexus-ci-evidence-624f4e8d` et Windows dans l'artefact `nexus-windows-coverage-624f4e8d`.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
 | `core` | `BUNDLE` | — | 9 635 / 11 099 (86,81 %) | 3 336 / 4 639 (71,91 %) | 9 643 / 11 099 (86,88 %) | 3 324 / 4 639 (71,65 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 625 / 700 (89,29 %) | 438 / 514 (85,21 %) | 636 / 700 (90,86 %) | 435 / 514 (84,63 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 955 / 1 032 (92,54 %) | 855 / 977 (87,51 %) | 966 / 1 032 (93,60 %) | 852 / 977 (87,21 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 387 / 468 (82,69 %) | 167 / 261 (63,98 %) | 386 / 468 (82,48 %) | 164 / 261 (62,84 %) |
