@@ -5,6 +5,7 @@ import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.LanguageAnalyzer;
 import com.nexus.index.lock.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.index.minos.MinosCodeIndexImporter;
 import com.nexus.index.scan.ProjectScanner;
 import com.nexus.project.ProjectRepository;
@@ -84,7 +85,7 @@ public final class ProjectIndexingServices {
             Duration providerTimeout) {
         return withLockManager(projectRepository, indexRepository, scanner, analyzers, searchIndex,
                 codeIndexImporters, codeIntelligenceProviders, semanticIndexingService, providerTimeout,
-                ProjectIndexLockManager.processLocalOnly());
+                ProjectIndexLockManagers.processLocalOnly());
     }
 
     public static ProjectIndexingService withLockManager(

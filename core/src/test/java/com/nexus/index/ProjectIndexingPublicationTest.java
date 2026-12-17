@@ -1,6 +1,6 @@
 package com.nexus.index;
 
-import com.nexus.index.lock.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.scan.ProjectScanner;
 import com.nexus.index.service.ProjectIndexingService;
@@ -338,7 +338,7 @@ class ProjectIndexingPublicationTest {
                 List.of(),
                 semantic,
                 Duration.ofSeconds(5),
-                ProjectIndexLockManager.processLocalOnly(),
+                ProjectIndexLockManagers.processLocalOnly(),
                 BATCH_FILES,
                 BATCH_BYTES);
     }
