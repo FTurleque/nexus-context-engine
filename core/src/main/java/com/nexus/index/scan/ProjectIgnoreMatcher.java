@@ -84,7 +84,8 @@ public final class ProjectIgnoreMatcher {
             ".pfx",
             ".jks",
             ".keystore",
-            ".kdbx");
+            ".kdbx",
+            ".ppk");
 
     private static final IgnoreFileBudget NO_EXTERNAL_BUDGET = (file, bytes) -> { };
 

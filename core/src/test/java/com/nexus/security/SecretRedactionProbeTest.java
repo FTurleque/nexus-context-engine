@@ -12,10 +12,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Sonde de 35 cas de l'audit du 2026-10-17 (AUD-SEC-01), versionnée : les 19 formats retenus sont
- * redigés, les formats déjà couverts le restent, les identifiants ordinaires sont intacts, et les
- * deux formats hors périmètre de {@code docs/developer/secret-redaction.md} sont épinglés comme
- * limite connue.
+ * Sonde de 69 cas, versionnée : les 35 cas de l'audit du 2026-10-17 (AUD-SEC-01 de cet audit) et les
+ * 34 cas de l'audit du 16/11/2026 (AUD-SEC-01 à AUD-SEC-05, un cas par forme listée). Les 19 formats
+ * retenus sont redigés, les formats déjà couverts le restent, les identifiants ordinaires sont
+ * intacts, et les formats hors périmètre de {@code docs/developer/secret-redaction.md} sont épinglés
+ * comme limite connue.
  */
 class SecretRedactionProbeTest {
 
@@ -23,7 +24,8 @@ class SecretRedactionProbeTest {
 
     enum Expectation { REDACTED, INTACT, KNOWN_LIMIT }
 
-    record Probe(String name, String input, String secret, Expectation expectation, boolean auditFormat) {
+    record Probe(String name, String input, String secret, Expectation expectation, boolean auditFormat,
+            boolean sprintThreeForm) {
         @Override
         public String toString() {
             return name;
@@ -74,13 +76,65 @@ class SecretRedactionProbeTest {
             intact("clé max_tokens", "max_tokens = 4096"),
             // Hors périmètre (docs/developer/secret-redaction.md) : limite connue épinglée.
             knownLimit("scalaire YAML de bloc", "password: |\n  yaml-block-secret-0123\n", "yaml-block-secret-0123"),
-            knownLimit("valeur sur la ligne suivante", "\"password\":\n  \"next-line-secret-0123\"", "next-line-secret-0123"));
+            knownLimit("valeur sur la ligne suivante", "\"password\":\n  \"next-line-secret-0123\"", "next-line-secret-0123"),
+            knownLimit("clé séparée de sa valeur par un blanc", "password hunter2probe0123", "hunter2probe0123"),
+            // Audit du 16/11/2026, AUD-SEC-01 : clé en tête d'une chaîne citée.
+            audit("chaîne C# password=", "String cs = \"password=%s;user=sa\";", "FAKEprobepass0001"),
+            audit("docker run -e POSTGRES_PASSWORD", "docker run -e \"POSTGRES_PASSWORD=%s\" postgres", "FAKEprobepass0002"),
+            audit("liste YAML POSTGRES_PASSWORD", "- \"POSTGRES_PASSWORD=%s\"", "FAKEprobepass0003"),
+            audit("en-tête curl Authorization token", "curl -H \"Authorization: token %s\"", "FAKEprobetok0004"),
+            audit("chaîne Java secret:", "String s = \"secret: %s\";", "FAKEprobesec0005"),
+            audit("tableau env TOKEN", "env: [\"TOKEN=%s\"]", "FAKEprobetok0006"),
+            // AUD-SEC-02 : clés camelCase, indices, appels, SQL, constructeur et clés sans séparateur.
+            audit("champ camelCase dbPassword", "String dbPassword = \"%s\";", "FAKEprobedb0007"),
+            audit("champ camelCase jwtSecret", "private String jwtSecret = \"%s\";", "FAKEprobejwt0008"),
+            audit("champ camelCase keystorePassword", "String keystorePassword = \"%s\";", "FAKEprobeks0009"),
+            audit("champ camelCase myApiKey", "String myApiKey = \"%s\";", "FAKEprobeapi0010"),
+            audit("champ camelCase awsSecretAccessKey", "awsSecretAccessKey = \"%s\"", "FAKEprobeaws0011"),
+            audit("indice os.environ DB_PASSWORD", "os.environ[\"DB_PASSWORD\"] = \"%s\"", "FAKEprobeenv0012"),
+            audit("indice config password", "config[\"password\"] = \"%s\"", "FAKEprobecfg0013"),
+            audit("appel props.put password", "props.put(\"password\", \"%s\")", "FAKEprobeput0014"),
+            audit("appel System.setProperty keyStorePassword",
+                    "System.setProperty(\"javax.net.ssl.keyStorePassword\", \"%s\")", "FAKEprobeprop0015"),
+            audit("appel setenv API_TOKEN", "setenv(\"API_TOKEN\", \"%s\", 1)", "FAKEprobeenv0016"),
+            audit("SQL IDENTIFIED BY", "CREATE USER app IDENTIFIED BY '%s'", "FAKEprobesql0017"),
+            audit("SQL WITH PASSWORD", "ALTER ROLE app WITH PASSWORD '%s'", "FAKEprobesql0018"),
+            audit("constructeur PasswordAuthentication",
+                    "new PasswordAuthentication(\"user\", \"%s\".toCharArray())", "FAKEprobepa0019"),
+            audit("variable PGPASSWORD", "PGPASSWORD=%s", "FAKEprobepg0020"),
+            audit("variable DB_PASS", "DB_PASS=%s", "FAKEprobepass0021"),
+            // AUD-SEC-03 : triple quote, concaténation, tuple.
+            audit("valeur triple-quotée", "password = \"\"\"%s\"\"\"", "FAKEprobetriple0023"),
+            audit("littéraux concaténés", "password = \"abc\" + \"%s\";", "FAKEprobeconcat0024"),
+            audit("tuple auth=", "requests.get(url, auth=('user', '%s'))", "FAKEprobetuple0025"),
+            // AUD-SEC-04 : mot de passe d'URL.
+            audit("URL avec @ dans le mot de passe", "https://admin:p@ss%s@db.example.com/", "FAKEprobeurl0026"),
+            audit("URL à mot de passe de 2 caractères", "https://u:ab@host/", "ab"),
+            // AUD-SEC-05 : chaînes de connexion, jetons, webhook, clé PuTTY.
+            audit("chaîne Azure AccountKey", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=%s;EndpointSuffix=core.windows.net",
+                    "FAKEprobekey0028=="),
+            audit("chaîne Azure SharedAccessKey",
+                    "Endpoint=sb://ns.servicebus.windows.net/;SharedAccessKeyName=root;SharedAccessKey=%s", "FAKEprobesak0029="),
+            audit("jeton Hugging Face hf_", "token %s", synthetic("h", "f_", "abcdefghijklmnopqrstuvwxyz01234567")),
+            audit("jeton SendGrid SG.", "sendgrid %s",
+                    synthetic("S", "G.", "abcdefghijklmnopqrstuv" + "." + "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG")),
+            audit("URL de webhook Slack", "url = \"%s\"",
+                    synthetic("https://hooks.slack", ".com/services/", "TFAKE0001/BFAKE0001/FAKEprobehook0032")),
+            audit("jeton Google ya29.", "bearer %s", synthetic("ya", "29.", "a0AfprobeFAKEabcdefghijklmnopqrstuvwxyz0123456789")),
+            audit("clé PuTTY Private-Lines", puttyBlock(), "FAKEputtyProbeBody0034"));
 
     @Test
-    void probeHasThirtyFiveCasesIncludingTheNineteenAuditFormats() {
-        assertEquals(35, PROBES.size());
+    void probeHasSixtyNineCasesIncludingTheNineteenAuditFormats() {
+        assertEquals(69, PROBES.size());
         assertEquals(19, PROBES.stream().filter(Probe::auditFormat).count());
-        assertEquals(2, PROBES.stream().filter(probe -> probe.expectation() == Expectation.KNOWN_LIMIT).count());
+        // Trois limites connues : scalaire YAML de bloc, valeur sur la ligne suivante, clé séparée par un blanc.
+        // Les formes PasswordAuthentication, PGPASSWORD et DB_PASS sont des règles : aucune limite en plus.
+        assertEquals(3, PROBES.stream().filter(probe -> probe.expectation() == Expectation.KNOWN_LIMIT).count());
+        // Un cas par forme des constats AUD-SEC-01 à AUD-SEC-05 de l'audit du 16/11/2026 : 34 cas, dont
+        // password hunter2 (limite connue) ; les 33 autres sont des cas redigés qui portent leur marqueur.
+        assertEquals(34, PROBES.stream().filter(Probe::sprintThreeForm).count());
+        assertEquals(33, PROBES.stream().filter(Probe::sprintThreeForm)
+                .filter(probe -> probe.expectation() == Expectation.REDACTED).count());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -116,11 +170,21 @@ class SecretRedactionProbeTest {
 
     /** {@code template} contient la valeur en clair ou le marqueur {@code %s} qui la reçoit. */
     private static Probe format(String name, String template, String secret) {
-        return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, true);
+        return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, true, false);
     }
 
     private static Probe covered(String name, String template, String secret) {
-        return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, false);
+        return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, false, false);
+    }
+
+    /** Forme listée par l'audit du 16/11/2026 (AUD-SEC-01 à AUD-SEC-05) : redigée dès v12. */
+    private static Probe audit(String name, String template, String secret) {
+        return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, false, true);
+    }
+
+    private static String puttyBlock() {
+        return String.join("\n", "PuTTY-User-Key-File-3: ssh-rsa", "Encryption: none", "Comment: fixture",
+                "Public-Lines: 1", "AAAAB3NzaC1yc2E", "Private-Lines: 1", "%s", "Private-MAC: 00");
     }
 
     /**
@@ -137,10 +201,10 @@ class SecretRedactionProbeTest {
     }
 
     private static Probe intact(String name, String input) {
-        return new Probe(name, input, null, Expectation.INTACT, false);
+        return new Probe(name, input, null, Expectation.INTACT, false, false);
     }
 
     private static Probe knownLimit(String name, String input, String secret) {
-        return new Probe(name, input, secret, Expectation.KNOWN_LIMIT, false);
+        return new Probe(name, input, secret, Expectation.KNOWN_LIMIT, false, input.startsWith("password hunter2"));
     }
 }

@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class SensitiveContentRedactor {
 
     /** Version persistée dans les index dérivés ; toute évolution impose leur reconstruction. */
-    public static final String POLICY_VERSION = "secret-redaction-v11";
+    public static final String POLICY_VERSION = "secret-redaction-v12";
 
     private static final String REDACTED = "[REDACTED]";
     /** Tirets d'ouverture et de fin d'un marqueur de clé privée. */
@@ -30,6 +30,10 @@ public final class SensitiveContentRedactor {
     /** Espace insécable (U+00A0), blanc admis dans un marqueur de clé privée. */
     private static final char NO_BREAK_SPACE = (char) 0x00A0;
     private static final int MAX_SECRET_CHARS = 4096;
+    /** Marqueurs d'un fichier de clé PuTTY : en-tête, début des lignes privées, MAC qui les clôt. */
+    private static final String PUTTY_HEADER = "PuTTY-User-Key-File-";
+    private static final String PUTTY_PRIVATE_LINES = "Private-Lines:";
+    private static final String PUTTY_PRIVATE_MAC = "Private-MAC:";
     private static final int MAX_URI_USER_CHARS = 1024;
     /** Classe du corps et des gardes d'un jeton à tirets ({@code sk-}, {@code xox?-}, {@code glpat-}). */
     private static final String DASH_TOKEN_CHAR = "[A-Za-z0-9_-]";
@@ -57,6 +61,16 @@ public final class SensitiveContentRedactor {
             + "(?:[ \\t][^<>\\r\\n]{0,256}+)?+>";
 
     /**
+     * Chemin d'une URL de webhook Slack : le motif ne remplace que ce qui suit
+     * {@code hooks.slack.com/services/} (barres obliques éventuellement échappées en JSON), pour les
+     * caractères d'un identifiant, de barre oblique et de barre oblique inverse ; l'hôte reste visible.
+     */
+    private static final String SLACK_WEBHOOK_PATH = "(?<=hooks\\.slack\\.com\\\\?/services\\\\?/)"
+            + "[A-Za-z0-9_/\\\\-]{1," + MAX_SECRET_CHARS + "}+";
+    /** Corps d'un jeton d'accès Google {@code ya29.} : le point en fait partie ({@code ya29.c.…}). */
+    private static final String GOOGLE_TOKEN_CHAR = "[A-Za-z0-9._-]";
+
+    /**
      * Jetons à préfixe fixe, un motif par famille. {@code sk-}, {@code xox?-}, {@code glpat-} et
      * {@code AIza} incluent {@code -} et ne commencent ni ne finissent au milieu d'un identifiant à
      * tirets ; GitHub, AWS, npm et Stripe ont une classe de caractères sans {@code -} et finissent
@@ -67,6 +81,12 @@ public final class SensitiveContentRedactor {
      * frontière de mot peut figurer après un {@code -} dans le corps d'un jeton à tirets, qui est
      * alors masqué en entier. Aucun motif ne commence dans le corps d'un autre ni juste après lui,
      * donc l'ordre ne change pas le résultat au-delà de ce cas.</p>
+     *
+     * <p>Les {@link #EARLY_TOKEN_COUNT} premiers motifs, déjà présents en {@code secret-redaction-v11},
+     * s'appliquent avant les passes {@code Bearer}, option, XML, affectation et URL. Les suivants
+     * ({@code ya29.}, {@code SG.}, {@code hf_} et le chemin de webhook Slack) s'appliquent après
+     * elles, en dernier : placés avant, leur {@code [REDACTED]} couperait une valeur que la v11 masquait en
+     * entier ({@code Authorization: Bearer hf_…-suite}, {@code password = a hf_… b}).</p>
      */
     private static final List<Pattern> STRUCTURED_TOKENS = List.of(
             dashToken("sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + "{20,255}+"),
@@ -77,7 +97,13 @@ public final class SensitiveContentRedactor {
             wordToken("github_pat_\\w{20,255}+"),
             wordToken("(?:AKIA|ASIA)[0-9A-Z]{16}"),
             wordToken("npm_[A-Za-z0-9]{36}"),
-            wordToken("(?:sk|rk)_(?:live|test)_\\w{16,255}+"));
+            wordToken("(?:sk|rk)_(?:live|test)_\\w{16,255}+"),
+            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + "{20,255}+(?!" + GOOGLE_TOKEN_CHAR + ")"),
+            dashToken("SG\\." + DASH_TOKEN_CHAR + "{22}\\." + DASH_TOKEN_CHAR + "{43}"),
+            wordToken("hf_\\w{20,255}+"),
+            Pattern.compile(SLACK_WEBHOOK_PATH));
+    /** Nombre de motifs de {@link #STRUCTURED_TOKENS} appliqués avant les autres passes. */
+    private static final int EARLY_TOKEN_COUNT = 9;
     /**
      * Préfixes littéraux de chaque motif de {@link #STRUCTURED_TOKENS}, dans le même ordre : un motif
      * ne peut réussir que si le contenu contient l'un d'eux, donc sa passe est sautée sinon, sans
@@ -86,7 +112,8 @@ public final class SensitiveContentRedactor {
     private static final List<List<String>> STRUCTURED_TOKEN_PREFIXES = List.of(
             List.of("sk-"), List.of("xox"), List.of("AIza"), List.of("glpat-"),
             List.of("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),
-            List.of("github_pat_"), List.of("AKIA", "ASIA"), List.of("npm_"), List.of("sk_", "rk_"));
+            List.of("github_pat_"), List.of("AKIA", "ASIA"), List.of("npm_"), List.of("sk_", "rk_"),
+            List.of("ya29."), List.of("SG."), List.of("hf_"), List.of("hooks.slack.com"));
     /** Schéma {@code Bearer} d'un en-tête HTTP, quelle que soit la clé qui le porte. */
     private static final Pattern BEARER = Pattern.compile(
             "(?i)\\b(Bearer[ \\t]++)[A-Za-z0-9._~+/-]{16," + MAX_SECRET_CHARS + "}+=*+");
@@ -120,7 +147,20 @@ public final class SensitiveContentRedactor {
     private static final Pattern WORD_BOUNDARY = Pattern.compile("\\b");
     private static final String JWT_PREFIX = "eyJ";
     private static final int MIN_JWT_SEGMENT_CHARS = 10;
+    /**
+     * Mot de passe d'une URL : de 1 caractère jusqu'au dernier {@code @} de l'autorité, que terminent le
+     * premier {@code /}, {@code ?}, {@code #}, blanc, quote ou chevron (un JSON ou un XML minifié ne
+     * prolonge pas le mot de passe jusqu'à un autre {@code @}). Le quantificateur n'est pas possessif pour que le
+     * mot de passe puisse contenir des {@code @} ; sa borne de 4096 limite le retour arrière.
+     */
     private static final Pattern URI_CREDENTIAL = Pattern.compile(
+            "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:)"
+                    + "([^\\s/?#\"'`<>]{1," + MAX_SECRET_CHARS + "})(@)");
+    /**
+     * Forme {@code secret-redaction-v11} du mot de passe d'URL, conservée en second passage : un mot de
+     * passe qui contient {@code ?} ou {@code #} reste masqué, comme avant.
+     */
+    private static final Pattern URI_CREDENTIAL_LEGACY = Pattern.compile(
             "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:)"
                     + "([^\\s/@]{3," + MAX_SECRET_CHARS + "}+)(@)");
 
@@ -139,20 +179,22 @@ public final class SensitiveContentRedactor {
     private static final Pattern OVERSIZED_URI = Pattern.compile(
             "(?i)\\b[a-z][a-z0-9+.-]{0,31}+://(?:[A-Za-z0-9_-]{" + (MAX_URI_USER_CHARS + 1) + ",}+@"
                     + "|[^\\s/:@]{" + (MAX_URI_USER_CHARS + 1) + ",}+:[^\\s/@]++@"
-                    + "|[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:[^\\s/@]{" + (MAX_SECRET_CHARS + 1) + ",}+@)");
+                    + "|[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:(?:[^\\s/@]{" + (MAX_SECRET_CHARS + 1) + ",}+@"
+                    + "|[^\\s/?#]{" + (MAX_SECRET_CHARS + 1) + ",}@))");
     /**
      * Jeton structuré plus long que sa borne : refusé, jamais tronqué ni publié en clair. Pour
      * chaque famille bornée de {@link #STRUCTURED_TOKENS}, la borne de refus vaut la borne de
      * masquage plus un, sur le même corps, la même classe de caractères et le même ancrage :
-     * {@code \w} après {@code gh?_}, {@code github_pat_}, {@code sk_} et {@code rk_} ;
+     * {@code \w} après {@code gh?_}, {@code github_pat_}, {@code hf_}, {@code sk_} et {@code rk_} ;
      * {@code [A-Za-z0-9_-]} après {@code sk-}, {@code glpat-} et {@code xox?-}, dont le corps est
      * compté, pour {@code sk-}, après le préfixe {@code proj-} ou {@code ant-} optionnel consommé
-     * de façon possessive.
+     * de façon possessive ; {@code [A-Za-z0-9._-]} après {@code ya29.}.
      */
     private static final List<Pattern> OVERSIZED_TOKENS = List.of(
-            Pattern.compile("\\b(?:gh[pousr]_|github_pat_|(?:sk|rk)_(?:live|test)_)\\w{256}"),
+            Pattern.compile("\\b(?:gh[pousr]_|github_pat_|hf_|(?:sk|rk)_(?:live|test)_)\\w{256}"),
             Pattern.compile(notAfterDashToken() + "sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + "{256}"),
-            Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + "{256}"));
+            Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + "{256}"),
+            Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + "{256}"));
 
     private SensitiveContentRedactor() {
     }
@@ -161,28 +203,37 @@ public final class SensitiveContentRedactor {
         Objects.requireNonNull(content, "content");
         // Le refus lit le même texte que le masquage : un jeton collé à un bloc de clé privée y a
         // le même voisinage dans les deux contrôles.
-        String redacted = replacePrivateKeyBlocks(content);
+        String redacted = replacePuttyPrivateLines(replacePrivateKeyBlocks(content));
         // Les motifs d'URL ne tournent que sur un contenu qui contient un schéma.
         boolean uri = redacted.contains("://");
         if (containsMatch(OVERSIZED_TOKENS, redacted) || OVERSIZED_VALUE.matcher(redacted).find()
                 || uri && OVERSIZED_URI.matcher(redacted).find()) {
             throw new OversizedSecretException();
         }
-        for (int index = 0; index < STRUCTURED_TOKENS.size(); index++) {
-            if (containsAny(redacted, STRUCTURED_TOKEN_PREFIXES.get(index))) {
-                redacted = STRUCTURED_TOKENS.get(index).matcher(redacted).replaceAll(REDACTED);
-            }
-        }
+        redacted = redactStructuredTokens(redacted, 0, EARLY_TOKEN_COUNT);
         redacted = redactJwts(redacted);
         redacted = BEARER.matcher(redacted).replaceAll("$1" + REDACTED);
         redacted = PASSWORD_OPTION.matcher(redacted).replaceAll("$1" + REDACTED);
         redacted = redactXmlSecretElements(redacted);
         redacted = SecretAssignmentScanner.redact(redacted);
-        if (!uri) {
-            return redacted;
+        if (uri) {
+            redacted = URI_TOKEN_USER.matcher(redacted).replaceAll("$1" + REDACTED + "$2");
+            redacted = URI_CREDENTIAL.matcher(redacted).replaceAll("$1" + REDACTED + "$3");
+            redacted = URI_CREDENTIAL_LEGACY.matcher(redacted).replaceAll("$1" + REDACTED + "$3");
         }
-        redacted = URI_TOKEN_USER.matcher(redacted).replaceAll("$1" + REDACTED + "$2");
-        return URI_CREDENTIAL.matcher(redacted).replaceAll("$1" + REDACTED + "$3");
+        // Les familles ajoutées en v12 passent en dernier : leur [REDACTED] ne doit couper aucune valeur
+        // que les passes précédentes masquaient en entier.
+        return redactStructuredTokens(redacted, EARLY_TOKEN_COUNT, STRUCTURED_TOKENS.size());
+    }
+
+    private static String redactStructuredTokens(String content, int from, int to) {
+        String redacted = content;
+        for (int index = from; index < to; index++) {
+            if (containsAny(redacted, STRUCTURED_TOKEN_PREFIXES.get(index))) {
+                redacted = STRUCTURED_TOKENS.get(index).matcher(redacted).replaceAll(REDACTED);
+            }
+        }
+        return redacted;
     }
 
     /**
@@ -452,6 +503,38 @@ public final class SensitiveContentRedactor {
             cursor = end;
         }
         return output.toString();
+    }
+
+    /**
+     * Remplace les lignes privées d'un fichier de clé PuTTY ({@code .ppk}) par {@code [REDACTED]} : de
+     * {@code Private-Lines:} jusqu'à la fin de la ligne {@code Private-MAC:} qui suit, ou jusqu'à la fin
+     * du contenu sans cette ligne, en conservant chaque CR et LF. Le contenu doit porter
+     * {@code PuTTY-User-Key-File-} : une ligne {@code Private-Lines:} isolée n'est pas masquée. Les
+     * recherches avancent toujours vers la fin, donc le coût reste linéaire.
+     */
+    private static String replacePuttyPrivateLines(String content) {
+        if (!content.contains(PUTTY_HEADER)) {
+            return content;
+        }
+        StringBuilder output = new StringBuilder(content.length());
+        int cursor = 0;
+        int begin;
+        while ((begin = content.indexOf(PUTTY_PRIVATE_LINES, cursor)) >= 0) {
+            int mac = content.indexOf(PUTTY_PRIVATE_MAC, begin + PUTTY_PRIVATE_LINES.length());
+            int end = mac < 0 ? content.length() : endOfLine(content, mac + PUTTY_PRIVATE_MAC.length());
+            output.append(content, cursor, begin).append(REDACTED);
+            appendLineSeparators(output, content, begin, end);
+            cursor = end;
+        }
+        return output.append(content, cursor, content.length()).toString();
+    }
+
+    private static int endOfLine(String content, int from) {
+        int index = from;
+        while (index < content.length() && content.charAt(index) != '\r' && content.charAt(index) != '\n') {
+            index++;
+        }
+        return index;
     }
 
     /**
