@@ -6,6 +6,7 @@ import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.config.LogLevelConfiguration;
 import com.nexus.config.ResultLimitPolicy;
 
 import java.io.ByteArrayInputStream;
@@ -38,6 +39,8 @@ public final class NexusCli {
     }
 
     public static void main(String[] args) {
+        // Première instruction : NEXUS_LOG_LEVEL règle les journaux, qui restent sur stderr (stdout = données).
+        LogLevelConfiguration.apply(System.getenv()).ifPresent(System.err::println);
         int exitCode = execute(args, System.in, System.out, System.err);
         if (exitCode != EXIT_SUCCESS) {
             System.exit(exitCode);

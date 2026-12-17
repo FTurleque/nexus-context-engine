@@ -1,13 +1,21 @@
 package com.nexus.mcp;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NexusMcpServerLifecycleTest {
@@ -42,6 +50,104 @@ class NexusMcpServerLifecycleTest {
                 process.destroyForcibly();
             }
         }
+    }
+
+    /**
+     * Capacité OpenSpec {@code operational-logging} : avec {@code NEXUS_LOG_LEVEL=DEBUG}, une session
+     * réelle garde stdout réservé au JSON-RPC ; les enregistrements de debug vont sur stderr.
+     */
+    @Test
+    void debugLevelKeepsStdoutReservedForJsonRpcAndWritesLogRecordsToStderr() throws Exception {
+        Path nexusHome = temporaryDirectory.resolve("nexus-home-debug");
+        ProcessBuilder builder = new ProcessBuilder(
+                javaExecutable(),
+                "--enable-native-access=ALL-UNNAMED",
+                "-Dnexus.home=" + nexusHome.toAbsolutePath(),
+                "-Duser.language=en",
+                "-Duser.country=US",
+                "-Dstdout.encoding=UTF-8",
+                "-Dstderr.encoding=UTF-8",
+                "-cp",
+                System.getProperty("java.class.path"),
+                NexusMcpServer.class.getName());
+        builder.environment().put("NEXUS_LOG_LEVEL", "DEBUG");
+        Process process = builder.start();
+        List<String> stdout = new CopyOnWriteArrayList<>();
+        List<String> stderr = new CopyOnWriteArrayList<>();
+        Thread outReader = reader(process.getInputStream(), stdout);
+        Thread errReader = reader(process.getErrorStream(), stderr);
+        try {
+            var input = process.getOutputStream();
+            send(input, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
+                    + "\"clientInfo\":{\"name\":\"lifecycle-test\",\"version\":\"1\"}}}");
+            awaitResponse(stdout, 1);
+            send(input, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+            send(input, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{"
+                    + "\"name\":\"list_projects\",\"arguments\":{}}}");
+            awaitResponse(stdout, 2);
+            input.close();
+            boolean exited = process.waitFor(15, TimeUnit.SECONDS);
+            if (!exited) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+            }
+            outReader.join(5_000);
+            errReader.join(5_000);
+            assertTrue(exited, () -> "MCP server did not stop after stdin EOF. stderr=" + stderr);
+            assertFalse(stdout.isEmpty());
+            ObjectMapper json = new ObjectMapper();
+            for (String line : new ArrayList<>(stdout)) {
+                JsonNode message = json.readTree(line);
+                assertEquals("2.0", message.path("jsonrpc").asText(), () -> "stdout n'est pas du JSON-RPC : " + line);
+            }
+            assertTrue(stderr.stream().anyMatch(line -> line.startsWith("FINE:")),
+                    () -> "aucun enregistrement de debug sur stderr : " + stderr);
+            // Message d'une dépendance : le SDK MCP journalise par SLF4J ; le fournisseur le rend sur stderr.
+            assertTrue(stderr.stream().anyMatch(line -> line.contains("io.modelcontextprotocol.")),
+                    () -> "aucun enregistrement du SDK MCP sur stderr : " + stderr);
+            assertFalse(stderr.stream().anyMatch(line -> line.contains("No SLF4J providers were found")),
+                    () -> "le repli NOP de SLF4J est actif : " + stderr);
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    private static void send(java.io.OutputStream input, String message) throws java.io.IOException {
+        input.write((message + "\n").getBytes(StandardCharsets.UTF_8));
+        input.flush();
+    }
+
+    private static Thread reader(java.io.InputStream stream, List<String> lines) {
+        Thread thread = new Thread(() -> {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    lines.add(line);
+                }
+            } catch (java.io.IOException ignored) {
+                // flux fermé avec le processus
+            }
+        }, "mcp-lifecycle-reader");
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    private static void awaitResponse(List<String> stdout, int id) throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (System.nanoTime() < deadline) {
+            for (String line : new ArrayList<>(stdout)) {
+                if (json.readTree(line).path("id").asInt(-1) == id) {
+                    return;
+                }
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Pas de réponse JSON-RPC " + id + " : " + stdout);
     }
 
     private static String javaExecutable() {

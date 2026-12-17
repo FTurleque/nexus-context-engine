@@ -48,6 +48,13 @@
             <groupId>org.snakeyaml</groupId>
             <artifactId>snakeyaml-engine</artifactId>
         </dependency>
+        <!-- Fournisseur SLF4J (JGit) qui transmet à java.util.logging, comme System.Logger. Optionnel : il entre dans le JAR
+             ombré cli sans devenir transitif vers le module REST, où Quarkus fournit le sien. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
