@@ -1,0 +1,14 @@
+# Fixture paths.
+name: fixture
+on:
+  pull_request:
+    paths:
+      - 'packaging/windows/**'
+      - 'config/tool-integrity.properties'
+  workflow_dispatch:
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - run: echo ok

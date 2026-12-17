@@ -775,11 +775,31 @@ for case in \
   "credentials|credentials-missing.yml|credentials-missing.yml:10: actions/checkout step does not set persist-credentials: false" \
   "credentials|credentials-no-with.yml|credentials-no-with.yml:11: actions/checkout step has no with: block" \
   "credentials|credentials-true.yml|credentials-true.yml:10: actions/checkout step sets persist-credentials: true" \
-  "contexts|contexts-step-output.yml|contexts-step-output.yml:16: a GitHub context" \
+  "credentials|credentials-duplicated.yml|credentials-duplicated.yml:10: actions/checkout step sets persist-credentials 2 times (false, true)" \
+  "credentials|credentials-two-with.yml|credentials-two-with.yml:10: actions/checkout step has 2 with: blocks" \
+  "contexts|contexts-step-output.yml|contexts-step-output.yml:16: a GitHub context outside the safe list (the expression 'steps.preflight.outputs.version_exists" \
+  "contexts|contexts-actor.yml|contexts-actor.yml:15: a GitHub context outside the safe list (the expression 'github.actor" \
+  "contexts|contexts-pull-request-field.yml|contexts-pull-request-field.yml:15: a GitHub context outside the safe list (the expression 'github.event.pull_request.title" \
+  "contexts|contexts-head-ref.yml|contexts-head-ref.yml:15: a GitHub context outside the safe list (the expression 'github.head_ref" \
+  "contexts|contexts-bracket-event.yml|contexts-bracket-event.yml:15: a GitHub context outside the safe list (the expression 'github.event\['pull_request'\].title" \
+  "contexts|contexts-bracket-steps.yml|contexts-bracket-steps.yml:15: a GitHub context outside the safe list (the expression 'steps\['s'\].outputs.x" \
+  "contexts|contexts-needs-output.yml|contexts-needs-output.yml:15: a GitHub context outside the safe list (the expression 'needs.b.outputs.x" \
+  "contexts|contexts-head-commit.yml|contexts-head-commit.yml:15: a GitHub context outside the safe list (the expression 'github.event.head_commit.message" \
+  "contexts|contexts-triggering-actor.yml|contexts-triggering-actor.yml:15: a GitHub context outside the safe list (the expression 'github.triggering_actor" \
+  "contexts|contexts-spaced-dot.yml|contexts-spaced-dot.yml:15: a GitHub context outside the safe list (the expression 'github . actor" \
+  "contexts|contexts-uppercase.yml|contexts-uppercase.yml:15: a GitHub context outside the safe list (the expression 'GitHub.Head_Ref" \
+  "contexts|contexts-function.yml|contexts-function.yml:15: a GitHub context outside the safe list (the expression 'format(" \
+  "contexts|contexts-multiline.yml|contexts-multiline.yml:15: a GitHub context outside the safe list (the expression 'github.head_ref" \
+  "contexts|contexts-github-script.yml|contexts-github-script.yml:14: a GitHub context outside the safe list (the expression 'github.head_ref" \
   "toolchain|toolchain-floating-jdk|toolchain-floating-jdk/osv-scanner.yml:13: job 'build-sbom' java-version '21' is not an exact version" \
   "toolchain|toolchain-latest-runner|toolchain-latest-runner/ci.yml:15: job 'linux-reactor' runs on unpinned image 'ubuntu-latest'" \
+  "toolchain|toolchain-no-java-version|toolchain-no-java-version/ci.yml:14: job 'linux-reactor' declares no java-version" \
+  "toolchain|toolchain-job-missing|toolchain-job-missing/ci.yml: required gate job 'linux-reactor' not found" \
   "toolchain|toolchain-divergent-jdk|toolchain-divergent-jdk/ci.yml:21: job 'linux-reactor' java-version '21.0.11+10.0.LTS' differs from windows-gate" \
   "paths|paths-missing-wrapper|paths-missing-wrapper/docker-distribution.yml: the push paths filter lacks '.mvn/\*\*'" \
+  "paths|paths-missing-license|paths-missing-license/docker-distribution.yml: the push paths filter lacks 'LICENSE'" \
+  "paths|paths-missing-anchor|paths-missing-anchor/windows-installer.yml: the pull_request paths filter lacks 'config/tool-integrity.properties'" \
+  "paths|paths-missing-anchor|paths-missing-anchor/main-push-windows-installer.yml: the push paths filter lacks 'config/tool-integrity.properties'" \
   "paths|paths-dead-pattern|paths-dead-pattern/docker-distribution.yml:16: pull_request paths filter 'src/\*\*' is a dead pattern"; do
   IFS='|' read -r check fixture message <<< "$case"
   set +e
@@ -1279,24 +1299,68 @@ if errors:
 print("maven-wrapper-doc-contracts=PASS")
 PY
 
-# Performance benchmark thresholds (performance-benchmark-thresholds): the scanner scan budget applied by
-# scanner-corpus-benchmark.yml (through scripts/verify-benchmark-thresholds.py) is the one the page states,
-# and the page cites a dated measure of docs/project/history/. A divergent copy must be rejected.
+# Performance benchmark thresholds (performance-benchmark-thresholds): every threshold the page
+# docs/developer/ci-and-supply-chain.md states (table of the OpenSpec section) is the one
+# scripts/verify-benchmark-thresholds.py applies, each workflow calls the script for its bench, the
+# scanner budget of docs/developer/indexing-corpus-limits.md matches too, and the page cites a dated
+# measure of docs/project/history/. A divergent copy must be rejected.
 python3 - <<'PY'
 from pathlib import Path
+import importlib.util
 import re
 
 root = Path.cwd()
 PAGE = "docs/developer/indexing-corpus-limits.md"
-WORKFLOW = ".github/workflows/scanner-corpus-benchmark.yml"
+TABLE = "docs/developer/ci-and-supply-chain.md"
 SCRIPT = "scripts/verify-benchmark-thresholds.py"
+WORKFLOWS = {
+    "redaction": ".github/workflows/redaction-throughput-benchmark.yml",
+    "heap": ".github/workflows/indexing-heap-benchmark.yml",
+    "lucene": ".github/workflows/lucene-lifecycle-benchmark.yml",
+    "git": ".github/workflows/git-context-cache-qualification.yml",
+    "scanner": ".github/workflows/scanner-corpus-benchmark.yml",
+}
+SCANNER_WORKFLOW = WORKFLOWS["scanner"]
 
 
-def budgets_of_script(script: str) -> dict[str, int]:
-    block = re.search(r"SCANNER_MAX_SCAN_MS\s*=\s*\{(?P<body>[^}]*)\}", script)
-    if not block:
-        raise SystemExit(f"benchmark threshold contract drift: {SCRIPT} has no SCANNER_MAX_SCAN_MS")
-    return {name: int(value.replace("_", "")) for name, value in re.findall(r"'(\w+)':\s*([\d_]+)", block.group("body"))}
+def applied_thresholds() -> dict:
+    spec = importlib.util.spec_from_file_location("benchmark_thresholds", root / SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    mib = module.MIB
+    return {
+        "redaction-throughput": set(module.REDACTION_MIN_MIB_PER_SECOND.values()),
+        "redaction-share": {module.REDACTION_MIN_TOKEN_PASSES_SHARE},
+        "heap": {profile: ceiling / mib for profile, ceiling in module.HEAP_MAX_PEAK_LIVE_BYTES.items()},
+        "lucene": {module.LUCENE_MIN_SEARCH_P95_IMPROVEMENT},
+        "git": {module.GIT_MIN_WARM_P95_IMPROVEMENT},
+        "scanner": dict(module.SCANNER_MAX_SCAN_MS),
+    }
+
+
+def decimal(text: str) -> float:
+    return float(text.replace(" ", "").replace(",", "."))
+
+
+def stated_thresholds(text: str) -> dict:
+    """Thresholds of the table 'Banc | Mesure retenue | Seuil | Marge' of the OpenSpec section."""
+    rows = {}
+    for line in text.splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 4 or cells[0] not in ("Redaction", "Heap", "Lucene", "Git", "Scanner"):
+            continue
+        bench, measure, threshold = cells[0], cells[1], cells[2]
+        if bench == "Redaction":
+            key = "redaction-share" if "tokenPassesShareOfRedact" in measure else "redaction-throughput"
+            match = re.fullmatch(r"au moins ([\d,]+)(?: Mio/s)?", threshold)
+            rows[key] = {decimal(match.group(1))} if match else None
+        elif bench in ("Lucene", "Git"):
+            match = re.fullmatch(r"au moins ([\d,]+)", threshold)
+            rows[bench.lower()] = {decimal(match.group(1))} if match else None
+        else:
+            found = re.findall(r"([\d ]+?)\s*(?:Mio|ms) \(`(ci|full)`\)", threshold)
+            rows[bench.lower()] = {profile: decimal(value) for value, profile in found} or None
+    return rows
 
 
 def budgets_of_page(page: str) -> dict[str, int]:
@@ -1306,13 +1370,21 @@ def budgets_of_page(page: str) -> dict[str, int]:
     return {name: int(match.group(name).replace(" ", "")) for name in ("ci", "full")}
 
 
-def drift(page: str, workflow: str, script: str) -> str | None:
-    if "verify-benchmark-thresholds.py scanner" not in workflow:
-        return f"benchmark threshold contract drift: {WORKFLOW} must verify the scanner report with {SCRIPT}"
-    applied, stated = budgets_of_script(script), budgets_of_page(page)
-    if applied != stated:
-        return (f"benchmark threshold contract drift: {PAGE} states {stated} but {WORKFLOW} applies {applied} "
-                f"through {SCRIPT}")
+def drift(page: str, table: str, workflows: dict[str, str], applied: dict) -> str | None:
+    for bench, workflow in WORKFLOWS.items():
+        if f"verify-benchmark-thresholds.py {bench} " not in workflows[bench]:
+            return f"benchmark threshold contract drift: {workflow} must verify the {bench} report with {SCRIPT}"
+    stated = stated_thresholds(table)
+    for key, value in applied.items():
+        if stated.get(key) is None:
+            return f"benchmark threshold contract drift: {TABLE} has no readable threshold for {key} in its OpenSpec table"
+        if stated[key] != value:
+            return (f"benchmark threshold contract drift: {TABLE} states {stated[key]} for {key} "
+                    f"but {SCRIPT} applies {value}")
+    budgets = budgets_of_page(page)
+    if budgets != applied["scanner"]:
+        return (f"benchmark threshold contract drift: {PAGE} states {budgets} but {SCANNER_WORKFLOW} applies "
+                f"{applied['scanner']} through {SCRIPT}")
     cited = re.findall(r"\]\((?:\.\./)+project/history/([\w.-]+\.md)\)", page)
     if not cited:
         return f"benchmark threshold contract drift: {PAGE} must cite the dated measure of docs/project/history/"
@@ -1320,17 +1392,35 @@ def drift(page: str, workflow: str, script: str) -> str | None:
 
 
 page = (root / PAGE).read_text(encoding="utf-8")
-workflow = (root / WORKFLOW).read_text(encoding="utf-8")
-script = (root / SCRIPT).read_text(encoding="utf-8")
-problem = drift(page, workflow, script)
+table = (root / TABLE).read_text(encoding="utf-8")
+workflows = {bench: (root / path).read_text(encoding="utf-8") for bench, path in WORKFLOWS.items()}
+applied = applied_thresholds()
+problem = drift(page, table, workflows, applied)
 if problem:
     raise SystemExit(problem)
 for history in set(re.findall(r"\]\((?:\.\./)+project/history/([\w.-]+\.md)\)", page)):
     if not (root / "docs/project/history" / history).is_file():
         raise SystemExit(f"benchmark threshold contract drift: {PAGE} cites a missing measure {history}")
-changed = page.replace("`full` : 30 000 ms", "`full` : 31 000 ms", 1)
-rejected = drift(changed, workflow, script)
-if not rejected or PAGE not in rejected or WORKFLOW not in rejected or "31000" not in rejected:
-    raise SystemExit("benchmark threshold contract self-test: a divergent page budget was not rejected")
+
+# Self-tests: each divergent copy is rejected and names the file and the threshold.
+for label, changed_page, changed_table, key in (
+    ("scanner budget of the limits page", page.replace("`full` : 30 000 ms", "`full` : 31 000 ms", 1), table, "{'ci': 5000, 'full': 31000}"),
+    ("redaction throughput", page, table.replace("au moins 1,0 Mio/s", "au moins 2,0 Mio/s", 1), "redaction-throughput"),
+    ("redaction share", page, table.replace("| au moins 0,60 |", "| au moins 0,70 |", 1), "redaction-share"),
+    ("heap ceiling", page, table.replace("au plus 48 Mio (`ci`)", "au plus 64 Mio (`ci`)", 1), "heap"),
+    ("lucene floor", page, table.replace("| au moins 0,50 |", "| au moins 0,40 |", 1), "lucene"),
+    ("git floor", page, table.replace("| au moins 0,20 |", "| au moins 0,10 |", 1), "git"),
+):
+    rejected = drift(changed_page, changed_table, workflows, applied)
+    if not rejected or key not in rejected or not (PAGE in rejected or TABLE in rejected):
+        raise SystemExit(f"benchmark threshold contract self-test: a divergent {label} was not rejected ({rejected!r})")
+silent = dict(workflows, heap=workflows["heap"].replace("verify-benchmark-thresholds.py heap ", "verify-heap.py "))
+rejected = drift(page, table, silent, applied)
+if not rejected or WORKFLOWS["heap"] not in rejected:
+    raise SystemExit("benchmark threshold contract self-test: a workflow that no longer verifies its bench was not rejected")
 print("benchmark-threshold-contracts=PASS")
 PY
+
+# The unit tests of the benchmark threshold script run on every change of NEXUS CI and of
+# .claude/scripts/contracts.sh, not only in the two dedicated benchmark workflows.
+python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'

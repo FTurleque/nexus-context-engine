@@ -24,14 +24,18 @@ Checks:
   runners   benchmark and performance qualification jobs use versioned images
   credentials  every `actions/checkout` step sets `persist-credentials: false`
             under `with:`; runs `forms` first
-  contexts  no expression reading `github.actor`, a step output or a
-            `github.event.pull_request` field inside a `run:` block or a
-            `script:` parameter (pass it through `env:`); runs `forms` first
+  contexts  inside a `run:` block or a `script:` parameter, only the expressions
+            of an allow list (`github.event_name`, `github.sha`,
+            `github.run_id`, `runner.*`, `matrix.*`, `env.*`, `inputs.*`, read
+            after normalising spaces and the `['name']` notation) are
+            interpolated; any other context, function or operator goes through
+            `env:`; runs `forms` first
   toolchain the required Linux gates (`linux-reactor` of ci.yml, `build-sbom`
             of osv-scanner.yml) run on an `ubuntu-NN.NN` image and an exact
             `java-version` equal to the one of `windows-gate`; runs `forms` first
   paths     the `paths:` filters of the gates built with the Maven wrapper list
-            the wrapper, its integrity anchor and its verifiers, and hold no
+            the wrapper, its integrity anchor and its verifiers (and `LICENSE`
+            for the Docker image), and hold no
             pattern whose first literal segment is not tracked by Git (exit 2
             outside a Git repository); runs `forms` first
   upstream  (network) every external pin is the commit of the upstream tag
@@ -425,43 +429,71 @@ def check_credentials(files: list[Path]) -> list[str]:
                 continue
             where = f"{path.as_posix()}:{index + 1}"
             start, end = step_range(lines, index)
-            with_at = next(
-                (n for n in range(start, end) if re.match(r"^\s*with:\s*(?:#.*)?$", lines[n])), None
-            )
-            if with_at is None:
+            with_blocks = [n for n in range(start, end) if re.match(r"^\s*with:\s*(?:#.*)?$", lines[n])]
+            if not with_blocks:
                 errors.append(f"{where}: actions/checkout step has no with: block, persist-credentials: false is required")
                 continue
+            if len(with_blocks) > 1:
+                errors.append(f"{where}: actions/checkout step has {len(with_blocks)} with: blocks, use a single one")
+                continue
+            with_at = with_blocks[0]
             with_indent = len(lines[with_at]) - len(lines[with_at].lstrip())
-            value = None
+            values = []
             for n in range(with_at + 1, end):
                 text = lines[n]
                 if text.strip() and len(text) - len(text.lstrip()) <= with_indent:
                     break
                 key = re.match(r"^\s*persist-credentials:\s*(?P<value>[^#]*?)\s*(?:#.*)?$", text)
                 if key:
-                    value = key.group("value").strip("'\"")
-                    break
-            if value is None:
+                    values.append(key.group("value").strip("'\""))
+            if not values:
                 errors.append(f"{where}: actions/checkout step does not set persist-credentials: false")
-            elif value != "false":
-                errors.append(f"{where}: actions/checkout step sets persist-credentials: {value}, it must be false")
+            elif len(values) > 1:
+                errors.append(
+                    f"{where}: actions/checkout step sets persist-credentials {len(values)} times "
+                    f"({', '.join(values)}), set it once to false"
+                )
+            elif values[0] != "false":
+                errors.append(f"{where}: actions/checkout step sets persist-credentials: {values[0]}, it must be false")
     return errors
 
 
-# Contexts a run: or script: block must read through env: (github.actor, step outputs, pull request fields).
-CONTEXT_WORD = re.compile(r"\bgithub\.actor\b|\bsteps\.[\w-]+\.outputs\b|\bgithub\.event\.pull_request\b")
+# Expressions a run: or script: block may interpolate: values the workflow or the runner controls.
+# Everything else (github.actor, github.head_ref, steps, needs, github.event.*, functions, operators)
+# reaches the shell through env:. `inputs.*` is also refused by the `inputs` check.
+SAFE_CONTEXT = re.compile(r"^(?:github\.(?:event_name|sha|run_id)|(?:runner|matrix|env|inputs)\.[\w-]+(?:\.[\w-]+)*)$")
+BRACKET_NAME = re.compile(r"\[\s*(['\"])(?P<name>[^'\"\]]*)\1\s*\]")
+
+
+def normalise_expression(body: str) -> str:
+    """Lower-case body without spaces around `.`, with `['name']` rewritten as `.name`."""
+    text = BRACKET_NAME.sub(lambda match: "." + match.group("name"), body.strip().lower())
+    return re.sub(r"\s*\.\s*", ".", text)
 
 
 def check_contexts(files: list[Path]) -> list[str]:
     errors: list[str] = check_forms(files)
     for path in files:
         for block in run_blocks(lines_of(path)):
-            errors.extend(
-                f"{path.as_posix()}:{number}: a GitHub context (github.actor, step output or pull_request field) "
-                "is interpolated inside a run: or script: block, pass it through env:"
-                for number, text in block
-                if any(CONTEXT_WORD.search(m.group("body")) for m in EXPRESSION.finditer(text))
-            )
+            text = "\n".join(line for _, line in block)
+            first = block[0][0]
+            offsets = [(number, sum(len(line) + 1 for _, line in block[: number - first])) for number, _ in block]
+            for match in re.finditer(r"\$\{\{", text):
+                end = text.find("}}", match.end())
+                body = text[match.end() : end] if end >= 0 else text[match.end() :]
+                line = max(number for number, offset in offsets if offset <= match.start())
+                expression = " ".join(body.split())
+                if end < 0:
+                    reason = "an unterminated ${{ expression"
+                elif SAFE_CONTEXT.match(normalise_expression(body)):
+                    continue
+                else:
+                    reason = f"the expression '{expression}'"
+                errors.append(
+                    f"{path.as_posix()}:{line}: a GitHub context outside the safe list ({reason}) is interpolated "
+                    "inside a run: or script: block, pass it through env: "
+                    "(allowed: github.event_name, github.sha, github.run_id, runner.*, matrix.*, env.*, inputs.*)"
+                )
     return errors
 
 
@@ -538,8 +570,10 @@ WRAPPER_PATHS = (
     "scripts/release/verify-pinned-checksum.sh",
     "scripts/release/ToolArchiveVerifier.java",
 )
+# `LICENSE` is copied into the image by packaging/docker/Dockerfile.
+DOCKER_PATHS = WRAPPER_PATHS + ("LICENSE",)
 REQUIRED_PATHS = {
-    "docker-distribution.yml": {"pull_request": WRAPPER_PATHS, "push": WRAPPER_PATHS},
+    "docker-distribution.yml": {"pull_request": DOCKER_PATHS, "push": DOCKER_PATHS},
     "windows-installer.yml": {"pull_request": ("config/tool-integrity.properties",)},
     "main-push-windows-installer.yml": {"push": ("config/tool-integrity.properties",)},
 }

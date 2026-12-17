@@ -13,6 +13,7 @@ manquant ; 2 banc inconnu ou usage invalide.
 """
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -52,6 +53,8 @@ def number(report: dict, *path: str) -> float:
     value = field(report, *path)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise Failure(f"champ non numérique : {'.'.join(path)}={value!r}")
+    if not math.isfinite(value):
+        raise Failure(f"champ non fini : {'.'.join(path)}={value!r}")
     return float(value)
 
 
@@ -82,11 +85,17 @@ def verify_heap(report: dict) -> list[str]:
         raise Failure(f"profil inconnu : {profile!r}")
     files = number(report, 'files')
     peak = number(report, 'peakLiveHeapBytes')
+    probes = number(report, 'liveProbes')
+    # Le pic vivant ne vient que de la sonde périodique : sans sonde, il vaut 0 et passerait tous les seuils.
+    if probes < 1 or peak <= 0:
+        raise Failure(f"profil {profile} : aucune mesure de heap vivant (liveProbes={probes:.0f}, "
+                      f"peakLiveHeapBytes={peak:.0f}), le rebuild est trop court pour être sondé")
     ceiling = HEAP_MAX_PEAK_LIVE_BYTES[profile]
     if peak > ceiling:
         raise Failure(f"profil {profile} : pic de heap vivant {peak / MIB:.1f} MiB pour {files:.0f} fichiers "
                       f"au-dessus du seuil {ceiling / MIB:.0f} MiB")
-    return [f"heap-{profile}-peak-live-mib={peak / MIB:.1f} files={files:.0f} threshold<={ceiling / MIB:.0f}"]
+    return [f"heap-{profile}-peak-live-mib={peak / MIB:.1f} files={files:.0f} probes={probes:.0f} "
+            f"threshold<={ceiling / MIB:.0f}"]
 
 
 def verify_lucene(report: dict) -> list[str]:

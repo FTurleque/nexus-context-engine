@@ -23,7 +23,7 @@ REPORTS = {
             'indexingHeapSyntheticCorpus': {'chars': 3_643_630, 'redactMs': 800.0, 'tokenPassesShareOfRedact': 0.9},
         },
     },
-    'heap': {'profile': 'ci', 'files': 2000, 'peakLiveHeapBytes': 25 * MIB},
+    'heap': {'profile': 'ci', 'files': 2000, 'liveProbes': 60, 'peakLiveHeapBytes': 25 * MIB},
     'lucene': {'lexical': {'search': {'p95ImprovementRatio': 0.8}}, 'semantic': {'search': {'p95ImprovementRatio': 0.9}}},
     'git': {'latency': {'warmP95ImprovementRatio': 0.6}},
     'scanner': {'profile': 'ci', 'files': 2000, 'scanMs': 300},
@@ -117,6 +117,7 @@ class BenchmarkThresholdsTest(unittest.TestCase):
         for bench, report, missing in (
             ('redaction', {'corpora': {'ordinaryCode1MiB': {'chars': 1_048_788, 'redactMs': 300.0}}}, 'tokenPassesShareOfRedact'),
             ('heap', {'profile': 'ci', 'files': 2000}, 'peakLiveHeapBytes'),
+            ('heap', {'profile': 'ci', 'files': 2000, 'peakLiveHeapBytes': 1}, 'liveProbes'),
             ('lucene', {'lexical': {'search': {}}}, 'lexical.search.p95ImprovementRatio'),
             ('git', {'latency': {}}, 'latency.warmP95ImprovementRatio'),
             ('scanner', {'profile': 'ci', 'files': 2000}, 'scanMs'),
@@ -131,6 +132,85 @@ class BenchmarkThresholdsTest(unittest.TestCase):
         code, _, err = self.run_main('git', 'not json')
         self.assertEqual(1, code)
         self.assertIn('rapport illisible', err)
+
+    def test_heap_rejects_a_report_without_live_probe(self):
+        for probes, peak in ((0, 0), (0, 25 * MIB), (5, 0)):
+            with self.subTest(liveProbes=probes, peakLiveHeapBytes=peak):
+                code, _, err = self.run_main('heap', dict(REPORTS['heap'], liveProbes=probes, peakLiveHeapBytes=peak))
+                self.assertEqual(1, code)
+                self.assertIn('aucune mesure de heap vivant', err)
+                self.assertIn(f'liveProbes={probes}', err)
+
+    def test_heap_accepts_a_single_probe(self):
+        code, _, err = self.run_main('heap', dict(REPORTS['heap'], liveProbes=1))
+        self.assertEqual(0, code, err)
+
+    def test_non_finite_values_never_pass_a_floor_or_a_ceiling(self):
+        for bench, template, path in (
+            ('redaction', REPORTS['redaction'], ('corpora', 'ordinaryCode1MiB', 'tokenPassesShareOfRedact')),
+            ('redaction', REPORTS['redaction'], ('corpora', 'ordinaryCode1MiB', 'redactMs')),
+            ('heap', REPORTS['heap'], ('peakLiveHeapBytes',)),
+            ('lucene', REPORTS['lucene'], ('lexical', 'search', 'p95ImprovementRatio')),
+            ('git', REPORTS['git'], ('latency', 'warmP95ImprovementRatio')),
+            ('scanner', REPORTS['scanner'], ('scanMs',)),
+        ):
+            for literal in ('NaN', 'Infinity', '-Infinity'):
+                with self.subTest(bench=bench, field=path[-1], literal=literal):
+                    report = copy.deepcopy(template)
+                    target = report
+                    for key in path[:-1]:
+                        target = target[key]
+                    target[path[-1]] = '@@'
+                    text = json.dumps(report).replace('"@@"', literal)
+                    code, _, err = self.run_main(bench, text)
+                    self.assertEqual(1, code)
+                    self.assertIn('champ non fini', err)
+                    self.assertIn(path[-1], err)
+
+    def test_floors_and_ceilings_hold_at_the_exact_bound_and_one_step_beyond(self):
+        epsilon = 1e-6
+        for bench, template, path, bound, floor in (
+            ('redaction', REPORTS['redaction'], ('corpora', 'ordinaryCode1MiB', 'tokenPassesShareOfRedact'),
+             THRESHOLDS.REDACTION_MIN_TOKEN_PASSES_SHARE, True),
+            ('lucene', REPORTS['lucene'], ('lexical', 'search', 'p95ImprovementRatio'),
+             THRESHOLDS.LUCENE_MIN_SEARCH_P95_IMPROVEMENT, True),
+            ('lucene', REPORTS['lucene'], ('semantic', 'search', 'p95ImprovementRatio'),
+             THRESHOLDS.LUCENE_MIN_SEARCH_P95_IMPROVEMENT, True),
+            ('git', REPORTS['git'], ('latency', 'warmP95ImprovementRatio'),
+             THRESHOLDS.GIT_MIN_WARM_P95_IMPROVEMENT, True),
+            ('heap', REPORTS['heap'], ('peakLiveHeapBytes',), THRESHOLDS.HEAP_MAX_PEAK_LIVE_BYTES['ci'], False),
+            ('scanner', REPORTS['scanner'], ('scanMs',), THRESHOLDS.SCANNER_MAX_SCAN_MS['ci'], False),
+        ):
+            outside = bound - epsilon if floor else bound + (1 if bench != 'redaction' else epsilon)
+            for value, expected in ((bound, 0), (outside, 1)):
+                with self.subTest(bench=bench, field='.'.join(path), value=value):
+                    report = copy.deepcopy(template)
+                    target = report
+                    for key in path[:-1]:
+                        target = target[key]
+                    target[path[-1]] = value
+                    code, _, err = self.run_main(bench, report)
+                    self.assertEqual(expected, code, err)
+
+    def test_redaction_throughput_holds_at_the_exact_floor_and_fails_just_under(self):
+        floor = THRESHOLDS.REDACTION_MIN_MIB_PER_SECOND['ordinaryCode1MiB']
+        chars = MIB
+        for redact_ms, expected in ((chars / MIB / floor * 1000.0, 0), (chars / MIB / floor * 1000.0 + 0.001, 1)):
+            with self.subTest(redactMs=redact_ms):
+                report = copy.deepcopy(REPORTS['redaction'])
+                report['corpora']['ordinaryCode1MiB'].update(chars=chars, redactMs=redact_ms)
+                code, _, err = self.run_main('redaction', report)
+                self.assertEqual(expected, code, err)
+
+    def test_scanner_and_heap_ceilings_of_the_full_profile(self):
+        code, _, _ = self.run_main('scanner', dict(REPORTS['scanner'], profile='full', scanMs=30_000))
+        self.assertEqual(0, code)
+        code, _, _ = self.run_main('scanner', dict(REPORTS['scanner'], profile='full', scanMs=30_001))
+        self.assertEqual(1, code)
+        code, _, _ = self.run_main('heap', dict(REPORTS['heap'], profile='full', peakLiveHeapBytes=256 * MIB))
+        self.assertEqual(0, code)
+        code, _, _ = self.run_main('heap', dict(REPORTS['heap'], profile='full', peakLiveHeapBytes=256 * MIB + 1))
+        self.assertEqual(1, code)
 
     def test_unknown_bench_is_a_usage_error(self):
         code, _, _ = self.run_main('scale', REPORTS['git'])

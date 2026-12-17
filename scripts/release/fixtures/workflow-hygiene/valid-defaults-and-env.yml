@@ -35,3 +35,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: echo "$DIGEST $ACTOR $BASE_SHA"
       - run: echo done
+      - name: Valeurs maîtrisées par le workflow
+        env:
+          DIGEST: sha256:0
+        run: echo "${{ github.event_name }} ${{ github['sha'] }} ${{ github . run_id }} ${{ runner.os }} ${{ env.DIGEST }}"

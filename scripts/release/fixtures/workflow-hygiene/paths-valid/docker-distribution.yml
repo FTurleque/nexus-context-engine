@@ -12,6 +12,7 @@ on:
       - 'config/tool-integrity.properties'
       - 'scripts/release/verify-pinned-checksum.sh'
       - 'scripts/release/ToolArchiveVerifier.java'
+      - 'LICENSE'
       - 'core/**'
   push:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - 'config/tool-integrity.properties'
       - 'scripts/release/verify-pinned-checksum.sh'
       - 'scripts/release/ToolArchiveVerifier.java'
+      - 'LICENSE'
       - 'core/**'
   workflow_dispatch:
 jobs:

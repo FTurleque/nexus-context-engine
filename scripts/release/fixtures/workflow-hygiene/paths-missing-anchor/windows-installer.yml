@@ -1,0 +1,13 @@
+# Fixture paths.
+name: fixture
+on:
+  pull_request:
+    paths:
+      - 'packaging/windows/**'
+  workflow_dispatch:
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - run: echo ok
