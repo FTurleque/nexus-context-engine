@@ -23,4 +23,19 @@ jobs:
           label : valeur
         env:
           DIR: ${{ inputs.dir }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: publish
+        run: echo "digest=sha256:0" >> "$GITHUB_OUTPUT"
+      - name: Contexte lu par l'environnement
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+          ACTOR: ${{ github.actor }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: echo "$DIGEST $ACTOR $BASE_SHA"
       - run: echo done
+      - name: Valeurs maîtrisées par le workflow
+        env:
+          DIGEST: sha256:0
+        run: echo "${{ github.event_name }} ${{ github['sha'] }} ${{ github . run_id }} ${{ runner.os }} ${{ env.DIGEST }}"

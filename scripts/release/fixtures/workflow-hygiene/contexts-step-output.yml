@@ -1,0 +1,16 @@
+# Fixture négative : sortie d'étape interpolée dans un bloc run.
+name: fixture
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - id: preflight
+        run: echo "version_exists=false" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ steps.preflight.outputs.version_exists }}"

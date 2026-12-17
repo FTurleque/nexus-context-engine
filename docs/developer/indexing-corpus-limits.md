@@ -68,7 +68,7 @@ Le scanner lève immédiatement une `IOException` précise dès l'entrée `N+1` 
 - profil PR `ci` : 2 000 petits fichiers ;
 - profil manuel `full` : 10 000 petits fichiers ;
 - les limites du scanner sont positionnées exactement sur le corpus mesuré ;
-- le rapport `target/scanner-corpus-benchmark.json` vérifie le nombre de fichiers, le volume exact et un budget de scan de 30 secondes ;
+- le rapport `target/scanner-corpus-benchmark.json` vérifie le nombre de fichiers et le volume exact ; `scripts/verify-benchmark-thresholds.py scanner` y applique le budget de scan de `ci` : 5 000 ms, `full` : 30 000 ms. Le budget `ci` vaut plus de dix fois le pire scan relevé sur `ubuntu-24.04` (452 ms), le budget `full` reste celui d'avant faute de relevé du profil sur ce runner ; voir [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) ;
 - il rapporte aussi, sans budget, la part du hachage dans le scan initial et dans le scan final (`hashingSmallFiles`, `hashingMediumFiles`) ; voir [indexing-pipeline.md](indexing-pipeline.md#double-hachage).
 
 Les tests unitaires couvrent en plus :

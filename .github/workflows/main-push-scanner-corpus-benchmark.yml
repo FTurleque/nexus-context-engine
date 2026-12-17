@@ -11,6 +11,7 @@ on:
       - 'core/src/test/java/com/nexus/benchmark/ProjectScannerCorpusBudgetBenchmarkTest.java'
       - 'core/pom.xml'
       - 'docs/developer/indexing-corpus-limits.md'
+      - 'scripts/verify-benchmark-thresholds.py'
       - '.github/workflows/scanner-corpus-benchmark.yml'
       - '.github/workflows/main-push-scanner-corpus-benchmark.yml'
   pull_request:

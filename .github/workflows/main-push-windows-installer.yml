@@ -15,6 +15,7 @@ on:
       - '.mvn/**'
       - 'mvnw'
       - 'mvnw.cmd'
+      - 'config/tool-integrity.properties'
       - '.github/workflows/windows-installer.yml'
       - '.github/workflows/main-push-windows-installer.yml'
   pull_request:
