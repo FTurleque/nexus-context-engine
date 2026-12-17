@@ -32,7 +32,8 @@ La question est : **comment rendre une erreur interne retrouvable côté serveur
 **Option retenue : UUID aléatoire dans un champ `correlationId` facultatif, `System.Logger` dans le cœur, `slf4j-jdk14` pour la CLI et le serveur MCP, `NEXUS_LOG_LEVEL`.**
 
 - `InternalFailureTrace` (cœur) journalise le code interne, un UUID aléatoire et l'exception, et rend l'identifiant. `ErrorResponse` (REST) et le résultat d'erreur d'outil MCP gagnent `correlationId`, omis quand il est nul, pour les seules erreurs internes ; `error` et `message` publics restent constants (aucun chemin, pile ni nom de classe).
-- `NexusApplication.readiness()` et `NexusReadinessCheck` journalisent la cause en `WARNING`, sans changer l'instantané ni la donnée `error` de la sonde.
+- `NexusApplication.readiness()` et `NexusReadinessCheck` journalisent la cause en `WARNING` à l'apparition de la panne seulement (un `INFO` au rétablissement : le `HEALTHCHECK` Docker les rappelle en boucle), sans changer l'instantané ni la donnée `error` de la sonde.
+- Le journal reçoit une copie assainie de l'exception (`LogText`) : contrôles, séparateurs de ligne Unicode et contrôles bidirectionnels remplacés, message borné à 512 points de code, pile conservée. Le contenu n'est pas expurgé.
 - `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente) règle le niveau racine `java.util.logging` et celui des gestionnaires console. Absente, le niveau de la plateforme reste et les journaux des dépendances SLF4J (`io.modelcontextprotocol`, `org.eclipse.jgit`) sont limités à `WARNING` : le fonctionnement nominal n'écrit aucune ligne `INFO` (le smoke MCP de l'installateur Windows lit cette sortie). Inconnue, un avertissement (valeur assainie et tronquée) passe par le logger, donc stderr. Une valeur valide lève la limite. Lecture par `NexusConfiguration.applyLogLevelFromEnvironment()` ([ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md)), première instruction de `NexusCli.main` et `NexusMcpServer.main` ; journaux sur stderr, jamais stdout.
 - `org.slf4j:slf4j-jdk14` (`slf4j.version` du POM racine) entre dans le JAR ombré `cli` (`optional` dans `core`) et dans le JAR MCP, pas dans le module REST.
 
@@ -61,15 +62,15 @@ Non décidé : la redaction du message d'exception journalisé, la limitation du
 ### Négatives
 
 - Le contrat public gagne un champ (facultatif) à documenter dans les trois surfaces ([rest-api.md](../../developer/rest-api.md), [mcp.md](../../developer/mcp.md)).
-- Le message d'exception journalisé peut contenir un chemin absolu local et n'est pas neutralisé (retours à la ligne) ; aux niveaux `DEBUG`, `TRACE` et `ALL`, les journaux des dépendances deviennent visibles.
+- Le message d'exception journalisé peut contenir un chemin absolu local (contenu non expurgé, décision) ; aux niveaux `DEBUG`, `TRACE` et `ALL`, les journaux des dépendances deviennent visibles, et le SDK MCP (`mcp-core` 2.1.0) y écrit chaque message JSON-RPC entrant en entier : arguments d'outils et chemins sur stderr, capturés par le client. `DEBUG` ne doit pas rester actif en fonctionnement normal.
 
 ### Risques
 
 | Risque | Impact | Mesure de maîtrise |
 |---|---|---|
-| Journal exporté (conteneur Docker) portant des chemins ou des charges de requêtes | Moyen | Limite et avertissement documentés dans `docs/user/windows-installation.md` et `reproduce-and-debug.md` ; réserver `DEBUG` au diagnostic |
+| Journal exporté (conteneur Docker) portant des chemins ou des charges de requêtes | Moyen | Limite et avertissement documentés dans `docs/user/windows-installation.md` et `reproduce-and-debug.md` ; réserver `DEBUG` au diagnostic ; message assaini et borné |
 | Version du fournisseur SLF4J désalignée de `slf4j-api` à une montée | Faible | Propriété `slf4j.version` unique ; `dependency:tree` relu à chaque montée |
-| Panne durable de lecture d'index : un avertissement par appel de sonde | Faible | Accepté ; réévaluer si le volume gêne |
+| Panne durable de lecture d'index sous un `HEALTHCHECK` périodique | Faible | Journalisée au changement d'état seulement |
 
 ## Compliance and Enforcement
 

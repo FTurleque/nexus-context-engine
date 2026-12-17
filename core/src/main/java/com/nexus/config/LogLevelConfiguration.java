@@ -36,7 +36,7 @@ public final class LogLevelConfiguration {
     private static final int MAX_REPORTED_LENGTH = 40;
 
     /** Préfixes des dépendances dont les messages SLF4J, visibles par {@code slf4j-jdk14}, restent à WARNING par défaut. */
-    private static final List<String> QUIET_BY_DEFAULT = List.of("io.modelcontextprotocol", "org.eclipse.jgit");
+    private static final List<String> QUIET_BY_DEFAULT = List.of("io.modelcontextprotocol", "org.eclipse.jgit", "reactor");
 
     /** Références fortes : {@code java.util.logging} ne retient ses loggers que faiblement et oublierait le niveau. */
     private static final List<Logger> QUIET_LOGGERS = QUIET_BY_DEFAULT.stream().map(Logger::getLogger).toList();
@@ -107,9 +107,6 @@ public final class LogLevelConfiguration {
 
     /** Valeur bornée et sans caractère de contrôle, avant d'être écrite sur stderr. */
     private static String printable(String value) {
-        StringBuilder printable = new StringBuilder();
-        value.strip().codePoints().limit(MAX_REPORTED_LENGTH).forEach(codePoint ->
-                printable.appendCodePoint(Character.isISOControl(codePoint) ? '?' : codePoint));
-        return "\"" + printable + "\"";
+        return "\"" + LogText.sanitize(value.strip(), MAX_REPORTED_LENGTH) + "\"";
     }
 }

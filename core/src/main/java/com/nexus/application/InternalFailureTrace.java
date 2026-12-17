@@ -1,5 +1,7 @@
 package com.nexus.application;
 
+import com.nexus.config.LogText;
+
 import java.util.Objects;
 import java.util.UUID;
 
@@ -8,7 +10,9 @@ import java.util.UUID;
  *
  * <p>L'identifiant est tiré au hasard à chaque erreur : il ne dérive ni de la requête, ni de
  * l'exception, ni d'un chemin. L'adaptateur le renvoie au client à côté de son code d'erreur public ;
- * l'exception complète (message et pile) n'est écrite que dans le journal de l'opérateur. Les REST et
+ * l'exception (message et pile) n'est écrite que dans le journal de l'opérateur, sous forme d'une copie
+ * assainie par {@link LogText} : un message qui reprend une valeur du client ne forge pas de ligne de
+ * journal et ne dépasse pas {@link LogText#MAX_MESSAGE_CODE_POINTS} points de code. Les REST et
  * MCP partagent cette classe pour ne pas dupliquer le format du message ni la génération de
  * l'identifiant (capacité OpenSpec {@code operational-logging}).</p>
  */
@@ -38,7 +42,7 @@ public final class InternalFailureTrace {
         Objects.requireNonNull(code, "code");
         Objects.requireNonNull(failure, "failure");
         String correlationId = UUID.randomUUID().toString();
-        LOGGER.log(level, "Erreur interne NEXUS " + code + " [" + correlationId + "]", failure);
+        LOGGER.log(level, "Erreur interne NEXUS " + code + " [" + correlationId + "]", LogText.sanitized(failure));
         return new Trace(correlationId);
     }
 }

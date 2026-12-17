@@ -1,5 +1,6 @@
 package com.nexus.application;
 
+import com.nexus.config.LogText;
 import com.nexus.config.NexusPaths;
 import com.nexus.context.ContextBuilder;
 import com.nexus.context.ContextBundle;
@@ -65,6 +66,8 @@ public final class NexusApplication implements AutoCloseable {
     private final SearchIndex searchIndex;
     private final SemanticSearchIndex semanticSearchIndex;
     private final boolean semanticSearchEnabled;
+    /** Projets dont le dernier contrôle de l'index dérivé a échoué : la panne n'est journalisée qu'à son apparition. */
+    private final java.util.Set<UUID> unavailableDerivedIndexes = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     NexusApplication(
             ProjectRepository projectRepository,
@@ -299,13 +302,22 @@ public final class NexusApplication implements AutoCloseable {
                 .filter(project -> project.indexStatus() == IndexStatus.READY)
                 .allMatch(project -> {
                     try {
-                        return searchIndex.isPresent(project.id());
+                        boolean present = searchIndex.isPresent(project.id());
+                        if (unavailableDerivedIndexes.remove(project.id())) {
+                            LOGGER.log(System.Logger.Level.INFO,
+                                    "Index dérivé de nouveau lisible pour le projet " + project.id());
+                        }
+                        return present;
                     } catch (IOException | RuntimeException failure) {
-                        LOGGER.log(
-                                System.Logger.Level.WARNING,
-                                "Index dérivé indisponible pour le projet " + project.id()
-                                        + " : disponibilité dégradée",
-                                failure);
+                        // Une sonde périodique (HEALTHCHECK) rappelle cette méthode : un seul avertissement,
+                        // à l'apparition de la panne, pas un par appel.
+                        if (unavailableDerivedIndexes.add(project.id())) {
+                            LOGGER.log(
+                                    System.Logger.Level.WARNING,
+                                    "Index dérivé indisponible pour le projet " + project.id()
+                                            + " : disponibilité dégradée",
+                                    LogText.sanitized(failure));
+                        }
                         return false;
                     }
                 });

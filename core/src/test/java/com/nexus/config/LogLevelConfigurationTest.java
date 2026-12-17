@@ -42,6 +42,7 @@ class LogLevelConfigurationTest {
         root.setLevel(previousRootLevel);
         Logger.getLogger("io.modelcontextprotocol").setLevel(null);
         Logger.getLogger("org.eclipse.jgit").setLevel(null);
+        Logger.getLogger("reactor").setLevel(null);
     }
 
     @ParameterizedTest
@@ -116,6 +117,29 @@ class LogLevelConfigurationTest {
         assertTrue(jgit.isLoggable(Level.WARNING));
         assertEquals(Level.INFO, root.getLevel());
         assertTrue(Logger.getLogger("com.nexus.test").isLoggable(Level.INFO));
+    }
+
+    @Test
+    void reactorLogsStayQuietByDefaultToo() {
+        root.setLevel(Level.INFO);
+
+        LogLevelConfiguration.apply(Map.of());
+
+        Logger reactor = Logger.getLogger("reactor.core.publisher.Operators");
+        assertFalse(reactor.isLoggable(Level.INFO));
+        assertTrue(reactor.isLoggable(Level.WARNING));
+    }
+
+    @Test
+    void lineSeparatorsAndBidirectionalControlsOfAnUnknownValueNeverReachTheWarning() {
+        Optional<String> warning = LogLevelConfiguration.apply(
+                Map.of("NEXUS_LOG_LEVEL", "a\u2028b\u2029c\u202Ed\u2066e\u0085f"));
+
+        assertTrue(warning.isPresent());
+        for (String forbidden : new String[] {"\u2028", "\u2029", "\u202E", "\u2066", "\u0085"}) {
+            assertFalse(warning.get().contains(forbidden), warning.get());
+        }
+        assertTrue(warning.get().contains("a?b?c?d?e?f"), warning.get());
     }
 
     @Test

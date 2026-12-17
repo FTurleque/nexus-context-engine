@@ -45,8 +45,14 @@ public class NexusApiApplicationService {
     }
 
     public ProjectDescriptor registerProject(java.nio.file.Path rootPath, String name) throws IOException {
-        java.nio.file.Path allowedRoot = NexusRestProjectRootPolicy.requireAllowed(rootPath);
-        return application.registerProject(allowedRoot, name);
+        try {
+            java.nio.file.Path allowedRoot = NexusRestProjectRootPolicy.requireAllowed(rootPath);
+            return application.registerProject(allowedRoot, name);
+        } catch (java.nio.file.NoSuchFileException | java.nio.file.NotDirectoryException missingRoot) {
+            // Une racine inexistante ou qui n'est pas un dossier est une faute de saisie du client (400),
+            // pas une erreur interne : rien n'est journalisé et le message ne reprend pas le chemin fourni.
+            throw new IllegalArgumentException("Racine de projet introuvable ou invalide", missingRoot);
+        }
     }
 
     public ProjectDescriptor getProject(UUID projectId) {

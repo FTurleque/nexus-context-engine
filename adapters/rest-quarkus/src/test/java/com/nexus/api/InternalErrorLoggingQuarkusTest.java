@@ -68,7 +68,30 @@ class InternalErrorLoggingQuarkusTest {
             assertEquals(1, records.size());
             assertTrue(records.getFirst().getMessage().contains(correlationId));
             assertTrue(records.getFirst().getMessage().contains("io_error"));
-            assertTrue(records.getFirst().getThrown() instanceof IOException);
+            assertTrue(records.getFirst().getThrown().getMessage().startsWith("java."),
+                    records.getFirst().getThrown().getMessage());
+            assertTrue(records.getFirst().getThrown().getStackTrace().length > 0);
+        }
+    }
+
+    @Test
+    void aMissingProjectRootIsABadRequestWithoutAnyErrorLogRecord() {
+        String missing = temporaryDirectory.resolve("absent-" + UUID.randomUUID()).toString();
+
+        try (LogCapture capture = LogCapture.attach("com.nexus.application.InternalFailureTrace")) {
+            String body = given()
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("rootPath", missing, "name", "absent"))
+                    .when()
+                    .post("/api/v1/projects")
+                    .then()
+                    .statusCode(400)
+                    .extract()
+                    .asString();
+
+            assertEquals("bad_request", parse(body).path("error").asText());
+            assertFalse(body.contains(missing), body);
+            assertTrue(capture.records().isEmpty(), () -> "journal inattendu : " + capture.records());
         }
     }
 

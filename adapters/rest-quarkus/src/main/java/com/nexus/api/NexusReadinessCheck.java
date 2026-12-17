@@ -1,9 +1,11 @@
 package com.nexus.api;
 
 import com.nexus.application.NexusApplication;
+import com.nexus.config.LogText;
 import com.nexus.project.IndexStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.microprofile.health.HealthCheck;
 import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.eclipse.microprofile.health.HealthCheckResponseBuilder;
@@ -18,10 +20,16 @@ public class NexusReadinessCheck implements HealthCheck {
     @Inject
     NexusApiApplicationService service;
 
+    /** Vrai tant que la sonde échoue : l'échec n'est journalisé qu'à son apparition (HEALTHCHECK périodique). */
+    private final AtomicBoolean failing = new AtomicBoolean();
+
     @Override
     public HealthCheckResponse call() {
         try {
             NexusApplication.ReadinessSnapshot snapshot = service.readiness();
+            if (failing.compareAndSet(true, false)) {
+                LOGGER.log(System.Logger.Level.INFO, "Sonde de disponibilité NEXUS de nouveau en service");
+            }
             HealthCheckResponseBuilder response = HealthCheckResponse.named("nexus-context-engine")
                     .status(snapshot.operational())
                     .withData("storage", "sqlite")
@@ -37,7 +45,10 @@ public class NexusReadinessCheck implements HealthCheck {
             }
             return response.build();
         } catch (RuntimeException exception) {
-            LOGGER.log(System.Logger.Level.WARNING, "Sonde de disponibilité NEXUS en échec", exception);
+            if (failing.compareAndSet(false, true)) {
+                LOGGER.log(System.Logger.Level.WARNING, "Sonde de disponibilité NEXUS en échec",
+                        LogText.sanitized(exception));
+            }
             return HealthCheckResponse.named("nexus-context-engine")
                     .down()
                     .withData("error", exception.getClass().getSimpleName())

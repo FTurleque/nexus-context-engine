@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -45,7 +44,7 @@ class InternalErrorLoggingTest {
             LogRecord entry = onlyRecord(capture);
             assertEquals(Level.SEVERE, entry.getLevel());
             assertTrue(entry.getMessage().contains(correlationId));
-            assertSame(failure, entry.getThrown());
+            assertEquals(failure.toString(), entry.getThrown().toString());
         }
     }
 
@@ -63,7 +62,7 @@ class InternalErrorLoggingTest {
             LogRecord entry = onlyRecord(capture);
             assertEquals(Level.SEVERE, entry.getLevel());
             assertTrue(entry.getMessage().contains(correlationId));
-            assertSame(failure, entry.getThrown());
+            assertEquals(failure.toString(), entry.getThrown().toString());
         }
     }
 

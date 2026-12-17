@@ -20,12 +20,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -74,7 +74,7 @@ class NexusApplicationHardeningTest {
             assertEquals(1, records.size());
             assertEquals(Level.WARNING, records.getFirst().getLevel());
             assertTrue(records.getFirst().getMessage().contains(project.id().toString()));
-            assertSame(failure, records.getFirst().getThrown());
+            assertEquals(failure.toString(), records.getFirst().getThrown().toString());
         }
     }
 
@@ -104,8 +104,45 @@ class NexusApplicationHardeningTest {
         return application.getProject(registered.id());
     }
 
+    @Test
+    void aSustainedDerivedIndexFailureIsLoggedOnceAndItsRecoveryOnce() throws Exception {
+        AtomicReference<IOException> failure = new AtomicReference<>(new IOException("Index Lucene illisible"));
+        try (NexusApplication real = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("nexus-home")),
+                SemanticSearchConfiguration.disabled());
+                LogCapture capture = LogCapture.attach(NexusApplication.class)) {
+            readyProject(real);
+            NexusApplication application = withSearchIndex(real, searchIndexWithChangingFailure(real, failure::get));
+
+            for (int probe = 0; probe < 5; probe++) {
+                assertTrue(application.readiness().degraded());
+            }
+            assertEquals(1, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().getFirst().getLevel());
+
+            failure.set(null);
+            application.readiness();
+            application.readiness();
+            assertEquals(2, capture.records().size());
+            assertEquals(Level.INFO, capture.records().get(1).getLevel());
+
+            failure.set(new IOException("Index Lucene de nouveau illisible"));
+            application.readiness();
+            application.readiness();
+            assertEquals(3, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().get(2).getLevel());
+        }
+    }
+
     /** Index dérivé dont la vérification de présence lève {@code failure}, ou rend « absent » si nul. */
     private static SearchIndex searchIndexWhosePresenceCheck(NexusApplication source, IOException failure)
+            throws ReflectiveOperationException {
+        return searchIndexWithChangingFailure(source, () -> failure);
+    }
+
+    /** Variante dont la panne change d'un appel à l'autre : l'échec courant est relu à chaque vérification. */
+    private static SearchIndex searchIndexWithChangingFailure(
+            NexusApplication source, java.util.function.Supplier<IOException> currentFailure)
             throws ReflectiveOperationException {
         SearchIndex delegate = field(source, "searchIndex", SearchIndex.class);
         return (SearchIndex) Proxy.newProxyInstance(
@@ -113,6 +150,7 @@ class NexusApplicationHardeningTest {
                 new Class<?>[] {SearchIndex.class},
                 (proxy, method, arguments) -> {
                     if ("isPresent".equals(method.getName())) {
+                        IOException failure = currentFailure.get();
                         if (failure != null) {
                             throw failure;
                         }
