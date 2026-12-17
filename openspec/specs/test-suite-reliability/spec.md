@@ -36,3 +36,8 @@ Un test de `src/test` désactivé par défaut par une propriété système SHALL
 #### Scenario: Baselines de mesure
 - **WHEN** on recherche `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `RealSemanticRetrievalDiagnosticTest` ou `SemanticSearchBenchmarkTest`
 - **THEN** chacun est lancé par un workflow, ou se trouve hors de `src/test` avec son statut décrit dans `docs/developer/ci-and-supply-chain.md`
+
+#### Scenario: Bancs de débit de redaction et de pic de heap
+- **WHEN** on recherche `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` dans `.github/workflows`
+- **THEN** chacun est nommé dans un argument `-Dtest=` d'un workflow, avec la propriété qui l'active
+- **AND** `docs/developer/ci-and-supply-chain.md` nomme le workflow et le job qui le lancent

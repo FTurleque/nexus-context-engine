@@ -1,0 +1,13 @@
+# Fixture toolchain.
+name: fixture
+on:
+  workflow_dispatch:
+jobs:
+  build-sbom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+101.0.LTS'

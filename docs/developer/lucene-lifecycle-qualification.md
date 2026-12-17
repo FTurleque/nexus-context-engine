@@ -65,6 +65,10 @@ If the conditions are not met, the recommendation is:
 
 No threshold may be lowered merely to make persistent state qualify.
 
+## Regression floor in CI
+
+Independently of the adoption rule, the verification steps of `.github/workflows/lucene-lifecycle-benchmark.yml` (Linux and Windows) run `scripts/verify-benchmark-thresholds.py lucene` on the report: the job fails when the `p95ImprovementRatio` of the lexical or the semantic search falls below 0.50, and prints each gain with its floor. The floor sits well under the lowest gain observed on GitHub runners (0.78 lexical on Linux, see [the dated measure](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md)) and under the 25% adoption bar's intent of a clear gain; it is a tripwire, not an adoption criterion. The ratio compares the persistent-reader prototype with the operation-scoped lifecycle: it does not measure the production reader cache directly, so a floor breach means the harness comparison degraded, to be analysed before changing the floor.
+
 ## Running locally
 
 CI profile:

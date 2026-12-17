@@ -27,6 +27,7 @@ on:
       - '.mvn/**'
       - 'mvnw'
       - 'mvnw.cmd'
+      - 'config/tool-integrity.properties'
       - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
     inputs:
@@ -61,6 +62,7 @@ jobs:
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ env.NEXUS_HEAD_SHA }}
 
