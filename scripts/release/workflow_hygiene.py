@@ -22,6 +22,18 @@ Checks:
             first; the keys of a job are read at the indentation of its
             first key
   runners   benchmark and performance qualification jobs use versioned images
+  credentials  every `actions/checkout` step sets `persist-credentials: false`
+            under `with:`; runs `forms` first
+  contexts  no expression reading `github.actor`, a step output or a
+            `github.event.pull_request` field inside a `run:` block or a
+            `script:` parameter (pass it through `env:`); runs `forms` first
+  toolchain the required Linux gates (`linux-reactor` of ci.yml, `build-sbom`
+            of osv-scanner.yml) run on an `ubuntu-NN.NN` image and an exact
+            `java-version` equal to the one of `windows-gate`; runs `forms` first
+  paths     the `paths:` filters of the gates built with the Maven wrapper list
+            the wrapper, its integrity anchor and its verifiers, and hold no
+            pattern whose first literal segment is not tracked by Git (exit 2
+            outside a Git repository); runs `forms` first
   upstream  (network) every external pin is the commit of the upstream tag
             named by its version comment, annotated tags dereferenced
 
@@ -69,6 +81,8 @@ PINNED_RUNNER_JOBS = {
     "scale-benchmark.yml": ("benchmark",),
     "lucene-lifecycle-benchmark.yml": ("benchmark",),
     "scanner-corpus-benchmark.yml": ("benchmark",),
+    "redaction-throughput-benchmark.yml": ("benchmark",),
+    "indexing-heap-benchmark.yml": ("benchmark",),
     "git-context-cache-qualification.yml": ("benchmark",),
     "runtime-flags-qualification.yml": ("scale-comparison",),
     "measurement-tools.yml": ("minos-replay", "index-baselines"),
@@ -377,6 +391,237 @@ def check_runners(files: list[Path]) -> list[str]:
     return errors
 
 
+def step_range(lines: list[str], index: int) -> tuple[int, int]:
+    """Return the [start, end) line indexes of the step holding line `index`.
+
+    A step starts at its `- ` item and ends at the next line indented at most as
+    much as that dash (the next item or the end of the steps list)."""
+    start = index
+    if not re.match(r"^\s*-\s", lines[index]):
+        indent = len(lines[index]) - len(lines[index].lstrip())
+        start = index - 1
+        while start >= 0:
+            candidate = lines[start]
+            if re.match(r"^\s*-\s", candidate) and len(candidate) - len(candidate.lstrip()) < indent:
+                break
+            start -= 1
+        if start < 0:
+            return index, index + 1
+    dash = len(lines[start]) - len(lines[start].lstrip())
+    end = start + 1
+    while end < len(lines) and not ending_block(lines[end], dash):
+        end += 1
+    return start, end
+
+
+def check_credentials(files: list[Path]) -> list[str]:
+    """Every `actions/checkout` step sets `persist-credentials: false` under `with:`."""
+    errors: list[str] = check_forms(files)
+    for path in files:
+        lines = lines_of(path)
+        for index, line in enumerate(lines):
+            match = USES.match(line)
+            if not match or not match.group("ref").startswith("actions/checkout@"):
+                continue
+            where = f"{path.as_posix()}:{index + 1}"
+            start, end = step_range(lines, index)
+            with_at = next(
+                (n for n in range(start, end) if re.match(r"^\s*with:\s*(?:#.*)?$", lines[n])), None
+            )
+            if with_at is None:
+                errors.append(f"{where}: actions/checkout step has no with: block, persist-credentials: false is required")
+                continue
+            with_indent = len(lines[with_at]) - len(lines[with_at].lstrip())
+            value = None
+            for n in range(with_at + 1, end):
+                text = lines[n]
+                if text.strip() and len(text) - len(text.lstrip()) <= with_indent:
+                    break
+                key = re.match(r"^\s*persist-credentials:\s*(?P<value>[^#]*?)\s*(?:#.*)?$", text)
+                if key:
+                    value = key.group("value").strip("'\"")
+                    break
+            if value is None:
+                errors.append(f"{where}: actions/checkout step does not set persist-credentials: false")
+            elif value != "false":
+                errors.append(f"{where}: actions/checkout step sets persist-credentials: {value}, it must be false")
+    return errors
+
+
+# Contexts a run: or script: block must read through env: (github.actor, step outputs, pull request fields).
+CONTEXT_WORD = re.compile(r"\bgithub\.actor\b|\bsteps\.[\w-]+\.outputs\b|\bgithub\.event\.pull_request\b")
+
+
+def check_contexts(files: list[Path]) -> list[str]:
+    errors: list[str] = check_forms(files)
+    for path in files:
+        for block in run_blocks(lines_of(path)):
+            errors.extend(
+                f"{path.as_posix()}:{number}: a GitHub context (github.actor, step output or pull_request field) "
+                "is interpolated inside a run: or script: block, pass it through env:"
+                for number, text in block
+                if any(CONTEXT_WORD.search(m.group("body")) for m in EXPRESSION.finditer(text))
+            )
+    return errors
+
+
+# Required gates on the Linux reactor: the job and the JDK they share with the Windows gate.
+TOOLCHAIN_REFERENCE = ("ci.yml", "windows-gate")
+TOOLCHAIN_JOBS = {"ci.yml": ("linux-reactor",), "osv-scanner.yml": ("build-sbom",)}
+LINUX_RUNNER = re.compile(r"^ubuntu-\d{2}\.\d{2}$")
+EXACT_JDK = re.compile(r"^\d+\.\d+\.\d+\+[\w.]+$")
+
+
+def job_java_versions(lines: list[str], start: int, end: int) -> list[tuple[int, str]]:
+    found = []
+    for number in range(start, end):
+        match = re.match(r"^\s*java-version:\s*(?P<value>[^#]*?)\s*(?:#.*)?$", lines[number - 1])
+        if match:
+            found.append((number, match.group("value").strip("'\"")))
+    return found
+
+
+def check_toolchain(files: list[Path]) -> list[str]:
+    errors: list[str] = check_forms(files)
+    reference = None
+    scanned = {path.name: path for path in files if path.name in TOOLCHAIN_JOBS}
+    jobs = {name: (path, lines_of(path)) for name, path in scanned.items()}
+    ref_file, ref_job = TOOLCHAIN_REFERENCE
+    if ref_file in jobs:
+        path, lines = jobs[ref_file]
+        starts = {job: number for job, number, _ in jobs_of(lines)}
+        if ref_job in starts:
+            end = min((n for n in starts.values() if n > starts[ref_job]), default=len(lines) + 1)
+            versions = job_java_versions(lines, starts[ref_job], end)
+            reference = versions[0][1] if versions else None
+    if reference is None or not EXACT_JDK.match(reference):
+        errors.append(f"{ref_file}: reference job '{ref_job}' does not declare an exact java-version")
+    for name, expected in TOOLCHAIN_JOBS.items():
+        if name not in jobs:
+            continue
+        path, lines = jobs[name]
+        starts = {job: number for job, number, _ in jobs_of(lines)}
+        for job in expected:
+            if job not in starts:
+                errors.append(f"{path.as_posix()}: required gate job '{job}' not found")
+                continue
+            start = starts[job]
+            end = min((n for n in starts.values() if n > start), default=len(lines) + 1)
+            runners = declared_runners(lines, start, end)
+            if not runners:
+                errors.append(f"{path.as_posix()}:{start}: job '{job}' declares no runner image")
+            errors.extend(
+                f"{path.as_posix()}:{number}: job '{job}' runs on unpinned image {value!r}, use ubuntu-NN.NN"
+                for number, value in runners
+                if not LINUX_RUNNER.match(value)
+            )
+            versions = job_java_versions(lines, start, end)
+            if not versions:
+                errors.append(f"{path.as_posix()}:{start}: job '{job}' declares no java-version")
+            for number, value in versions:
+                if not EXACT_JDK.match(value):
+                    errors.append(f"{path.as_posix()}:{number}: job '{job}' java-version {value!r} is not an exact version")
+                elif reference and value != reference:
+                    errors.append(
+                        f"{path.as_posix()}:{number}: job '{job}' java-version {value!r} "
+                        f"differs from {ref_job} ({reference!r})"
+                    )
+    return errors
+
+
+# Path filters of the gates that build with the Maven wrapper: entries each event must list.
+WRAPPER_PATHS = (
+    "mvnw",
+    "mvnw.cmd",
+    ".mvn/**",
+    "config/tool-integrity.properties",
+    "scripts/release/verify-pinned-checksum.sh",
+    "scripts/release/ToolArchiveVerifier.java",
+)
+REQUIRED_PATHS = {
+    "docker-distribution.yml": {"pull_request": WRAPPER_PATHS, "push": WRAPPER_PATHS},
+    "windows-installer.yml": {"pull_request": ("config/tool-integrity.properties",)},
+    "main-push-windows-installer.yml": {"push": ("config/tool-integrity.properties",)},
+}
+GLOB_CHARS = re.compile(r"[*?\[]")
+
+
+def path_filters(lines: list[str]) -> dict[str, list[tuple[int, str]]]:
+    """Map each event of `on:` to the (line number, pattern) entries of its `paths:` list."""
+    filters: dict[str, list[tuple[int, str]]] = {}
+    in_on = False
+    event = None
+    event_indent = None
+    paths_indent = None
+    for number, line in enumerate(lines, 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if TOP_LEVEL_KEY.match(line):
+            in_on = line.startswith("on:")
+            event, event_indent, paths_indent = None, None, None
+            continue
+        if not in_on:
+            continue
+        item = re.match(r"^\s*-\s+(?P<value>[^#]*?)\s*(?:#.*)?$", line)
+        if paths_indent is not None:
+            if item and indent >= paths_indent:
+                filters.setdefault(event, []).append((number, item.group("value").strip("'\"")))
+                continue
+            paths_indent = None
+        key = KEY.match(line)
+        if not key:
+            continue
+        if event_indent is None:
+            event_indent = indent
+        if indent == event_indent:
+            event = key.group("key")
+        elif event is not None and key.group("key") == "paths" and indent > event_indent:
+            paths_indent = indent
+            filters.setdefault(event, [])
+    return filters
+
+
+def tracked_entries() -> set[str]:
+    """First path segment of every file tracked by Git, from the repository root."""
+    try:
+        result = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        result = None
+    if result is None or result.returncode != 0:
+        print("workflow hygiene (paths): git ls-files failed, run the check inside a Git repository", file=sys.stderr)
+        raise SystemExit(2)
+    return {line.split("/", 1)[0] for line in result.stdout.splitlines() if line.strip()}
+
+
+def check_paths(files: list[Path]) -> list[str]:
+    errors: list[str] = check_forms(files)
+    tracked = None
+    for path in files:
+        required = REQUIRED_PATHS.get(path.name)
+        if required is None:
+            continue
+        filters = path_filters(lines_of(path))
+        for event, entries in sorted(required.items()):
+            present = {pattern for _, pattern in filters.get(event, [])}
+            errors.extend(
+                f"{path.as_posix()}: the {event} paths filter lacks {entry!r}"
+                for entry in entries
+                if entry not in present
+            )
+        if tracked is None:
+            tracked = tracked_entries()
+        for event, patterns in sorted(filters.items()):
+            for number, pattern in patterns:
+                first = pattern.lstrip("!").split("/", 1)[0]
+                if first and not GLOB_CHARS.search(first) and first not in tracked:
+                    errors.append(
+                        f"{path.as_posix()}:{number}: {event} paths filter {pattern!r} is a dead pattern, "
+                        f"{first!r} is not tracked by Git"
+                    )
+    return errors
+
+
 def parse_ls_remote(output: str) -> dict[str, str]:
     """Map each ref name of a `git ls-remote` output to its object id."""
     refs: dict[str, str] = {}
@@ -458,6 +703,10 @@ CHECKS = {
     "inputs": check_inputs,
     "timeouts": check_timeouts,
     "runners": check_runners,
+    "credentials": check_credentials,
+    "contexts": check_contexts,
+    "toolchain": check_toolchain,
+    "paths": check_paths,
 }
 
 

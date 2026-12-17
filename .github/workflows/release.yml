@@ -24,6 +24,7 @@ jobs:
       - name: Checkout release ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Validate tag, Maven version and main HEAD
@@ -183,6 +184,7 @@ jobs:
       - name: Checkout exact qualified commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ env.NEXUS_HEAD_SHA }}
 
@@ -303,7 +305,8 @@ jobs:
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          GHCR_USER: ${{ github.actor }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
 
       - name: Fail-closed immutable tag preflight
         id: preflight
@@ -321,14 +324,17 @@ jobs:
       - name: Publish or resume immutable version and SHA tags
         id: publish
         shell: bash
+        env:
+          PREFLIGHT_VERSION_EXISTS: ${{ steps.preflight.outputs.version_exists }}
+          PREFLIGHT_SHA_EXISTS: ${{ steps.preflight.outputs.sha_exists }}
         run: |
           set -euo pipefail
           VERSION_REF="$NEXUS_IMAGE:$NEXUS_VERSION"
           SHA_REF="$NEXUS_IMAGE:sha-$NEXUS_HEAD_SHA"
           LOCAL_REF="nexus-context-engine:${NEXUS_HEAD_SHA}"
 
-          VERSION_EXISTS="${{ steps.preflight.outputs.version_exists }}"
-          SHA_EXISTS="${{ steps.preflight.outputs.sha_exists }}"
+          VERSION_EXISTS="$PREFLIGHT_VERSION_EXISTS"
+          SHA_EXISTS="$PREFLIGHT_SHA_EXISTS"
 
           if [[ "$VERSION_EXISTS" == "false" && "$SHA_EXISTS" == "false" ]]; then
             docker tag "$LOCAL_REF" "$VERSION_REF"
@@ -453,12 +459,13 @@ jobs:
         shell: bash
         env:
           NEXUS_PRERELEASE: ${{ steps.channel.outputs.prerelease }}
+          PUBLISHED_DIGEST: ${{ steps.publish.outputs.digest }}
         run: |
           set -euo pipefail
           case "$NEXUS_PRERELEASE" in
             true)
               echo "Pre-release tag $GITHUB_REF_NAME: latest is left unchanged."
-              printf 'published-version=%s\npublished-sha=%s\npublished-digest=%s\nlatest=unchanged\n' "$NEXUS_VERSION" "$NEXUS_HEAD_SHA" "${{ steps.publish.outputs.digest }}"
+              printf 'published-version=%s\npublished-sha=%s\npublished-digest=%s\nlatest=unchanged\n' "$NEXUS_VERSION" "$NEXUS_HEAD_SHA" "$PUBLISHED_DIGEST"
               exit 0
               ;;
             false)
@@ -474,8 +481,8 @@ jobs:
           docker pull "$LATEST_REF" >/dev/null
           LATEST_REPO_DIGEST="$(docker image inspect "$LATEST_REF" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^${NEXUS_IMAGE}@" | head -n 1)"
           LATEST_DIGEST="${LATEST_REPO_DIGEST#*@}"
-          if [[ "$LATEST_DIGEST" != "${{ steps.publish.outputs.digest }}" ]]; then
-            echo "::error::latest does not point to the qualified release digest: latest=$LATEST_DIGEST release=${{ steps.publish.outputs.digest }}"
+          if [[ "$LATEST_DIGEST" != "$PUBLISHED_DIGEST" ]]; then
+            echo "::error::latest does not point to the qualified release digest: latest=$LATEST_DIGEST release=$PUBLISHED_DIGEST"
             exit 1
           fi
-          printf 'published-version=%s\npublished-sha=%s\npublished-digest=%s\n' "$NEXUS_VERSION" "$NEXUS_HEAD_SHA" "${{ steps.publish.outputs.digest }}"
+          printf 'published-version=%s\npublished-sha=%s\npublished-digest=%s\n' "$NEXUS_VERSION" "$NEXUS_HEAD_SHA" "$PUBLISHED_DIGEST"

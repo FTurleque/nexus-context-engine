@@ -18,6 +18,7 @@ on:
       - 'core/src/test/java/com/nexus/benchmark/ProjectScannerCorpusBudgetBenchmarkTest.java'
       - 'core/pom.xml'
       - 'docs/developer/indexing-corpus-limits.md'
+      - 'scripts/verify-benchmark-thresholds.py'
       - '.github/workflows/scanner-corpus-benchmark.yml'
   workflow_dispatch:
     inputs:
@@ -48,6 +49,7 @@ jobs:
       - name: Checkout exact head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
@@ -74,12 +76,14 @@ jobs:
 
       - name: Run scanner corpus benchmark
         shell: bash
+        env:
+          BENCHMARK_PROFILE: ${{ steps.profile.outputs.value }}
         run: |
           chmod +x ./mvnw
           ./mvnw -B -pl core \
             -Dtest=ProjectScannerCorpusBudgetBenchmarkTest \
             -Dnexus.scale.benchmark.enabled=true \
-            -Dnexus.scale.benchmark.profile=${{ steps.profile.outputs.value }} \
+            -Dnexus.scale.benchmark.profile="$BENCHMARK_PROFILE" \
             -Dnexus.scanner.scale.benchmark.output=target/scanner-corpus-benchmark.json \
             test
 
@@ -97,13 +101,13 @@ jobs:
           assert report['files'] == expected_files, report
           assert report['maxFiles'] == expected_files, report
           assert report['maxTotalBytes'] == report['totalBytes'], report
-          assert report['scanMs'] <= 30_000, report['scanMs']
           print('scanner-profile=', profile)
           print('scanner-files=', report['files'])
           print('scanner-total-bytes=', report['totalBytes'])
           print('scanner-scan-ms=', report['scanMs'])
-          print('scanner-corpus-budget=PASS')
+          print('scanner-corpus-report=PASS')
           PY
+          python3 scripts/verify-benchmark-thresholds.py scanner target/scanner-corpus-benchmark.json
 
       - name: Retain scanner benchmark report
         if: always()

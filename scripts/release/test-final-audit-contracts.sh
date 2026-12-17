@@ -238,9 +238,11 @@ for launcher in \
   "$MEASUREMENT_WORKFLOW:LargeScaleSearchBaselineTest:LargeScaleSearchBaselineTest" \
   "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" \
   "$SEMANTIC_WORKFLOW:SemanticSearchBenchmarkTest:SemanticSearchBenchmarkTest" \
-  "$SEMANTIC_WORKFLOW:RealSemanticRetrievalDiagnosticTest:RealSemanticRetrievalDiagnosticTest"; do
+  "$SEMANTIC_WORKFLOW:RealSemanticRetrievalDiagnosticTest:RealSemanticRetrievalDiagnosticTest" \
+  ".github/workflows/redaction-throughput-benchmark.yml:RedactionThroughputBenchmarkTest:-Dtest=RedactionThroughputBenchmarkTest" \
+  ".github/workflows/indexing-heap-benchmark.yml:IndexingHeapPeakBenchmarkTest:-Dtest=IndexingHeapPeakBenchmarkTest"; do
   IFS=: read -r workflow test_class needle <<< "$launcher"
-  grep -qF "$needle" "$workflow" \
+  grep -qF -- "$needle" "$workflow" \
     || fail "$test_class must be launched by $workflow"
   grep -qF "\`$test_class\`" docs/developer/ci-and-supply-chain.md \
     || fail "$test_class launcher status must be documented in docs/developer/ci-and-supply-chain.md"

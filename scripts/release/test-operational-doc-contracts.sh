@@ -737,14 +737,16 @@ PY
 # also reject its negative fixture.
 HYGIENE="scripts/release/workflow_hygiene.py"
 HYGIENE_FIXTURES="scripts/release/fixtures/workflow-hygiene"
-for check in forms inputs timeouts runners; do
+for check in forms inputs timeouts runners credentials contexts toolchain paths; do
   python3 "$HYGIENE" "$check" .github/workflows .github/actions
 done
 # Valid forms that must stay accepted: defaults.run as a mapping, env: beside a run: block,
 # a 'label : value' script line inside a run: | block.
-for check in pins forms inputs timeouts; do
+for check in pins forms inputs timeouts credentials contexts; do
   python3 "$HYGIENE" "$check" "$HYGIENE_FIXTURES/valid-defaults-and-env.yml" >/dev/null
 done
+python3 "$HYGIENE" toolchain "$HYGIENE_FIXTURES/toolchain-valid" >/dev/null
+python3 "$HYGIENE" paths "$HYGIENE_FIXTURES/paths-valid" >/dev/null
 # A fixture counts as rejected only with exit code 1 and the message of its rule.
 for case in \
   "forms|forms-flow-mapping-job.yml|forms-flow-mapping-job.yml:9: unsupported YAML form: job 'b' is not a block mapping" \
@@ -769,7 +771,16 @@ for case in \
   "inputs|inputs-composite-action|inputs-composite-action/action.yml:14: an input is interpolated" \
   "timeouts|timeout-missing.yml|no timeout-minutes" \
   "timeouts|timeout-missing-indent-4.yml|timeout-missing-indent-4.yml:5: job 'deep' has runs-on but no timeout-minutes" \
-  "runners|runners/scale-benchmark.yml|unpinned image"; do
+  "runners|runners/scale-benchmark.yml|unpinned image" \
+  "credentials|credentials-missing.yml|credentials-missing.yml:10: actions/checkout step does not set persist-credentials: false" \
+  "credentials|credentials-no-with.yml|credentials-no-with.yml:11: actions/checkout step has no with: block" \
+  "credentials|credentials-true.yml|credentials-true.yml:10: actions/checkout step sets persist-credentials: true" \
+  "contexts|contexts-step-output.yml|contexts-step-output.yml:16: a GitHub context" \
+  "toolchain|toolchain-floating-jdk|toolchain-floating-jdk/osv-scanner.yml:13: job 'build-sbom' java-version '21' is not an exact version" \
+  "toolchain|toolchain-latest-runner|toolchain-latest-runner/ci.yml:15: job 'linux-reactor' runs on unpinned image 'ubuntu-latest'" \
+  "toolchain|toolchain-divergent-jdk|toolchain-divergent-jdk/ci.yml:21: job 'linux-reactor' java-version '21.0.11+10.0.LTS' differs from windows-gate" \
+  "paths|paths-missing-wrapper|paths-missing-wrapper/docker-distribution.yml: the push paths filter lacks '.mvn/\*\*'" \
+  "paths|paths-dead-pattern|paths-dead-pattern/docker-distribution.yml:16: pull_request paths filter 'src/\*\*' is a dead pattern"; do
   IFS='|' read -r check fixture message <<< "$case"
   set +e
   output="$(python3 "$HYGIENE" "$check" "$HYGIENE_FIXTURES/$fixture" 2>&1)"
@@ -1266,4 +1277,60 @@ for excepted_document, excepted_line in sorted(MAVEN_DOC_EXCEPTIONS - used_excep
 if errors:
     raise SystemExit("\n".join(errors))
 print("maven-wrapper-doc-contracts=PASS")
+PY
+
+# Performance benchmark thresholds (performance-benchmark-thresholds): the scanner scan budget applied by
+# scanner-corpus-benchmark.yml (through scripts/verify-benchmark-thresholds.py) is the one the page states,
+# and the page cites a dated measure of docs/project/history/. A divergent copy must be rejected.
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+root = Path.cwd()
+PAGE = "docs/developer/indexing-corpus-limits.md"
+WORKFLOW = ".github/workflows/scanner-corpus-benchmark.yml"
+SCRIPT = "scripts/verify-benchmark-thresholds.py"
+
+
+def budgets_of_script(script: str) -> dict[str, int]:
+    block = re.search(r"SCANNER_MAX_SCAN_MS\s*=\s*\{(?P<body>[^}]*)\}", script)
+    if not block:
+        raise SystemExit(f"benchmark threshold contract drift: {SCRIPT} has no SCANNER_MAX_SCAN_MS")
+    return {name: int(value.replace("_", "")) for name, value in re.findall(r"'(\w+)':\s*([\d_]+)", block.group("body"))}
+
+
+def budgets_of_page(page: str) -> dict[str, int]:
+    match = re.search(r"budget de scan de `ci` : (?P<ci>[\d ]+) ms, `full` : (?P<full>[\d ]+) ms", page)
+    if not match:
+        raise SystemExit(f"benchmark threshold contract drift: {PAGE} must state 'budget de scan de `ci` : N ms, `full` : N ms'")
+    return {name: int(match.group(name).replace(" ", "")) for name in ("ci", "full")}
+
+
+def drift(page: str, workflow: str, script: str) -> str | None:
+    if "verify-benchmark-thresholds.py scanner" not in workflow:
+        return f"benchmark threshold contract drift: {WORKFLOW} must verify the scanner report with {SCRIPT}"
+    applied, stated = budgets_of_script(script), budgets_of_page(page)
+    if applied != stated:
+        return (f"benchmark threshold contract drift: {PAGE} states {stated} but {WORKFLOW} applies {applied} "
+                f"through {SCRIPT}")
+    cited = re.findall(r"\]\((?:\.\./)+project/history/([\w.-]+\.md)\)", page)
+    if not cited:
+        return f"benchmark threshold contract drift: {PAGE} must cite the dated measure of docs/project/history/"
+    return None
+
+
+page = (root / PAGE).read_text(encoding="utf-8")
+workflow = (root / WORKFLOW).read_text(encoding="utf-8")
+script = (root / SCRIPT).read_text(encoding="utf-8")
+problem = drift(page, workflow, script)
+if problem:
+    raise SystemExit(problem)
+for history in set(re.findall(r"\]\((?:\.\./)+project/history/([\w.-]+\.md)\)", page)):
+    if not (root / "docs/project/history" / history).is_file():
+        raise SystemExit(f"benchmark threshold contract drift: {PAGE} cites a missing measure {history}")
+changed = page.replace("`full` : 30 000 ms", "`full` : 31 000 ms", 1)
+rejected = drift(changed, workflow, script)
+if not rejected or PAGE not in rejected or WORKFLOW not in rejected or "31000" not in rejected:
+    raise SystemExit("benchmark threshold contract self-test: a divergent page budget was not rejected")
+print("benchmark-threshold-contracts=PASS")
 PY
