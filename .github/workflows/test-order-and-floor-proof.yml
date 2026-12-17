@@ -1,0 +1,111 @@
+name: Test order and coverage floor proof
+
+# Deux contrôles hors des checks obligatoires de main (capacités OpenSpec adapter-contract-tests et
+# coverage-gates) :
+# - random-order : tests des modules REST et MCP en ordre aléatoire de classes et de méthodes, avec une
+#   graine publiée (input `seed` de workflow_dispatch, sinon l'identifiant du run) pour rejouer un échec ;
+# - class-floor-proof : rejoue la preuve qu'une règle JaCoCo de niveau classe fait échouer le build
+#   (scripts/release/prove-class-floor-regression.sh).
+# Documentation : docs/developer/adapter-coverage-gates.md et docs/developer/ci-and-supply-chain.md.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: 'Graine entière positive de l ordre aléatoire (défaut : identifiant du run)'
+        required: false
+        type: string
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/test-order-and-floor-proof.yml'
+      - 'scripts/release/prove-class-floor-regression.sh'
+      - 'pom.xml'
+      - 'adapters/rest-quarkus/pom.xml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-order-and-floor-proof-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  random-order:
+    name: REST and MCP tests in random order
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+101.0.LTS'
+
+      - name: Choose and publish the order seed
+        shell: bash
+        env:
+          NEXUS_ORDER_SEED_INPUT: ${{ inputs.seed }}
+          NEXUS_ORDER_SEED_RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          SEED="${NEXUS_ORDER_SEED_INPUT:-$NEXUS_ORDER_SEED_RUN}"
+          if [[ ! "$SEED" =~ ^[0-9]{1,18}$ ]]; then
+            echo "::error::The order seed must be a positive integer of at most 18 digits"
+            exit 1
+          fi
+          echo "NEXUS_ORDER_SEED=$SEED" >> "$GITHUB_ENV"
+          echo "Random order seed: $SEED"
+          echo "Replay with: gh workflow run test-order-and-floor-proof.yml -f seed=$SEED"
+
+      - name: Build and install the core without running its tests
+        run: ./mvnw -B -ntp -pl core install -DskipTests -Djacoco.skip=true
+
+      - name: Run REST and MCP tests in random class and method order
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Random order seed: $NEXUS_ORDER_SEED"
+          ./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java verify -Djacoco.skip=true \
+            '-Djunit.jupiter.testclass.order.default=org.junit.jupiter.api.ClassOrderer$Random' \
+            '-Djunit.jupiter.testmethod.order.default=org.junit.jupiter.api.MethodOrderer$Random' \
+            "-Djunit.jupiter.execution.order.random.seed=$NEXUS_ORDER_SEED"
+
+      - name: Retain Surefire reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nexus-random-order-reports-${{ github.run_id }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            adapters/rest-quarkus/target/surefire-reports
+            adapters/mcp-java/target/surefire-reports
+
+  class-floor-proof:
+    name: Class coverage rule fails the build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.12+101.0.LTS'
+
+      - name: Replay the class rule regression
+        shell: bash
+        run: bash scripts/release/prove-class-floor-regression.sh

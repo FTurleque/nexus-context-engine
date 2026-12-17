@@ -537,6 +537,28 @@ client IA -> STDIO -> docker exec -i -> NexusMcpServer
 
 Seule l'API REST utilise un mapping TCP.
 
+## Journalisation
+
+Le niveau des journaux de la CLI et du serveur MCP se règle par la variable d'environnement `NEXUS_LOG_LEVEL`. L'assistant ne la génère pas : elle est facultative et s'ajoute au besoin.
+
+| Valeur (casse indifférente) | Effet |
+|---|---|
+| `ALL`, `TRACE`, `DEBUG` | enregistrements détaillés, dont ceux des dépendances (SDK MCP, JGit) |
+| `INFO` | niveau par défaut de la plateforme Java |
+| `WARNING`, `ERROR` | avertissements et erreurs seulement |
+| `OFF` | aucun journal |
+
+Sans variable, le niveau reste celui par défaut. Une valeur inconnue n'empêche jamais le démarrage : NEXUS écrit un avertissement qui rappelle les valeurs acceptées sur la sortie d'erreur et garde le niveau par défaut.
+
+Les journaux sont écrits sur la sortie d'erreur (stderr), jamais sur la sortie standard : la sortie de la CLI (`--json` compris) et le protocole du serveur MCP restent intacts. Pour activer le débogage d'un client MCP, ajouter `NEXUS_LOG_LEVEL` à l'environnement de l'entrée `nexus` du client (objet `env` des fichiers JSON, table `env` de `codex-desktop.mcp.toml`) ; pour une commande de CLI, le poser dans la session :
+
+```powershell
+$env:NEXUS_LOG_LEVEL = 'DEBUG'
+nexus context mon-projet "ma requête" --json 2> nexus-debug.log
+```
+
+Côté REST, le niveau se règle avec `quarkus.log.level` ou la variable `QUARKUS_LOG_LEVEL` ; `NEXUS_LOG_LEVEL` ne s'applique pas. Pour rapprocher une erreur renvoyée d'une trace du journal, voir l'identifiant `correlationId` décrit dans [`reproduce-and-debug.md`](../developer/reproduce-and-debug.md#openspec-operational-logging).
+
 ## PATH Windows
 
 La tâche :

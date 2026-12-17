@@ -3,7 +3,6 @@ package com.nexus.mcp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
-import com.nexus.config.LogLevelConfiguration;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
@@ -31,7 +30,7 @@ public final class NexusMcpServer {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         // Première instruction : NEXUS_LOG_LEVEL règle les journaux, qui restent sur stderr (stdout = JSON-RPC).
-        LogLevelConfiguration.apply(System.getenv()).ifPresent(System.err::println);
+        NexusConfiguration.applyLogLevelFromEnvironment().ifPresent(System.err::println);
         NexusApplication application = NexusApplication.createLongLived(NexusConfiguration.pathsFromEnvironment());
         NexusMcpTools tools = new NexusMcpTools(application, new ObjectMapper());
         List<McpServerFeatures.SyncToolSpecification> specifications = tools.specifications();
