@@ -65,7 +65,7 @@ fonctionnel (politique de redaction, format des index dérivés) : profil comple
 ### New Capabilities
 
 ### Modified Capabilities
-- `secret-redaction` : douze exigences ajoutées, une par forme d'affectation ou famille de secrets d'`AUD-SEC-01` à `AUD-SEC-05`. Réécriture de « Les formats de secrets courants sont redigés » (sonde étendue, nouvelle limite `password hunter2`) et de « Un changement de politique invalide les index dérivés » (`secret-redaction-v12`).
+- `secret-redaction` : quatorze exigences ajoutées, une par forme d'affectation ou famille de secrets d'`AUD-SEC-01` à `AUD-SEC-05`. Réécriture de « Les formats de secrets courants sont redigés » (sonde étendue, nouvelle limite `password hunter2`) et de « Un changement de politique invalide les index dérivés » (`secret-redaction-v12`).
 
 ## Impact
 

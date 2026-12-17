@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Mesure le coût des passes de jetons à préfixe de {@link SensitiveContentRedactor} ({@code AUD-PRF-30}).
  *
  * <p>Le banc est opt-in ({@code -Dnexus.scale.benchmark.enabled=true}), comme les autres bancs de ce
- * paquet. Sur deux corpus, il mesure {@code redact}, les neuf passes de {@code STRUCTURED_TOKENS}
+ * paquet. Sur deux corpus, il mesure {@code redact}, les treize passes de {@code STRUCTURED_TOKENS}
  * sans filtre, puis les mêmes passes précédées, comme dans {@code redact}, d'un {@code contains} de
  * leurs préfixes {@code STRUCTURED_TOKEN_PREFIXES}, et vérifie que les deux variantes rendent le même
  * texte. {@code prefilterGainRatio} est le temps que le pré-filtre retire des passes, rapporté au

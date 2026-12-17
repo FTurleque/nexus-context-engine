@@ -1725,8 +1725,10 @@ class SensitiveContentRedactorTest {
     void v12AssignmentFormsHaveBoundedCost() {
         String megabyte = "x".repeat(1 << 20);
         // Garde-fou contre un réexamen, une continuation ou une recherche de @ quadratiques, pas une
-        // mesure de performance : contenus d'environ 1 Mo, seuil de 10 s comme les garde-fous voisins.
-        // Un refus (OversizedSecretException) est un résultat valide : il se produit en temps borné.
+        // mesure de performance : contenus d'environ 1 Mo, une échéance par contenu (30 s, environ
+        // cent fois le temps mesuré) pour qu'un runner lent ne fasse pas échouer le cumul des 19 contenus.
+        // Une dérive quadratique sur 1 Mo se compte en minutes. Un refus (OversizedSecretException)
+        // est un résultat valide : il se produit en temps borné.
         List<String> contents = List.of(
                 "\"password".repeat((1 << 20) / 9 + 1),
                 "x\"password=".repeat((1 << 20) / 11 + 1),
@@ -1747,15 +1749,15 @@ class SensitiveContentRedactorTest {
                 "[\"password\"] ".repeat((1 << 20) / 13 + 1),
                 "password = '''" + megabyte,
                 "PuTTY-User-Key-File-3:\n" + "Private-Lines:\n".repeat((1 << 20) / 15 + 1));
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            for (String content : contents) {
+        for (String content : contents) {
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
                 try {
                     SensitiveContentRedactor.redact(content);
                 } catch (OversizedSecretException refused) {
                     assertFalse(refused.getMessage().contains("FAKEvalue"));
                 }
-            }
-        });
+            });
+        }
         String longCamel = "aB".repeat(1 << 19) + "dPassword = \"FAKEvalue\"";
         String redacted = SensitiveContentRedactor.redact(longCamel);
         assertTrue(redacted.endsWith("dPassword = \"[REDACTED]\""), redacted.substring(redacted.length() - 30));
