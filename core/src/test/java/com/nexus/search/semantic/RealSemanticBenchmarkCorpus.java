@@ -1,12 +1,17 @@
 package com.nexus.search.semantic;
 
+import com.nexus.index.SourceLanguage;
+
 import java.io.IOException;
 import java.nio.file.FileSystems;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -18,12 +23,19 @@ import java.util.stream.Stream;
 /**
  * Corpus et requêtes du benchmark sémantique réel (BE-0090).
  *
- * <p>Le corpus {@code full} est le snapshot NEXUS entier. Le corpus {@code pr} en
- * est un sous-ensemble déclaré, copié dans un répertoire dédié avant indexation :
- * il contient tous les chemins jugés pertinents par les requêtes, avec la
- * documentation développeur, les ADR backend et data et les classes de premier
- * niveau des paquets de contexte et de recherche comme distracteurs, pour qu'une
- * pull request reçoive un verdict sous 45 minutes.</p>
+ * <p>Le corpus {@code full} est le snapshot NEXUS privé des documents datés ou
+ * archivés (changements OpenSpec, audits, relevés d'historique, ADR remplacés) et
+ * des sources de test, que les requêtes ne visent pas ; il reste le code de
+ * production, la documentation courante, les ADR en vigueur et les spécifications.
+ * Le corpus {@code pr} est un sous-ensemble déclaré plus petit : il contient tous les
+ * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
+ * ADR backend et data et les classes de premier niveau des paquets de contexte et de
+ * recherche comme distracteurs, pour qu'une pull request reçoive un verdict sous
+ * 45 minutes. Les deux corpus sont copiés dans un répertoire dédié avant indexation.</p>
+ *
+ * <p>Le travail du corpus {@code full} est celui des embeddings Ollama séquentiels : il
+ * croît avec le volume de texte indexé (au plus {@code SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS}
+ * caractères par fichier). {@link #FULL_EMBEDDING_CHARS_BUDGET} le borne à chaque build.</p>
  */
 final class RealSemanticBenchmarkCorpus {
 
@@ -38,6 +50,35 @@ final class RealSemanticBenchmarkCorpus {
             new Slice("core/src/main/java/com/nexus/context/source/git", "**"),
             new Slice("core/src/main/java/com/nexus/search", "*.java"),
             new Slice("adapters/mcp-java/src/main", "**"));
+
+    /**
+     * Préfixes du corpus {@code full} laissés hors de l'indexation : documents datés, archivés ou
+     * produits par le processus de livraison, qu'aucune requête du benchmark ne vise et dont le
+     * volume croît à chaque sprint sans rien ajouter à la mesure.
+     */
+    static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
+            "openspec/changes/",
+            "docs/project/audits/",
+            "docs/project/history/",
+            "docs/architecture/adr/archive/");
+
+    /** Segment de chemin des sources de test, laissées hors du corpus {@code full}. */
+    static final String FULL_EXCLUDED_TEST_SEGMENT = "/src/test/";
+
+    /**
+     * Plafond du texte embarqué du corpus {@code full}, en caractères (somme, par fichier supporté, de
+     * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}). Les runs réels donnent environ 4,13 caractères
+     * par token ; 3 000 000 caractères font environ 726 000 tokens, soit environ 154 minutes au débit le
+     * plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261) pour un job borné à 180 minutes
+     * avec environ 8 minutes de préparation. Voir {@code docs/developer/semantic-search.md}.
+     */
+    static final long FULL_EMBEDDING_CHARS_BUDGET = 3_000_000L;
+
+    /** Répertoires jamais copiés ni comptés : le scanner NEXUS les ignore de toute façon. */
+    private static final Set<String> SKIPPED_DIRECTORIES = Set.of(
+            ".git", ".gradle", ".idea", ".nexus", "build", "coverage", "dist", "node_modules", "out", "target");
+
+    private static final Set<String> IGNORE_FILE_NAMES = Set.of(".gitignore", ".nexusignore");
 
     private RealSemanticBenchmarkCorpus() {
     }
@@ -134,7 +175,69 @@ final class RealSemanticBenchmarkCorpus {
         return Collections.unmodifiableSet(files);
     }
 
-    /** Chemins pertinents des requêtes absents du corpus {@code pr}. */
+    /**
+     * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources supportées par
+     * le scanner hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
+     * le scanner applique à la copie les mêmes exclusions qu'au dépôt.
+     */
+    static Set<String> fullCorpusFiles(Path root) throws IOException {
+        List<String> files = new ArrayList<>();
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                String relative = normalize(root.relativize(directory));
+                boolean skipped = !relative.isEmpty()
+                        && (SKIPPED_DIRECTORIES.contains(directory.getFileName().toString())
+                                || relative.equals(".claude/worktrees"));
+                return skipped ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                String relative = normalize(root.relativize(file));
+                if (attributes.isRegularFile() && !attributes.isSymbolicLink() && isFullCorpusFile(relative)) {
+                    files.add(relative);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        if (files.isEmpty()) {
+            throw new IOException("Corpus full vide sous " + root);
+        }
+        Collections.sort(files);
+        return Collections.unmodifiableSet(new LinkedHashSet<>(files));
+    }
+
+    /**
+     * Texte potentiellement embarqué des fichiers {@code files} : somme, pour chaque source supportée, de
+     * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}. Les tailles sont en octets, donc un majorant du
+     * nombre de caractères.
+     */
+    static long embeddingChars(Path root, Set<String> files) throws IOException {
+        long total = 0L;
+        for (String relative : files) {
+            if (SourceLanguage.detect(Path.of(relative)).isPresent()) {
+                total += Math.min(Files.size(root.resolve(relative)), SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
+            }
+        }
+        return total;
+    }
+
+    private static boolean isFullCorpusFile(String relative) {
+        String fileName = relative.substring(relative.lastIndexOf('/') + 1);
+        if (IGNORE_FILE_NAMES.contains(fileName)) {
+            return true;
+        }
+        if (SourceLanguage.detect(Path.of(relative)).isEmpty()) {
+            return false;
+        }
+        if (FULL_EXCLUDED_PREFIXES.stream().anyMatch(relative::startsWith)) {
+            return false;
+        }
+        return !("/" + relative).contains(FULL_EXCLUDED_TEST_SEGMENT);
+    }
+
+    /** Chemins pertinents des requêtes absents du corpus. */
     static List<String> missingRelevantPaths(Set<String> corpusFiles) {
         return queries().stream()
                 .flatMap(queryCase -> queryCase.relevantPaths().stream())
@@ -144,12 +247,13 @@ final class RealSemanticBenchmarkCorpus {
                 .toList();
     }
 
-    /** Copie le corpus {@code pr} de {@code root} dans {@code target} et retourne {@code target}. */
-    static Path materializePrCorpus(Path root, Path target) throws IOException {
-        Set<String> files = prCorpusFiles(root);
+    /** Copie le corpus {@code kind} de {@code root} dans {@code target} et retourne {@code target}. */
+    static Path materialize(Kind kind, Path root, Path target) throws IOException {
+        Set<String> files = kind == Kind.PR ? prCorpusFiles(root) : fullCorpusFiles(root);
         List<String> missing = missingRelevantPaths(files);
         if (!missing.isEmpty()) {
-            throw new IllegalStateException("Le corpus pr doit contenir chaque chemin pertinent : " + missing);
+            throw new IllegalStateException(
+                    "Le corpus " + kind.id() + " doit contenir chaque chemin pertinent : " + missing);
         }
         for (String relative : files) {
             Path destination = target.resolve(relative);

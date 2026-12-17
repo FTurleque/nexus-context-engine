@@ -169,6 +169,8 @@ Le workflow n'est pas exécuté sur les PR sans rapport avec le sémantique. Ses
 - un `push` vers `main` qui touche ces mêmes chemins, c'est-à-dire la fusion d'une telle PR, exécute le corpus complet `full` sur le SHA de `main` ; le groupe de concurrence est ce SHA, donc un push ultérieur n'annule pas ce run, et un run en cours n'est jamais annulé (seul un run en attente sur le même SHA peut être remplacé) ;
 - `workflow_dispatch` choisit le corpus (`full` par défaut) ; la planification mensuelle exécute `full` sur `main`.
 
+Le corpus `full` est le snapshot NEXUS privé de ses documents datés et de ses sources de test : `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` retire `openspec/changes/` (changements en cours et archivés), `docs/project/audits/`, `docs/project/history/` et `docs/architecture/adr/archive/` (ADR remplacés), et toute source sous `src/test/`. Restent le code de production de chaque module, la documentation courante (`docs/developer/`, `docs/architecture/` hors archive, `docs/user/`), les ADR en vigueur, `openspec/specs/` et l'outillage `.claude/`. Ces documents ne portent aucun chemin jugé pertinent par les requêtes, leur volume croît à chaque sprint, et le corpus `pr` montre que la mesure ne dépend pas d'eux. Comme le corpus `pr`, il est copié dans un répertoire temporaire avant indexation, avec les fichiers `.gitignore` et `.nexusignore` pour que le scanner applique à la copie les mêmes exclusions qu'au dépôt, et `RealSemanticBenchmarkCorpusTest` vérifie à chaque build qu'il contient chaque chemin pertinent **et** que son texte embarqué reste sous `FULL_EMBEDDING_CHARS_BUDGET` (voir le budget de temps ci-dessous). Le diagnostic `RealSemanticRetrievalDiagnosticTest` indexe ce même corpus.
+
 Le corpus `pr` est déclaré dans `RealSemanticBenchmarkCorpus` (test de `core`) : `docs/developer/`, ADR `BE-*` et `DATA-*`, classes de premier niveau des paquets `com.nexus.context` et `com.nexus.search` de `core`, paquet `com.nexus.context.source.git`, sources de `adapters/mcp-java`. Il est copié dans un répertoire temporaire avant indexation et contient chaque chemin jugé pertinent par les requêtes ; `RealSemanticBenchmarkCorpusTest` vérifie cette inclusion sur le dépôt à chaque build. Les seuils sont les mêmes pour les deux corpus.
 
 Contrat courant :
@@ -179,7 +181,7 @@ modèle              qwen3-embedding:0.6b
 manifest ID attendu ac6da0dfba84
 dimensions          1024
 endpoint            127.0.0.1:11434 uniquement
-corpus              checkout exact de NEXUS_HEAD_SHA, entier (full) ou réduit (pr)
+corpus              copie du checkout exact de NEXUS_HEAD_SHA : snapshot hors documents datés et tests (full) ou sous-ensemble déclaré (pr)
 benchmark           RealSemanticSearchBenchmarkTest
 ```
 
@@ -216,6 +218,21 @@ La variabilité provient du CPU alloué par GitHub et non du code NEXUS : le nom
 Une calibration ABBA sur le même runner (EPYC 7763, 12 documents de 12 000 caractères) a comparé 2 threads llama.cpp (défaut Ollama : cœurs physiques) et 4 threads (`LLAMA_ARG_THREADS=4` ou option `num_thread`) : 383,1 s contre 370,9 s, soit **−3,2 %** seulement. L'hyper-threading n'apporte presque rien à ce calcul vectoriel saturé ; le workflow conserve donc la configuration par défaut d'Ollama. Mettre le modèle en cache est sans intérêt (pull ≈ 5 s). Réutiliser des vecteurs d'un run précédent affaiblirait la preuve (transport d'embeddings non exercé) et n'est pas retenu. Le corpus réduit `pr` a moins de distracteurs : il donne un verdict rapide sur PR, et le corpus complet reste la mesure de référence, sur `main` après fusion.
 
 Le budget du corpus `full` est donc fixé à **180 minutes** : le runner le plus lent observé exige environ 2 h 05 de bout en bout, et 180 minutes laissent environ 45 % de marge pour la croissance du corpus.
+
+#### Dépassement de décembre 2026 et borne du corpus `full`
+
+Le corpus `full` était alors le dépôt entier, qui a grossi plus vite que la marge. Le job passait jusqu'au 2026-11-14 (2 h 02 le 2026-11-12, 1 001 fichiers, 1 311 891 tokens à 179 tokens/s ; 2 h 35 le 2026-11-14, 1 021 fichiers, 1 350 130 tokens à 145 tokens/s), puis a été annulé à 180 minutes sur chaque run `full` suivant (runs 45904977189, 47028183558 et 50017325261 sur `main`) :
+
+```text
+run         CPU                 débit        tokens embarqués à l'annulation (180 min)
+45904977189 EPYC 9V74           119 tok/s    1 274 260 sur ~1,4 M
+47028183558 EPYC 9V74           120 tok/s    1 279 029 sur ~1,4 M
+50017325261 EPYC 9V74            79 tok/s      842 689 sur ~1,4 M
+```
+
+Cause : le texte indexé a presque doublé depuis la mesure d'octobre. Les runs réels donnent 4,13 caractères par token, et les sources supportées par le scanner (`.java`, `.md`, `.kt`, `.ts`, `.js`, `.py`, `.sql`) comptent, plafonnées à 12 000 caractères par fichier, 3,9 M de caractères au 2026-10-30, 5,4 M le 2026-11-12 et 5,9 M le 2026-12-17 (1 073 fichiers, soit environ 1,44 M de tokens). L'essentiel de la croissance vient de `openspec/changes/` (0,28 M à 1,22 M de caractères : changements d'audit et archive des sprints), de `docs/project/` (audits et relevés datés, 0,22 M à 0,38 M) et de `docs/architecture/` (ADR et archive, 0,82 M à 1,11 M), qui s'ajoutent aux tests de `core` (1,2 M). Au débit mesuré de 79 à 179 tokens/s, 1,44 M de tokens demandent 2 h 15 à 5 h 05 ; la borne de 180 minutes n'était plus tenable que sur un runner rapide. Aucun défaut de code n'est en cause : une requête `/api/embed` par lot de 12 000 caractères au plus, sans nouvelle tentative, et le temps Java entre deux requêtes reste négligeable.
+
+Correctif : borner le corpus, pas la durée. `FULL_EXCLUDED_PREFIXES` et l'exclusion des sources de test ramènent le corpus `full` à 508 fichiers et environ 2,5 M de caractères, soit environ 610 000 tokens, comme au moment où la borne de 180 minutes a été établie. Au débit le plus lent observé (79 tokens/s) cela représente environ 2 h 10 d'embeddings et 2 h 20 de job, soit environ 30 % de marge ; à 179 tokens/s, environ 1 h. La borne de 180 minutes reste donc celle de BE-0090. `FULL_EMBEDDING_CHARS_BUDGET` (3 000 000 de caractères, environ 726 000 tokens, soit environ 2 h 40 de job au débit le plus lent) plafonne le texte embarqué et fait échouer `RealSemanticBenchmarkCorpusTest` au build de la PR qui le dépasse, au lieu d'une annulation de trois heures sur `main`. Avant de relever ce plafond ou la borne, réanalyser le corpus.
 
 Le corpus `pr` compte environ 130 fichiers. Un premier découpage, avec les paquets `com.nexus.context` et `com.nexus.search` entiers (191 fichiers), a embarqué 224 479 tokens en 30 min 25 s (123 tokens/s, AMD EPYC 9V74) pour un job de 31 min 40 s : au débit le plus lent observé (86 tokens/s), il aurait dépassé 45 minutes. Le découpage courant garde les classes de premier niveau de ces paquets et le paquet `com.nexus.context.source.git` : 133 fichiers et 180 599 tokens embarqués, en 16 min 55 s (178 tokens/s, AMD EPYC 9V45) pour un job de 18 min 13 s, seuils atteints (run du 2026-10-30 sur `1fdc5723`). Au débit le plus lent observé, ces tokens demandent environ 35 minutes. Son budget est fixé à **45 minutes**, préparation du runner et build de `core` compris (environ 1 minute 30).
 
