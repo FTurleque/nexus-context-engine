@@ -66,8 +66,8 @@ jobs:
           echo "Random order seed: $SEED"
           echo "Replay with: gh workflow run test-order-and-floor-proof.yml -f seed=$SEED"
 
-      - name: Build and install the core without running its tests
-        run: ./mvnw -B -ntp -pl core install -DskipTests -Djacoco.skip=true
+      - name: Build and install the parent POM and the core without running their tests
+        run: ./mvnw -B -ntp -pl core -am install -DskipTests -Djacoco.skip=true
 
       - name: Run REST and MCP tests in random class and method order
         shell: bash
