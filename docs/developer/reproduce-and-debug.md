@@ -757,6 +757,9 @@ Une réponse REST 500 ou un résultat d'erreur MCP qui porte `correlationId` cor
 ### Écarts et limites
 
 - **[Décision]** Le fournisseur SLF4J retenu est `slf4j-jdk14` et non `slf4j-jdk-platform-logging`, que la conception citait : ce dernier (`SLF4JSystemLoggerFinder`) fait l'inverse, il envoie `System.Logger` vers SLF4J, et ne remplace donc pas l'implémentation NOP (l'essai l'a montré : l'avertissement « No SLF4J providers were found » persistait). `slf4j-jdk14` est un fournisseur `SLF4JServiceProvider` vers `java.util.logging`, cible par défaut de `System.Logger`.
+- **[Limite]** Aux niveaux `DEBUG`, `TRACE` et `ALL`, les journaux des dépendances (SDK MCP, JGit) atteignent stderr ; ceux du SDK MCP peuvent reprendre des charges JSON-RPC (non vérifié dans le code du SDK).
+- **[Limite]** Le message d'exception journalisé n'est pas neutralisé : un nom de fichier contenant un saut de ligne peut forger une ligne de journal ; la valeur de `NEXUS_LOG_LEVEL` est en revanche assainie.
+- **[Limite]** `InternalErrorLoggingQuarkusTest` enregistre un projet dont la racine est ensuite supprimée dans le registre partagé de l'application Quarkus, sans le retirer (aucun endpoint de suppression).
 - **[Limite]** Le message d'exception écrit dans le journal n'est pas redigé : il peut contenir un chemin absolu local. Le journal reste local à l'opérateur (stderr, journal Quarkus) ; dans Docker, la sortie du conteneur peut atteindre un collecteur. Question ouverte du design : passer le message par `SensitiveContentRedactor`.
 - **[Limite]** La sonde de disponibilité journalise un avertissement par projet et par appel tant que l'index reste illisible ; aucune limitation par changement d'état.
 - **[Limite]** La donnée `error` de la sonde de management reste le nom simple de la classe de l'exception ; le listener de management est loopback par défaut.

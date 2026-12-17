@@ -557,6 +557,8 @@ $env:NEXUS_LOG_LEVEL = 'DEBUG'
 nexus context mon-projet "ma requête" --json 2> nexus-debug.log
 ```
 
+Les journaux ne sont pas expurgés : les erreurs internes y portent leur exception complète (chemins absolus compris), et aux niveaux `DEBUG`, `TRACE` et `ALL` les journaux des dépendances (SDK MCP, JGit) deviennent visibles et peuvent contenir des charges de requêtes. Réservez ces niveaux au diagnostic et ne partagez pas ces journaux sans les relire ; les clients MCP conservent souvent le stderr du serveur dans leurs propres fichiers de journal.
+
 Côté REST, le niveau se règle avec `quarkus.log.level` ou la variable `QUARKUS_LOG_LEVEL` ; `NEXUS_LOG_LEVEL` ne s'applique pas. Pour rapprocher une erreur renvoyée d'une trace du journal, voir l'identifiant `correlationId` décrit dans [`reproduce-and-debug.md`](../developer/reproduce-and-debug.md#openspec-operational-logging).
 
 ## PATH Windows
