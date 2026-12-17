@@ -60,7 +60,39 @@ class NexusMcpServerLifecycleTest {
      */
     @Test
     void debugLevelKeepsStdoutReservedForJsonRpcAndWritesLogRecordsToStderr() throws Exception {
-        Path nexusHome = temporaryDirectory.resolve("nexus-home-debug");
+        Session session = runSession("nexus-home-debug", "DEBUG");
+
+        assertTrue(session.stderr().stream().anyMatch(line -> line.startsWith("FINE:")),
+                () -> "aucun enregistrement de debug sur stderr : " + session.stderr());
+        // Message d'une dépendance : le SDK MCP journalise par SLF4J ; le fournisseur le rend sur stderr.
+        assertTrue(session.stderr().stream().anyMatch(line -> line.contains("io.modelcontextprotocol.")),
+                () -> "aucun enregistrement du SDK MCP sur stderr : " + session.stderr());
+        assertFalse(session.stderr().stream().anyMatch(line -> line.contains("No SLF4J providers were found")),
+                () -> "le repli NOP de SLF4J est actif : " + session.stderr());
+    }
+
+    /**
+     * Capacité OpenSpec {@code operational-logging} : sans {@code NEXUS_LOG_LEVEL}, le fonctionnement nominal
+     * (initialize, appel d'outil) n'écrit aucune ligne de journal {@code INFO} du SDK MCP, ni sur stdout ni
+     * sur stderr : les clients et les scripts d'installation qui capturent stderr n'y trouvent que du JSON-RPC.
+     */
+    @Test
+    void defaultLevelWritesNoInfoLogLineWhileServingInitialize() throws Exception {
+        Session session = runSession("nexus-home-default", null);
+
+        // Le smoke MCP de l'installateur Windows exige un stderr vide : aucune ligne, INFO ou autre.
+        assertTrue(session.stderr().isEmpty(),
+                () -> "stderr non vide avec la configuration par défaut : " + session.stderr());
+        assertTrue(session.stdout().stream().noneMatch(line -> line.contains("INFO:")),
+                () -> "ligne de journal sur stdout : " + session.stdout());
+    }
+
+    private record Session(List<String> stdout, List<String> stderr) {
+    }
+
+    /** Lance le serveur, joue initialize puis un appel d'outil, ferme stdin et vérifie que stdout est du JSON-RPC. */
+    private Session runSession(String homeName, String logLevel) throws Exception {
+        Path nexusHome = temporaryDirectory.resolve(homeName);
         ProcessBuilder builder = new ProcessBuilder(
                 javaExecutable(),
                 "--enable-native-access=ALL-UNNAMED",
@@ -72,7 +104,10 @@ class NexusMcpServerLifecycleTest {
                 "-cp",
                 System.getProperty("java.class.path"),
                 NexusMcpServer.class.getName());
-        builder.environment().put("NEXUS_LOG_LEVEL", "DEBUG");
+        builder.environment().remove("NEXUS_LOG_LEVEL");
+        if (logLevel != null) {
+            builder.environment().put("NEXUS_LOG_LEVEL", logLevel);
+        }
         Process process = builder.start();
         List<String> stdout = new CopyOnWriteArrayList<>();
         List<String> stderr = new CopyOnWriteArrayList<>();
@@ -104,13 +139,7 @@ class NexusMcpServerLifecycleTest {
                 JsonNode message = json.readTree(line);
                 assertEquals("2.0", message.path("jsonrpc").asText(), () -> "stdout n'est pas du JSON-RPC : " + line);
             }
-            assertTrue(stderr.stream().anyMatch(line -> line.startsWith("FINE:")),
-                    () -> "aucun enregistrement de debug sur stderr : " + stderr);
-            // Message d'une dépendance : le SDK MCP journalise par SLF4J ; le fournisseur le rend sur stderr.
-            assertTrue(stderr.stream().anyMatch(line -> line.contains("io.modelcontextprotocol.")),
-                    () -> "aucun enregistrement du SDK MCP sur stderr : " + stderr);
-            assertFalse(stderr.stream().anyMatch(line -> line.contains("No SLF4J providers were found")),
-                    () -> "le repli NOP de SLF4J est actif : " + stderr);
+            return new Session(stdout, stderr);
         } finally {
             if (process.isAlive()) {
                 process.destroyForcibly();

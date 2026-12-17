@@ -550,7 +550,7 @@ Le niveau des journaux de la CLI et du serveur MCP se règle par la variable d'e
 
 Sans variable, le niveau reste celui par défaut. Une valeur inconnue n'empêche jamais le démarrage : NEXUS écrit un avertissement qui rappelle les valeurs acceptées sur la sortie d'erreur et garde le niveau par défaut.
 
-Les journaux sont écrits sur la sortie d'erreur (stderr), jamais sur la sortie standard : la sortie de la CLI (`--json` compris) et le protocole du serveur MCP restent intacts. Pour activer le débogage d'un client MCP, ajouter `NEXUS_LOG_LEVEL` à l'environnement de l'entrée `nexus` du client (objet `env` des fichiers JSON, table `env` de `codex-desktop.mcp.toml`) ; pour une commande de CLI, le poser dans la session :
+Les journaux sont écrits sur la sortie d'erreur (stderr), jamais sur la sortie standard : la sortie de la CLI (`--json` compris) et le protocole du serveur MCP restent intacts. Sans la variable, seuls les avertissements et les erreurs sont écrits : les messages d'information du SDK MCP et de JGit n'apparaissent qu'avec une valeur explicite (`INFO`, `DEBUG`…). Pour activer le débogage d'un client MCP, ajouter `NEXUS_LOG_LEVEL` à l'environnement de l'entrée `nexus` du client (objet `env` des fichiers JSON, table `env` de `codex-desktop.mcp.toml`) ; pour une commande de CLI, le poser dans la session :
 
 ```powershell
 $env:NEXUS_LOG_LEVEL = 'DEBUG'

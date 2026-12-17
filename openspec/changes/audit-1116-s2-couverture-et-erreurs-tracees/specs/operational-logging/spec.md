@@ -118,6 +118,11 @@ La CLI et le serveur MCP SHALL lire au démarrage la variable d'environnement `N
 - **WHEN** la CLI démarre sans `NEXUS_LOG_LEVEL`
 - **THEN** aucun enregistrement de niveau debug n'est émis
 
+#### Scenario: Fonctionnement nominal du serveur MCP sans variable
+- **GIVEN** `NEXUS_LOG_LEVEL` absente
+- **WHEN** le serveur MCP traite `initialize` puis un appel d'outil
+- **THEN** ni stdout ni stderr ne portent de ligne de journal de niveau information, dont celles du SDK MCP
+
 ### Requirement: Les journaux de la CLI et du serveur MCP ne s'écrivent pas sur stdout
 Les enregistrements de journal de la CLI et du serveur MCP, à tout niveau, SHALL être écrits sur stderr et SHALL NOT être écrits sur stdout, réservé aux données de la CLI et au framing JSON-RPC du serveur MCP.
 

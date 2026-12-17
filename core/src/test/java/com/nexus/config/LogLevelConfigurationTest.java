@@ -40,6 +40,8 @@ class LogLevelConfigurationTest {
         root.removeHandler(console);
         console.setLevel(previousConsoleLevel);
         root.setLevel(previousRootLevel);
+        Logger.getLogger("io.modelcontextprotocol").setLevel(null);
+        Logger.getLogger("org.eclipse.jgit").setLevel(null);
     }
 
     @ParameterizedTest
@@ -98,5 +100,43 @@ class LogLevelConfigurationTest {
 
         assertEquals(Level.WARNING, root.getLevel());
         assertEquals(Level.WARNING, console.getLevel());
+    }
+
+    @Test
+    void withoutTheVariableDependencyInfoLogsStayQuietAndWarningsStayVisible() {
+        root.setLevel(Level.INFO);
+
+        assertTrue(LogLevelConfiguration.apply(Map.of()).isEmpty());
+
+        Logger sdk = Logger.getLogger("io.modelcontextprotocol.server.McpAsyncServer");
+        Logger jgit = Logger.getLogger("org.eclipse.jgit.internal.storage.file.FileSnapshot");
+        assertFalse(sdk.isLoggable(Level.INFO));
+        assertTrue(sdk.isLoggable(Level.WARNING));
+        assertFalse(jgit.isLoggable(Level.INFO));
+        assertTrue(jgit.isLoggable(Level.WARNING));
+        assertEquals(Level.INFO, root.getLevel());
+        assertTrue(Logger.getLogger("com.nexus.test").isLoggable(Level.INFO));
+    }
+
+    @Test
+    void anUnknownValueKeepsTheDependencyLogsQuietToo() {
+        root.setLevel(Level.INFO);
+
+        assertTrue(LogLevelConfiguration.apply(Map.of("NEXUS_LOG_LEVEL", "verbeux")).isPresent());
+
+        assertFalse(Logger.getLogger("io.modelcontextprotocol.server.McpAsyncServer").isLoggable(Level.INFO));
+    }
+
+    @Test
+    void anExplicitLevelLiftsTheDependencyLimit() {
+        root.setLevel(Level.WARNING);
+        LogLevelConfiguration.apply(Map.of());
+        Logger sdk = Logger.getLogger("io.modelcontextprotocol.server.McpAsyncServer");
+        assertFalse(sdk.isLoggable(Level.INFO));
+
+        LogLevelConfiguration.apply(Map.of("NEXUS_LOG_LEVEL", "INFO"));
+
+        assertTrue(sdk.isLoggable(Level.INFO));
+        assertFalse(sdk.isLoggable(Level.FINE));
     }
 }

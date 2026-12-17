@@ -54,6 +54,18 @@ class NexusCliLogLevelProcessTest {
         new ObjectMapper().readTree(result.stdout());
     }
 
+    @Test
+    void defaultLevelWritesNoLogLineOnStderrInNominalOperation() throws Exception {
+        Path home = temporaryDirectory.resolve("nexus-home-default");
+
+        Result result = run(home, null, "project", "list", "--json");
+
+        assertEquals(0, result.exitCode(), result.stderr());
+        new ObjectMapper().readTree(result.stdout());
+        assertFalse(result.stderr().contains("INFO:"), result.stderr());
+        assertFalse(result.stderr().contains("FINE:"), result.stderr());
+    }
+
     private Result run(Path home, String level, String... arguments) throws IOException, InterruptedException {
         java.util.List<String> command = new java.util.ArrayList<>(java.util.List.of(
                 Path.of(System.getProperty("java.home"), "bin",
@@ -69,7 +81,10 @@ class NexusCliLogLevelProcessTest {
                 NexusCli.class.getName()));
         command.addAll(java.util.List.of(arguments));
         ProcessBuilder builder = new ProcessBuilder(command);
-        builder.environment().put("NEXUS_LOG_LEVEL", level);
+        builder.environment().remove("NEXUS_LOG_LEVEL");
+        if (level != null) {
+            builder.environment().put("NEXUS_LOG_LEVEL", level);
+        }
         Path stdout = temporaryDirectory.resolve("stdout-" + System.nanoTime());
         Path stderr = temporaryDirectory.resolve("stderr-" + System.nanoTime());
         Process process = builder.redirectOutput(stdout.toFile()).redirectError(stderr.toFile()).start();
