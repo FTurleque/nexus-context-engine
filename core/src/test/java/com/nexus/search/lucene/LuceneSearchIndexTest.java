@@ -1,5 +1,6 @@
 package com.nexus.search.lucene;
 
+import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.FileCategory;
 import com.nexus.search.LexicalSearchHit;
@@ -29,7 +30,7 @@ class LuceneSearchIndexTest {
     void excludesSingleUniqueTermEvenWhenItMatchesSeveralFields() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("nexus-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(
+        SearchIndexWrites.rebuild(index, projectId, List.of(
                 document("orchard-only.md", "orchard orchard orchard unrelated"),
                 document("compass-guide.md", "orchard compass")));
         List<LexicalSearchHit> hits = index.search(projectId, "orchard-compass", 10);
@@ -43,7 +44,7 @@ class LuceneSearchIndexTest {
     void keepsPartialRecallForQueriesLongerThanTwoUniqueTerms() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("nexus-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(
+        SearchIndexWrites.rebuild(index, projectId, List.of(
                 document("two-terms.md", "layered boundary"),
                 document("one-term.md", "layered layered layered")));
         List<LexicalSearchHit> hits = index.search(projectId, "layered boundary ports", 10);
@@ -57,7 +58,7 @@ class LuceneSearchIndexTest {
     void leavesSingleTermQueriesUnchanged() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("nexus-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(document("singleton.md", "singleton")));
+        SearchIndexWrites.rebuild(index, projectId, List.of(document("singleton.md", "singleton")));
         List<LexicalSearchHit> hits = index.search(projectId, "singleton", 10);
 
         assertEquals(1, hits.size());
@@ -68,7 +69,7 @@ class LuceneSearchIndexTest {
     void redactsSensitiveContentBeforeBuildingInvertedTerms() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("redacted-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(document(
+        SearchIndexWrites.rebuild(index, projectId, List.of(document(
                 "secret.md",
                 "password=\"uniquesecretvalue2026\"; searchableMarker remains visible")));
 
@@ -80,7 +81,7 @@ class LuceneSearchIndexTest {
     void boundsHighCardinalityQueriesInsteadOfTriggeringTooManyClauses() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("bounded-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(document("bounded.md", "q0 q1 q2")));
+        SearchIndexWrites.rebuild(index, projectId, List.of(document("bounded.md", "q0 q1 q2")));
         String query = IntStream.range(0, 1_500)
                 .mapToObj(indexValue -> "q" + indexValue)
                 .collect(Collectors.joining(" "));
@@ -96,7 +97,7 @@ class LuceneSearchIndexTest {
     void boundsRepeatedSingleTermQueriesWithoutPassingTheRawQueryToLucene() throws Exception {
         LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve("repeated-home")));
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(document("repeated.md", "alpha")));
+        SearchIndexWrites.rebuild(index, projectId, List.of(document("repeated.md", "alpha")));
 
         String query = "alpha ".repeat(1_100);
 
@@ -111,7 +112,7 @@ class LuceneSearchIndexTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("lifecycle-home"));
         LuceneSearchIndex index = new LuceneSearchIndex(paths);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(document("lifecycle.md", "lifecycle resource handles")));
+        SearchIndexWrites.rebuild(index, projectId, List.of(document("lifecycle.md", "lifecycle resource handles")));
         assertEquals(1, index.search(projectId, "lifecycle", 10).size());
 
         deleteTree(paths.projectLuceneIndex(projectId));
@@ -132,11 +133,11 @@ class LuceneSearchIndexTest {
         UUID projectId = UUID.randomUUID();
         String oversized = "password = \"" + "x".repeat(5_000) + "\" oversizedMarker";
 
-        index.rebuild(projectId, List.of(document("big.md", oversized), document("small.md", "visibleMarker")));
+        SearchIndexWrites.rebuild(index, projectId, List.of(document("big.md", oversized), document("small.md", "visibleMarker")));
         assertEquals(1, index.search(projectId, "visibleMarker", 10).size());
         assertTrue(index.search(projectId, "oversizedMarker", 10).isEmpty());
 
-        index.applyChanges(projectId, List.of(document("small.md", oversized)), java.util.Set.of());
+        SearchIndexWrites.applyChanges(index, projectId, List.of(document("small.md", oversized)), java.util.Set.of());
         assertTrue(index.search(projectId, "visibleMarker", 10).isEmpty());
         assertTrue(index.search(projectId, "oversizedMarker", 10).isEmpty());
     }
@@ -150,7 +151,7 @@ class LuceneSearchIndexTest {
             assertFalse(index.isPresent(projectId));
             assertFalse(index.isPresent(UUID.randomUUID()));
 
-            index.rebuild(projectId, List.of(document("guide.md", "orchard compass")));
+            SearchIndexWrites.rebuild(index, projectId, List.of(document("guide.md", "orchard compass")));
 
             // Sonde répétée sans reader en cache : dernier commit lu, aucun DirectoryReader ouvert.
             assertTrue(index.isPresent(projectId));

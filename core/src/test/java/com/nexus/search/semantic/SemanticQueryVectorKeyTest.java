@@ -124,13 +124,11 @@ class SemanticQueryVectorKeyTest {
         }
 
         @Override
-        public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) {
-            // Index en lecture seule pour ce test.
-        }
-
-        @Override
-        public void applyChanges(UUID projectId, List<SemanticVectorDocument> documents, Set<String> removed) {
-            // Index en lecture seule pour ce test.
+        public SemanticIndexSession openSession(
+                UUID projectId,
+                SemanticIndexProvenance provenance,
+                boolean rebuild) {
+            throw new UnsupportedOperationException("Index en lecture seule pour ce test");
         }
 
         @Override

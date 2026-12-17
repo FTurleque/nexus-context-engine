@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NexusApplicationSemanticConfigurationTest {
@@ -73,6 +76,31 @@ class NexusApplicationSemanticConfigurationTest {
         assertTrue(first.reasons().stream().anyMatch(reason -> reason.contains("fusion RRF sémantique")));
         assertTrue(first.reasons().stream().anyMatch(reason -> reason.contains("x8.00")));
         assertTrue(provider.calls() >= 3, "Deux documents et la requête doivent être vectorisés");
+    }
+
+    @Test
+    void compositionWithoutSemanticSearchHasNoNullFieldAndClosesCleanly() throws Exception {
+        NexusApplication application = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("disabled-home")),
+                SemanticSearchConfiguration.disabled());
+
+        assertFalse(application.readiness().semanticSearchEnabled());
+        for (Field field : NexusApplication.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(field.getModifiers())) {
+                field.setAccessible(true);
+                assertNotNull(field.get(application), "champ nul : " + field.getName());
+            }
+        }
+        application.close();
+    }
+
+    @Test
+    void compositionWithSemanticSearchReportsItEnabled() throws Exception {
+        try (NexusApplication application = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("enabled-home")),
+                SemanticSearchConfiguration.enabled(new CountingSemanticProvider()))) {
+            assertTrue(application.readiness().semanticSearchEnabled());
+        }
     }
 
     private Path repository(String name) throws IOException {

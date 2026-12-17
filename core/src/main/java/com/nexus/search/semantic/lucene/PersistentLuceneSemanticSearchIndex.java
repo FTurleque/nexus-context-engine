@@ -59,71 +59,12 @@ public final class PersistentLuceneSemanticSearchIndex implements SemanticSearch
     }
 
     @Override
-    public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) throws IOException {
-        rebuildInternal(projectId, null, documents);
-    }
-
-    @Override
-    public void rebuild(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        rebuildInternal(projectId, Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT), documents);
-    }
-
-    private void rebuildInternal(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        readers.ensureOpen();
-        readers.invalidate(projectId);
-        if (provenance == null) {
-            operationScoped.rebuild(projectId, documents);
-        } else {
-            operationScoped.rebuild(projectId, provenance, documents);
-        }
-    }
-
-    @Override
-    public void applyChanges(
-            UUID projectId,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        applyChangesInternal(projectId, null, documents, removedRelativePaths);
-    }
-
-    @Override
-    public void applyChanges(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        applyChangesInternal(
-                projectId,
-                Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT),
-                documents,
-                removedRelativePaths);
-    }
-
-    private void applyChangesInternal(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        readers.ensureOpen();
-        if (provenance == null) {
-            operationScoped.applyChanges(projectId, documents, removedRelativePaths);
-        } else {
-            operationScoped.applyChanges(projectId, provenance, documents, removedRelativePaths);
-        }
-        readers.refreshIfCached(projectId, operationScoped.indexPath(projectId));
-    }
-
-    @Override
     public SemanticIndexSession openSession(
             UUID projectId,
             SemanticIndexProvenance provenance,
             boolean rebuild) throws IOException {
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT);
         readers.ensureOpen();
         if (rebuild) {
             readers.invalidate(projectId);

@@ -13,6 +13,7 @@ import com.nexus.project.ProjectRegistry;
 import com.nexus.project.ProjectRepository;
 import com.nexus.search.LexicalSearchHit;
 import com.nexus.search.SearchIndex;
+import com.nexus.search.SearchIndexSession;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -67,8 +68,7 @@ class ProjectIndexingBatchingTest {
         IndexingReport report = service.index(project.id());
 
         assertEquals(5, report.changedFiles());
-        assertEquals(1, searchIndex.rebuildCalls);
-        assertEquals(0, searchIndex.rebuildDocuments);
+        assertEquals(1, searchIndex.rebuildSessions);
         assertEquals(5, searchIndex.batches.stream().mapToInt(List::size).sum());
         assertTrue(searchIndex.batches.size() >= 3);
         assertTrue(searchIndex.batches.stream().allMatch(batch -> batchBytes(batch) <= batchBytes));
@@ -82,24 +82,32 @@ class ProjectIndexingBatchingTest {
     }
 
     private static final class CapturingSearchIndex implements SearchIndex {
-        private int rebuildCalls;
-        private int rebuildDocuments;
+        private int rebuildSessions;
         private final List<List<SearchDocument>> batches = new ArrayList<>();
 
         @Override
-        public void applyChanges(
-                UUID projectId,
-                List<SearchDocument> documents,
-                Set<String> removedPaths) {
-            if (!documents.isEmpty()) {
-                batches.add(List.copyOf(documents));
+        public SearchIndexSession openSession(UUID projectId, boolean rebuild) {
+            if (rebuild) {
+                rebuildSessions++;
             }
-        }
+            return new SearchIndexSession() {
+                @Override
+                public void applyChanges(List<SearchDocument> documents, Set<String> removedPaths) {
+                    if (!documents.isEmpty()) {
+                        batches.add(List.copyOf(documents));
+                    }
+                }
 
-        @Override
-        public void rebuild(UUID projectId, List<SearchDocument> documents) {
-            rebuildCalls++;
-            rebuildDocuments += documents.size();
+                @Override
+                public void commit() {
+                    // Capture seulement : rien à publier.
+                }
+
+                @Override
+                public void close() {
+                    // Aucune ressource ouverte.
+                }
+            };
         }
 
         @Override

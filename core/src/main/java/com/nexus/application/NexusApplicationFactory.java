@@ -157,7 +157,7 @@ final class NexusApplicationFactory {
         searchStrategies.add(new SymbolSearchStrategy(indexRepository));
 
         SemanticIndexing semanticIndexingService = SemanticIndexing.disabled();
-        SemanticSearchIndex semanticSearchIndex = null;
+        SemanticSearchIndex semanticSearchIndex = SemanticSearchIndex.disabled();
         if (semanticSearchConfiguration.enabled()) {
             EmbeddingProvider embeddingProvider = semanticSearchConfiguration.embeddingProvider()
                     .orElseThrow(() -> new IllegalStateException("Configuration sémantique activée sans provider"));
@@ -235,8 +235,7 @@ final class NexusApplicationFactory {
                 contextBuilder,
                 federatedContextService,
                 searchIndex,
-                semanticSearchIndex,
-                semanticSearchConfiguration.enabled());
+                semanticSearchIndex);
     }
 
     /**

@@ -62,7 +62,6 @@ public final class NexusApplication implements AutoCloseable {
     private final FederatedContextService federatedContextService;
     private final SearchIndex searchIndex;
     private final SemanticSearchIndex semanticSearchIndex;
-    private final boolean semanticSearchEnabled;
 
     NexusApplication(
             ProjectRepository projectRepository,
@@ -75,8 +74,7 @@ public final class NexusApplication implements AutoCloseable {
             ContextBuilder contextBuilder,
             FederatedContextService federatedContextService,
             SearchIndex searchIndex,
-            SemanticSearchIndex semanticSearchIndex,
-            boolean semanticSearchEnabled) {
+            SemanticSearchIndex semanticSearchIndex) {
         this.projectRepository = Objects.requireNonNull(projectRepository, "projectRepository");
         this.indexRepository = Objects.requireNonNull(indexRepository, "indexRepository");
         this.projectRegistry = Objects.requireNonNull(projectRegistry, "projectRegistry");
@@ -87,8 +85,7 @@ public final class NexusApplication implements AutoCloseable {
         this.contextBuilder = Objects.requireNonNull(contextBuilder, "contextBuilder");
         this.federatedContextService = Objects.requireNonNull(federatedContextService, "federatedContextService");
         this.searchIndex = Objects.requireNonNull(searchIndex, "searchIndex");
-        this.semanticSearchIndex = semanticSearchIndex;
-        this.semanticSearchEnabled = semanticSearchEnabled;
+        this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
     }
 
     /** Compose NEXUS avec les opt-ins opérationnels explicitement présents dans l'environnement. */
@@ -312,18 +309,16 @@ public final class NexusApplication implements AutoCloseable {
                 degraded,
                 projects.size(),
                 counts,
-                semanticSearchEnabled);
+                semanticSearchIndex.enabled());
     }
 
     @Override
     public void close() throws IOException {
         IOException failure = null;
-        if (semanticSearchIndex != null) {
-            try {
-                semanticSearchIndex.close();
-            } catch (IOException exception) {
-                failure = exception;
-            }
+        try {
+            semanticSearchIndex.close();
+        } catch (IOException exception) {
+            failure = exception;
         }
         try {
             searchIndex.close();

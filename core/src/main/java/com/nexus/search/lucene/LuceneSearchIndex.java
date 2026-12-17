@@ -98,40 +98,6 @@ public final class LuceneSearchIndex implements SearchIndex {
         this.paths = Objects.requireNonNull(paths, "paths");
     }
 
-    @Override
-    public void applyChanges(UUID projectId, List<SearchDocument> documents, Set<String> removedPaths)
-            throws IOException {
-        try (IndexResources resources = open(projectId)) {
-            for (String relativePath : removedPaths) {
-                resources.writer().deleteDocuments(new Term(FIELD_DOCUMENT_KEY, documentKey(projectId, relativePath)));
-            }
-            for (SearchDocument document : documents) {
-                Term key = new Term(FIELD_DOCUMENT_KEY, documentKey(projectId, document.relativePath()));
-                Document lucene = toLuceneDocumentOrNull(projectId, document);
-                if (lucene == null) {
-                    resources.writer().deleteDocuments(key);
-                } else {
-                    resources.writer().updateDocument(key, lucene);
-                }
-            }
-            commit(resources.writer());
-        }
-    }
-
-    @Override
-    public void rebuild(UUID projectId, List<SearchDocument> documents) throws IOException {
-        try (IndexResources resources = open(projectId)) {
-            resources.writer().deleteAll();
-            for (SearchDocument document : documents) {
-                Document lucene = toLuceneDocumentOrNull(projectId, document);
-                if (lucene != null) {
-                    resources.writer().addDocument(lucene);
-                }
-            }
-            commit(resources.writer());
-        }
-    }
-
     /**
      * Un seul {@code IndexWriter} pour toute l'indexation (DATA-0074, design D4) : les lots sont
      * accumulés sans commit, le commit unique est la barrière de publication et un échec annule les
@@ -279,19 +245,15 @@ public final class LuceneSearchIndex implements SearchIndex {
         return List.copyOf(terms);
     }
 
+    /** Fermer le writer sans commit annule les écritures en attente. */
     private IndexResources open(UUID projectId) throws IOException {
-        return open(projectId, true);
-    }
-
-    /** Avec {@code commitOnClose} faux, fermer le writer sans commit annule les écritures en attente. */
-    private IndexResources open(UUID projectId, boolean commitOnClose) throws IOException {
         Path indexPath = paths.projectLuceneIndex(projectId);
         PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
         Directory directory = FSDirectory.open(indexPath);
         Analyzer analyzer = new StandardAnalyzer();
         IndexWriterConfig configuration = new IndexWriterConfig(analyzer)
                 .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
-                .setCommitOnClose(commitOnClose);
+                .setCommitOnClose(false);
         try {
             IndexWriter writer = new IndexWriter(directory, configuration);
             return new IndexResources(directory, analyzer, writer);
@@ -374,7 +336,7 @@ public final class LuceneSearchIndex implements SearchIndex {
                 throw new IllegalStateException("La session d'index lexical est fermée");
             }
             if (resources == null) {
-                resources = open(projectId, false);
+                resources = open(projectId);
             }
             return resources.writer();
         }

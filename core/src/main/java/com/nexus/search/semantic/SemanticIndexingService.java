@@ -91,39 +91,6 @@ public final class SemanticIndexingService implements SemanticIndexing {
         return semanticSearchIndex.isCompatible(projectId, provenance(canonicalFingerprint));
     }
 
-    public void rebuild(UUID projectId, List<SearchDocument> documents) throws IOException {
-        semanticSearchIndex.rebuild(projectId, vectorize(documents));
-    }
-
-    public void rebuild(
-            UUID projectId,
-            String canonicalFingerprint,
-            List<SearchDocument> documents) throws IOException {
-        semanticSearchIndex.rebuild(
-                projectId,
-                provenance(canonicalFingerprint),
-                vectorize(documents));
-    }
-
-    public void applyChanges(
-            UUID projectId,
-            List<SearchDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        semanticSearchIndex.applyChanges(projectId, vectorize(documents), removedRelativePaths);
-    }
-
-    public void applyChanges(
-            UUID projectId,
-            String canonicalFingerprint,
-            List<SearchDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        semanticSearchIndex.applyChanges(
-                projectId,
-                provenance(canonicalFingerprint),
-                vectorize(documents),
-                removedRelativePaths);
-    }
-
     /**
      * Ouvre les écritures d'une indexation : les lots sont vectorisés puis accumulés sans commit,
      * la provenance n'est publiée qu'au {@link IndexingSession#commit()}.

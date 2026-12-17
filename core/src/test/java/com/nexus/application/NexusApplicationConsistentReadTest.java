@@ -117,8 +117,7 @@ class NexusApplicationConsistentReadTest {
                 field(source, "contextBuilder", com.nexus.context.ContextBuilder.class),
                 field(source, "federatedContextService", com.nexus.context.FederatedContextService.class),
                 field(source, "searchIndex", com.nexus.search.SearchIndex.class),
-                null,
-                false);
+                field(source, "semanticSearchIndex", com.nexus.search.semantic.SemanticSearchIndex.class));
     }
 
     private static <T> T field(NexusApplication application, String name, Class<T> type)

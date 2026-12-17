@@ -39,23 +39,6 @@ public final class PersistentLuceneSearchIndex implements SearchIndex {
     }
 
     @Override
-    public void applyChanges(UUID projectId, List<SearchDocument> documents, Set<String> removedPaths)
-            throws IOException {
-        readers.ensureOpen();
-        operationScoped.applyChanges(projectId, documents, removedPaths);
-        readers.refreshIfCached(projectId);
-    }
-
-    @Override
-    public void rebuild(UUID projectId, List<SearchDocument> documents) throws IOException {
-        readers.ensureOpen();
-        // Repartir sans reader chaud rend aussi le rebuild sûr si le répertoire
-        // doit un jour être remplacé plutôt que modifié en place.
-        readers.invalidate(projectId);
-        operationScoped.rebuild(projectId, documents);
-    }
-
-    @Override
     public SearchIndexSession openSession(UUID projectId, boolean rebuild) throws IOException {
         readers.ensureOpen();
         if (rebuild) {

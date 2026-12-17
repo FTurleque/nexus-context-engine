@@ -2,13 +2,30 @@ package com.nexus.search.semantic;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
  * Port d'un index vectoriel local dérivé et reconstructible.
+ *
+ * <p>Les documents ne s'écrivent que par {@link #openSession} : le port n'a ni reconstruction ni
+ * application de lot hors d'une session, et aucune implémentation par défaut de l'ouverture ne peut
+ * donc ignorer la provenance. Une recherche sémantique désactivée est {@link #disabled()}, jamais
+ * {@code null}.</p>
  */
 public interface SemanticSearchIndex extends AutoCloseable {
+
+    /** Implémentation sans effet : aucun index vectoriel n'est composé. */
+    static SemanticSearchIndex disabled() {
+        return DisabledSemanticSearchIndex.INSTANCE;
+    }
+
+    /**
+     * {@code true} lorsqu'un index vectoriel est réellement composé ; {@code false} pour
+     * {@link #disabled()}. Source unique de l'état « recherche sémantique activée ».
+     */
+    default boolean enabled() {
+        return true;
+    }
 
     /**
      * Dimension attendue par l'index.
@@ -25,50 +42,18 @@ public interface SemanticSearchIndex extends AutoCloseable {
     }
 
     /**
-     * Reconstruit entièrement l'index vectoriel d'un projet.
+     * Ouvre les écritures d'une indexation, seule voie d'écriture du port. Avec {@code rebuild}, le
+     * contenu du projet est remplacé par celui de la session. La provenance est obligatoire : elle
+     * est persistée avec les vecteurs au {@link SemanticIndexSession#commit()}, et rien n'est visible
+     * avant ce commit.
+     *
+     * @throws NullPointerException si {@code provenance} ou {@code projectId} est nul, avant toute
+     *                              ouverture de writer
      */
-    void rebuild(UUID projectId, List<SemanticVectorDocument> documents) throws IOException;
-
-    /**
-     * Reconstruit l'index et persiste sa provenance.
-     */
-    default void rebuild(
+    SemanticIndexSession openSession(
             UUID projectId,
             SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        rebuild(projectId, documents);
-    }
-
-    /**
-     * Applique un delta de documents et de chemins supprimés.
-     */
-    void applyChanges(
-            UUID projectId,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException;
-
-    /**
-     * Applique un delta et actualise la provenance persistée.
-     */
-    default void applyChanges(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        applyChanges(projectId, documents, removedRelativePaths);
-    }
-
-    /**
-     * Ouvre les écritures d'une indexation. Avec {@code rebuild}, le contenu du projet est remplacé
-     * par celui de la session. Par défaut, chaque lot est appliqué immédiatement ; les index qui
-     * savent différer leur commit (Lucene) le font à {@link SemanticIndexSession#commit()}.
-     */
-    default SemanticIndexSession openSession(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            boolean rebuild) throws IOException {
-        return new DirectSemanticIndexSession(this, projectId, provenance, rebuild);
-    }
+            boolean rebuild) throws IOException;
 
     /**
      * Recherche les documents sémantiquement les plus proches pour un projet.
