@@ -20,7 +20,7 @@ Trois exécutions locales consécutives, médiane de 7 tours après 3 tours de c
 
 La troisième exécution du corpus synthétique (`redact` à 2 051 ms contre 506 à 654 ms ailleurs) est celle d'un poste chargé : elle sert de pire cas. Avant le pré-filtre, la part des passes valait 0,43 à 0,49 ([relevé du 2026-11-11](redaction-token-passes-measures-2026-11-11.md)).
 
-**Seuils retenus** : débit minimal de 1,0 Mio/s sur chacun des deux corpus (au moins 1,7 fois sous le pire relevé, 3 fois sous le relevé courant) et part minimale de 0,60, qui sépare les 0,82 à 1,14 mesurés des 0,43 à 0,49 d'avant le pré-filtre. Le rapport à la base de la PR (option de l'audit, comme `scale-benchmark`) est écarté : il doublerait la durée du job pour un gain que la part de passes, rapport interne à un même run, donne déjà.
+**Seuils retenus** : débit minimal de 1,0 Mio/s sur chacun des deux corpus (le pire relevé local, 1,69 Mio/s, vaut 1,69 fois le seuil ; le relevé courant, 3 fois ou plus) et part minimale de 0,60, qui sépare les 0,82 à 1,14 mesurés des 0,43 à 0,49 d'avant le pré-filtre. La part de passes de jetons mesure la présence du pré-filtre, pas un débit : elle ne voit pas une régression de `redact` hors des neuf passes, que seul le plancher de débit attrape. Le rapport à la base de la PR (option de l'audit, comme `scale-benchmark`) est écarté : il doublerait la durée du job pour un gain que la part de passes, rapport interne à un même run, donne déjà.
 
 ## Pic de heap de l'indexation (`IndexingHeapPeakBenchmarkTest`, profil `ci`, 2 000 fichiers)
 
@@ -31,7 +31,7 @@ La troisième exécution du corpus synthétique (`redact` à 2 051 ms contre 506
 
 Le heap vivant, mesuré après collection forcée, est stable à 0,03 % près d'une exécution à l'autre et concorde avec le [relevé du 2026-11-07](indexing-heap-and-hashing-measures-2026-11-07.md) (22,3 MiB pour 2 000 fichiers, 111,9 MiB pour 20 000). Le heap occupé échantillonné varie d'un facteur 3 selon le moment du ramasse-miettes : il n'est pas retenu.
 
-**Seuils retenus** : `peakLiveHeapBytes` au plus 48 MiB en profil `ci` et 256 MiB en profil `full`, soit environ 2,3 fois le relevé le plus haut de chaque profil. Une rétention doublée par un changement du pipeline passe encore sous 48 MiB ; une rétention de plus de 2,3 fois échoue. Le profil `full` n'est pas relevé dans ce document : son seuil dérive du relevé du 2026-11-07.
+**Seuils retenus** : `peakLiveHeapBytes` au plus 48 MiB en profil `ci` et 256 MiB en profil `full`, soit 2,4 fois le relevé local du profil `ci` (20,2 MiB) et 2,7 fois celui du runner (17,7 MiB, voir ci-dessous) ; le profil `full` (256 MiB) vaut 2,3 fois le relevé du 2026-11-07 pour 20 000 fichiers (111,9 MiB). Une rétention doublée par un changement du pipeline passe encore sous 48 MiB ; une rétention de plus de 2,4 fois échoue. Le rapport doit porter au moins une sonde de heap vivant (`liveProbes`) : un rebuild trop court pour être sondé laisse `peakLiveHeapBytes` à 0 et échoue au lieu de passer. Le profil `full` n'est pas relevé dans ce document : son seuil dérive du relevé du 2026-11-07.
 
 ## Gain p95 du cycle de vie Lucene et du cache Git
 
@@ -55,5 +55,5 @@ Relevé local pour mémoire (deux exécutions) : 20 307 et 24 551 ms pour le mê
 
 ## Ce qui reste à confirmer sur le runner
 
-- Premier run de `redaction-throughput-benchmark.yml` et de `indexing-heap-benchmark.yml` sur `ubuntu-24.04` avec le JDK `21.0.12+101.0.LTS` : relire les mesures affichées par l'étape de vérification et ajuster, par PR, une constante qui serait trop proche d'une mesure réelle.
+- Premier run de `redaction-throughput-benchmark.yml` et de `indexing-heap-benchmark.yml` sur `ubuntu-24.04` avec le JDK `21.0.12+101.0.LTS` (PR 427, 2026-12-17, mesures affichées par l'étape de vérification) : redaction 4,85 Mio/s (code ordinaire, part 0,82) et 7,33 Mio/s (corpus synthétique, part 1,17) ; heap vivant 17,7 MiB pour 2 000 fichiers. Les seuils (1,0 Mio/s, 0,60, 48 MiB) sont respectés avec 4,9 fois, 1,4 fois et 2,7 fois de marge ; aucun n'est modifié. Un seul run par banc : les seuils de redaction et de heap restent `partiel` jusqu'à une série de runs.
 - Relevé du profil `full` du scanner et du heap sur le runner.
