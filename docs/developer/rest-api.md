@@ -85,6 +85,16 @@ Une valeur hors limite est rejetée en `400 bad_request` avant l'exécution de l
 
 Le champ `constraints` existe encore dans les DTO pour compatibilité de contrat, mais aucune sémantique de contrainte n'est actuellement implémentée. Une map non vide est donc **refusée explicitement en 400** ; elle n'est jamais ignorée silencieusement.
 
+## Lecture et écriture JSON (Jackson 3)
+
+Quarkus 4 sérialise avec Jackson 3 (`tools.jackson`), alors que le cœur, la CLI et le serveur MCP restent sur Jackson 2 ; seules les annotations (`com.fasterxml.jackson.annotation`) sont communes. Le contrat REST ne change pas :
+
+- un champ inconnu (`quarkus.jackson.fail-on-unknown-properties=true`) et un JSON tronqué sont refusés en `400` ;
+- un jeton résiduel après l'objet JSON (`{"query":"x"} {}`) reste toléré, comme sous Quarkus 3 : Jackson 3 le refuse par défaut, `quarkus.jackson.fail-on-trailing-tokens=false` conserve l'ancien comportement ;
+- l'ordre des clés est celui des composantes des records de `PublicOutput` ;
+- les réponses nominales annoncent `Content-Type: application/json` sans paramètre `charset` (Quarkus 3 ajoutait `;charset=UTF-8`) ; l'encodage reste UTF-8 ;
+- le corps des `400` produits par Jackson lui-même (champ inconnu, type invalide) liste ses clés dans l'ordre alphabétique ; ces corps ne passent pas par `ErrorResponse`.
+
 ## Fédération
 
 Les requêtes fédérées acceptent au maximum **100 projets uniques**. La cardinalité canonique est validée avant la résolution/readiness ; une requête contenant 101 UUID uniques échoue donc avec l'erreur de portée avant tout `PROJECT_NOT_FOUND` qui résulterait d'une résolution ultérieure.

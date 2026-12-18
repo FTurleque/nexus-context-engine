@@ -30,7 +30,7 @@ class ExceptionMapperDisclosureTest {
     @Test
     void internalErrorBodiesOnlyGainAnOpaqueCorrelationId() throws Exception {
         String internal = "C:\\private\\workspace\\secret.txt";
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.json.JsonMapper();
 
         try (Response io = new IOExceptionMapper().toResponse(new IOException(internal));
                 Response state = new IllegalStateExceptionMapper().toResponse(new IllegalStateException(internal))) {

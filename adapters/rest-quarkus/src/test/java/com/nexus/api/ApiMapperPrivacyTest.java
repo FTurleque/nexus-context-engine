@@ -26,7 +26,7 @@ class ApiMapperPrivacyTest {
         var bundle = new com.nexus.context.ContextBundle(java.util.List.of(), 50, 0, diagnostics,
                 java.util.Map.of("providerDiagnostics", java.util.List.of(java.util.Map.of("cause", diagnostics))));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, "query", true, 0, bundle));
-        String payload = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(response);
+        String payload = new tools.jackson.databind.json.JsonMapper().writeValueAsString(response);
         for (String secret : java.util.List.of("alice", "Alice", "Build Secret", "Private", "cache", "file.java", "file:", "data/index")) {
             org.junit.jupiter.api.Assertions.assertFalse(payload.contains(secret), payload);
         }
@@ -50,7 +50,7 @@ class ApiMapperPrivacyTest {
             var local = app.context(first.id(), "Needle", 500, Set.of(), java.util.Map.of(), true);
             var multi = app.contextAcrossProjects(java.util.List.of(first.id(), second.id()),
                     "Needle", 1000, Set.of(), java.util.Map.of(), true);
-            var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+            var mapper = tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
             for (Object response : java.util.List.of(
                     ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(local.project(), local.query(),
                             true, 0, local.bundle())),
@@ -72,7 +72,7 @@ class ApiMapperPrivacyTest {
                 java.util.Map.of("nested", java.util.List.of(java.util.Map.of("reason",
                         temporary.resolve("missing").toString() + " password=12345678")), "query", clientQuery));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, clientQuery, true, 0, bundle));
-        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(response);
+        String json = new tools.jackson.databind.json.JsonMapper().writeValueAsString(response);
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("12345678"));
         org.junit.jupiter.api.Assertions.assertFalse(json.contains(temporary.toString().replace("\\", "\\\\")));
         org.junit.jupiter.api.Assertions.assertEquals(clientQuery, response.query());
@@ -91,7 +91,7 @@ class ApiMapperPrivacyTest {
                 null,
                 IndexStatus.READY);
 
-        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(ApiMapper.project(project));
+        String json = new tools.jackson.databind.json.JsonMapper().writeValueAsString(ApiMapper.project(project));
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("rootPath"), json);
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("alice"), json);
     }

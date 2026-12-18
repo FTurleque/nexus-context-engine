@@ -54,7 +54,7 @@
         <mcp.sdk.version>2.1.0</mcp.sdk.version>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-        <quarkus.platform.version>3.40.1.2</quarkus.platform.version>
+        <quarkus.platform.version>4.0.2</quarkus.platform.version>
 
         <maven.clean-plugin.version>3.5.0</maven.clean-plugin.version>
         <maven.resources-plugin.version>3.5.0</maven.resources-plugin.version>
@@ -331,11 +331,20 @@
                                          diverge de la plate-forme sans correctif de sécurité en jeu.
                                          - org.jctools:jctools-core : 4.0.5 (BOM Quarkus), mutiny demande 4.0.6 ;
                                          - org.jspecify:jspecify : 1.0.0 (BOM Quarkus), Micrometer demande 1.0.1
-                                           (annotations de nullité seulement).
+                                           (annotations de nullité seulement) ;
+                                         - io.smallrye.common:smallrye-common-* : 2.20.0 (BOM Quarkus 4.0.2), SmallRye Config 4.2.2
+                                           demande 2.21.1 (artefacts constraint, cpu, annotation, classloader,
+                                           function, expression).
                                          Revoir ces exclusions à chaque montée de quarkus.platform.version. -->
                                     <excludes>
                                         <exclude>org.jctools:jctools-core</exclude>
                                         <exclude>org.jspecify:jspecify</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-constraint</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-cpu</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-annotation</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-classloader</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-function</exclude>
+                                        <exclude>io.smallrye.common:smallrye-common-expression</exclude>
                                     </excludes>
                                 </requireUpperBoundDeps>
                             </rules>

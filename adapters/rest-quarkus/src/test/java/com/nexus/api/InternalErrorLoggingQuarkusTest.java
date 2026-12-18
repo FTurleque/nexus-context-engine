@@ -1,7 +1,7 @@
 package com.nexus.api;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.nexus.api.InternalErrorLoggingTest.LogCapture;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
@@ -117,10 +117,6 @@ class InternalErrorLoggingQuarkusTest {
     }
 
     private static JsonNode parse(String body) {
-        try {
-            return new ObjectMapper().readTree(body);
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        }
+        return new JsonMapper().readTree(body);
     }
 }
