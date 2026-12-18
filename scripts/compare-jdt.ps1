@@ -4,6 +4,7 @@ param(
     [int]$K = 3
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -15,47 +16,6 @@ $previousNexusHome = $env:NEXUS_HOME
 $previousTrustedJdtRoots = $env:NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS
 $locationPushed = $false
 $script:cliJar = $null
-
-function Measure-Quality {
-    param(
-        [Parameter(Mandatory = $true)][object[]]$Queries,
-        [Parameter(Mandatory = $true)][int]$TopK
-    )
-
-    $precisionSum = 0.0
-    $recallSum = 0.0
-    $details = @()
-
-    foreach ($query in $Queries) {
-        $search = Invoke-NexusJson -CliJar $script:cliJar.FullName -Arguments @("search", $ProjectName, $query.Query, "--limit", "20", "--json")
-        $rankedPaths = @(
-            $search.results |
-                ForEach-Object { ([string]$_.path).Replace('\', '/') } |
-                Select-Object -Unique
-        )
-        $topPaths = @($rankedPaths | Select-Object -First $TopK)
-        $relevant = @($query.Relevant)
-        $hits = @($relevant | Where-Object { $topPaths -contains $_ }).Count
-        $precision = [double]$hits / [double]$TopK
-        $recall = if ($relevant.Count -eq 0) { 0.0 } else { [double]$hits / [double]$relevant.Count }
-        $precisionSum += $precision
-        $recallSum += $recall
-        $details += [pscustomobject]@{
-            query = $query.Query
-            relevant = $relevant
-            topK = $topPaths
-            precisionAtK = $precision
-            recallAtK = $recall
-        }
-    }
-
-    return [pscustomobject]@{
-        corpusSize = $Queries.Count
-        precisionAtK = $precisionSum / [double]$Queries.Count
-        recallAtK = $recallSum / [double]$Queries.Count
-        queries = $details
-    }
-}
 
 $queries = @(
     [pscustomobject]@{
@@ -128,12 +88,12 @@ try {
     Write-Host "[4/7] Baseline JavaParser + importers opportunistes"
     $baselineIndex = Invoke-NexusJson -CliJar $script:cliJar.FullName -Arguments @("index", $ProjectName, "--rebuild", "--json")
     $baselineInspect = Invoke-NexusJson -CliJar $script:cliJar.FullName -Arguments @("inspect", $ProjectName, "--json")
-    $baselineQuality = Measure-Quality -Queries $queries -TopK $K
+    $baselineQuality = Measure-Quality -CliJar $script:cliJar.FullName -ProjectName $ProjectName -Queries $queries -TopK $K
 
     Write-Host "[5/7] Enrichissement JDT LS avec --deep-java"
     $deepIndex = Invoke-NexusJson -CliJar $script:cliJar.FullName -Arguments @("index", $ProjectName, "--rebuild", "--deep-java", "--json")
     $deepInspect = Invoke-NexusJson -CliJar $script:cliJar.FullName -Arguments @("inspect", $ProjectName, "--json")
-    $deepQuality = Measure-Quality -Queries $queries -TopK $K
+    $deepQuality = Measure-Quality -CliJar $script:cliJar.FullName -ProjectName $ProjectName -Queries $queries -TopK $K
 
     Write-Host "[6/7] Calcul des ecarts"
     $summary = [ordered]@{

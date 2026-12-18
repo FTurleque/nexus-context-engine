@@ -211,8 +211,9 @@ $distribution = Join-Path $OutputRoot $distributionName
 $zip = Join-Path $OutputRoot "$distributionName.zip"
 $checksum = "$zip.sha256"
 
-Remove-Item -LiteralPath $stage, $appImages, $distribution -Recurse -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $zip, $checksum -Force -ErrorAction SilentlyContinue
+# A locked file of the previous distribution must stop the build, never ship in the new ZIP.
+Remove-NexusBuildOutput -LiteralPath $stage, $appImages, $distribution -Recurse
+Remove-NexusBuildOutput -LiteralPath $zip, $checksum
 New-Item -ItemType Directory -Force -Path $stage, $appImages, $distribution | Out-Null
 Copy-Item -LiteralPath $cliJar -Destination (Join-Path $stage 'nexus-cli.jar')
 

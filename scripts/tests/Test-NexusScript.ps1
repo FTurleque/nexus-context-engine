@@ -53,6 +53,48 @@ function Write-FakeMaven {
     }
 }
 
+function Write-FakeJava {
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][int]$ExitCode
+    )
+
+    New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+    if ($isWindowsHost) {
+        $lines = @('@echo off', 'echo openjdk version "21.0.4" 2024-07-16 1>&2', "exit /b $ExitCode")
+        $file = Join-Path $Directory 'java.cmd'
+        [System.IO.File]::WriteAllText($file, (($lines -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
+    }
+    else {
+        $lines = @('#!/bin/sh', 'echo "openjdk version \"21.0.4\" 2024-07-16" 1>&2', "exit $ExitCode")
+        $file = Join-Path $Directory 'java'
+        [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+        & chmod +x $file
+    }
+    return $file
+}
+
+function Assert-Throws {
+    param(
+        [Parameter(Mandatory = $true)][scriptblock]$Body,
+        [Parameter(Mandatory = $true)][string]$MessagePattern
+    )
+
+    $thrown = $null
+    try {
+        & $Body
+    }
+    catch {
+        $thrown = $_.Exception.Message
+    }
+    if ($null -eq $thrown) {
+        throw 'aucune exception levee'
+    }
+    if ($thrown -notmatch $MessagePattern) {
+        throw "message inattendu : $thrown"
+    }
+}
+
 function Set-ContinuousIntegration([bool]$Enabled) {
     if ($Enabled) {
         $env:CI = 'true'
@@ -159,6 +201,135 @@ try {
         $expected = [System.IO.Path]::GetFullPath((Join-Path $base 'a/b.json'))
         if ($resolved -ne $expected) {
             throw "attendu $expected, obtenu $resolved"
+        }
+    }
+
+    Invoke-TestCase 'Get-JavaMajorVersion : versions 21, 17, 24 et ancien format 1.8' {
+        if ((Get-JavaMajorVersion -VersionText 'openjdk version "21.0.4" 2024-07-16') -ne 21) { throw 'Java 21 non reconnu' }
+        if ((Get-JavaMajorVersion -VersionText 'openjdk version "17.0.9" 2023-10-17') -ne 17) { throw 'Java 17 non reconnu' }
+        if ((Get-JavaMajorVersion -VersionText 'openjdk version "24" 2025-03-18') -ne 24) { throw 'Java 24 non reconnu' }
+        if ((Get-JavaMajorVersion -VersionText 'java version "1.8.0_392"') -ne 1) { throw 'ancien format 1.8 non lu' }
+    }
+
+    Invoke-TestCase 'Get-JavaMajorVersion : texte mal forme rend $null' {
+        if ($null -ne (Get-JavaMajorVersion -VersionText 'aucune version ici')) { throw 'attendu $null' }
+        if ($null -ne (Get-JavaMajorVersion -VersionText 'openjdk version abc')) { throw 'attendu $null' }
+    }
+
+    Invoke-TestCase 'Get-JavaVersionText : texte de java -version, ou $null si l executable echoue' {
+        $okJava = Write-FakeJava -Directory (Join-Path $workRoot 'java-ok') -ExitCode 0
+        $text = Get-JavaVersionText -JavaExecutable $okJava
+        if ($text -notmatch 'openjdk version "21\.0\.4"') { throw "texte inattendu : $text" }
+        if ((Get-JavaMajorVersion -VersionText $text) -ne 21) { throw 'version majeure inattendue' }
+        $failingJava = Write-FakeJava -Directory (Join-Path $workRoot 'java-ko') -ExitCode 3
+        $exitCode = 0
+        if ($null -ne (Get-JavaVersionText -JavaExecutable $failingJava -ExitCode ([ref]$exitCode))) { throw 'attendu $null pour un code de sortie non nul' }
+        if ($exitCode -ne 3) { throw "code de sortie attendu 3, obtenu $exitCode" }
+    }
+
+    Invoke-TestCase 'Measure-Quality : reponse sans cle results, echec explicite qui nomme la cle' {
+        $fakeJar = Join-Path $workRoot 'fake-cli.jar'
+        Set-Content -LiteralPath $fakeJar -Value 'x'
+        $queries = @([pscustomobject]@{ Query = 'q'; Relevant = @('a.md') })
+        $fakeDirectory = Join-Path $workRoot 'java-json'
+        New-Item -ItemType Directory -Force -Path $fakeDirectory | Out-Null
+        if ($isWindowsHost) {
+            $lines = @('@echo off', 'echo {"command":"search"}', 'exit /b 0')
+            [System.IO.File]::WriteAllText((Join-Path $fakeDirectory 'java.cmd'), (($lines -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
+        }
+        else {
+            $lines = @('#!/bin/sh', 'echo ''{"command":"search"}''', 'exit 0')
+            $file = Join-Path $fakeDirectory 'java'
+            [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+            & chmod +x $file
+        }
+        $previousPath = $env:PATH
+        try {
+            $env:PATH = $fakeDirectory + [System.IO.Path]::PathSeparator + $previousPath
+            Assert-Throws -MessagePattern "cle 'results'" -Body {
+                Measure-Quality -CliJar $fakeJar -ProjectName 'p' -Queries $queries -TopK 3
+            }
+        }
+        finally {
+            $env:PATH = $previousPath
+        }
+    }
+
+    Invoke-TestCase 'Remove-NexusBuildOutput : chemin absent et dossier supprimable' {
+        $absent = Join-Path $workRoot 'output-absent'
+        Remove-NexusBuildOutput -LiteralPath $absent -Recurse
+        $directory = Join-Path $workRoot 'output-removable'
+        New-Item -ItemType Directory -Force -Path (Join-Path $directory 'sub') | Out-Null
+        Set-Content -LiteralPath (Join-Path $directory 'sub/file.txt') -Value 'x'
+        $single = Join-Path $workRoot 'output-removable.zip'
+        Set-Content -LiteralPath $single -Value 'x'
+        Remove-NexusBuildOutput -LiteralPath $directory -Recurse
+        Remove-NexusBuildOutput -LiteralPath $single
+        if ((Test-Path -LiteralPath $directory) -or (Test-Path -LiteralPath $single)) { throw 'sortie non supprimee' }
+    }
+
+    if ($isWindowsHost) {
+        Invoke-TestCase 'Remove-NexusBuildOutput : fichier verrouille dans un dossier, echec qui nomme le chemin' {
+            $directory = Join-Path $workRoot 'output-locked-dir'
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+            $locked = Join-Path $directory 'previous.zip'
+            $stream = [System.IO.File]::Open($locked, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            try {
+                Assert-Throws -MessagePattern ([regex]::Escape('Previous build output could not be removed: ' + $directory)) -Body {
+                    Remove-NexusBuildOutput -LiteralPath $directory -Recurse
+                }
+            }
+            finally {
+                $stream.Dispose()
+            }
+            Remove-NexusBuildOutput -LiteralPath $directory -Recurse
+        }
+
+        Invoke-TestCase 'Remove-NexusBuildOutput : fichier verrouille seul, echec qui nomme le fichier' {
+            $locked = Join-Path $workRoot 'previous-setup.exe'
+            $stream = [System.IO.File]::Open($locked, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            try {
+                Assert-Throws -MessagePattern ([regex]::Escape('Previous build output could not be removed: ' + $locked)) -Body {
+                    Remove-NexusBuildOutput -LiteralPath $locked
+                }
+            }
+            finally {
+                $stream.Dispose()
+            }
+            Remove-NexusBuildOutput -LiteralPath $locked
+        }
+    }
+
+    Invoke-TestCase 'Get-NexusToolIntegrityValue : valeur lue, cle absente, valeur mal formee' {
+        $file = Join-Path $workRoot 'tool-integrity.properties'
+        New-Item -ItemType Directory -Force -Path $workRoot | Out-Null
+        $hash = ('ab' * 32)
+        Set-Content -LiteralPath $file -Value @('# commentaire', "tool.1.0.sha256=$hash", 'tool.2.0.sha256=NOT-A-HASH')
+        $pattern = '^[0-9a-f]{64}$'
+        if ((Get-NexusToolIntegrityValue -Key 'tool.1.0.sha256' -Path $file -Pattern $pattern) -ne $hash) { throw 'valeur inattendue' }
+        Assert-Throws -MessagePattern 'Tool integrity key missing: tool\.9\.9\.sha256' -Body {
+            Get-NexusToolIntegrityValue -Key 'tool.9.9.sha256' -Path $file -Pattern $pattern
+        }
+        Assert-Throws -MessagePattern 'Tool integrity value for tool\.2\.0\.sha256 does not match' -Body {
+            Get-NexusToolIntegrityValue -Key 'tool.2.0.sha256' -Path $file -Pattern $pattern
+        }
+        Assert-Throws -MessagePattern 'Tool integrity file not found' -Body {
+            Get-NexusToolIntegrityValue -Key 'tool.1.0.sha256' -Path (Join-Path $workRoot 'absent.properties')
+        }
+    }
+
+    Invoke-TestCase 'Get-NexusToolIntegrityValue : le fichier du depot porte les empreintes epinglees des installateurs' {
+        $pattern = '^[0-9a-f]{64}$'
+        foreach ($key in @('docker-desktop.236216.windows.sha256', 'ollama.0.33.3.windows-setup.sha256')) {
+            [void](Get-NexusToolIntegrityValue -Key $key -Pattern $pattern)
+        }
+    }
+
+    Invoke-TestCase 'mode strict : une propriete absente d un objet leve une exception' {
+        Assert-Throws -MessagePattern '.' -Body {
+            Set-StrictMode -Version Latest
+            $payload = '{"a": 1}' | ConvertFrom-Json
+            [void]$payload.metadata
         }
     }
 }

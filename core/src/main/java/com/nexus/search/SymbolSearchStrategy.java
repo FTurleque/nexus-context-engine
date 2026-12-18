@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -45,48 +46,19 @@ public final class SymbolSearchStrategy implements SearchStrategy {
         String normalizedQuery = query.toLowerCase(Locale.ROOT).trim();
         int candidatePoolLimit = Math.clamp((long) limit * 20, MIN_CANDIDATE_POOL, MAX_CANDIDATE_POOL);
 
-        // La requête entière puis ses termes sont interrogés en lot : le nombre de requêtes SQL ne
-        // dépend pas du nombre de termes (AUD-PRF-09). Un terme court ne part pas (AUD-PRF-01), mais
-        // compte dans le score ; la requête entière part toujours.
-        List<String> queries = new ArrayList<>();
-        queries.add(normalizedQuery);
-        terms.stream()
-                .filter(term -> !term.equals(normalizedQuery))
-                .filter(term -> term.codePointCount(0, term.length()) >= MIN_STORE_TERM_CODE_POINTS)
-                .forEach(queries::add);
         Map<String, IndexedSymbol> symbolPool = new LinkedHashMap<>();
-        collect(symbolPool, indexRepository.searchSymbols(project.id(), queries, candidatePoolLimit));
+        collect(symbolPool, indexRepository.searchSymbols(
+                project.id(), storeQueries(normalizedQuery, terms), candidatePoolLimit));
 
         Set<String> symbolPaths = symbolPool.values().stream()
                 .map(IndexedSymbol::relativePath)
                 .collect(Collectors.toUnmodifiableSet());
-        Map<String, IndexedFile> indexedFiles =
-                indexRepository.findFiles(project.id(), symbolPaths);
+        Map<String, IndexedFile> indexedFiles = indexRepository.findFiles(project.id(), symbolPaths);
         List<SearchCandidate> candidates = new ArrayList<>();
         for (IndexedSymbol indexedSymbol : symbolPool.values()) {
             IndexedFile indexedFile = indexedFiles.get(indexedSymbol.relativePath());
-            if (indexedFile == null || !isGenericSearchEligible(indexedFile.category())) {
-                continue;
-            }
-            CodeSymbol symbol = indexedSymbol.symbol();
-            String name = symbol.name().toLowerCase(Locale.ROOT);
-            String qualifiedName = symbol.qualifiedName().toLowerCase(Locale.ROOT);
-
-            double exactScore = exactScore(normalizedQuery, terms, name, qualifiedName);
-            double fuzzyScore = fuzzyScore(terms, name, qualifiedName);
-            if (exactScore > 0.0d || fuzzyScore >= MIN_FUZZY_SCORE) {
-                Map<String, Double> signals = new LinkedHashMap<>();
-                signals.put(SearchSignals.SYMBOL_EXACT, exactScore);
-                signals.put(SearchSignals.SYMBOL_FUZZY, fuzzyScore);
-                signals.put(SearchSignals.PATH, SearchText.pathScore(indexedSymbol.relativePath(), terms));
-
-                candidates.add(new SearchCandidate(
-                        "symbol:" + indexedSymbol.relativePath() + ":" + symbol.qualifiedName(),
-                        CandidateType.SYMBOL,
-                        new RepositoryPath(indexedSymbol.relativePath()).resolve(project.rootPath()),
-                        symbol,
-                        symbol.signature(),
-                        signals));
+            if (indexedFile != null && isGenericSearchEligible(indexedFile.category())) {
+                candidate(project, indexedSymbol, normalizedQuery, terms).ifPresent(candidates::add);
             }
         }
 
@@ -97,6 +69,48 @@ public final class SymbolSearchStrategy implements SearchStrategy {
                         .thenComparing(SearchCandidate::id))
                 .limit(limit)
                 .toList();
+    }
+
+    /**
+     * La requête entière puis ses termes sont interrogés en lot : le nombre de requêtes SQL ne
+     * dépend pas du nombre de termes (AUD-PRF-09). Un terme court ne part pas (AUD-PRF-01), mais
+     * compte dans le score ; la requête entière part toujours.
+     */
+    private static List<String> storeQueries(String normalizedQuery, List<String> terms) {
+        List<String> queries = new ArrayList<>();
+        queries.add(normalizedQuery);
+        terms.stream()
+                .filter(term -> !term.equals(normalizedQuery))
+                .filter(term -> term.codePointCount(0, term.length()) >= MIN_STORE_TERM_CODE_POINTS)
+                .forEach(queries::add);
+        return queries;
+    }
+
+    private static Optional<SearchCandidate> candidate(
+            ProjectDescriptor project,
+            IndexedSymbol indexedSymbol,
+            String normalizedQuery,
+            List<String> terms) {
+        CodeSymbol symbol = indexedSymbol.symbol();
+        String name = symbol.name().toLowerCase(Locale.ROOT);
+        String qualifiedName = symbol.qualifiedName().toLowerCase(Locale.ROOT);
+
+        double exactScore = exactScore(normalizedQuery, terms, name, qualifiedName);
+        double fuzzyScore = fuzzyScore(terms, name, qualifiedName);
+        if (exactScore <= 0.0d && fuzzyScore < MIN_FUZZY_SCORE) {
+            return Optional.empty();
+        }
+        Map<String, Double> signals = new LinkedHashMap<>();
+        signals.put(SearchSignals.SYMBOL_EXACT, exactScore);
+        signals.put(SearchSignals.SYMBOL_FUZZY, fuzzyScore);
+        signals.put(SearchSignals.PATH, SearchText.pathScore(indexedSymbol.relativePath(), terms));
+        return Optional.of(new SearchCandidate(
+                "symbol:" + indexedSymbol.relativePath() + ":" + symbol.qualifiedName(),
+                CandidateType.SYMBOL,
+                new RepositoryPath(indexedSymbol.relativePath()).resolve(project.rootPath()),
+                symbol,
+                symbol.signature(),
+                signals));
     }
 
     private static boolean isGenericSearchEligible(FileCategory category) {

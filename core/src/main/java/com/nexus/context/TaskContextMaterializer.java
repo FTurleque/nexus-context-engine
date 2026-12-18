@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.nexus.context.ContextPipelineState.TaskFragments;
 
@@ -32,7 +33,7 @@ final class TaskContextMaterializer {
         Set<Path> nativePaths = nativeDiscovery.sources().stream()
                 .map(ContextSourceDescriptor::path)
                 .map(Path::normalize)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
         List<ContextFragment> deduplicatedTaskFragments = taskFragments.stream()
                 .filter(fragment -> !nativePaths.contains(fragment.path().normalize()))
                 .toList();

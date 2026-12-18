@@ -8,6 +8,11 @@
 #define NexusPackagingDir "@@PACKAGING_DIR@@"
 #define NexusOutputDir "@@OUTPUT_DIR@@"
 #define NexusOutputBaseFilename "@@OUTPUT_BASENAME@@"
+#define NexusDockerDesktopVersion "@@DOCKER_DESKTOP_VERSION@@"
+#define NexusDockerDesktopBuild "@@DOCKER_DESKTOP_BUILD@@"
+#define NexusDockerDesktopSha256 "@@DOCKER_DESKTOP_SHA256@@"
+#define NexusOllamaVersion "@@OLLAMA_VERSION@@"
+#define NexusOllamaSha256 "@@OLLAMA_SHA256@@"
 
 [Setup]
 AppId={#NexusAppId}
@@ -398,6 +403,23 @@ begin
   StringChangeEx(Result, #$201B, #$201B#$201B, True);
 end;
 
+function VerifyFileSha256(FilePath: String; ExpectedSha256: String): Boolean;
+var
+  PowerShellPath: String;
+  Script: String;
+  Parameters: String;
+  ResultCode: Integer;
+begin
+  Result := False;
+  PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PowerShellPath) then exit;
+  Script :=
+    '$actual=(Get-FileHash -LiteralPath ''' + PowerShellSingleQuote(FilePath) + ''' -Algorithm SHA256).Hash.ToLowerInvariant(); ' +
+    'if ($actual -eq ''' + Lowercase(ExpectedSha256) + ''') { exit 0 } else { exit 1 }';
+  Parameters := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Script + '"';
+  Result := Exec(PowerShellPath, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 function VerifyDockerDesktopInstaller(InstallerPath: String): Boolean;
 var
   PowerShellPath: String;
@@ -454,7 +476,7 @@ begin
 
   try
     DownloadedSize := DownloadTemporaryFile(
-      'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe',
+      'https://desktop.docker.com/win/main/amd64/{#NexusDockerDesktopBuild}/Docker%20Desktop%20Installer.exe',
       'NEXUS-Docker-Desktop-Installer.exe', '', nil);
     Log('Docker Desktop téléchargé : ' + IntToStr(DownloadedSize) + ' octets.');
   except
@@ -466,6 +488,11 @@ begin
   if not FileExists(InstallerPath) then
   begin
     Result := 'Le téléchargement Docker Desktop n''a pas produit le fichier attendu.';
+    exit;
+  end;
+  if not VerifyFileSha256(InstallerPath, '{#NexusDockerDesktopSha256}') then
+  begin
+    Result := 'Le SHA-256 de Docker Desktop ne correspond pas à la version NEXUS qualifiée {#NexusDockerDesktopVersion}. Installation annulée.';
     exit;
   end;
   if not VerifyDockerDesktopInstaller(InstallerPath) then
@@ -1265,7 +1292,7 @@ begin
 
   try
     DownloadedSize := DownloadTemporaryFile(
-      'https://ollama.com/download/OllamaSetup.exe',
+      'https://github.com/ollama/ollama/releases/download/v{#NexusOllamaVersion}/OllamaSetup.exe',
       'NEXUS-Ollama-Installer.exe', '', nil);
     Log('Ollama installer téléchargé depuis le domaine officiel : ' + IntToStr(DownloadedSize) + ' octets.');
   except
@@ -1277,6 +1304,11 @@ begin
   if not FileExists(InstallerPath) then
   begin
     Result := 'Le téléchargement Ollama n''a pas produit le fichier attendu.';
+    exit;
+  end;
+  if not VerifyFileSha256(InstallerPath, '{#NexusOllamaSha256}') then
+  begin
+    Result := 'Le SHA-256 du programme d''installation Ollama ne correspond pas à la version NEXUS qualifiée v{#NexusOllamaVersion}. Installation annulée.';
     exit;
   end;
 

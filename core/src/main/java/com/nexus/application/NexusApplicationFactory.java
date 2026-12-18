@@ -74,6 +74,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Composition explicite des ports et adaptateurs locaux de la façade applicative.
@@ -144,45 +145,16 @@ final class NexusApplicationFactory {
         ProjectIndexLockManager projectIndexLockManager =
                 ProjectIndexLockManager.fileBacked(paths, configuration.maxConcurrentIndexing());
 
-        List<CodeIntelligenceProvider> codeIntelligenceProviders = configuration.jdtConfiguration()
-                .<List<CodeIntelligenceProvider>>map(jdt -> List.of(
-                        new JdtLanguageServerCodeIntelligenceProvider(jdt, projectScanner)))
-                .orElseGet(List::of);
-        List<CodeIndexImporter> codeIndexImporters =
-                List.of(new ScipCodeIndexImporter(new ScipIndexLimits(
-                        configuration.maxScipIndexBytes(), configuration.maxScipMessageBytes())));
-
+        SemanticComponents semantic =
+                semanticComponents(paths, semanticSearchConfiguration, indexRepository, persistentReaders);
         List<SearchStrategy> searchStrategies = new ArrayList<>();
         searchStrategies.add(new LuceneFileSearchStrategy(searchIndex));
         searchStrategies.add(new SymbolSearchStrategy(indexRepository));
+        semantic.strategy().ifPresent(searchStrategies::add);
 
-        SemanticIndexing semanticIndexingService = SemanticIndexing.disabled();
-        SemanticSearchIndex semanticSearchIndex = SemanticSearchIndex.disabled();
-        if (semanticSearchConfiguration.enabled()) {
-            EmbeddingProvider embeddingProvider = semanticSearchConfiguration.embeddingProvider()
-                    .orElseThrow(() -> new IllegalStateException("Configuration sémantique activée sans provider"));
-            semanticSearchIndex = persistentReaders
-                    ? new PersistentLuceneSemanticSearchIndex(paths, embeddingProvider.dimensions())
-                    : new LuceneSemanticSearchIndex(paths, embeddingProvider.dimensions());
-            semanticIndexingService = new SemanticIndexingService(embeddingProvider, semanticSearchIndex);
-            searchStrategies.add(new SemanticSearchStrategy(
-                    embeddingProvider,
-                    semanticSearchIndex,
-                    indexRepository));
-        }
-
-        ProjectIndexingService indexingService = new ProjectIndexingService(
-                projectRepository,
-                indexRepository,
-                projectScanner,
-                List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()),
-                searchIndex,
-                codeIndexImporters,
-                codeIntelligenceProviders,
-                semanticIndexingService,
-                new MinosCodeIndexImporter(projectScanner),
-                configuration.codeIntelligenceTimeout(),
-                projectIndexLockManager);
+        ProjectIndexingService indexingService = indexingService(
+                projectRepository, indexRepository, projectScanner, searchIndex, semantic.indexing(),
+                projectIndexLockManager, configuration);
 
         ContextRanker contextRanker = semanticSearchConfiguration.enabled()
                 ? new SemanticHybridContextRanker(semanticSearchConfiguration.semanticRrfWeight())
@@ -196,28 +168,8 @@ final class NexusApplicationFactory {
         FederatedSearchService federatedSearchService = new FederatedSearchService(
                 searchService, configuration.federationDeadlinePolicy());
 
-        TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
-        GitContextSourceProvider gitContextProvider = persistentReaders
-                ? new PersistentGitContextSourceProvider()
-                : new LocalGitContextSourceProvider();
-        ContextBuilder contextBuilder = new DefaultContextBuilder(
-                projectRepository,
-                searchService,
-                new ContextFragmentFactory(tokenEstimator, configuration.contextMaterializationLimits()),
-                new FragmentMerger(),
-                new BudgetedContextSelector(tokenEstimator),
-                tokenEstimator,
-                List.of(
-                        new AgentsMdInstructionProvider(),
-                        new CopilotInstructionProvider(),
-                        new ClaudeInstructionProvider(),
-                        new GeminiInstructionProvider()),
-                List.of(
-                        new LocalAgentSkillsProvider(),
-                        new AiSkillsRegistryProvider()),
-                gitContextProvider,
-                configuration.contextMaterializationLimits(),
-                configuration.contextDiscoveryLimits());
+        ContextBuilder contextBuilder =
+                contextBuilder(projectRepository, searchService, configuration, persistentReaders);
         FederatedContextService federatedContextService = new FederatedContextService(
                 contextBuilder,
                 configuration.federationDeadlinePolicy(),
@@ -235,7 +187,91 @@ final class NexusApplicationFactory {
                 contextBuilder,
                 federatedContextService,
                 searchIndex,
-                semanticSearchIndex);
+                semantic.searchIndex());
+    }
+
+    private static ProjectIndexingService indexingService(
+            ProjectRepository projectRepository,
+            IndexRepository indexRepository,
+            ProjectScanner projectScanner,
+            SearchIndex searchIndex,
+            SemanticIndexing semanticIndexing,
+            ProjectIndexLockManager projectIndexLockManager,
+            NexusConfiguration configuration) {
+        List<CodeIntelligenceProvider> codeIntelligenceProviders = configuration.jdtConfiguration()
+                .<List<CodeIntelligenceProvider>>map(jdt -> List.of(
+                        new JdtLanguageServerCodeIntelligenceProvider(jdt, projectScanner)))
+                .orElseGet(List::of);
+        List<CodeIndexImporter> codeIndexImporters =
+                List.of(new ScipCodeIndexImporter(new ScipIndexLimits(
+                        configuration.maxScipIndexBytes(), configuration.maxScipMessageBytes())));
+        return new ProjectIndexingService(
+                projectRepository,
+                indexRepository,
+                projectScanner,
+                List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()),
+                searchIndex,
+                codeIndexImporters,
+                codeIntelligenceProviders,
+                semanticIndexing,
+                new MinosCodeIndexImporter(projectScanner),
+                configuration.codeIntelligenceTimeout(),
+                projectIndexLockManager);
+    }
+
+    /** Composants de la recherche sémantique : désactivés tant que le provider n'est pas configuré. */
+    private record SemanticComponents(
+            SemanticIndexing indexing,
+            SemanticSearchIndex searchIndex,
+            Optional<SearchStrategy> strategy) {
+    }
+
+    private static SemanticComponents semanticComponents(
+            NexusPaths paths,
+            SemanticSearchConfiguration configuration,
+            IndexRepository indexRepository,
+            boolean persistentReaders) {
+        if (!configuration.enabled()) {
+            return new SemanticComponents(SemanticIndexing.disabled(), SemanticSearchIndex.disabled(), Optional.empty());
+        }
+        EmbeddingProvider embeddingProvider = configuration.embeddingProvider()
+                .orElseThrow(() -> new IllegalStateException("Configuration sémantique activée sans provider"));
+        SemanticSearchIndex searchIndex = persistentReaders
+                ? new PersistentLuceneSemanticSearchIndex(paths, embeddingProvider.dimensions())
+                : new LuceneSemanticSearchIndex(paths, embeddingProvider.dimensions());
+        return new SemanticComponents(
+                new SemanticIndexingService(embeddingProvider, searchIndex),
+                searchIndex,
+                Optional.of(new SemanticSearchStrategy(embeddingProvider, searchIndex, indexRepository)));
+    }
+
+    private static ContextBuilder contextBuilder(
+            ProjectRepository projectRepository,
+            SearchService searchService,
+            NexusConfiguration configuration,
+            boolean persistentReaders) {
+        TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
+        GitContextSourceProvider gitContextProvider = persistentReaders
+                ? new PersistentGitContextSourceProvider()
+                : new LocalGitContextSourceProvider();
+        return new DefaultContextBuilder(
+                projectRepository,
+                searchService,
+                new ContextFragmentFactory(tokenEstimator, configuration.contextMaterializationLimits()),
+                new FragmentMerger(),
+                new BudgetedContextSelector(tokenEstimator),
+                tokenEstimator,
+                List.of(
+                        new AgentsMdInstructionProvider(),
+                        new CopilotInstructionProvider(),
+                        new ClaudeInstructionProvider(),
+                        new GeminiInstructionProvider()),
+                List.of(
+                        new LocalAgentSkillsProvider(),
+                        new AiSkillsRegistryProvider()),
+                gitContextProvider,
+                configuration.contextMaterializationLimits(),
+                configuration.contextDiscoveryLimits());
     }
 
     /**
@@ -288,7 +324,8 @@ final class NexusApplicationFactory {
         String model = environment(variables, SemanticSearchConfiguration.OLLAMA_MODEL_ENV, OllamaEmbeddingProvider.DEFAULT_MODEL);
         int dimensions = SemanticSearchConfiguration.boundedPositiveInt(
                 SemanticSearchConfiguration.OLLAMA_DIMENSIONS_ENV,
-                environment(variables, SemanticSearchConfiguration.OLLAMA_DIMENSIONS_ENV, Integer.toString(OllamaEmbeddingProvider.DEFAULT_DIMENSIONS)),
+                environment(variables, SemanticSearchConfiguration.OLLAMA_DIMENSIONS_ENV,
+                        Integer.toString(OllamaEmbeddingProvider.DEFAULT_DIMENSIONS)),
                 SemanticSearchConfiguration.MAX_OLLAMA_DIMENSIONS);
         long timeoutSeconds = SemanticSearchConfiguration.boundedPositiveLong(
                 SemanticSearchConfiguration.OLLAMA_TIMEOUT_SECONDS_ENV,
@@ -297,7 +334,8 @@ final class NexusApplicationFactory {
                 SemanticSearchConfiguration.MAX_OLLAMA_TIMEOUT_SECONDS);
         double weight = positiveDouble(
                 SemanticSearchConfiguration.RRF_WEIGHT_ENV,
-                environment(variables, SemanticSearchConfiguration.RRF_WEIGHT_ENV, Double.toString(SemanticSearchConfiguration.DEFAULT_SEMANTIC_RRF_WEIGHT)));
+                environment(variables, SemanticSearchConfiguration.RRF_WEIGHT_ENV,
+                        Double.toString(SemanticSearchConfiguration.DEFAULT_SEMANTIC_RRF_WEIGHT)));
 
         OllamaEmbeddingProvider ollama = new OllamaEmbeddingProvider(
                 baseUri,

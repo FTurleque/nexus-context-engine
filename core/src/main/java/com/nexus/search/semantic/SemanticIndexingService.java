@@ -34,6 +34,9 @@ public final class SemanticIndexingService implements SemanticIndexing {
     private final EmbeddingRetryPolicy retryPolicy;
     private final EmbeddingRetryPolicy.Pause pause;
 
+    /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS : espace, \t, \n, VT, \f, \r. */
+    private static final String COLLAPSIBLE_WHITESPACE = " \t\n\u000B\f\r";
+
     public SemanticIndexingService(
             EmbeddingProvider embeddingProvider,
             SemanticSearchIndex semanticSearchIndex) {
@@ -361,7 +364,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
 
     /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS. */
     private static boolean isCollapsibleWhitespace(char value) {
-        return value == ' ' || value == '\t' || value == '\n' || value == '\u000B' || value == '\f' || value == '\r';
+        return COLLAPSIBLE_WHITESPACE.indexOf(value) >= 0;
     }
 
     /**

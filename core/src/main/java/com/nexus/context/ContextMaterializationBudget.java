@@ -1,5 +1,6 @@
 package com.nexus.context;
 
+import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
 import java.io.ByteArrayOutputStream;
@@ -140,6 +141,6 @@ public final class ContextMaterializationBudget {
             long remainingBytes,
             int remainingFiles,
             long elapsedMillis,
-            long remainingDurationMillis) implements com.nexus.security.PublicCounterSnapshot {
+            long remainingDurationMillis) implements PublicCounterSnapshot {
     }
 }

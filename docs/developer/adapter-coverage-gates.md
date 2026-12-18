@@ -238,7 +238,7 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `/q/metrics` | `metricsAreNotPublishedOnTheApplicationListener` (attend `404`) |
 
 - **[Existant vérifié]** Health et métriques ne sont plus servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:8-10`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
-- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et compte 14 méthodes `@Test`. Le serveur enregistre 9 outils (`adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:41-51`). Chaque outil a au moins un test propre :
+- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et compte 14 méthodes `@Test`. Le serveur enregistre 9 outils (`adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:66-75`). Chaque outil a au moins un test propre :
 
 | Outil MCP | Test dans `NexusMcpServerIntegrationTest` |
 |---|---|

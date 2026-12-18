@@ -1,5 +1,6 @@
 package com.nexus.index.scip;
 
+import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.CodeSymbol;
@@ -13,7 +14,9 @@ import com.nexus.security.SafeFileIO;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,9 +38,9 @@ final class ScipSnapshotMapper {
     private final int maxRelationFacts;
     private final int maxTotalFacts;
     private final Map<String, Integer> sourceLineCounts = new HashMap<>();
-    private final List<IndexedSymbol> symbols = new java.util.ArrayList<>();
-    private final List<IndexedRelation> relations = new java.util.ArrayList<>();
-    private final Set<String> relationKeys = new java.util.LinkedHashSet<>();
+    private final List<IndexedSymbol> symbols = new ArrayList<>();
+    private final List<IndexedRelation> relations = new ArrayList<>();
+    private final Set<String> relationKeys = new LinkedHashSet<>();
 
     ScipSnapshotMapper(ProjectPathGuard pathGuard, Set<String> scannedPaths,
             int maxSymbolFacts, int maxRelationFacts, int maxTotalFacts) {
@@ -48,8 +51,8 @@ final class ScipSnapshotMapper {
         this.maxTotalFacts = maxTotalFacts;
     }
 
-    com.nexus.index.CodeIntelligenceSnapshot snapshot() {
-        return new com.nexus.index.CodeIntelligenceSnapshot(SOURCE_PROVIDER, symbols, relations);
+    CodeIntelligenceSnapshot snapshot() {
+        return new CodeIntelligenceSnapshot(SOURCE_PROVIDER, symbols, relations);
     }
 
     void importDocument(ScipDocument document) throws IOException {
@@ -58,82 +61,82 @@ final class ScipSnapshotMapper {
             return;
         }
         int sourceLineCount = canonicalLineCount(pathGuard, relativePath, sourceLineCounts);
+        Map<String, ScipOccurrence> definitions = definitionsBySymbol(document);
 
-        // Index definitions once. The previous per-symbol linear scan made a dense
-        // document O(symbols * occurrences).
+        for (ScipSymbolInformation symbolInformation : document.symbols()) {
+            importSymbol(relativePath, symbolInformation, definitions.get(symbolInformation.symbol()),
+                    sourceLineCount);
+            importRelationships(relativePath, symbolInformation);
+        }
+        importReferences(relativePath, document);
+    }
+
+    /**
+     * Indexe les définitions une fois : un parcours linéaire par symbole rendait un document dense
+     * en O(symboles * occurrences).
+     */
+    private static Map<String, ScipOccurrence> definitionsBySymbol(ScipDocument document) {
         Map<String, ScipOccurrence> definitions = new HashMap<>();
         for (ScipOccurrence occurrence : document.occurrences()) {
             if (!occurrence.symbol().isBlank() && occurrence.range() != null && isDefinition(occurrence.roles())) {
                 definitions.putIfAbsent(occurrence.symbol(), occurrence);
             }
         }
+        return definitions;
+    }
 
-        for (ScipSymbolInformation symbolInformation : document.symbols()) {
-            ScipOccurrence definition = definitions.get(symbolInformation.symbol());
-            SymbolKind symbolKind = mapKind(symbolInformation.kind());
-            if (definition != null && symbolKind != null) {
-                SourceRange validatedRange = validateDefinitionRange(
-                        relativePath,
-                        definition.range(),
-                        sourceLineCount);
-                String name = symbolName(symbolInformation);
-                ensureSymbolCapacity(symbols.size(), relations.size(), maxSymbolFacts, maxTotalFacts);
-                symbols.add(new IndexedSymbol(
-                        relativePath,
-                        new CodeSymbol(
-                                symbolKind,
-                                name,
-                                symbolInformation.symbol(),
-                                symbolInformation.signature().isBlank() ? name : symbolInformation.signature(),
-                                validatedRange.startLine() + 1,
-                                validatedRange.endLine() + 1,
-                                SOURCE_PROVIDER)));
+    private void importSymbol(
+            String relativePath,
+            ScipSymbolInformation symbolInformation,
+            ScipOccurrence definition,
+            int sourceLineCount) throws IOException {
+        SymbolKind symbolKind = mapKind(symbolInformation.kind());
+        if (definition == null || symbolKind == null) {
+            return;
+        }
+        SourceRange validatedRange = validateDefinitionRange(relativePath, definition.range(), sourceLineCount);
+        String name = symbolName(symbolInformation);
+        ensureSymbolCapacity(symbols.size(), relations.size(), maxSymbolFacts, maxTotalFacts);
+        symbols.add(new IndexedSymbol(
+                relativePath,
+                new CodeSymbol(
+                        symbolKind,
+                        name,
+                        symbolInformation.symbol(),
+                        symbolInformation.signature().isBlank() ? name : symbolInformation.signature(),
+                        validatedRange.startLine() + 1,
+                        validatedRange.endLine() + 1,
+                        SOURCE_PROVIDER)));
+    }
+
+    private void importRelationships(String relativePath, ScipSymbolInformation symbolInformation)
+            throws IOException {
+        for (ScipRelationship relationship : symbolInformation.relationships()) {
+            if (relationship.symbol().isBlank()) {
+                continue;
             }
-
-            for (ScipRelationship relationship : symbolInformation.relationships()) {
-                if (relationship.symbol().isBlank()) {
-                    continue;
-                }
-                if (relationship.implementation()) {
-                    addRelation(
-                            relativePath,
-                            RelationKind.IMPLEMENTS,
-                            symbolInformation.symbol(),
-                            relationship.symbol());
-                }
-                if (relationship.reference()) {
-                    addRelation(
-                            relativePath,
-                            RelationKind.REFERENCES,
-                            symbolInformation.symbol(),
-                            relationship.symbol());
-                }
-                if (relationship.typeDefinition()) {
-                    addRelation(
-                            relativePath,
-                            RelationKind.TYPE_DEFINITION,
-                            symbolInformation.symbol(),
-                            relationship.symbol());
-                }
-                if (relationship.definition()) {
-                    addRelation(
-                            relativePath,
-                            RelationKind.DEFINITION_OF,
-                            symbolInformation.symbol(),
-                            relationship.symbol());
-                }
+            String from = symbolInformation.symbol();
+            if (relationship.implementation()) {
+                addRelation(relativePath, RelationKind.IMPLEMENTS, from, relationship.symbol());
+            }
+            if (relationship.reference()) {
+                addRelation(relativePath, RelationKind.REFERENCES, from, relationship.symbol());
+            }
+            if (relationship.typeDefinition()) {
+                addRelation(relativePath, RelationKind.TYPE_DEFINITION, from, relationship.symbol());
+            }
+            if (relationship.definition()) {
+                addRelation(relativePath, RelationKind.DEFINITION_OF, from, relationship.symbol());
             }
         }
+    }
 
+    private void importReferences(String relativePath, ScipDocument document) throws IOException {
         for (ScipOccurrence occurrence : document.occurrences()) {
             if (occurrence.symbol().isBlank() || isDefinition(occurrence.roles())) {
                 continue;
             }
-            addRelation(
-                    relativePath,
-                    RelationKind.REFERENCES,
-                    relativePath,
-                    occurrence.symbol());
+            addRelation(relativePath, RelationKind.REFERENCES, relativePath, occurrence.symbol());
         }
     }
 

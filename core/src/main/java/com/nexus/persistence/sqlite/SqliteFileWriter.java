@@ -1,10 +1,12 @@
 package com.nexus.persistence.sqlite;
 
 
+import com.nexus.security.Closeables;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -86,7 +88,7 @@ final class SqliteFileWriter {
         page.setString(1, projectId.toString());
         page.setLong(2, afterId);
         page.setInt(3, SqliteBatchInsert.ROW_LIMIT);
-        List<StagedFile> files = new java.util.ArrayList<>(SqliteBatchInsert.ROW_LIMIT);
+        List<StagedFile> files = new ArrayList<>(SqliteBatchInsert.ROW_LIMIT);
         try (ResultSet resultSet = page.executeQuery()) {
             while (resultSet.next()) {
                 files.add(new StagedFile(resultSet.getLong(1), resultSet.getString(2),
@@ -179,7 +181,7 @@ final class SqliteFileWriter {
                 preparedDeleteRelations = connection.prepareStatement(DELETE_RELATIONS_SQL);
                 preparedDeleteSymbols = connection.prepareStatement(DELETE_SYMBOLS_SQL);
             } catch (SQLException failure) {
-                closeQuietly(failure, preparedUpsert, preparedDeleteRelations, preparedDeleteSymbols);
+                Closeables.closeSuppressing(failure, preparedUpsert, preparedDeleteRelations, preparedDeleteSymbols);
                 throw failure;
             }
             this.upsert = preparedUpsert;
@@ -267,18 +269,6 @@ final class SqliteFileWriter {
             }
             primary.addSuppressed(secondary);
             return primary;
-        }
-
-        private static void closeQuietly(SQLException primary, PreparedStatement... statements) {
-            for (PreparedStatement statement : statements) {
-                if (statement != null) {
-                    try {
-                        statement.close();
-                    } catch (SQLException closeFailure) {
-                        primary.addSuppressed(closeFailure);
-                    }
-                }
-            }
         }
     }
 }

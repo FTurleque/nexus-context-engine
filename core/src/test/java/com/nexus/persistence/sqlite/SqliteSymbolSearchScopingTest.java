@@ -328,13 +328,13 @@ class SqliteSymbolSearchScopingTest {
 
     @Test
     void prefixUpperBoundIsTheSmallestStringAboveEveryStringWithThePrefix() {
-        assertEquals("ie", SqliteSymbolSearch.prefixUpperBound("id"));
-        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a"));
-        assertEquals("\uE000", SqliteSymbolSearch.prefixUpperBound("\uD7FF"));
-        assertEquals("a\uFFFE", SqliteSymbolSearch.prefixUpperBound("a\uFFFD"));
+        assertEquals("ie", SqliteSymbolSearch.prefixUpperBound("id").orElseThrow());
+        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a").orElseThrow());
+        assertEquals("\uE000", SqliteSymbolSearch.prefixUpperBound("\uD7FF").orElseThrow());
+        assertEquals("a\uFFFE", SqliteSymbolSearch.prefixUpperBound("a\uFFFD").orElseThrow());
         // Un dernier point de code maximal est retiré, le précédent est incrémenté.
-        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a\uDBFF\uDFFF"));
-        assertEquals(null, SqliteSymbolSearch.prefixUpperBound("\uDBFF\uDFFF"));
+        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a\uDBFF\uDFFF").orElseThrow());
+        assertTrue(SqliteSymbolSearch.prefixUpperBound("\uDBFF\uDFFF").isEmpty());
     }
 
     private void assertShortArmsUseTheNameIndex(

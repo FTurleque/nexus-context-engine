@@ -7,10 +7,12 @@ import com.nexus.context.source.ContextSourceProvider;
 import com.nexus.context.source.git.GitContextSourceProvider;
 import com.nexus.context.source.skill.SkillSourceProvider;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectReadiness;
 import com.nexus.project.ProjectRepository;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.SearchService;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.token.TokenEstimator;
 
 import java.io.IOException;
@@ -185,7 +187,7 @@ public final class DefaultContextBuilder implements ContextBuilder {
                 .orElseThrow(() -> new ContextBuildingException(
                         "Projet introuvable : " + request.projectId()));
         try {
-            com.nexus.project.ProjectReadiness.requireReady(project);
+            ProjectReadiness.requireReady(project);
         } catch (IllegalStateException unavailable) {
             throw new ContextBuildingException("Le projet doit être indexé avant de construire un contexte", unavailable);
         }
@@ -214,7 +216,7 @@ public final class DefaultContextBuilder implements ContextBuilder {
             boundedMetadata.put("taskMaterializationLimits", materializationBudget.limits());
             boundedMetadata.put("taskMaterializationWork", materializationBudget.snapshot());
             boundedMetadata.put("taskMaterializationDiagnostics", task.materialization().diagnostics());
-            var publicDiagnostics = new com.nexus.security.PublicDiagnosticPolicy(List.of(project.rootPath()));
+            var publicDiagnostics = new PublicDiagnosticPolicy(List.of(project.rootPath()));
             // La requête client n'est pas un diagnostic produit par NEXUS.
             boundedMetadata.remove("query");
             boundedMetadata = new LinkedHashMap<>(publicDiagnostics.metadata(boundedMetadata));

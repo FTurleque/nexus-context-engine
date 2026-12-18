@@ -1,45 +1,12 @@
 [CmdletBinding()]
 param()
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Import-Module (Join-Path $PSScriptRoot "lib/NexusScript.psm1") -Force
 $locationPushed = $false
 $previousPath = $env:PATH
-
-function Get-JavaVersionText {
-    param([Parameter(Mandatory = $true)][string]$JavaExecutable)
-
-    $processStartInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $processStartInfo.FileName = $JavaExecutable
-    $processStartInfo.Arguments = "-version"
-    $processStartInfo.UseShellExecute = $false
-    $processStartInfo.RedirectStandardOutput = $true
-    $processStartInfo.RedirectStandardError = $true
-    $processStartInfo.CreateNoWindow = $true
-
-    $process = New-Object System.Diagnostics.Process
-    $process.StartInfo = $processStartInfo
-    [void]$process.Start()
-    $stdout = $process.StandardOutput.ReadToEnd()
-    $stderr = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
-
-    if ($process.ExitCode -ne 0) {
-        return $null
-    }
-
-    return (($stderr + [Environment]::NewLine + $stdout).Trim())
-}
-
-function Get-JavaMajorVersion {
-    param([Parameter(Mandatory = $true)][string]$VersionText)
-
-    if ($VersionText -notmatch 'version\s+"(?<version>[0-9]+)(?:\.[^"]*)?"') {
-        return $null
-    }
-    return [int]$Matches['version']
-}
 
 function Assert-Sha256File {
     param([Parameter(Mandatory = $true)][string]$Artifact)

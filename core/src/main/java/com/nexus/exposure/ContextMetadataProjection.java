@@ -27,6 +27,14 @@ final class ContextMetadataProjection {
     /** Clé des compteurs du cache de contexte Git, présente sous {@code explain} seulement. */
     static final String GIT_CONTEXT_CACHE = "gitContextCache";
 
+    /** Valeur neutre d'une clé absente, par type de composante scalaire gérée. */
+    private static final Map<Class<?>, Object> ABSENT_SCALARS = Map.of(
+            int.class, 0,
+            long.class, 0L,
+            double.class, 0.0d,
+            boolean.class, Boolean.FALSE,
+            String.class, "");
+
     private ContextMetadataProjection() {
     }
 
@@ -74,22 +82,23 @@ final class ContextMetadataProjection {
     }
 
     private static Object scalar(String key, Class<?> type, Object value) {
-        if (type == int.class) {
-            return value == null ? 0 : number(key, value).intValue();
+        if (!ABSENT_SCALARS.containsKey(type)) {
+            throw unsupported(key, type);
         }
-        if (type == long.class) {
-            return value == null ? 0L : number(key, value).longValue();
-        }
-        if (type == double.class) {
-            return value == null ? 0.0d : number(key, value).doubleValue();
-        }
-        if (type == boolean.class) {
-            return value == null ? Boolean.FALSE : bool(key, value);
+        if (value == null) {
+            return ABSENT_SCALARS.get(type);
         }
         if (type == String.class) {
-            return value == null ? "" : text(key, value);
+            return text(key, value);
         }
-        throw unsupported(key, type);
+        if (type == boolean.class) {
+            return bool(key, value);
+        }
+        Number number = number(key, value);
+        if (type == int.class) {
+            return number.intValue();
+        }
+        return type == long.class ? (Object) number.longValue() : (Object) number.doubleValue();
     }
 
     private static Object container(String key, ParameterizedType type, Object value) {

@@ -6,6 +6,8 @@ import com.nexus.context.model.ContextSelectionResult;
 import com.nexus.context.source.git.GitContextResult;
 import com.nexus.context.source.skill.ActivatedSkill;
 import com.nexus.context.source.skill.SkillContextSelector;
+import com.nexus.security.OversizedSecretException;
+import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
 
 import java.util.ArrayList;
@@ -99,9 +101,9 @@ final class ContextBudgetAllocator {
         for (ContextFragment fragment : fragments) {
             String safeContent;
             try {
-                safeContent = com.nexus.security.SensitiveContentRedactor.redact(fragment.content());
-            } catch (com.nexus.security.OversizedSecretException exception) {
-                excluded.add(com.nexus.security.OversizedSecretException.exclusion(fragment.path()));
+                safeContent = SensitiveContentRedactor.redact(fragment.content());
+            } catch (OversizedSecretException exception) {
+                excluded.add(OversizedSecretException.exclusion(fragment.path()));
                 continue;
             }
             available = (int) Math.min(Integer.MAX_VALUE, (long) available + tokenEstimator.estimate(safeContent));
