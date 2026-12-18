@@ -106,13 +106,54 @@ class JavaMemberReaderTest {
     }
 
     @Test
+    void measuresMethodsWhateverTheirThrowsClause() {
+        String source = """
+                package demo;
+
+                class Sample {
+                    void one() throws java.io.IOException {
+                    }
+
+                    void two(int count)
+                            throws java.io.IOException, IllegalStateException {
+                        count++;
+                    }
+
+                    <T> T three(List<T> values) throws Exception {
+                        return values.get(0);
+                    }
+
+                    void four() {
+                        throw new IllegalStateException("throws");
+                    }
+                }
+                """;
+        assertEquals(Map.of(
+                "demo.Sample#one()", 2,
+                "demo.Sample#two(int)", 4,
+                "demo.Sample#three(List)", 3,
+                "demo.Sample#four()", 3), lengths(source));
+    }
+
+    @Test
     void doesNotCountTheBodyOfALongRecordButCountsItsMethods() {
         StringBuilder source = new StringBuilder("package demo;\n\nrecord Wide(\n");
         for (int index = 0; index < 100; index++) {
             source.append("        int field").append(index).append(index < 99 ? ",\n" : "\n");
         }
-        source.append("    ) {\n    Wide {\n        if (field0 < 0) {\n            throw new IllegalArgumentException();\n"
-                + "        }\n    }\n\n    int first() {\n        return field0;\n    }\n}\n");
+        source.append("""
+                    ) {
+                    Wide {
+                        if (field0 < 0) {
+                            throw new IllegalArgumentException();
+                        }
+                    }
+
+                    int first() {
+                        return field0;
+                    }
+                }
+                """);
         Map<String, Integer> lengths = lengths(source.toString());
         assertEquals(Map.of("demo.Wide#Wide()", 5, "demo.Wide#first()", 3), lengths);
     }

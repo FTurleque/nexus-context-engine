@@ -27,7 +27,6 @@ final class JavaMemberReader {
     private static final Pattern TYPE_KEYWORD =
             Pattern.compile("(?<![\\w@])(class|interface|enum|record)\\s+([A-Za-z_]\\w*)");
     private static final Pattern ANNOTATION = Pattern.compile("@[A-Za-z_][\\w.]*\\s*\\(");
-    private static final Pattern THROWS_CLAUSE = Pattern.compile("\\)\\s*throws\\s+[\\w.,\\s<>?]+$");
     private static final Pattern IDENTIFIER_BEFORE_PAREN = Pattern.compile("([A-Za-z_]\\w*)\\s*\\(");
     private static final Pattern MODIFIERS_THEN_NAME =
             Pattern.compile("^(?:(?:public|protected|private)\\s+)?([A-Za-z_]\\w*)$");
@@ -95,7 +94,7 @@ final class JavaMemberReader {
         if (parent == null || header.contains("=") || header.isBlank()) {
             return Frame.other();
         }
-        String head = THROWS_CLAUSE.matcher(header.stripTrailing()).replaceFirst(")");
+        String head = withoutThrowsClause(header.stripTrailing());
         head = head.stripTrailing();
         if (head.endsWith(")")) {
             Matcher name = IDENTIFIER_BEFORE_PAREN.matcher(head);
@@ -236,4 +235,47 @@ final class JavaMemberReader {
             return new Frame(null, null, null, 0, false);
         }
     }
+
+    /**
+     * Retire la clause {@code throws} finale : de la première {@code )} suivie de {@code throws} et d'une liste de
+     * types, jusqu'à la fin de l'en-tête. Parcours linéaire, sans expression régulière à retour arrière.
+     */
+    private static String withoutThrowsClause(String header) {
+        int close = header.indexOf(')');
+        while (close >= 0) {
+            int cursor = close + 1;
+            while (cursor < header.length() && isRegexWhitespace(header.charAt(cursor))) {
+                cursor++;
+            }
+            int afterKeyword = cursor + "throws".length();
+            if (header.startsWith("throws", cursor) && afterKeyword < header.length()
+                    && isRegexWhitespace(header.charAt(afterKeyword)) && isThrowsList(header, afterKeyword)) {
+                return header.substring(0, close) + ")";
+            }
+            close = header.indexOf(')', close + 1);
+        }
+        return header;
+    }
+
+    private static boolean isThrowsList(String header, int from) {
+        for (int index = from; index < header.length(); index++) {
+            char current = header.charAt(index);
+            boolean allowed = isAsciiWordCharacter(current) || isRegexWhitespace(current)
+                    || current == '.' || current == ',' || current == '<' || current == '>' || current == '?';
+            if (!allowed) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiWordCharacter(char value) {
+        return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
+                || (value >= '0' && value <= '9') || value == '_';
+    }
+
+    private static boolean isRegexWhitespace(char value) {
+        return value == ' ' || value == '\t' || value == '\n' || value == '\u000B' || value == '\f' || value == '\r';
+    }
+
 }

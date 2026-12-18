@@ -28,6 +28,8 @@ import static com.nexus.mcp.McpProjectResolver.MAX_PROJECT_SELECTORS;
 final class NexusMcpTools {
 
     private static final String REQUESTED_SOURCES_ARGUMENT = "requestedSources";
+    private static final String TOKEN_BUDGET_ARGUMENT = "tokenBudget";
+    private static final String CONSTRAINTS_ARGUMENT = "constraints";
     /**
      * Mise en garde ajoutée à la description des outils de contexte : le contenu servi vient du dépôt
      * indexé, dont l'auteur n'est pas l'utilisateur (capacité {@code context-content-provenance}).
@@ -179,10 +181,10 @@ final class NexusMcpTools {
                             project.id(),
                             requiredString(arguments, "query"),
                             positiveInteger(
-                                    arguments, "tokenBudget", DEFAULT_TOKEN_BUDGET,
+                                    arguments, TOKEN_BUDGET_ARGUMENT, DEFAULT_TOKEN_BUDGET,
                                     ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
                             requestedSources(arguments.get(REQUESTED_SOURCES_ARGUMENT)),
-                            stringMap(arguments.get("constraints")),
+                            stringMap(arguments.get(CONSTRAINTS_ARGUMENT)),
                             forceExplain);
                     return PublicOutputProjection.context(operation.project(), operation.query(),
                             operation.explain(), operation.durationMs(), operation.bundle());
@@ -206,10 +208,10 @@ final class NexusMcpTools {
                             projects.stream().map(ProjectDescriptor::id).toList(),
                             requiredString(arguments, "query"),
                             positiveInteger(
-                                    arguments, "tokenBudget", DEFAULT_TOKEN_BUDGET,
+                                    arguments, TOKEN_BUDGET_ARGUMENT, DEFAULT_TOKEN_BUDGET,
                                     ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
                             requestedSources(arguments.get(REQUESTED_SOURCES_ARGUMENT)),
-                            stringMap(arguments.get("constraints")),
+                            stringMap(arguments.get(CONSTRAINTS_ARGUMENT)),
                             forceExplain);
                     return PublicOutputProjection.federatedContext(operation.projects(), operation.query(),
                             operation.explain(), operation.durationMs(), operation.bundle());
@@ -234,9 +236,9 @@ final class NexusMcpTools {
         return Map.of(
                 scopeName, scope,
                 "query", stringProperty("Tâche ou demande de contexte"),
-                "tokenBudget", integerProperty(tokenBudgetDescription, ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
+                TOKEN_BUDGET_ARGUMENT, integerProperty(tokenBudgetDescription, ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
                 REQUESTED_SOURCES_ARGUMENT, arrayOfStringsProperty("Sources optionnelles NEXUS", MAX_REQUESTED_SOURCES),
-                "constraints", objectProperty("Contraintes clé/valeur optionnelles"));
+                CONSTRAINTS_ARGUMENT, objectProperty("Contraintes clé/valeur optionnelles"));
     }
 
     private static String contextDescription(boolean explained, String explainedText, String plainText) {
