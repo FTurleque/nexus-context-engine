@@ -7,7 +7,7 @@ rules: false
 
 # Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL
 
-- **Statut** : Proposed
+- **Statut** : Accepted
 - **Date** : 2026-12-17
 - **Origine** : audit du 16/11/2026 (AUD-QUA-01, AUD-DEP-05), changement OpenSpec `audit-1116-s2-couverture-et-erreurs-tracees`
 - **Complète** : [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md), [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md), [GEN-0031](GEN-0031-packager-la-cli-dans-un-jar-autonome.md)

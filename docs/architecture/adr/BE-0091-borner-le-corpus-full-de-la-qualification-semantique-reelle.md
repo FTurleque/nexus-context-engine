@@ -7,7 +7,7 @@ rules: false
 
 # Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps
 
-- **Statut** : Proposed
+- **Statut** : Accepted
 - **Date** : 2026-12-17
 - **Origine** : PR #426, runs `full` annulés à 180 minutes sur `main` (45904977189, 47028183558, 50017325261)
 - **Complète** : [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md)
@@ -53,13 +53,12 @@ La question : comment garder une qualification `full` qui termine sans modifier 
 
 ### Positives
 
-- Le run `full` retrouve la charge d'octobre à 8 % près (environ 646 000 tokens mesurés avec les spécifications OpenSpec, environ 2 h 25 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090.
+- Le run `full` retrouve la charge d'octobre à environ 4 % près (environ 646 000 tokens mesurés avec les spécifications OpenSpec, contre environ 620 000 ; environ 2 h 25 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090. Le run réel du 2026-12-18 sur ce corpus tient en 1 h 39 de job et respecte les trois seuils de qualité.
 - Une croissance trop forte du texte embarqué échoue sur la PR qui l'apporte, pas après trois heures sur `main`.
 
 ### Négatives
 
 - Le corpus `full` n'est plus le dépôt entier : une régression qui ne se voit que sur les tests ou sur les documents datés n'est pas détectée par ce run.
-- Les chiffres de qualité du corpus borné ne sont pas mesurés avant le premier run réel.
 
 ### Risques
 
@@ -83,7 +82,7 @@ La décision est réévaluée si un run `full` sur le corpus borné passe sous u
 
 - Corpus, exclusions et plafond : `core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpus.java`.
 - Mesures et budget de temps : [`semantic-search.md`](../../developer/semantic-search.md), section « Dépassement de décembre 2026 et borne du corpus `full` ».
-- Preuve réelle : premier run `full` sur `main` après fusion (non mesuré à la rédaction).
+- Preuve réelle : run `full` du 2026-12-18 sur le corpus borné (535 fichiers, run 50361197531) : 646 137 tokens embarqués, job de 1 h 39, `recallAt3` 0,417, `hitAt3` 0,833, `mrrAt3` 0,583 pour des seuils de 0,25, 0,33 et 0,20.
 
 ## References
 
