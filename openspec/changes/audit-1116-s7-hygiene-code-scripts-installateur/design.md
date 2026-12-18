@@ -184,6 +184,15 @@ Le seul seuil est celui du critère de sortie du sprint 7 : moins de 80 lignes. 
 | `installer-client-configuration › Les empreintes des programmes d'installation téléchargés viennent du fichier d'intégrité` | Programme téléchargé non conforme | Sécurité et isolation | 5.4 | preuve existante partielle : `scripts/release/test-windows-installer.ps1:100-130` (fragments SHA-256 de la source générée), à réaligner sur le fichier d'intégrité |
 | `installer-client-configuration › Les empreintes des programmes d'installation téléchargés viennent du fichier d'intégrité` | Template versionné sans URL flottante | Contrats d'interface (jetons du template) | 5.2, 5.4 | test non écrit : assertion de `test-windows-installer.ps1:37` inversée |
 
+## Écarts constatés à l'implémentation
+
+- [Écart] La règle de longueur vit dans `CoreMethodLengthTest`, hors de `CoreArchitectureTest` (déjà au-delà de 800 lignes) ; les tests de cycles passent dans `CorePackageCyclesTest`.
+- [Écart] `LocalGitContextSourceProvider` garde sa description d'échec locale : la matrice ARCH-0092 interdit `context.source.git` vers `security`, donc `causeMessage` n'y est pas appelée.
+- [Écart] Huit blocs Python au HEAD de `test-operational-doc-contracts.sh`, non cinq : tous extraits en modules, plus `script_hygiene_contracts.py` pour le contrat d'hygiène des scripts.
+- [Écart] `Measure-Quality` reçoit `-CliJar` et `-ProjectName` ; `scripts/release/test-mcp-protocol.ps1` garde `Set-StrictMode -Off` (exception nommée et testée du contrat).
+- [Écart] `SensitiveContentRedactor` (808 lignes) n'est pas découpé : la politique `secret-redaction-v12` est figée et les références `chemin:ligne` de `secret-redaction.md` en dépendent.
+- [Écart] Les lignes de traçabilité (tâche 6.4) s'ajoutent à la synchronisation des specs : le contrat les refuse tant que les scénarios ne sont pas dans `openspec/specs`.
+
 ## Questions ouvertes
 
 - [Question] Garder le nom du type d'exception dans le diagnostic « contexte Git indisponible » (`LocalGitContextSourceProvider.java:168`) ? Par défaut : non (forme CLI). Une réponse positive ajoute un préfixe à l'appelant, sans changer l'utilitaire unique.
