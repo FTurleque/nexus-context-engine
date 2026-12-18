@@ -226,6 +226,9 @@ final class SqliteSymbolSearch {
                    (SELECT COUNT(*) FROM indexed_files) AS total_files
             """;
 
+    private static final String UNION_ALL = " UNION ALL ";
+    private static final String TERM_INDEX_COLUMN = "term_index";
+
     /** Index scopé par fichier du nom en minuscules (V024), pour un projet minoritaire dans la base. */
     static final String FILE_SCOPED_LOWER_NAME_INDEX = "idx_symbols_file_lower_name";
     /** Index global du nom en minuscules (V024), pour un projet qui tient au moins la moitié de la base. */
@@ -321,11 +324,11 @@ final class SqliteSymbolSearch {
         }
         Map<Integer, Long> counts = new HashMap<>();
         try (PreparedStatement statement = connection.prepareStatement(
-                String.join(" UNION ALL ", Collections.nCopies(countParameters.size(), countArm)))) {
+                String.join(UNION_ALL, Collections.nCopies(countParameters.size(), countArm)))) {
             bind(statement, countParameters);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
-                    counts.put(resultSet.getInt("term_index"), resultSet.getLong("candidate_count"));
+                    counts.put(resultSet.getInt(TERM_INDEX_COLUMN), resultSet.getLong("candidate_count"));
                 }
             }
         }
@@ -393,11 +396,11 @@ final class SqliteSymbolSearch {
             countParameters.add(armParameters(arm, projectId, armBounds.get(arm), FUZZY_SMALL_CANDIDATE_THRESHOLD + 1L));
         }
         Map<Integer, Long> counts = new HashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(String.join(" UNION ALL ", countArms))) {
+        try (PreparedStatement statement = connection.prepareStatement(String.join(UNION_ALL, countArms))) {
             bind(statement, countParameters);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
-                    counts.put(resultSet.getInt("term_index"), resultSet.getLong("candidate_count"));
+                    counts.put(resultSet.getInt(TERM_INDEX_COLUMN), resultSet.getLong("candidate_count"));
                 }
             }
         }
@@ -453,11 +456,11 @@ final class SqliteSymbolSearch {
             List<Object[]> parameters,
             List<String> queries) throws SQLException {
         Map<String, List<IndexedSymbol>> byQuery = new HashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(String.join(" UNION ALL ", arms))) {
+        try (PreparedStatement statement = connection.prepareStatement(String.join(UNION_ALL, arms))) {
             bind(statement, parameters);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
-                    String query = queries.get(resultSet.getInt("term_index"));
+                    String query = queries.get(resultSet.getInt(TERM_INDEX_COLUMN));
                     byQuery.computeIfAbsent(query, ignored -> new ArrayList<>()).add(readSymbol(resultSet));
                 }
             }

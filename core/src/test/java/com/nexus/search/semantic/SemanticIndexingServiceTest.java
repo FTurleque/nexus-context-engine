@@ -248,7 +248,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, index, pauses::add);
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
-                () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals("dernier échec", failure.getMessage());
         assertEquals(List.of("premier échec", "deuxième échec"),
@@ -265,9 +265,9 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), ignored -> { });
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
-                () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
-        assertTrue(failure == shared);
+        org.junit.jupiter.api.Assertions.assertSame(shared, failure);
         assertEquals(3, provider.calls.size());
         assertEquals(0, failure.getSuppressed().length);
     }
@@ -279,7 +279,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), pauses::add);
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
-                () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals("HTTP 400 : requête refusée", failure.getMessage());
         assertEquals(1, provider.calls.size());
@@ -292,7 +292,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), delay -> { });
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals(1, provider.calls.size());
     }
@@ -306,7 +306,7 @@ class SemanticIndexingServiceTest {
 
         try {
             var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
-                    () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                    () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
             assertEquals(1, provider.calls.size(), "aucun nouvel appel après l'interruption");
             assertTrue(Thread.currentThread().isInterrupted(), "le fil reste marqué interrompu");
@@ -325,7 +325,7 @@ class SemanticIndexingServiceTest {
         Thread.currentThread().interrupt();
         try {
             org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
-                    () -> service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu"))));
+                    () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
 
             assertEquals(1, provider.calls.size());
             assertTrue(Thread.currentThread().isInterrupted());
@@ -507,6 +507,9 @@ class SemanticIndexingServiceTest {
             throw new UnsupportedOperationException("L'extrait ne copie pas le contenu");
         }
     }
+
+    private static final UUID PROJECT_ID = UUID.randomUUID();
+    private static final List<SearchDocument> SINGLE_DOCUMENT = List.of(document("fixture.md", "contenu"));
 
     private static SearchDocument document(String path, String content) {
         return new SearchDocument(path, "markdown", FileCategory.DOCUMENTATION, content, List.of());

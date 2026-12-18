@@ -350,10 +350,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
     static String excerpt(String relativePath, CharSequence redactedContent) {
         int bufferCapacity = DEFAULT_EXCERPT_CHARS + 1;
         int length = redactedContent.length();
-        int position = 0;
-        while (position < length && redactedContent.charAt(position) <= ' ') {
-            position++;
-        }
+        int position = skipLeadingBlanks(redactedContent);
         StringBuilder buffer = new StringBuilder(bufferCapacity);
         boolean inWhitespaceRun = false;
         boolean complete = true;
@@ -375,16 +372,28 @@ public final class SemanticIndexingService implements SemanticIndexing {
             }
         }
         if (complete) {
-            int end = buffer.length();
-            while (end > 0 && buffer.charAt(end - 1) <= ' ') {
-                end--;
-            }
-            buffer.setLength(end);
+            buffer.setLength(trimmedEnd(buffer));
         }
         if (buffer.isEmpty()) {
             return relativePath;
         }
         return buffer.substring(0, safePrefixEnd(buffer, DEFAULT_EXCERPT_CHARS));
+    }
+
+    private static int skipLeadingBlanks(CharSequence value) {
+        int position = 0;
+        while (position < value.length() && value.charAt(position) <= ' ') {
+            position++;
+        }
+        return position;
+    }
+
+    private static int trimmedEnd(CharSequence value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) <= ' ') {
+            end--;
+        }
+        return end;
     }
 
     /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS. */

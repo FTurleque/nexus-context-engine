@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -39,8 +41,8 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
         UUID id = UUID.randomUUID();
         createV023DatabaseWithReadyProject(paths, id);
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + paths.databaseFile())) {
-            assertTrue(indexSql(connection, "idx_symbols_lower_name") == null, "absent avant V024");
-            assertTrue(indexSql(connection, "idx_symbols_file_lower_name") == null, "absent avant V024");
+            assertNull(indexSql(connection, "idx_symbols_lower_name"), "absent avant V024");
+            assertNull(indexSql(connection, "idx_symbols_file_lower_name"), "absent avant V024");
         }
 
         var database = new SqliteDatabase(paths);
@@ -48,14 +50,18 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
         try (Connection connection = database.openConnection(); Statement statement = connection.createStatement()) {
             assertEquals(List.of("LOWER(name)"), indexExpression(connection, "idx_symbols_lower_name"));
             assertEquals(List.of("file_id", "LOWER(name)"), indexExpression(connection, "idx_symbols_file_lower_name"));
-            try (ResultSet project = statement.executeQuery(
-                    "SELECT index_status, last_indexed_at FROM projects WHERE id = '" + id + "'")) {
+            try (PreparedStatement projectQuery = connection.prepareStatement(
+                    "SELECT index_status, last_indexed_at FROM projects WHERE id = ?")) {
+                projectQuery.setString(1, id.toString());
+                ResultSet project = projectQuery.executeQuery();
                 assertTrue(project.next());
                 assertEquals("READY", project.getString(1));
                 assertEquals("2026-01-01T00:00:00Z", project.getString(2));
             }
-            try (ResultSet generation = statement.executeQuery(
-                    "SELECT generation FROM project_index_generations WHERE project_id = '" + id + "'")) {
+            try (PreparedStatement generationQuery = connection.prepareStatement(
+                    "SELECT generation FROM project_index_generations WHERE project_id = ?")) {
+                generationQuery.setString(1, id.toString());
+                ResultSet generation = generationQuery.executeQuery();
                 assertTrue(generation.next());
                 assertEquals(LEGACY_GENERATION, generation.getInt(1), "aucune génération n'est incrémentée");
             }
@@ -106,17 +112,27 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
                 generation.setInt(2, LEGACY_GENERATION);
                 generation.executeUpdate();
             }
-            try (var statement = connection.createStatement()) {
-                statement.execute("INSERT INTO indexed_files(project_id, relative_path, language, size_bytes, "
-                        + "content_hash, modified_at, estimated_tokens, category) VALUES ('" + id
-                        + "', 'src/A.java', 'java', 8, 'hash', '2026-01-01T00:00:00Z', 2, 'SOURCE')");
-                statement.execute("INSERT INTO symbols(file_id, kind, name, qualified_name, signature, "
-                        + "start_line, end_line, source_provider) VALUES (1, 'CLASS', 'Id', 'demo.Id', 'class Id', "
-                        + "1, 2, 'javaparser')");
-                statement.execute("INSERT INTO symbols(file_id, kind, name, qualified_name, signature, "
-                        + "start_line, end_line, source_provider) VALUES (1, 'CLASS', 'Idle', 'demo.Idle', 'class Idle', "
-                        + "3, 4, 'javaparser')");
+            try (var file = connection.prepareStatement("INSERT INTO indexed_files(project_id, relative_path, language, "
+                    + "size_bytes, content_hash, modified_at, estimated_tokens, category) "
+                    + "VALUES (?, 'src/A.java', 'java', 8, 'hash', '2026-01-01T00:00:00Z', 2, 'SOURCE')")) {
+                file.setString(1, id.toString());
+                file.executeUpdate();
             }
+            insertSymbol(connection, "Id", "demo.Id", "class Id", 1, 2);
+            insertSymbol(connection, "Idle", "demo.Idle", "class Idle", 3, 4);
+        }
+    }
+
+    private static void insertSymbol(Connection connection, String name, String qualifiedName, String signature,
+                                     int startLine, int endLine) throws Exception {
+        try (var symbol = connection.prepareStatement("INSERT INTO symbols(file_id, kind, name, qualified_name, "
+                + "signature, start_line, end_line, source_provider) VALUES (1, 'CLASS', ?, ?, ?, ?, ?, 'javaparser')")) {
+            symbol.setString(1, name);
+            symbol.setString(2, qualifiedName);
+            symbol.setString(3, signature);
+            symbol.setInt(4, startLine);
+            symbol.setInt(5, endLine);
+            symbol.executeUpdate();
         }
     }
 

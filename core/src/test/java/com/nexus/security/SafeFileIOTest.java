@@ -197,10 +197,22 @@ class SafeFileIOTest {
         }
     }
 
+    /** Chemin absolu de l'interpréteur Windows : {@code ComSpec}, sinon {@code %SystemRoot%\\System32\\cmd.exe}. */
+    private static Path windowsCommandInterpreter() {
+        String comSpec = System.getenv("ComSpec");
+        Path interpreter = comSpec != null && !comSpec.isBlank()
+                ? Path.of(comSpec)
+                : Path.of(System.getenv("SystemRoot"), "System32", "cmd.exe");
+        if (!interpreter.isAbsolute() || !Files.isRegularFile(interpreter)) {
+            throw new AssertionError("Interpréteur de commandes Windows introuvable : " + interpreter);
+        }
+        return interpreter;
+    }
+
     /** Crée une jonction Windows ({@code mklink /J}, sans droit d'administrateur) ; un échec échoue le test. */
     private static void createJunction(Path link, Path target) throws IOException {
         Process process = new ProcessBuilder(
-                "cmd", "/c", "mklink", "/J", link.toAbsolutePath().toString(), target.toAbsolutePath().toString())
+                windowsCommandInterpreter().toString(), "/c", "mklink", "/J", link.toAbsolutePath().toString(), target.toAbsolutePath().toString())
                 .redirectErrorStream(true)
                 .start();
         String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);

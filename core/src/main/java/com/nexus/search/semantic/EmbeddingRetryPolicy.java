@@ -32,7 +32,7 @@ record EmbeddingRetryPolicy(int maxAttempts, Duration initialDelay, double facto
         if (initialDelay.isNegative()) {
             throw new IllegalArgumentException("initialDelay ne peut pas être négatif");
         }
-        if (!(factor >= 1.0d) || Double.isInfinite(factor)) {
+        if (Double.isNaN(factor) || factor < 1.0d || Double.isInfinite(factor)) {
             throw new IllegalArgumentException("factor doit être un nombre fini supérieur ou égal à 1");
         }
         if (maxDelay.compareTo(initialDelay) < 0) {

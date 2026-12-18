@@ -35,13 +35,15 @@ class EmbeddingRetryPolicyTest {
     @Test
     void rejectsValuesOutsideTheBounds() {
         Duration second = Duration.ofSeconds(1);
+        Duration negative = Duration.ofSeconds(-1);
+        Duration two = Duration.ofSeconds(2);
         assertThrows(IllegalArgumentException.class, () -> new EmbeddingRetryPolicy(0, second, 2.0d, second));
         assertThrows(IllegalArgumentException.class,
-                () -> new EmbeddingRetryPolicy(3, Duration.ofSeconds(-1), 2.0d, second));
+                () -> new EmbeddingRetryPolicy(3, negative, 2.0d, second));
         assertThrows(IllegalArgumentException.class, () -> new EmbeddingRetryPolicy(3, second, 0.5d, second));
         assertThrows(IllegalArgumentException.class, () -> new EmbeddingRetryPolicy(3, second, Double.NaN, second));
         assertThrows(IllegalArgumentException.class,
-                () -> new EmbeddingRetryPolicy(3, Duration.ofSeconds(2), 2.0d, second));
+                () -> new EmbeddingRetryPolicy(3, two, 2.0d, second));
         assertThrows(IllegalArgumentException.class, () -> EmbeddingRetryPolicy.DEFAULT.delayBeforeRetry(0));
         assertEquals(1, new EmbeddingRetryPolicy(1, second, 1.0d, second).maxAttempts());
         assertEquals(1, EmbeddingRetryPolicy.noRetry().maxAttempts());
