@@ -17,7 +17,6 @@ import jakarta.ws.rs.core.MediaType;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 @Path("/api/v1/federated")
@@ -51,7 +50,7 @@ public class FederatedResource {
         int tokenBudget = request.tokenBudget() == null
                 ? DEFAULT_TOKEN_BUDGET
                 : ContextBudgetPolicy.validate(request.tokenBudget());
-        Set<String> requestedSources = request.requestedSources() == null ? Set.of() : request.requestedSources();
+        List<String> requestedSources = request.requestedSources() == null ? List.of() : request.requestedSources();
         Map<String, String> constraints = request.constraints() == null ? Map.of() : request.constraints();
         boolean explain = Boolean.TRUE.equals(request.explain());
         return ApiMapper.federatedContext(service.contextAcrossProjects(

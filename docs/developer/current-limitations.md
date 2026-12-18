@@ -132,6 +132,10 @@ La redaction conservatrice réduit les fuites accidentelles mais ne remplace pas
 
 Le Vector API reste volontairement **non activé par défaut** : la qualification ABBA same-runner a montré un léger gain global mais une légère régression du p95 graphe. Une adoption future exige une nouvelle mesure démontrant un bénéfice robuste sans régression des chemins critiques.
 
+## Modèle de menace : injection d'instructions par un dépôt indexé
+
+Un dépôt indexé peut porter des instructions rédigées par un tiers (`AGENTS.md`, `CLAUDE.md`, `SKILL.md`, références `@chemin`) que NEXUS sert comme contexte. Le modèle complet (acteur, vecteurs, bornes) est dans [`SECURITY.md`](../../SECURITY.md) ; chaque élément servi par `build_context` et `explain_context` (et leurs variantes fédérées) porte `origin` = `repository` et `trust` = `untrusted` (SEC-0094). Les extraits de recherche, les signatures de symboles et les usages ne sont pas marqués : ils viennent du même dépôt et se traitent aussi comme non fiables. Limites restantes : pas de désactivation par projet des sources `INSTRUCTION` et `SKILL`, et `vendor/`, `third_party/` et les sous-modules sont découverts comme le reste du dépôt ; ces réserves restent ouvertes.
+
 ## Contrôle de gouvernance externe au code
 
 La protection GitHub de `main` est un état repository-admin, pas un fichier versionné. Le contrat attendu est décrit dans [`branch-governance.md`](branch-governance.md).

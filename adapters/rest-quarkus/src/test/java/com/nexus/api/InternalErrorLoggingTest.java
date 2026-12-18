@@ -69,15 +69,16 @@ class InternalErrorLoggingTest {
     @Test
     void lifecycleConflictsKeepTheirBodyAndAreNotLoggedAsErrors() {
         try (LogCapture capture = LogCapture.attach(TRACE_LOGGER)) {
-            try (Response notReady = new IllegalStateExceptionMapper().toResponse(new IllegalStateException(
-                    "Le projet demo n'est pas READY (état NOT_INDEXED)"))) {
+            try (Response notReady = new ProjectNotReadyExceptionMapper().toResponse(
+                    new com.nexus.project.ProjectNotReadyException(
+                            UUID.randomUUID(), com.nexus.project.IndexStatus.NOT_INDEXED))) {
                 JsonNode body = body(notReady);
                 assertEquals(409, notReady.getStatus());
                 assertEquals("project_not_ready", body.get("error").asText());
                 assertFalse(body.has("correlationId"));
             }
-            try (Response busy = new IllegalStateExceptionMapper().toResponse(new IllegalStateException(
-                    "Une mutation d'index est déjà en cours pour le projet " + UUID.randomUUID()))) {
+            try (Response busy = new ProjectIndexBusyExceptionMapper().toResponse(
+                    new com.nexus.index.lock.ProjectIndexBusyException(UUID.randomUUID()))) {
                 JsonNode body = body(busy);
                 assertEquals(409, busy.getStatus());
                 assertEquals("project_index_busy", body.get("error").asText());

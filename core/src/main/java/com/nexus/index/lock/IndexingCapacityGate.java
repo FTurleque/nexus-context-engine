@@ -29,10 +29,38 @@ final class IndexingCapacityGate {
 
     /**
      * Acquiert un permis du budget partagé par le processus. Le premier appel fixe la limite du
-     * sémaphore ; la composition root passe toujours la même valeur résolue pour un processus.
+     * sémaphore ; la composition root passe la même valeur résolue pour tout le processus.
+     *
+     * @throws IllegalStateException si le budget existe déjà avec une autre limite : aucun permis n'est
+     *         consommé et le budget existant reste en vigueur
      */
     static Permit acquireShared(int configuredLimit) {
         return shared(configuredLimit).acquire();
+    }
+
+    /**
+     * Vérifie, sans créer le budget ni consommer de permis, que {@code configuredLimit} est valable
+     * pour ce processus : dans la plage autorisée et identique à la limite déjà installée.
+     *
+     * @throws IllegalArgumentException si la limite est hors de 1 à {@value #MAX_CONFIGURED_CONCURRENT_INDEXING}
+     * @throws IllegalStateException si le budget existe déjà avec une autre limite
+     */
+    static void requireCompatible(int configuredLimit) {
+        if (configuredLimit <= 0 || configuredLimit > MAX_CONFIGURED_CONCURRENT_INDEXING) {
+            throw new IllegalArgumentException(
+                    "maxConcurrentIndexing doit être compris entre 1 et " + MAX_CONFIGURED_CONCURRENT_INDEXING);
+        }
+        IndexingCapacityGate current = shared;
+        if (current != null) {
+            current.requireSameLimit(configuredLimit);
+        }
+    }
+
+    /** Supprime le budget du processus. Réservé aux tests : aucun code de production ne l'appelle. */
+    static void resetForTests() {
+        synchronized (IndexingCapacityGate.class) {
+            shared = null;
+        }
     }
 
     Permit acquire() {
@@ -44,14 +72,23 @@ final class IndexingCapacityGate {
 
     private static IndexingCapacityGate shared(int configuredLimit) {
         IndexingCapacityGate current = shared;
-        if (current != null) {
-            return current;
-        }
-        synchronized (IndexingCapacityGate.class) {
-            if (shared == null) {
-                shared = new IndexingCapacityGate(configuredLimit);
+        if (current == null) {
+            synchronized (IndexingCapacityGate.class) {
+                if (shared == null) {
+                    shared = new IndexingCapacityGate(configuredLimit);
+                }
+                current = shared;
             }
-            return shared;
+        }
+        current.requireSameLimit(configuredLimit);
+        return current;
+    }
+
+    private void requireSameLimit(int configuredLimit) {
+        if (limit != configuredLimit) {
+            throw new IllegalStateException(
+                    MAX_CONCURRENT_INDEXING_ENVIRONMENT_VARIABLE + " est déjà installé pour ce processus avec une"
+                            + " autre limite : une seule limite de concurrence d'indexation vaut par processus");
         }
     }
 

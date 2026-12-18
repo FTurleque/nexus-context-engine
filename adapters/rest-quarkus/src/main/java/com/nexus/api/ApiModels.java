@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 public final class ApiModels {
@@ -28,7 +27,7 @@ public final class ApiModels {
     public record ContextRequestDto(
             String query,
             Integer tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             Boolean explain) {
     }
@@ -37,7 +36,7 @@ public final class ApiModels {
             List<UUID> projectIds,
             String query,
             Integer tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             Boolean explain) {
     }

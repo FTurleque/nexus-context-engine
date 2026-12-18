@@ -14,8 +14,6 @@ import com.nexus.security.SensitiveContentRedactor;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -145,7 +143,7 @@ public final class PublicOutputProjection {
                 exposed.estimatedTokens(),
                 exposed.items().stream().map(item -> contextItem(project, item)).toList(),
                 exposed.excluded(),
-                sortedMetadata(exposed.metadata()));
+                ContextMetadataProjection.context(exposed.metadata()));
     }
 
     public static PublicOutput.FederatedContext federatedContext(
@@ -167,7 +165,7 @@ public final class PublicOutputProjection {
                                 project(federated.project()), contextItem(federated.project(), federated.item())))
                         .toList(),
                 exposed.excluded(),
-                sortedMetadata(exposed.metadata()),
+                ContextMetadataProjection.federated(exposed.metadata()),
                 projects(exposed.unservedProjects()));
     }
 
@@ -225,29 +223,12 @@ public final class PublicOutputProjection {
                 new TreeMap<>(item.scoreComponents()),
                 item.reasons(),
                 item.estimatedTokens(),
-                item.truncated());
+                item.truncated(),
+                PublicOutput.ContextItem.ORIGIN_REPOSITORY,
+                PublicOutput.ContextItem.TRUST_UNTRUSTED);
     }
 
     private static PublicDiagnosticPolicy diagnostics(ProjectDescriptor project) {
         return new PublicDiagnosticPolicy(List.of(project.rootPath()));
-    }
-
-    /** Trie par clé les maps imbriquées des métadonnées, déjà filtrées par la politique de contexte. */
-    private static SortedMap<String, Object> sortedMetadata(Map<String, Object> metadata) {
-        SortedMap<String, Object> sorted = new TreeMap<>();
-        metadata.forEach((key, value) -> sorted.put(key, sortedValue(value)));
-        return sorted;
-    }
-
-    private static Object sortedValue(Object value) {
-        if (value instanceof Map<?, ?> map) {
-            Map<String, Object> sorted = new TreeMap<>();
-            map.forEach((key, nested) -> sorted.put(String.valueOf(key), sortedValue(nested)));
-            return java.util.Collections.unmodifiableMap(sorted);
-        }
-        if (value instanceof List<?> list) {
-            return list.stream().map(PublicOutputProjection::sortedValue).toList();
-        }
-        return value;
     }
 }

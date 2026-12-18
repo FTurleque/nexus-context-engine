@@ -229,6 +229,29 @@ class NexusResourceTest {
     }
 
     @Test
+    void repeatedRequestedSourcesAreCountedBeforeAnyDeduplicationLikeOnMcp() {
+        List<String> repeated = java.util.Collections.nCopies(8, "FILE");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("query", "OrderService", "tokenBudget", 200, "requestedSources", repeated))
+                .when()
+                .post("/api/v1/projects/{projectId}/context", projectId)
+                .then()
+                .statusCode(400)
+                .body("error", equalTo("bad_request"));
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("projectIds", List.of(projectId), "query", "OrderService", "tokenBudget", 200,
+                        "requestedSources", repeated))
+                .when()
+                .post("/api/v1/federated/context")
+                .then()
+                .statusCode(400)
+                .body("error", equalTo("bad_request"));
+    }
+
+    @Test
     void contextRejectsConstraintsAndOversizedQueries() {
         String constrained = given()
                 .contentType(ContentType.JSON)

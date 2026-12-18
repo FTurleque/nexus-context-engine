@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
 class NexusProjectStateConflictIntegrationTest {
@@ -21,20 +22,7 @@ class NexusProjectStateConflictIntegrationTest {
 
     @Test
     void searchBeforeIndexingReturnsExplicitConflict() throws Exception {
-        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("not-ready-project"));
-        Files.writeString(projectRoot.resolve("README.md"), "# not ready yet\n");
-
-        String projectId = given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "rootPath", projectRoot.toString(),
-                        "name", "not-ready-" + UUID.randomUUID()))
-                .when()
-                .post("/api/v1/projects")
-                .then()
-                .statusCode(201)
-                .extract()
-                .path("id");
+        String projectId = registerNotIndexedProject();
 
         given()
                 .contentType(ContentType.JSON)
@@ -45,5 +33,43 @@ class NexusProjectStateConflictIntegrationTest {
                 .statusCode(409)
                 .body("error", equalTo("project_not_ready"))
                 .body("message", equalTo("Le projet n'est pas prêt pour cette opération"));
+    }
+
+    @Test
+    void indexStatisticsBeforeIndexingReturnConflictWithoutRetryAfterAndLeaveTheProjectUntouched() throws Exception {
+        String projectId = registerNotIndexedProject();
+
+        given()
+                .when()
+                .get("/api/v1/projects/{projectId}/index", projectId)
+                .then()
+                .statusCode(409)
+                .header("Retry-After", nullValue())
+                .body("error", equalTo("project_not_ready"))
+                .body("message", equalTo("Le projet n'est pas prêt pour cette opération"));
+
+        given()
+                .when()
+                .get("/api/v1/projects/{projectId}", projectId)
+                .then()
+                .statusCode(200)
+                .body("indexStatus", equalTo("NOT_INDEXED"));
+    }
+
+    private String registerNotIndexedProject() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("not-ready-project"));
+        Files.writeString(projectRoot.resolve("README.md"), "# not ready yet\n");
+
+        return given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "rootPath", projectRoot.toString(),
+                        "name", "not-ready-" + UUID.randomUUID()))
+                .when()
+                .post("/api/v1/projects")
+                .then()
+                .statusCode(201)
+                .extract()
+                .path("id");
     }
 }

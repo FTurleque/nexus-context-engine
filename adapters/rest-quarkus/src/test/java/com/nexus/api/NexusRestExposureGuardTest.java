@@ -57,6 +57,7 @@ class NexusRestExposureGuardTest {
 
     @AfterEach
     void restoreProperties() {
+        com.nexus.config.SecurityPolicy.resetForTests();
         previousProperties.forEach((name, value) -> {
             if (value == null) {
                 System.clearProperty(name);
@@ -64,6 +65,35 @@ class NexusRestExposureGuardTest {
                 System.setProperty(name, value);
             }
         });
+    }
+
+    @Test
+    void theRestGuardThenTheCompositionRootInstallTheSameProcessPosture() {
+        com.nexus.config.SecurityPolicy.resetForTests();
+        // Garde REST : tout l'environnement du processus ; composition root : les deux variables de posture.
+        com.nexus.config.SecurityPolicy.configure(System.getenv());
+        Map<String, String> filtered = new LinkedHashMap<>();
+        for (String name : java.util.List.of(
+                com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV,
+                com.nexus.config.NexusPaths.REQUIRE_PRIVATE_STORAGE_ENVIRONMENT_VARIABLE)) {
+            if (System.getenv(name) != null) {
+                filtered.put(name, System.getenv(name));
+            }
+        }
+
+        assertDoesNotThrow(() -> com.nexus.config.SecurityPolicy.configure(filtered));
+    }
+
+    @Test
+    void aPostureDifferentFromTheOneInstalledByTheRestGuardIsRefused() {
+        com.nexus.config.SecurityPolicy.resetForTests();
+        com.nexus.config.SecurityPolicy.configure(Map.of(com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV, "true"));
+
+        Map<String, String> other = Map.of(com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV, "false");
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> com.nexus.config.SecurityPolicy.configure(other));
+
+        assertTrue(refused.getMessage().contains("NEXUS_REQUIRE_STRICT_PATH_IO"));
     }
 
     @Test

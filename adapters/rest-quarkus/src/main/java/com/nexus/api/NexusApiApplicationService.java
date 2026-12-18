@@ -5,7 +5,7 @@ import com.nexus.application.NexusConfiguration;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexingReport;
 import com.nexus.project.ProjectDescriptor;
-import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.RequestedSourcesPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -14,12 +14,9 @@ import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class NexusApiApplicationService {
@@ -113,7 +110,7 @@ public class NexusApiApplicationService {
             UUID projectId,
             String query,
             int tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProject(projectId);
@@ -121,7 +118,7 @@ public class NexusApiApplicationService {
         operationCounter("context");
         try {
             return application.context(
-                    projectId, query, tokenBudget, parseRequestedSources(requestedSources),
+                    projectId, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
                     constraints == null ? Map.of() : constraints, explain);
         } finally {
             recordDuration("context", startedAt);
@@ -132,7 +129,7 @@ public class NexusApiApplicationService {
             List<UUID> projectIds,
             String query,
             int tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProjects(projectIds);
@@ -140,7 +137,7 @@ public class NexusApiApplicationService {
         operationCounter("context_federated");
         try {
             return application.contextAcrossProjects(
-                    projectIds, query, tokenBudget, parseRequestedSources(requestedSources),
+                    projectIds, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
                     constraints == null ? Map.of() : constraints, explain);
         } finally {
             recordDuration("context_federated", startedAt);
@@ -188,21 +185,6 @@ public class NexusApiApplicationService {
             // l'adaptateur ne nomme pas le package de persistance (ARCH-0075).
             throw new IllegalStateException("Impossible d'initialiser NEXUS pour l'adaptateur REST", exception);
         }
-    }
-
-    private Set<CandidateType> parseRequestedSources(Set<String> requestedSources) {
-        if (requestedSources == null || requestedSources.isEmpty()) {
-            return Set.of();
-        }
-        return requestedSources.stream()
-                .map(value -> {
-                    try {
-                        return CandidateType.valueOf(value.trim().toUpperCase(Locale.ROOT));
-                    } catch (IllegalArgumentException exception) {
-                        throw new IllegalArgumentException("Source de contexte inconnue : " + value, exception);
-                    }
-                })
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     private void operationCounter(String operation) {

@@ -78,7 +78,8 @@ Les endpoints mono-projet et fédérés appliquent les mêmes politiques central
 - requête textuelle : limite UTF-8 définie par `QueryPolicy` ;
 - résultats publics : maximum `ResultLimitPolicy.MAX_RESULT_LIMIT` ;
 - budget contexte : maximum `ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET` ;
-- portée fédérée : maximum **100 projets uniques**.
+- portée fédérée : maximum **100 projets uniques** ;
+- `requestedSources` : au plus 7 entrées (le nombre de types de source) ; une entrée vide ou blanche est ignorée, la casse et les blancs de bordure aussi, une valeur inconnue est refusée (`400 bad_request`). Le champ est lu comme une liste : huit entrées identiques sont refusées comme sur MCP, sans déduplication préalable. Une liste réduite à des entrées vides ou blanches (`[""]`, `[" "]`) vaut « aucun filtre » ; [Existant vérifié] c'est un assouplissement par rapport à l'ancien `400 Source de contexte inconnue` de REST sur l'entrée vide. La règle est `RequestedSourcesPolicy`, commune à REST et MCP ; la CLI n'a pas cette option (divergence déclarée).
 
 Une valeur hors limite est rejetée en `400 bad_request` avant l'exécution de la recherche/construction de contexte.
 
@@ -166,7 +167,7 @@ En tests, `quarkus.management.test-port=0` laisse le système choisir un port li
 
 ## Erreurs internes et identifiant de corrélation
 
-Une erreur 500 produite par `IOExceptionMapper` (`io_error`) ou par la branche finale d'`IllegalStateExceptionMapper` (`internal_state_error`) est journalisée côté serveur, exception et pile comprises, au niveau `ERROR`, et son corps JSON porte un champ `correlationId` : un UUID tiré au hasard à chaque erreur, qui ne dérive ni de la requête, ni de l'exception, ni d'un chemin.
+Une erreur 500 produite par `IOExceptionMapper` (`io_error`) ou par `IllegalStateExceptionMapper` (`internal_state_error`, qui ne rend plus que cette réponse : les conflits 409 ont leurs propres mappers par type) est journalisée côté serveur, exception et pile comprises, au niveau `ERROR`, et son corps JSON porte un champ `correlationId` : un UUID tiré au hasard à chaque erreur, qui ne dérive ni de la requête, ni de l'exception, ni d'un chemin.
 
 ```json
 {"error":"io_error","message":"Une erreur interne d'entrée/sortie s'est produite","correlationId":"3f0c8b1e-6d2a-4c57-9a41-2e7b5d0c9f11"}
@@ -213,12 +214,12 @@ Spec : [`openspec/specs/public-output-projection/spec.md`](../../openspec/specs/
 | Deux divergences sont déclarées : la clé `command` ajoutée en tête des objets JSON de la CLI, et les outils MCP `find_symbol` et `find_usages`, sans équivalent CLI ni REST. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:21,24`, `core/src/main/java/com/nexus/cli/CliRenderer.java:302-306` |
 | Les chemins passent par `PublicProjectPathPolicy.expose` pour les résultats classés, les symboles indexés et les éléments de contexte ; un chemin hors de la racine lève `IllegalStateException("Le chemin du résultat sort de la racine du projet")`. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:82,167,206`, `core/src/main/java/com/nexus/security/PublicProjectPathPolicy.java:26-51`, `core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:51-56` |
 | Le record `Project` n'a pas de racine : aucune clé `rootPath` n'est exposée. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutput.java:22-29`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java:58` |
-| `scoreComponents` est copié dans un `TreeMap` par la projection et trié de nouveau par les constructeurs des records ; les `metadata` de contexte sont triées récursivement par clé. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:85,212,223-239`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:59,106,194-196` |
+| `scoreComponents` est copié dans un `TreeMap` par la projection et trié de nouveau par les constructeurs des records ; les `metadata` de contexte sont des records typés (voir « Métadonnées de contexte typées »). | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:85,212,223-239`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:59,106,194-196` |
 | `qualifiedName` et `signature` (symbole) puis `source` et `target` (relation) passent par `SensitiveContentRedactor.redactField` ; `id` et `excerpt` d'un résultat classé aussi. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:69-70,80,83,181-182` |
 | `redactField` renvoie `[REDACTED]` quand la redaction refuse la valeur (`OversizedSecretException`), sans faire échouer la réponse. | [Existant vérifié] | `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java:279-288`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java#anOversizedExternalSignatureIsMaskedWithoutFailingTheResponse` |
 | Le rendu humain de la CLI lit la signature de la structure déjà projetée, donc redigée. | [Existant vérifié] | `core/src/main/java/com/nexus/cli/CliRenderer.java:247-249`, `core/src/test/java/com/nexus/cli/CliRendererSymbolRedactionTest.java#externalSignaturesAreRedactedOnEveryCliOutput` |
 | Le service REST renvoie les records `NexusApplication.*Operation` ; `ApiModels` ne contient que des DTO de requête et `ErrorResponse`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/NexusApiApplicationService.java:57,75,86,101,120`, `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiModels.java:13-43` |
-| Une `IllegalStateException` autre que les deux conflits de cycle de vie devient un HTTP 500 `internal_state_error` côté REST, journalisé avec un `correlationId` (voir « Erreurs internes et identifiant de corrélation »). C'est ce que devient une `IllegalStateException` de la politique de chemins, par lecture du code (aucun test ne la déclenche de bout en bout). | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java:20-43` |
+| Une `IllegalStateException` qui n'est ni `ProjectNotReadyException` ni `ProjectIndexBusyException` devient un HTTP 500 `internal_state_error` côté REST, journalisé avec un `correlationId` (voir « Erreurs internes et identifiant de corrélation ») ; le mapper ne lit plus le texte du message. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java`, `adapters/rest-quarkus/src/test/java/com/nexus/api/IllegalStateExceptionMapperTest.java` |
 
 ### Vues
 
@@ -315,12 +316,17 @@ classDiagram
     class Context {
         +List items
         +List excluded
-        +SortedMap metadata
+        +ContextMetadata metadata
+    }
+    class ContextMetadata {
+        <<sealed>>
     }
     class ContextItem {
         +String path
         +String content
         +SortedMap scoreComponents
+        +String origin
+        +String trust
     }
     class FederatedContext {
         +List projects
@@ -340,6 +346,9 @@ classDiagram
     FederatedSearch "1" *-- "0..*" RankedResult
     RankedResult "1" --> "0..1" Symbol
     Context "1" *-- "0..*" ContextItem
+    Context --> ContextMetadata
+    ContextMetadata <|.. StandardContextMetadata
+    ContextMetadata <|.. ExplainedContextMetadata
     FederatedContext "1" *-- "0..*" ContextItem
     Search --> Project
 ```
@@ -367,11 +376,15 @@ flowchart TD
 
 Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre test ; aucun test ne compare deux canaux entre eux (voir Écarts). Exigences : `public-output-projection › Les trois canaux exposent les mêmes clés`.
 
+### Métadonnées de contexte typées
+
+`Context.metadata` et `FederatedContext.metadata` ne sont plus des maps : ce sont des interfaces scellées (`ContextMetadata`, `FederatedContextMetadata`) à deux records chacune. Sans `explain`, le record standard porte 49 clés (contexte simple) ou 22 clés (contexte fédéré) ; sous `explain`, quand le cache de contexte Git a des compteurs, le record « expliqué » ajoute `gitContextCache` (`capacity`, `entries`, `evictions`, `hits`, `misses`), si bien que le JSON hors `explain` est inchangé. Les composantes sont déclarées dans l'ordre lexicographique de leur nom, qui est l'ordre JSON historique ; les budgets de découverte et de matérialisation sont des sous-records (`NativeDiscoveryLimits`, `NativeDiscoveryWork`, `TaskMaterializationLimits`, `TaskMaterializationWork`). `PublicOutputSchema.divergences` descend dans ces records : une clé de `metadata` renommée ou ajoutée dans un canal est signalée. Les valeurs textuelles passent toujours par `PublicDiagnosticPolicy` (un chemin absolu y est remplacé), et `query` reste la requête du client. Le typage est fait à la frontière (`ContextMetadataProjection`), le bundle interne gardant une map ; `ContextMetadataContractTest` échoue si le producteur et le record ne portent pas les mêmes clés. Les 11 clés lues par `scripts/self-smoke.ps1` sont des composantes du record standard.
+
 ### Écarts et limites
 
 - [Écart] Le scénario « Recherche sur un projet de fixture » décrit la même requête exécutée sur les trois canaux et comparée. Trois tests, un par module, comparent chacun un canal au contrat `PublicOutputSchema` sur une fixture identique ; l'identité des clés entre canaux est donc transitive, sans comparaison directe des valeurs (`core/src/test/java/com/nexus/cli/CliOutputParityTest.java`, `adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpOutputParityTest.java`, `adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java`).
 - [Écart] Le scénario « Deux processus » (réponses identiques octet pour octet entre deux JVM, hors durée) n'a pas de test : les tests existants construisent les composantes dans deux ordres d'insertion au sein d'une seule JVM (`McpScoreComponentsOrderTest`, `RestScoreComponentsOrderTest`, `PublicOutputProjectionTest#scoreComponentsSerializeInKeyOrderWhateverTheInsertionOrder`). L'égalité octet pour octet de toute la réponse n'est pas vérifiée, et seul `scoreComponents` est comparé.
-- [Écart] Le scénario « Élément de contexte » attend `path` = `src/main/java/App.java` sur les trois canaux. La valeur est vérifiée sur la projection (`PublicOutputProjectionTest#contextIsExposedWithRelativePathsSortedComponentsAndSortedMetadata`) et, pour la CLI, par l'absence de chemin absolu (`core/src/test/java/com/nexus/cli/NexusCliTest.java:144`) ; les tests REST et MCP ne comparent pas cette valeur.
+- [Écart] Le scénario « Élément de contexte » attend `path` = `src/main/java/App.java` sur les trois canaux. La valeur est vérifiée sur la projection (`PublicOutputProjectionTest#contextIsExposedWithRelativePathsAndSortedComponents`) et, pour la CLI, par l'absence de chemin absolu (`core/src/test/java/com/nexus/cli/NexusCliTest.java:144`) ; les tests REST et MCP ne comparent pas cette valeur.
 - [Écart] Le scénario « Signature externe porteuse d'un secret » cite SCIP, MINOS et JDT et trois sorties (`find_symbol`, `search_code`, recherche REST). Le test MCP n'injecte que MINOS (`NexusMcpOutputParityTest#externalSymbolSignaturesAreRedactedBySymbolAndSearchTools`) ; le test REST appelle `ApiMapper.search` avec un symbole `scip` sans passer par HTTP (`NexusRestOutputParityTest#searchResponseRedactsExternalSymbolSignatures`) ; les trois fournisseurs ne sont couverts qu'au niveau de la projection (`PublicOutputProjectionTest#symbolMetadataFromExternalProducersIsRedacted`) et de la CLI (`CliRendererSymbolRedactionTest`).
 - [Écart] Le scénario « Ajout d'un champ côté cœur » n'a pas de test. Le code est conforme au jour du relevé (aucun record d'opération dans `adapters/rest-quarkus/src/main`, hors `ApiModels`) ; la vérification archivée est une commande `git grep` ponctuelle (changement `2026-10-31-sprint-04-sortie-publique-et-redaction`, tâche 1.1), pas un test.
 - [Écart] `docs/developer/rest-api.md` liste `POST /api/v1/projects/{projectId}/search` et `/context` mais pas les endpoints `/explain/search` et `/explain/context`, qui existent (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:82,96`) et servent aux tests de parité. La liste existante n'est pas modifiée ici.
@@ -386,3 +399,30 @@ Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre tes
 - [Proposition] Un contrôle automatisé (règle de `CoreArchitectureTest` étendue aux adaptateurs, ou test de réflexion) interdisant tout record d'opération dans le module REST fermerait le scénario « Ajout d'un champ côté cœur ».
 - [Question] La redaction doit-elle aussi couvrir `Symbol.name` ? La spec ne liste que `signature`, `qualifiedName`, `source` et `target`.
 - [Question] Quel doit être le comportement public des trois canaux quand la projection rencontre un chemin hors racine (erreur typée, résultat omis, code de sortie CLI) ?
+
+## OpenSpec project-state-conflicts
+
+Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (spec déplacée sous `openspec/specs/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+
+Deux conflits d'état ont chacun un type d'exception, sous-classe d'`IllegalStateException` au message interne inchangé : `ProjectNotReadyException` (projet non `READY`, levée par `ProjectReadiness`) et `ProjectIndexBusyException` (mutation d'index déjà en cours, levée par `ProjectIndexLockManager` et par `ProjectIndexingService` quand une indexation ou un import du même projet est déjà en cours dans le processus). Les adaptateurs choisissent la réponse par le type, jamais par le texte du message.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Adapter as REST mapper ou NexusMcpTools
+    participant App as NexusApplication
+    Client->>Adapter: lecture ou indexation
+    Adapter->>App: opération
+    alt projet non READY
+        App-->>Adapter: ProjectNotReadyException
+        Adapter-->>Client: REST 409 project_not_ready, MCP error=project_not_ready
+    else mutation d'index en cours
+        App-->>Adapter: ProjectIndexBusyException
+        Adapter-->>Client: REST 409 project_index_busy + Retry-After 1, MCP error=project_index_busy
+    else autre IllegalStateException
+        App-->>Adapter: IllegalStateException
+        Adapter-->>Client: REST 500 internal_state_error, MCP error=nexus_tool_error
+    end
+```
+
+Les messages publics sont ceux de REST (« Le projet n'est pas prêt pour cette opération », « Une mutation d'index est déjà en cours pour ce projet »), sans identifiant ni état. Les deux conflits ne sont ni journalisés comme erreurs internes ni accompagnés d'un `correlationId`.

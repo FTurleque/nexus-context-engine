@@ -23,22 +23,24 @@ class NexusMcpNegativeContractTest {
             for (Map<String, Object> args : List.<Map<String, Object>>of(
                     Map.of(), Map.of("project", "ready"), Map.of("query", "x"),
                     Map.of("project", "ready", "query", "x", "unknown", true),
-                    Map.of("project", "pending", "query", "x"),
                     Map.of("project", UUID.randomUUID().toString(), "query", "x"),
                     Map.of("project", "invalid-uuid-0000", "query", "x"),
                     Map.of("project", "ready", "query", "x", "explain", "maybe"))) {
                 assertPublicError(call(tools, "search_code", args));
             }
+            assertPublicError(call(tools, "search_code", Map.of("project", "pending", "query", "x")), "project_not_ready");
             for (Object limit : List.of(0, -1, 100_001, 1.5, "garbage", true)) {
                 assertPublicError(call(tools, "search_code", Map.of("project", "ready", "query", "x", "limit", limit)));
             }
             for (Object budget : List.of(0, -1, Integer.MAX_VALUE, 0.5, "NaN", true)) {
                 assertPublicError(call(tools, "build_context", Map.of("project", "ready", "query", "x", "tokenBudget", budget)));
             }
-            for (Object scope : List.of(List.of(), List.of("ready", "missing"), List.of("ready", "pending"),
+            for (Object scope : List.of(List.of(), List.of("ready", "missing"),
                     List.of("ready", 42), "ready")) {
                 assertPublicError(call(tools, "search_across_projects", Map.of("projects", scope, "query", "x")));
             }
+            assertPublicError(call(tools, "search_across_projects",
+                    Map.of("projects", List.of("ready", "pending"), "query", "x")), "project_not_ready");
             assertPublicError(call(tools, "build_context", Map.of("project", "ready", "query", "x",
                     "requestedSources", List.of("UNKNOWN"))));
             assertPublicError(call(tools, "build_context", Map.of("project", "ready", "query", "x",
@@ -138,9 +140,13 @@ class NexusMcpNegativeContractTest {
     }
 
     private void assertPublicError(McpSchema.CallToolResult result) throws Exception {
+        assertPublicError(result, "nexus_tool_error");
+    }
+
+    private void assertPublicError(McpSchema.CallToolResult result, String code) throws Exception {
         assertEquals(Boolean.TRUE, result.isError());
         var body = body(result);
-        assertEquals("nexus_tool_error", body.path("error").asText());
+        assertEquals(code, body.path("error").asText());
         assertFalse(body.path("message").asText().isBlank());
         assertFalse(body.has("results"));
         assertFalse(json.writeValueAsString(result).contains("stackTrace"));

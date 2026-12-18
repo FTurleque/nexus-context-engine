@@ -1,5 +1,10 @@
 package com.nexus.architecture;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -7,6 +12,8 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Règles nommées des frontières du cœur {@code com.nexus}.
@@ -26,6 +33,7 @@ final class CoreArchitectureRules {
     static final String RANKING_WITHOUT_SEARCH = "ranking-sans-search";
     static final String SEARCH_SEMANTIC_WITHOUT_OLLAMA = "search-semantic-sans-ollama";
     static final String GETENV_IN_COMPOSITION_ROOT = "getenv-composition-root";
+    static final String RESET_FOR_TESTS_IN_PRODUCTION = "reset-for-tests-production";
     /** Préfixe de la règle d'un package de la matrice : {@code matrice-dependances:<package>}. */
     static final String DEPENDENCY_MATRIX_PREFIX = "matrice-dependances:";
     static final String UNCLASSIFIED_PACKAGE = "matrice-package-non-classe";
@@ -167,6 +175,41 @@ final class CoreArchitectureRules {
                 name -> GETENV_PREFIXES.stream().anyMatch(prefix -> name.equals(prefix) || name.startsWith(prefix + ".")),
                 file -> file.className().equals(COMPOSITION_ROOT), edge -> false);
     }
+    private static final Pattern RESET_FOR_TESTS_DECLARATION = Pattern.compile("\\bvoid\\s+resetForTests\\s*\\(");
+    private static final Pattern RESET_FOR_TESTS_CALL = Pattern.compile("\\bresetForTests\\b");
+
+    /**
+     * Remise à zéro des états de processus (capacité {@code process-wide-configuration}) : aucune
+     * source de production, du cœur ou d'un adaptateur, ne référence {@code resetForTests} : appel,
+     * référence de méthode ({@code SecurityPolicy::resetForTests}) ou toute autre forme. La
+     * déclaration de la méthode, les commentaires et les chaînes ne comptent pas. Chaque violation
+     * nomme le fichier, relatif à sa racine.
+     */
+    static List<String> resetForTestsInProduction(List<Path> productionRoots) {
+        List<String> violations = new ArrayList<>();
+        for (Path root : productionRoots) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            try (Stream<Path> paths = Files.walk(root)) {
+                for (Path source : paths.filter(path -> path.getFileName().toString().endsWith(".java"))
+                        .filter(Files::isRegularFile).toList()) {
+                    String code = JavaSourceGraph.stripCommentsAndLiterals(
+                            Files.readString(source, StandardCharsets.UTF_8));
+                    String withoutDeclarations = RESET_FOR_TESTS_DECLARATION.matcher(code).replaceAll(" ");
+                    if (RESET_FOR_TESTS_CALL.matcher(withoutDeclarations).find()) {
+                        violations.add("[" + RESET_FOR_TESTS_IN_PRODUCTION + "] "
+                                + root.relativize(source).toString().replace('\\', '/') + " : référence à resetForTests");
+                    }
+                }
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        }
+        violations.sort(String::compareTo);
+        return violations;
+    }
+
     /**
      * Matrice complète des sens (ARCH-0092) : chaque classe de production ne référence, importé ou
      * pleinement qualifié, que les packages que la matrice autorise à son package. Une violation nomme

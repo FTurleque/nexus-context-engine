@@ -4,6 +4,8 @@ import com.nexus.config.NexusPaths;
 import com.nexus.config.SecurityPolicy;
 import com.nexus.context.ContextMaterializationLimits;
 import com.nexus.context.source.ContextDiscoveryLimits;
+import com.nexus.index.lock.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.index.scan.ProjectScanLimits;
 import com.nexus.index.scip.ScipIndexLimits;
 import com.nexus.index.service.ProjectIndexingService;
@@ -11,6 +13,8 @@ import com.nexus.project.FederationDeadlinePolicy;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.ollama.OllamaEmbeddingProvider;
 import com.nexus.security.ProjectFileLimits;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,14 +22,25 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NexusConfigurationTest {
 
+    private static final String INDEXING_LIMIT_VARIABLE = "NEXUS_MAX_CONCURRENT_INDEXING";
+
     @TempDir
     Path temporaryDirectory;
+
+    @BeforeEach
+    @AfterEach
+    void resetProcessState() {
+        ProjectFileLimits.resetForTests();
+        SecurityPolicy.resetForTests();
+        ProjectIndexLockManagers.resetCapacity();
+    }
 
     @Test
     void emptyEnvironmentResolvesTheHistoricalDefaults() {
@@ -115,5 +130,83 @@ class NexusConfigurationTest {
 
     private NexusPaths paths() {
         return new NexusPaths(temporaryDirectory.resolve("home"));
+    }
+
+    @Test
+    void aSecondCompositionWithAnotherFileSizeLimitIsRefusedAndTheFirstLimitStaysInForce() {
+        NexusApplicationFactory.configuration(paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024"))
+                .installProcessPolicies();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(
+                paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "2048"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        assertTrue(refused.getMessage().contains(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE));
+        assertEquals(1024L, ProjectFileLimits.configuredMaxFileSize());
+    }
+
+    @Test
+    void aSecondCompositionWithTheSameFileSizeLimitSucceeds() {
+        Map<String, String> environment = Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024");
+        NexusApplicationFactory.configuration(paths(), environment).installProcessPolicies();
+
+        assertDoesNotThrow(() -> NexusApplicationFactory.configuration(paths(), environment).installProcessPolicies());
+
+        assertEquals(1024L, ProjectFileLimits.configuredMaxFileSize());
+    }
+
+    @Test
+    void aSecondCompositionWithAnotherSecurityPostureIsRefused() {
+        NexusApplicationFactory.configuration(paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "true"))
+                .installProcessPolicies();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(
+                paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "false"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        assertTrue(refused.getMessage().contains(SecurityPolicy.STRICT_PATH_IO_ENV));
+    }
+
+    @Test
+    void aSecondCompositionWithAnotherIndexingLimitIsRefusedAtCompositionWithoutConsumingAPermit() throws Exception {
+        NexusConfiguration first = NexusApplicationFactory.configuration(
+                paths(), Map.of(INDEXING_LIMIT_VARIABLE, "3"));
+        first.installProcessPolicies();
+        ProjectIndexLockManager.fileBacked(paths(), first.maxConcurrentIndexing()).acquire(java.util.UUID.randomUUID())
+                .close();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(
+                paths(), Map.of(INDEXING_LIMIT_VARIABLE, "4"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        assertTrue(refused.getMessage().contains(INDEXING_LIMIT_VARIABLE));
+        assertDoesNotThrow(first::installProcessPolicies);
+    }
+
+    @Test
+    void aRefusedCompositionInstallsNoneOfItsPolicies() {
+        NexusApplicationFactory.configuration(paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "true"))
+                .installProcessPolicies();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(paths(), Map.of(
+                ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "2048",
+                SecurityPolicy.STRICT_PATH_IO_ENV, "false"));
+        assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        // La borne de 2048 n'a pas été installée avant le refus de la posture : l'installation est atomique.
+        assertEquals(ProjectFileLimits.DEFAULT_MAX_FILE_SIZE_BYTES, ProjectFileLimits.configuredMaxFileSize());
+        assertDoesNotThrow(() -> NexusApplicationFactory.configuration(
+                paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "true")).installProcessPolicies());
+    }
+
+    @Test
+    void twoTestsWithDifferentLimitsPassOnceTheStateIsResetBetweenThem() {
+        NexusApplicationFactory.configuration(paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024"))
+                .installProcessPolicies();
+        ProjectFileLimits.resetForTests();
+
+        assertDoesNotThrow(() -> NexusApplicationFactory.configuration(
+                paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "2048")).installProcessPolicies());
+        assertEquals(2048L, ProjectFileLimits.configuredMaxFileSize());
     }
 }

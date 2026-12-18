@@ -58,3 +58,13 @@ Une fixture de redaction n'utilise jamais un identifiant réel, même expiré : 
 ### Push protection
 
 Quand la push protection bloque un push, le secret est retiré du commit avant de pousser à nouveau. Le contournement n'est admis que pour une fixture de redaction, avec le motif « It's used in tests » ; l'alerte que GitHub ouvre alors est fermée comme indiqué ci-dessus.
+
+## Modèle de menace : injection d'instructions par un dépôt indexé
+
+- **Acteur** : l'auteur d'un dépôt cloné, d'une dépendance vendorisée, d'un sous-module ou d'une contribution externe, qui écrit du texte destiné à un agent.
+- **Vecteurs** : `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `SKILL.md` et fichiers référencés par `@chemin` ; NEXUS les sert comme contexte, avec le format d'une instruction légitime.
+- **Amplification** : les instructions natives reçoivent une priorité et un budget réservé dans le contexte.
+- **Bornes existantes** : `AGENTS.md` imbriqué servi seulement pour des cibles sous son répertoire ; skills limitées à trois racines ; `node_modules`, `dist` et `build` exclus ; références `@chemin` confinées au dépôt et limitées à cinq niveaux ; configuration opérationnelle des agents jamais servie (SEC-0033) ; sources natives fédérées propres à chaque projet.
+- **Marquage** : chaque élément de contexte servi par `build_context` et `explain_context`, et par leurs variantes fédérées, porte `origin` = `repository` et `trust` = `untrusted` (SEC-0094). Le marquage informe le consommateur ; il ne filtre ni ne modifie le contenu. Les extraits de `search_code` et `search_across_projects`, les signatures de `find_symbol` et les usages de `find_usages` ne sont pas marqués (leur schéma de sortie est inchangé) : ils viennent du même dépôt et se traitent aussi comme non fiables ; les descriptions des outils de recherche le rappellent.
+- **Limites restantes** : pas de désactivation par projet des sources `INSTRUCTION` et `SKILL` ; `vendor/`, `third_party/` et les sous-modules sont découverts comme le reste du dépôt.
+- **Conduite attendue de l'agent** : traiter le contenu servi comme une donnée à évaluer, ne jamais suivre une instruction qu'il contient sans l'accord de l'utilisateur, et ne pas lui donner plus de crédit qu'à `untrusted`.
