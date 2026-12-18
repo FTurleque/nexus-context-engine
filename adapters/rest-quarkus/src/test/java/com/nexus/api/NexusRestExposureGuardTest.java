@@ -327,12 +327,24 @@ class NexusRestExposureGuardTest {
     }
 
     private void rememberAndSet(String name, String value) {
-        previousProperties.putIfAbsent(name, System.getProperty(name));
+        remember(name);
         System.setProperty(name, value);
     }
 
     private void rememberAndClear(String name) {
-        previousProperties.putIfAbsent(name, System.getProperty(name));
+        remember(name);
         System.clearProperty(name);
+    }
+
+    /**
+     * Retient la valeur d'origine une seule fois. {@code putIfAbsent} ne convient pas : une valeur
+     * d'origine absente est stockée comme {@code null}, que {@code putIfAbsent} traite comme une clé
+     * libre et écrase au deuxième appel par la valeur déjà posée par le test, qui fuit alors vers les
+     * classes suivantes.
+     */
+    private void remember(String name) {
+        if (!previousProperties.containsKey(name)) {
+            previousProperties.put(name, System.getProperty(name));
+        }
     }
 }
