@@ -7,6 +7,7 @@ import com.nexus.context.model.ContextItem;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextItem;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.security.OversizedSecretException;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.PublicProjectPathPolicy;
 import com.nexus.security.SensitiveContentRedactor;
@@ -61,7 +62,7 @@ public final class PublicContextPolicy {
     private static String symbol(PublicDiagnosticPolicy diagnostics, String symbol) {
         try {
             return diagnostics.text(symbol);
-        } catch (com.nexus.security.OversizedSecretException exception) {
+        } catch (OversizedSecretException exception) {
             return "[REDACTED]";
         }
     }

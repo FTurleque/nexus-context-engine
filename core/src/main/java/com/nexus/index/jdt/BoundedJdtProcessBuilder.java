@@ -61,11 +61,11 @@ final class BoundedJdtProcessBuilder {
             "GRADLE_HOME",
             "GRADLE_USER_HOME");
 
-    private final java.lang.ProcessBuilder delegate;
+    private final ProcessBuilder delegate;
     private final String trustedProjectRoots;
 
     BoundedJdtProcessBuilder(List<String> command, String trustedProjectRoots) {
-        delegate = new java.lang.ProcessBuilder(command);
+        delegate = new ProcessBuilder(command);
         this.trustedProjectRoots = trustedProjectRoots;
         sanitizeEnvironment(delegate.environment());
     }

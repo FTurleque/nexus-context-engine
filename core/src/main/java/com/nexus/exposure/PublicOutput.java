@@ -2,6 +2,7 @@ package com.nexus.exposure;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -471,12 +472,12 @@ public final class PublicOutput {
     public record Index(Project project, IndexReport report) {
     }
 
-    private static <V> SortedMap<String, V> sorted(java.util.Map<String, V> values) {
+    private static <V> SortedMap<String, V> sorted(Map<String, V> values) {
         return Collections.unmodifiableSortedMap(new TreeMap<>(values));
     }
 
     /** Copie triée par clé dont les listes sont copiées de façon non modifiable. */
-    private static SortedMap<String, List<String>> sortedLists(java.util.Map<String, List<String>> values) {
+    private static SortedMap<String, List<String>> sortedLists(Map<String, List<String>> values) {
         SortedMap<String, List<String>> copy = new TreeMap<>();
         values.forEach((key, list) -> copy.put(key, List.copyOf(list)));
         return Collections.unmodifiableSortedMap(copy);

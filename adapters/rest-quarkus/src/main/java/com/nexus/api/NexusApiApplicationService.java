@@ -64,15 +64,11 @@ public class NexusApiApplicationService {
 
     public NexusApplication.IndexOperation index(UUID projectId, boolean rebuild, boolean deepJava) throws IOException {
         requireAllowedProject(projectId);
-        long startedAt = System.nanoTime();
-        operationCounter("index");
-        try {
+        return measured("index", () -> {
             NexusApplication.IndexOperation operation = application.index(projectId, rebuild, deepJava);
             recordProviderDurations(operation.report());
             return operation;
-        } finally {
-            recordDuration("index", startedAt);
-        }
+        });
     }
 
     public IndexStatistics inspect(UUID projectId) {
@@ -82,13 +78,7 @@ public class NexusApiApplicationService {
 
     public NexusApplication.SearchOperation search(UUID projectId, String query, int limit, boolean explain) throws IOException {
         requireAllowedProject(projectId);
-        long startedAt = System.nanoTime();
-        operationCounter("search");
-        try {
-            return application.search(projectId, query, limit, explain);
-        } finally {
-            recordDuration("search", startedAt);
-        }
+        return measured("search", () -> application.search(projectId, query, limit, explain));
     }
 
     public NexusApplication.FederatedSearchOperation searchAcrossProjects(
@@ -97,13 +87,7 @@ public class NexusApiApplicationService {
             int limit,
             boolean explain) throws IOException {
         requireAllowedProjects(projectIds);
-        long startedAt = System.nanoTime();
-        operationCounter("search_federated");
-        try {
-            return application.searchAcrossProjects(projectIds, query, limit, explain);
-        } finally {
-            recordDuration("search_federated", startedAt);
-        }
+        return measured("search_federated", () -> application.searchAcrossProjects(projectIds, query, limit, explain));
     }
 
     public NexusApplication.ContextOperation context(
@@ -114,15 +98,9 @@ public class NexusApiApplicationService {
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProject(projectId);
-        long startedAt = System.nanoTime();
-        operationCounter("context");
-        try {
-            return application.context(
-                    projectId, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
-                    constraints == null ? Map.of() : constraints, explain);
-        } finally {
-            recordDuration("context", startedAt);
-        }
+        return measured("context", () -> application.context(
+                projectId, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
+                constraintsOrEmpty(constraints), explain));
     }
 
     public NexusApplication.FederatedContextOperation contextAcrossProjects(
@@ -133,15 +111,9 @@ public class NexusApiApplicationService {
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProjects(projectIds);
-        long startedAt = System.nanoTime();
-        operationCounter("context_federated");
-        try {
-            return application.contextAcrossProjects(
-                    projectIds, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
-                    constraints == null ? Map.of() : constraints, explain);
-        } finally {
-            recordDuration("context_federated", startedAt);
-        }
+        return measured("context_federated", () -> application.contextAcrossProjects(
+                projectIds, query, tokenBudget, RequestedSourcesPolicy.parse(requestedSources),
+                constraintsOrEmpty(constraints), explain));
     }
 
     public NexusApplication.ReadinessSnapshot readiness() {
@@ -155,6 +127,26 @@ public class NexusApiApplicationService {
         } catch (IOException exception) {
             throw new IllegalStateException("Impossible de fermer les ressources NEXUS REST", exception);
         }
+    }
+
+    private static Map<String, String> constraintsOrEmpty(Map<String, String> constraints) {
+        return constraints == null ? Map.of() : constraints;
+    }
+
+    /** Compte l'opération puis en mesure la durée, que l'action réussisse ou échoue. */
+    private <T, E extends Exception> T measured(String operation, ThrowingSupplier<T, E> action) throws E {
+        long startedAt = System.nanoTime();
+        operationCounter(operation);
+        try {
+            return action.get();
+        } finally {
+            recordDuration(operation, startedAt);
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingSupplier<T, E extends Exception> {
+        T get() throws E;
     }
 
     private ProjectDescriptor requireAllowedProject(UUID projectId) {

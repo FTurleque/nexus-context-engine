@@ -1,5 +1,6 @@
 package com.nexus.context.source;
 
+import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
 import java.io.BufferedReader;
@@ -203,6 +204,6 @@ public final class ContextDiscoveryBudget {
             int visitedEntries,
             int candidateResources,
             long cumulativeBytes,
-            long elapsedMillis) implements com.nexus.security.PublicCounterSnapshot {
+            long elapsedMillis) implements PublicCounterSnapshot {
     }
 }

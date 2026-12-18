@@ -51,6 +51,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -233,9 +235,49 @@ class ScaleRegressionBenchmarkTest {
     }
 
     private Map<String, Object> benchmarkSqliteTier(int symbolCount, boolean sqliteOnly) throws Exception {
-        List<Long> populationSamples = new ArrayList<>();
         int largeSampleCount = sqliteOnly ? DEDICATED_POPULATION_SAMPLES : 1;
         int sampleCount = symbolCount == 10_000 ? SMALL_POPULATION_SAMPLES : largeSampleCount;
+        TierPopulation population = populateSqliteTier(symbolCount, sampleCount);
+        UUID projectId = population.projectId();
+
+        SqliteIndexRepository repository = new SqliteIndexRepository(population.database());
+        Measurement exact = measure(() -> repository.searchSymbols(projectId, "BenchSymbol00000010", SEARCH_LIMIT));
+        Measurement contains = measure(() -> repository.searchSymbols(projectId, "ScaleNeedle", SEARCH_LIMIT));
+        Measurement missing = measure(() -> repository.searchSymbols(projectId, "DefinitelyAbsentScaleToken", SEARCH_LIMIT));
+        // AUD-PRF-01 : requête de moins de trois points de code, préfixe de presque tous les symboles générés.
+        Measurement shortQuery = measure(() -> repository.searchSymbols(projectId, SHORT_QUERY, SEARCH_LIMIT));
+        Measurement relations = measure(() -> repository.searchRelations(projectId, "TargetNeedle", SEARCH_LIMIT));
+
+        int fileCount = Math.max(1, (symbolCount + SYMBOLS_PER_FILE - 1) / SYMBOLS_PER_FILE);
+        Set<String> targetedPaths = IntStream.range(0, Math.min(100, fileCount))
+                .mapToObj(index -> filePath(index))
+                .collect(Collectors.toUnmodifiableSet());
+        Measurement targetedFiles = measure(() -> repository.findFiles(projectId, targetedPaths));
+
+        assertFalse(repository.searchSymbols(projectId, "ScaleNeedle", SEARCH_LIMIT).isEmpty());
+        assertFalse(repository.searchSymbols(projectId, SHORT_QUERY, SEARCH_LIMIT).isEmpty());
+        assertFalse(repository.searchRelations(projectId, "TargetNeedle", SEARCH_LIMIT).isEmpty());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("symbols", symbolCount);
+        result.put("relations", symbolCount);
+        result.put("files", fileCount);
+        result.put("journalMode", population.journalMode());
+        result.put("populationMs", percentile(population.samplesMs(), 0.5d));
+        result.put("populationSamplesMs", population.samplesMs());
+        result.put("databaseBytes", sqliteFilesSize(population.database().databaseFile()));
+        result.put("symbolExact", exact.asMap());
+        result.put("symbolContains", contains.asMap());
+        result.put("symbolMissingWorstCase", missing.asMap());
+        result.put("symbolShort", shortQuery.asMap());
+        result.put("relationContains", relations.asMap());
+        result.put("targeted100Files", targetedFiles.asMap());
+        return result;
+    }
+
+    /** Peuple {@code sampleCount} bases du palier ; la dernière sert aux mesures de requête. */
+    private TierPopulation populateSqliteTier(int symbolCount, int sampleCount) throws Exception {
+        List<Long> populationSamples = new ArrayList<>();
         SqliteDatabase database = null;
         UUID projectId = null;
         String journalMode = null;
@@ -248,42 +290,10 @@ class ScaleRegressionBenchmarkTest {
             populateProject(database, projectId, "sqlite-" + symbolCount, symbolCount, symbolCount);
             populationSamples.add(elapsedMillis(populateStarted));
         }
-        long populationMs = percentile(populationSamples, 0.5d);
-        UUID measuredProjectId = projectId;
+        return new TierPopulation(database, projectId, journalMode, populationSamples);
+    }
 
-        SqliteIndexRepository repository = new SqliteIndexRepository(database);
-        Measurement exact = measure(() -> repository.searchSymbols(measuredProjectId, "BenchSymbol00000010", SEARCH_LIMIT));
-        Measurement contains = measure(() -> repository.searchSymbols(measuredProjectId, "ScaleNeedle", SEARCH_LIMIT));
-        Measurement missing = measure(() -> repository.searchSymbols(measuredProjectId, "DefinitelyAbsentScaleToken", SEARCH_LIMIT));
-        // AUD-PRF-01 : requête de moins de trois points de code, préfixe de presque tous les symboles générés.
-        Measurement shortQuery = measure(() -> repository.searchSymbols(measuredProjectId, SHORT_QUERY, SEARCH_LIMIT));
-        Measurement relations = measure(() -> repository.searchRelations(measuredProjectId, "TargetNeedle", SEARCH_LIMIT));
-
-        int fileCount = Math.max(1, (symbolCount + SYMBOLS_PER_FILE - 1) / SYMBOLS_PER_FILE);
-        Set<String> targetedPaths = java.util.stream.IntStream.range(0, Math.min(100, fileCount))
-                .mapToObj(index -> filePath(index))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        Measurement targetedFiles = measure(() -> repository.findFiles(measuredProjectId, targetedPaths));
-
-        assertFalse(repository.searchSymbols(projectId, "ScaleNeedle", SEARCH_LIMIT).isEmpty());
-        assertFalse(repository.searchSymbols(projectId, SHORT_QUERY, SEARCH_LIMIT).isEmpty());
-        assertFalse(repository.searchRelations(projectId, "TargetNeedle", SEARCH_LIMIT).isEmpty());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("symbols", symbolCount);
-        result.put("relations", symbolCount);
-        result.put("files", fileCount);
-        result.put("journalMode", journalMode);
-        result.put("populationMs", populationMs);
-        result.put("populationSamplesMs", populationSamples);
-        result.put("databaseBytes", sqliteFilesSize(database.databaseFile()));
-        result.put("symbolExact", exact.asMap());
-        result.put("symbolContains", contains.asMap());
-        result.put("symbolMissingWorstCase", missing.asMap());
-        result.put("symbolShort", shortQuery.asMap());
-        result.put("relationContains", relations.asMap());
-        result.put("targeted100Files", targetedFiles.asMap());
-        return result;
+    private record TierPopulation(SqliteDatabase database, UUID projectId, String journalMode, List<Long> samplesMs) {
     }
 
     /**

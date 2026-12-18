@@ -224,4 +224,48 @@ fi
 grep -q 'curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors' "$ROOT/mvnw"
 grep -q 'wget -q --tries=5 --waitretry=5 --retry-on-http-error=429' "$ROOT/mvnw"
 
+# Windows installer prerequisites (AUD-DEP-07): config/tool-integrity.properties is the only place
+# that writes their SHA-256. scripts/ and packaging/ read it; distribution/README.md may quote it.
+INSTALLER_PREREQ_KEYS='^(docker-desktop\.[0-9]+\.windows\.sha256|ollama\.[0-9.]+\.windows-setup\.sha256)='
+tr -d '\r' < "$INTEGRITY" | grep -Ec "$INSTALLER_PREREQ_KEYS" | grep -qx 2
+tr -d '\r' < "$INTEGRITY" | grep -E '^(docker-desktop\.version|docker-desktop\.build|ollama\.windows-setup\.version)=[0-9.]+$' | wc -l | grep -qx 3
+find_copied_prerequisite_hash() {
+  # $1 = directory to scan, $2 = integrity file; prints the files that repeat a pinned hash.
+  for hash in $(tr -d '\r' < "$2" | grep -E "$INSTALLER_PREREQ_KEYS" | cut -d= -f2); do
+    printf '%s\n' "$hash" | grep -Eq '^[0-9a-f]{64}$' || return 1
+    grep -rlF "$hash" "$1" || true
+  done
+}
+for scanned in "$ROOT/scripts" "$ROOT/packaging"; do
+  copied="$(find_copied_prerequisite_hash "$scanned" "$INTEGRITY")" || {
+    echo 'a pinned installer prerequisite SHA-256 in config/tool-integrity.properties is not 64 lowercase hexadecimal characters' >&2
+    exit 1
+  }
+  if [ -n "$copied" ]; then
+    printf 'Installer prerequisite SHA-256 copied outside config/tool-integrity.properties: %s\n' "$copied" >&2
+    exit 1
+  fi
+done
+for hash in $(tr -d '\r' < "$INTEGRITY" | grep -E "$INSTALLER_PREREQ_KEYS" | cut -d= -f2); do
+  grep -qF "$hash" "$ROOT/distribution/README.md" || {
+    echo "distribution/README.md does not quote the pinned prerequisite SHA-256 ${hash}" >&2
+    exit 1
+  }
+done
+# Negative fixture: a script that repeats a pinned hash is named by the check.
+mkdir -p "$TMP/copied-scripts"
+HASH_TO_COPY="$(tr -d '\r' < "$INTEGRITY" | grep -E '^docker-desktop\.[0-9]+\.windows\.sha256=' | cut -d= -f2)"
+printf '$expected = "%s"\n' "$HASH_TO_COPY" > "$TMP/copied-scripts/copied.ps1"
+if [ "$(find_copied_prerequisite_hash "$TMP/copied-scripts" "$INTEGRITY")" != "$TMP/copied-scripts/copied.ps1" ]; then
+  echo 'a pinned prerequisite SHA-256 copied into a script was not named by the check' >&2
+  exit 1
+fi
+
+# Negative fixture: a malformed pinned hash makes the scan fail instead of being skipped.
+sed 's/^\(docker-desktop\.[0-9]*\.windows\.sha256\)=.*/\1=not-a-sha256/' "$INTEGRITY" > "$TMP/malformed-integrity.properties"
+if find_copied_prerequisite_hash "$TMP/copied-scripts" "$TMP/malformed-integrity.properties" >/dev/null 2>&1; then
+  echo 'a malformed pinned prerequisite SHA-256 was not rejected by the scan' >&2
+  exit 1
+fi
+
 printf 'Pinned tool integrity anchor tests passed\n'

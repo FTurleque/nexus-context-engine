@@ -11,12 +11,14 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -103,7 +105,7 @@ public final class SqliteProjectRepository implements ProjectRepository {
                 }
             }
             connection.commit();
-            return ids.stream().map(found::get).filter(java.util.Objects::nonNull).toList();
+            return ids.stream().map(found::get).filter(Objects::nonNull).toList();
         } catch (SQLException exception) {
             throw new PersistenceException("Impossible de lire les projets demandés", exception);
         }
@@ -184,7 +186,7 @@ public final class SqliteProjectRepository implements ProjectRepository {
             statement.setString(3, project.rootPath().toAbsolutePath().normalize().toString());
             statement.setString(4, project.sourceType().name());
             if (project.lastIndexedAt() == null) {
-                statement.setNull(5, java.sql.Types.VARCHAR);
+                statement.setNull(5, Types.VARCHAR);
             } else {
                 statement.setString(5, project.lastIndexedAt().toString());
             }

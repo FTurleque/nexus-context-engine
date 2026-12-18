@@ -1,8 +1,11 @@
 package com.nexus.context;
 
 import com.nexus.context.model.ContextItem;
+import com.nexus.security.OversizedSecretException;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SensitiveContentRedactor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,17 +21,17 @@ public record ContextBundle(
         Objects.requireNonNull(items, "items");
         Objects.requireNonNull(excluded, "excluded");
         Objects.requireNonNull(metadata, "metadata");
-        List<ContextItem> redacted = new java.util.ArrayList<>(items.size());
-        List<String> exclusions = new java.util.ArrayList<>(excluded);
+        List<ContextItem> redacted = new ArrayList<>(items.size());
+        List<String> exclusions = new ArrayList<>(excluded);
         for (ContextItem item : items) {
             try {
                 redacted.add(redact(item));
-            } catch (com.nexus.security.OversizedSecretException exception) {
-                exclusions.add(com.nexus.security.OversizedSecretException.exclusion(item.path()));
+            } catch (OversizedSecretException exception) {
+                exclusions.add(OversizedSecretException.exclusion(item.path()));
             }
         }
         items = List.copyOf(redacted);
-        excluded = com.nexus.security.PublicDiagnosticPolicy.internal().texts(exclusions);
+        excluded = PublicDiagnosticPolicy.internal().texts(exclusions);
         metadata = Map.copyOf(metadata);
         if (tokenBudget <= 0) {
             throw new IllegalArgumentException("tokenBudget must be greater than zero");
@@ -50,7 +53,7 @@ public record ContextBundle(
                 redactedContent,
                 nonNull.score(),
                 nonNull.scoreComponents(),
-                com.nexus.security.PublicDiagnosticPolicy.internal().texts(nonNull.reasons()),
+                PublicDiagnosticPolicy.internal().texts(nonNull.reasons()),
                 nonNull.estimatedTokens(),
                 nonNull.truncated());
     }

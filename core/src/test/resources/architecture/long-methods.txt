@@ -1,0 +1,10 @@
+# Méthodes et constructeurs du code de production du cœur qui atteignent 80 lignes
+# (CoreMethodLengthTest, règle methodes-longues, AUD-QUA-03). Seuil du critère de sortie du sprint 7
+# de l'audit du 16/11/2026. Cette liste ne peut que décroître : un membre découpé sous 80 lignes
+# doit en être retiré, un membre long ajouté fait échouer le test. Format : type#méthode(types simples),
+# une entrée par ligne, triée.
+com.nexus.context.BudgetedContextSelector#select(List,int,boolean)
+com.nexus.context.ContextBuildMetadata#metadata(ContextRequest,List,List,NativeSources,TaskFragments,Selections,Map)
+com.nexus.context.source.skill.AiSkillsRegistryProvider#discover(SkillSourceQuery)
+com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider#analyze(Path)
+com.nexus.index.scan.ProjectScanner#scanWithDiagnostics(Path)

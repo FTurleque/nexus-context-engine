@@ -160,9 +160,9 @@ Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand
 
 ### Comportement vérifié
 
-- **[Existant vérifié]** Seuil plein : `max(120, min(800, tokenBudget / 4))` tokens ; sous ce seuil, un seul fragment couvre les lignes 1 à la dernière (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:240`).
-- **[Existant vérifié]** Au-delà, `queryRanges` ouvre une fenêtre de `n - 5` à `n + 5` (bornée au fichier) pour chaque ligne qui contient, sans tenir compte de la casse, un terme de la requête, et s'arrête à quatre fenêtres, comptées avant fusion ; `queryTerms` ignore les termes de moins de 2 caractères ; sans correspondance, un fragment couvre les lignes 1 à `min(40, nombre de lignes)` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:271`, `:291`, constantes `:45-47`).
-- **[Existant vérifié]** `mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:301`).
+- **[Existant vérifié]** Seuil plein : `max(120, min(800, tokenBudget / 4))` tokens ; sous ce seuil, un seul fragment couvre les lignes 1 à la dernière (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:242`).
+- **[Existant vérifié]** Au-delà, `queryRanges` ouvre une fenêtre de `n - 5` à `n + 5` (bornée au fichier) pour chaque ligne qui contient, sans tenir compte de la casse, un terme de la requête, et s'arrête à quatre fenêtres, comptées avant fusion ; `queryTerms` ignore les termes de moins de 2 caractères ; sans correspondance, un fragment couvre les lignes 1 à `min(40, nombre de lignes)` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:273`, `:293`, constantes `:47-49`).
+- **[Existant vérifié]** `mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:303`).
 - **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (12 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment` (`core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java`).
 
 ### Vues

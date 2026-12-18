@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class PublicDiagnosticPolicyTest {
     @TempDir Path root;
 
+    @Test
+    void causeMessageKeepsTheMessageOrFallsBackToTheSimpleClassName() {
+        assertEquals("échec", PublicDiagnosticPolicy.causeMessage(new IllegalStateException("échec")));
+        assertEquals("IllegalStateException", PublicDiagnosticPolicy.causeMessage(new IllegalStateException()));
+        assertEquals("IllegalStateException", PublicDiagnosticPolicy.causeMessage(new IllegalStateException("  ")));
+    }
+
 
 
     @Test

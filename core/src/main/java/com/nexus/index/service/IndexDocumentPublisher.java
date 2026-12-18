@@ -12,6 +12,7 @@ import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchIndexSession;
+import com.nexus.security.Closeables;
 import com.nexus.security.OversizedSecretException;
 import com.nexus.security.RedactedText;
 import com.nexus.security.SafeFileIO;
@@ -19,11 +20,13 @@ import com.nexus.security.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /** Étape interne du pipeline d’indexation. */
@@ -71,19 +74,8 @@ final class IndexDocumentPublisher {
             }
             return new IndexPublication(lexical, semantic, indexRepository.openWriteSession(projectId));
         } catch (IOException | RuntimeException failure) {
-            closeQuietly(lexical, failure);
-            if (semantic != null) {
-                closeQuietly(semantic, failure);
-            }
+            Closeables.closeSuppressing(failure, lexical, semantic);
             throw failure;
-        }
-    }
-
-    private static void closeQuietly(AutoCloseable resource, Exception failure) {
-        try {
-            resource.close();
-        } catch (Exception closeFailure) {
-            failure.addSuppressed(closeFailure);
         }
     }
 
@@ -96,14 +88,14 @@ final class IndexDocumentPublisher {
      * documents dans les writers Lucene de {@code publication}, analyses dans la mise en attente
      * SQLite. Ni les uns ni les autres ne sont visibles avant la barrière de publication.</p>
      */
-    PublishOutcome publish(IndexPublication publication, java.nio.file.Path projectRoot,
+    PublishOutcome publish(IndexPublication publication, Path projectRoot,
             List<ScannedFile> scannedFiles, Map<String, IndexedFile> existingFiles,
             boolean fullRebuild, boolean semanticFullRebuild,
             List<String> diagnostics) throws IOException {
         PendingUpdates pendingUpdates = new PendingUpdates(indexDocumentBatchFiles, indexDocumentBatchBytes);
         int updatedFiles = 0;
         boolean codeSourcesUpdated = false;
-        Set<String> excludedPaths = new java.util.TreeSet<>();
+        Set<String> excludedPaths = new TreeSet<>();
         IndexDocumentBatch documentBatch = new IndexDocumentBatch(
                 indexDocumentBatchFiles,
                 indexDocumentBatchBytes);
@@ -266,7 +258,7 @@ final class IndexDocumentPublisher {
     }
 
     private AnalysisResult analyzeScannedFile(
-            java.nio.file.Path projectRoot,
+            Path projectRoot,
             ScannedFile file,
             String content) throws IOException {
         for (LanguageAnalyzer analyzer : analyzers) {

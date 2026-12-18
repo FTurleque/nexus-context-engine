@@ -3,6 +3,7 @@ package com.nexus.context.source.skill;
 import com.nexus.paths.RepositoryPath;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -60,7 +61,7 @@ public final class SkillDiscoveryService {
                 diagnostics);
     }
 
-    private static String repositoryPath(java.nio.file.Path path) {
+    private static String repositoryPath(Path path) {
         return RepositoryPath.encode(path);
     }
 }

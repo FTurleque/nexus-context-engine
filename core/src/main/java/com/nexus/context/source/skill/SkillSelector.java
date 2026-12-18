@@ -2,6 +2,7 @@ package com.nexus.context.source.skill;
 
 import com.nexus.paths.RepositoryPath;
 
+import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -158,7 +159,7 @@ public final class SkillSelector {
                 .trim();
     }
 
-    private static String repositoryPath(java.nio.file.Path path) {
+    private static String repositoryPath(Path path) {
         return RepositoryPath.encode(path);
     }
 }
