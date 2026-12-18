@@ -17,8 +17,13 @@ public final class ProjectIndexBusyException extends IllegalStateException {
     private final UUID projectId;
 
     public ProjectIndexBusyException(UUID projectId) {
-        super("Une mutation d'index est déjà en cours pour le projet " + Objects.requireNonNull(projectId, "projectId"));
-        this.projectId = projectId;
+        this(projectId, "Une mutation d'index est déjà en cours pour le projet " + projectId);
+    }
+
+    /** Variante pour les refus dont le message interne est déjà fixé par l'appelant (par exemple l'indexation). */
+    public ProjectIndexBusyException(UUID projectId, String message) {
+        super(Objects.requireNonNull(message, "message"));
+        this.projectId = Objects.requireNonNull(projectId, "projectId");
     }
 
     public UUID projectId() {

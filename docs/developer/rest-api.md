@@ -79,7 +79,7 @@ Les endpoints mono-projet et fédérés appliquent les mêmes politiques central
 - résultats publics : maximum `ResultLimitPolicy.MAX_RESULT_LIMIT` ;
 - budget contexte : maximum `ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET` ;
 - portée fédérée : maximum **100 projets uniques** ;
-- `requestedSources` : au plus 7 entrées (le nombre de types de source) ; une entrée vide ou blanche est ignorée, la casse et les blancs de bordure aussi, une valeur inconnue est refusée (`400 bad_request`). La règle est `RequestedSourcesPolicy`, commune à REST et MCP ; la CLI n'a pas cette option (divergence déclarée).
+- `requestedSources` : au plus 7 entrées (le nombre de types de source) ; une entrée vide ou blanche est ignorée, la casse et les blancs de bordure aussi, une valeur inconnue est refusée (`400 bad_request`). Le champ est lu comme une liste : huit entrées identiques sont refusées comme sur MCP, sans déduplication préalable. Une liste réduite à des entrées vides ou blanches (`[""]`, `[" "]`) vaut « aucun filtre » ; [Existant vérifié] c'est un assouplissement par rapport à l'ancien `400 Source de contexte inconnue` de REST sur l'entrée vide. La règle est `RequestedSourcesPolicy`, commune à REST et MCP ; la CLI n'a pas cette option (divergence déclarée).
 
 Une valeur hors limite est rejetée en `400 bad_request` avant l'exécution de la recherche/construction de contexte.
 
@@ -167,7 +167,7 @@ En tests, `quarkus.management.test-port=0` laisse le système choisir un port li
 
 ## Erreurs internes et identifiant de corrélation
 
-Une erreur 500 produite par `IOExceptionMapper` (`io_error`) ou par `IllegalStateExceptionMapper` (`internal_state_error`), qui ne rend plus que cette réponse : les conflits 409 ont leurs propres mappers par type est journalisée côté serveur, exception et pile comprises, au niveau `ERROR`, et son corps JSON porte un champ `correlationId` : un UUID tiré au hasard à chaque erreur, qui ne dérive ni de la requête, ni de l'exception, ni d'un chemin.
+Une erreur 500 produite par `IOExceptionMapper` (`io_error`) ou par `IllegalStateExceptionMapper` (`internal_state_error`, qui ne rend plus que cette réponse : les conflits 409 ont leurs propres mappers par type) est journalisée côté serveur, exception et pile comprises, au niveau `ERROR`, et son corps JSON porte un champ `correlationId` : un UUID tiré au hasard à chaque erreur, qui ne dérive ni de la requête, ni de l'exception, ni d'un chemin.
 
 ```json
 {"error":"io_error","message":"Une erreur interne d'entrée/sortie s'est produite","correlationId":"3f0c8b1e-6d2a-4c57-9a41-2e7b5d0c9f11"}
@@ -404,7 +404,7 @@ Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre tes
 
 Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (spec déplacée sous `openspec/specs/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
-Deux conflits d'état ont chacun un type d'exception, sous-classe d'`IllegalStateException` au message interne inchangé : `ProjectNotReadyException` (projet non `READY`, levée par `ProjectReadiness`) et `ProjectIndexBusyException` (mutation d'index déjà en cours, levée par `ProjectIndexLockManager`). Les adaptateurs choisissent la réponse par le type, jamais par le texte du message.
+Deux conflits d'état ont chacun un type d'exception, sous-classe d'`IllegalStateException` au message interne inchangé : `ProjectNotReadyException` (projet non `READY`, levée par `ProjectReadiness`) et `ProjectIndexBusyException` (mutation d'index déjà en cours, levée par `ProjectIndexLockManager` et par `ProjectIndexingService` quand une indexation ou un import du même projet est déjà en cours dans le processus). Les adaptateurs choisissent la réponse par le type, jamais par le texte du message.
 
 ```mermaid
 sequenceDiagram
@@ -426,5 +426,3 @@ sequenceDiagram
 ```
 
 Les messages publics sont ceux de REST (« Le projet n'est pas prêt pour cette opération », « Une mutation d'index est déjà en cours pour ce projet »), sans identifiant ni état. Les deux conflits ne sont ni journalisés comme erreurs internes ni accompagnés d'un `correlationId`.
-
-- [Écart] Le refus « Une indexation est déjà en cours pour le projet » de `ProjectIndexingService` (verrou interne au service) reste une `IllegalStateException` ordinaire : 500 `internal_state_error` côté REST, `nexus_tool_error` côté MCP. Il n'est pas un conflit de `ProjectIndexLockManager` ; le typer est une suite possible.

@@ -20,7 +20,8 @@ import java.util.Objects;
  * l'environnement sont ignorées.</p>
  *
  * <p>Une seule posture vaut par processus : une fois installée, une posture différente (après
- * normalisation : espaces retirés, casse ignorée, valeur absente et blanche équivalentes) est
+ * normalisation : espaces retirés, casse ignorée ; valeur absente, blanche et {@code false}
+ * équivalentes, car elles donnent la même posture) est
  * refusée par {@link IllegalStateException}, les mêmes postures sont acceptées sans effet. Seuls les
  * tests remettent l'état à zéro, par {@link #resetForTests()}.</p>
  */
@@ -42,18 +43,38 @@ public final class SecurityPolicy {
      *         les postures installées restent en vigueur
      */
     public static void configure(Map<String, String> environment) {
+        Posture requested = requested(environment);
+        synchronized (INSTALLATION) {
+            requireCompatible(requested);
+            posture = requested;
+            installed = true;
+        }
+    }
+
+    /**
+     * Vérifie, sans rien installer, que {@link #configure(Map)} accepterait ces postures : la
+     * composition root valide ainsi toutes ses politiques avant d'en installer aucune.
+     *
+     * @throws IllegalStateException si une posture différente est déjà installée
+     */
+    public static void requireCompatible(Map<String, String> environment) {
+        requireCompatible(requested(environment));
+    }
+
+    private static Posture requested(Map<String, String> environment) {
         Objects.requireNonNull(environment, "environment");
-        Posture requested = new Posture(
+        return new Posture(
                 normalized(environment.get(STRICT_PATH_IO_ENV)),
                 normalized(environment.get(NexusPaths.REQUIRE_PRIVATE_STORAGE_ENVIRONMENT_VARIABLE)));
+    }
+
+    private static void requireCompatible(Posture requested) {
         synchronized (INSTALLATION) {
             if (installed) {
                 rejectDifference(STRICT_PATH_IO_ENV, posture.strictPathIo(), requested.strictPathIo());
                 rejectDifference(NexusPaths.REQUIRE_PRIVATE_STORAGE_ENVIRONMENT_VARIABLE,
                         posture.requirePrivateStorage(), requested.requirePrivateStorage());
             }
-            posture = requested;
-            installed = true;
         }
     }
 
@@ -65,8 +86,13 @@ public final class SecurityPolicy {
         }
     }
 
+    /** Forme canonique d'une posture : « absent », blanc et {@code false} donnent la même (nulle). */
     private static String normalized(String value) {
-        return value == null || value.isBlank() ? null : value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String canonical = value.trim().toLowerCase(java.util.Locale.ROOT);
+        return "false".equals(canonical) ? null : canonical;
     }
 
     private static void rejectDifference(String variable, String installedValue, String requestedValue) {

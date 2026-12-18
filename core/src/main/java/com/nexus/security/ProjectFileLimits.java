@@ -46,6 +46,21 @@ public final class ProjectFileLimits {
      *         la borne installée reste en vigueur
      */
     public static void configure(long maxFileSizeBytes) {
+        synchronized (INSTALLATION) {
+            requireCompatible(maxFileSizeBytes);
+            configuredMaxFileSizeBytes = maxFileSizeBytes;
+            installed = true;
+        }
+    }
+
+    /**
+     * Vérifie, sans rien installer, que {@link #configure(long)} accepterait cette borne : la
+     * composition root valide ainsi toutes ses politiques avant d'en installer aucune.
+     *
+     * @throws IllegalArgumentException si la borne est hors de 1 à {@value #MAX_CONFIGURABLE_FILE_SIZE_BYTES}
+     * @throws IllegalStateException si une borne différente est déjà installée
+     */
+    public static void requireCompatible(long maxFileSizeBytes) {
         if (maxFileSizeBytes <= 0 || maxFileSizeBytes > MAX_CONFIGURABLE_FILE_SIZE_BYTES) {
             throw new IllegalArgumentException(
                     MAX_FILE_SIZE_ENVIRONMENT_VARIABLE + " doit être compris entre 1 et "
@@ -57,8 +72,6 @@ public final class ProjectFileLimits {
                         MAX_FILE_SIZE_ENVIRONMENT_VARIABLE + " est déjà installé pour ce processus avec une autre"
                                 + " valeur : une seule borne de taille vaut par processus");
             }
-            configuredMaxFileSizeBytes = maxFileSizeBytes;
-            installed = true;
         }
     }
 

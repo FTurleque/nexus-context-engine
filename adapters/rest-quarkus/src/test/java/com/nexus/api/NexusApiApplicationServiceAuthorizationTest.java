@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,9 +58,9 @@ class NexusApiApplicationServiceAuthorizationTest {
             assertDenied(() -> service.inspect(denied.id()));
             assertDenied(() -> service.search(denied.id(), "query", 1, false));
             assertDenied(() -> service.searchAcrossProjects(List.of(denied.id()), "query", 1, false));
-            assertDenied(() -> service.context(denied.id(), "query", 100, Set.of(), Map.of(), false));
+            assertDenied(() -> service.context(denied.id(), "query", 100, List.of(), Map.of(), false));
             assertDenied(() -> service.contextAcrossProjects(
-                    List.of(denied.id()), "query", 100, Set.of(), Map.of(), false));
+                    List.of(denied.id()), "query", 100, List.of(), Map.of(), false));
         } finally {
             restoreProperty(NexusRestProjectRootPolicy.ROOTS_PROPERTY, previousRoots);
             meterRegistry.close();

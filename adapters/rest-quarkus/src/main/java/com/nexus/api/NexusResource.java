@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 @Path("/api/v1/projects")
@@ -116,7 +115,7 @@ public class NexusResource {
                 ? DEFAULT_TOKEN_BUDGET
                 : ContextBudgetPolicy.validate(request.tokenBudget());
         boolean explain = forceExplain != null ? forceExplain : Boolean.TRUE.equals(request.explain());
-        Set<String> requestedSources = request.requestedSources() == null ? Set.of() : request.requestedSources();
+        List<String> requestedSources = request.requestedSources() == null ? List.of() : request.requestedSources();
         Map<String, String> constraints = request.constraints() == null ? Map.of() : request.constraints();
         return ApiMapper.context(service.context(
                 projectId,

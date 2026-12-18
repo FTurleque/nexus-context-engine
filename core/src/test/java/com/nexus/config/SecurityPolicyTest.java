@@ -76,6 +76,25 @@ class SecurityPolicyTest {
     }
 
     @Test
+    void anAbsentAndAnExplicitFalseAreTheSamePosture() {
+        SecurityPolicy.configure(Map.of());
+
+        assertDoesNotThrow(() -> SecurityPolicy.configure(Map.of(STRICT, "false")));
+        assertDoesNotThrow(() -> SecurityPolicy.configure(Map.of(STRICT, " FALSE ")));
+        assertDoesNotThrow(() -> SecurityPolicy.configure(Map.of()));
+        assertFalse(SecurityPolicy.requireStrictPathIo());
+    }
+
+    @Test
+    void anExplicitFalseThenTrueIsStillADifferentPosture() {
+        SecurityPolicy.configure(Map.of(STRICT, "false"));
+
+        assertThrows(IllegalStateException.class, () -> SecurityPolicy.configure(Map.of(STRICT, "true")));
+        assertThrows(IllegalStateException.class, () -> SecurityPolicy.requireCompatible(Map.of(STRICT, "true")));
+        assertDoesNotThrow(() -> SecurityPolicy.requireCompatible(Map.of()));
+    }
+
+    @Test
     void anInvalidValueIsStillRefusedAtReadingTime() {
         SecurityPolicy.configure(Map.of(STRICT, "maybe"));
 

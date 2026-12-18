@@ -1,5 +1,6 @@
 package com.nexus.index;
 
+import com.nexus.index.lock.ProjectIndexBusyException;
 import com.nexus.index.lock.ProjectIndexLockManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -54,10 +55,12 @@ class ProjectIndexingServiceMinosImportTest {
 
             UUID projectId = fixture.project().id();
             String payload = payload(fixture.project());
-            IllegalStateException importRefusal = assertThrows(IllegalStateException.class,
+            ProjectIndexBusyException importRefusal = assertThrows(ProjectIndexBusyException.class,
                     () -> fixture.service().importExternalCodeIntelligence(projectId, payload));
-            IllegalStateException indexRefusal = assertThrows(IllegalStateException.class,
+            ProjectIndexBusyException indexRefusal = assertThrows(ProjectIndexBusyException.class,
                     () -> fixture.service().index(projectId));
+            assertEquals(projectId, importRefusal.projectId());
+            assertEquals(projectId, indexRefusal.projectId());
 
             assertTrue(importRefusal.getMessage().contains("Une indexation est déjà en cours"),
                     importRefusal.getMessage());
@@ -84,10 +87,12 @@ class ProjectIndexingServiceMinosImportTest {
 
         ProjectIndexLockManager secondOwner = ProjectIndexLockManager.fileBacked(fixture.paths());
         try (ProjectIndexLockManager.LockHandle ignored = secondOwner.acquire(projectId)) {
-            IllegalStateException importRefusal = assertThrows(IllegalStateException.class,
+            ProjectIndexBusyException importRefusal = assertThrows(ProjectIndexBusyException.class,
                     () -> fixture.service().importExternalCodeIntelligence(projectId, payload));
-            IllegalStateException indexRefusal = assertThrows(IllegalStateException.class,
+            ProjectIndexBusyException indexRefusal = assertThrows(ProjectIndexBusyException.class,
                     () -> fixture.service().index(projectId));
+            assertEquals(projectId, importRefusal.projectId());
+            assertEquals(projectId, indexRefusal.projectId());
 
             assertTrue(importRefusal.getMessage().contains("mutation d'index"), importRefusal.getMessage());
             assertEquals(indexRefusal.getMessage(), importRefusal.getMessage());

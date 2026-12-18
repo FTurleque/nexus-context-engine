@@ -10,6 +10,7 @@ import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.LanguageAnalyzer;
+import com.nexus.index.lock.ProjectIndexBusyException;
 import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SemanticIndexing;
@@ -148,7 +149,7 @@ public final class ProjectIndexingService {
         LockSlot lockSlot = retainProjectLock(projectId);
         if (!lockSlot.lock.tryLock()) {
             releaseProjectLock(projectId, lockSlot);
-            throw new IllegalStateException(CONCURRENT_INDEXING_MESSAGE + projectId);
+            throw new ProjectIndexBusyException(projectId, CONCURRENT_INDEXING_MESSAGE + projectId);
         }
         try (ProjectIndexLockManager.LockHandle ignored = projectIndexLockManager.acquire(projectId)) {
             ProjectDescriptor project = projectRepository.findById(projectId)
@@ -180,7 +181,7 @@ public final class ProjectIndexingService {
         LockSlot lockSlot = retainProjectLock(projectId);
         if (!lockSlot.lock.tryLock()) {
             releaseProjectLock(projectId, lockSlot);
-            throw new IllegalStateException(CONCURRENT_INDEXING_MESSAGE + projectId);
+            throw new ProjectIndexBusyException(projectId, CONCURRENT_INDEXING_MESSAGE + projectId);
         }
         try (ProjectIndexLockManager.LockHandle ignored = projectIndexLockManager.acquire(projectId)) {
             return indexLocked(projectId, explicitRebuild, includeCodeIntelligenceProviders);

@@ -66,13 +66,13 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.security` | 90 % | 85 % |
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 87 % | 78 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 82 % | 67 % |
-| core | `PACKAGE` | `com.nexus.context` | 91 % | 78 % |
+| core | `PACKAGE` | `com.nexus.context` | 91 % | 79 % |
 | core | `PACKAGE` | `com.nexus.cli` | 74 % | 55 % |
 | core | `PACKAGE` | `com.nexus.application` | 85 % | 61 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 80 % | 60 % |
-| REST | `PACKAGE` | `com.nexus.api` | 88 % | 75 % |
+| REST | `PACKAGE` | `com.nexus.api` | 90 % | 76 % |
 | core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
 | core | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 74 % | 68 % |
@@ -99,25 +99,25 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean install`, tous les `jacoco.csv` lus). **Mesure partielle** : aucun relevé Linux n'existe pour ce commit. Les colonnes Linux reprennent le relevé Linux de l'artefact `nexus-ci-evidence` du commit `f8a27f89` pour les cibles dont le code et les dénominateurs n'ont pas changé depuis (`com.nexus.index.jdt`, `com.nexus.index.minos`, `com.nexus.index.scip`, `assistant-clients`), et la valeur Windows pour toutes les autres, faute de mieux. Les cibles recopiées sont : `core` `BUNDLE`, `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, les trois règles `CLASS` du core, et tout `rest-quarkus` et `mcp-java`. Le relevé Linux de ce commit remplace ces cellules dès que le job `Linux reactor Maven build` a produit l'artefact `nexus-ci-evidence-<sha>` ; le contrôle `coverage_floors.py --platform linux` du job signale alors toute cellule éloignée de plus de 3 points. La ligne `com.nexus.security` fait exception : elle est remesurée avec la politique `secret-redaction-v12` (PR 428), Linux dans l'artefact `nexus-ci-evidence-624f4e8d` (dénominateurs 1 032 lignes et 977 branches) et Windows sur `./mvnw -B -ntp clean install` après la fusion de `main` (1 040 lignes et 997 branches) ; les deux colonnes sont donc à des dénominateurs légèrement différents, que le relevé Linux du commit de fusion aligne.
+Mesures du reactor complet au commit `132c826a` (tête de la PR 432, run NEXUS CI 50310204663) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-132c826a…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-132c826a…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un commit antérieur. Le contrôle `coverage_floors.py --platform linux` du job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
-| `core` | `BUNDLE` | — | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 955 / 1 032 (92,54 %) | 855 / 977 (87,51 %) | 974 / 1 040 (93,65 %) | 869 / 997 (87,16 %) |
+| `core` | `BUNDLE` | — | 10 366 / 11 752 (88,21 %) | 4 053 / 5 379 (75,35 %) | 10 373 / 11 752 (88,27 %) | 4 043 / 5 379 (75,16 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 990 / 1 070 (92,52 %) | 883 / 1 011 (87,34 %) | 1 001 / 1 070 (93,55 %) | 880 / 1 011 (87,04 %) |
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) |
-| `core` | `PACKAGE` | `com.nexus.search.lucene` | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) |
-| `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) | 290 / 378 (76,72 %) | 99 / 171 (57,89 %) |
-| `core` | `PACKAGE` | `com.nexus.application` | 317 / 363 (87,33 %) | 66 / 104 (63,46 %) | 317 / 363 (87,33 %) | 66 / 104 (63,46 %) |
+| `core` | `PACKAGE` | `com.nexus.search.lucene` | 398 / 471 (84,50 %) | 103 / 149 (69,13 %) | 398 / 471 (84,50 %) | 103 / 149 (69,13 %) |
+| `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 291 / 380 (76,58 %) | 99 / 171 (57,89 %) | 291 / 380 (76,58 %) | 99 / 171 (57,89 %) |
+| `core` | `PACKAGE` | `com.nexus.application` | 315 / 361 (87,26 %) | 64 / 102 (62,75 %) | 315 / 361 (87,26 %) | 64 / 102 (62,75 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 387 / 468 (82,69 %) | 167 / 261 (63,98 %) | 386 / 468 (82,48 %) | 164 / 261 (62,84 %) |
 | `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |
 | `core` | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) |
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) |
-| `rest-quarkus` | `BUNDLE` | — | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
-| `rest-quarkus` | `PACKAGE` | `com.nexus.api` | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
+| `rest-quarkus` | `BUNDLE` | — | 486 / 525 (92,57 %) | 217 / 275 (78,91 %) | 486 / 525 (92,57 %) | 217 / 275 (78,91 %) |
+| `rest-quarkus` | `PACKAGE` | `com.nexus.api` | 486 / 525 (92,57 %) | 217 / 275 (78,91 %) | 486 / 525 (92,57 %) | 217 / 275 (78,91 %) |
 | `rest-quarkus` | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 72 / 79 (91,14 %) | 6 / 8 (75,00 %) | 72 / 79 (91,14 %) | 6 / 8 (75,00 %) |
 | `rest-quarkus` | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) |
 | `mcp-java` | `BUNDLE` | — | 314 / 342 (91,81 %) | 96 / 117 (82,05 %) | 314 / 342 (91,81 %) | 96 / 117 (82,05 %) |
@@ -207,7 +207,7 @@ Cette section décrit les planchers JaCoCo bloquants par classe et par paquet cr
 ### Écarts et limites
 
 - **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : la preuve ci-dessus est une exécution locale unique, consignée dans la section « Preuves » de la tâche 6.2.
-- **[Limite]** Mesure partielle : la table « Mesure de référence » mêle une mesure Windows au commit `fa0913ef` et des cellules Linux non remesurées (voir sa note). Les planchers relevés dans ce commit (`BUNDLE` du core, de REST et de MCP, `com.nexus.security`, `com.nexus.api`) et ceux des cinq paquets ajoutés sont calculés sur la seule mesure Windows ; le job Linux de la PR les revérifie.
+- **[Existant vérifié]** Au commit `132c826a`, la table « Mesure de référence » porte des mesures réelles pour les deux plates-formes (artefacts `nexus-ci-evidence` et `nexus-windows-coverage` du run NEXUS CI 50310204663). Les planchers relevés par la PR 432 suivent la règle d'écart sur la plus basse des deux mesures : `BUNDLE` du core 86 % lignes et 73 % branches (mesures 88,21 % et 75,16 %), `com.nexus.context` 79 % de branches (81,21 %), `BUNDLE` et `com.nexus.api` de REST 90 % lignes et 76 % branches (92,57 % et 78,91 %).
 - **[Limite]** Sous Linux, `com.nexus.index.minos` dépasse de plus de 3 points sa mesure de référence, prise sous Windows : le plancher commun aux deux builds y laisse une marge plus large, que seul le contrôle de la mesure du build contre la colonne Linux borne.
 
 ## OpenSpec adapter-contract-tests

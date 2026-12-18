@@ -64,6 +64,19 @@ class NexusMcpErrorSanitizationTest {
     }
 
     @Test
+    void theIntraProcessIndexingRefusalHasTheSameCodeAndPublicMessage() {
+        UUID projectId = UUID.randomUUID();
+        // Message interne du refus d'indexation concurrente de ProjectIndexingService : il ne sort jamais.
+        Exception refusal = new ProjectIndexBusyException(
+                projectId, "Une indexation est déjà en cours pour le projet " + projectId);
+
+        assertEquals("project_index_busy", NexusMcpTools.errorCode(refusal));
+        String message = NexusMcpTools.safeMessage(refusal);
+        assertEquals("Une mutation d'index est déjà en cours pour ce projet", message);
+        assertFalse(message.contains(projectId.toString()));
+    }
+
+    @Test
     void otherStateErrorsKeepTheGenericCodeWhateverTheirText() {
         Exception imitation = new IllegalStateException(
                 "Une mutation d'index est déjà en cours pour le projet " + UUID.randomUUID());

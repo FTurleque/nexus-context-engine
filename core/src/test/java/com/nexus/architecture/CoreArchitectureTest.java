@@ -307,10 +307,18 @@ class CoreArchitectureTest {
                     }
                 }
                 """);
+        writeSource("com/nexus/api/MethodReference.java", """
+                package com.nexus.api;
+
+                class MethodReference {
+                    Runnable reset = com.nexus.config.SecurityPolicy::resetForTests;
+                }
+                """);
 
         assertEquals(List.of(
-                        "[reset-for-tests-production] com/nexus/api/Adapter.java : appel à resetForTests()",
-                        "[reset-for-tests-production] com/nexus/application/Composer.java : appel à resetForTests()"),
+                        "[reset-for-tests-production] com/nexus/api/Adapter.java : référence à resetForTests",
+                        "[reset-for-tests-production] com/nexus/api/MethodReference.java : référence à resetForTests",
+                        "[reset-for-tests-production] com/nexus/application/Composer.java : référence à resetForTests"),
                 CoreArchitectureRules.resetForTestsInProduction(List.of(fixture)));
     }
 

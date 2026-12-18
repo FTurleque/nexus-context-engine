@@ -6,6 +6,7 @@ import com.nexus.config.SecurityPolicy;
 import com.nexus.context.ContextMaterializationLimits;
 import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.scan.ProjectScanLimits;
 import com.nexus.project.FederationDeadlinePolicy;
 import com.nexus.security.ProjectFileLimits;
@@ -77,8 +78,17 @@ public record NexusConfiguration(
         return LogLevelConfiguration.apply(NexusApplicationFactory.processEnvironment());
     }
 
-    /** Installe les parts de configuration qui valent pour tout le processus. */
+    /**
+     * Installe les parts de configuration qui valent pour tout le processus : la borne de taille de
+     * fichier, la posture de sécurité et la limite de concurrence d'indexation. Les trois sont
+     * vérifiées avant toute installation ; si l'une diffère de celle déjà installée, rien n'est
+     * modifié et l'{@link IllegalStateException} nomme la variable (la limite d'indexation est donc
+     * refusée à la composition, avant le premier permis).
+     */
     void installProcessPolicies() {
+        ProjectFileLimits.requireCompatible(maxFileSizeBytes);
+        SecurityPolicy.requireCompatible(securityPosture);
+        ProjectIndexLockManager.requireCompatibleCapacity(maxConcurrentIndexing);
         ProjectFileLimits.configure(maxFileSizeBytes);
         SecurityPolicy.configure(securityPosture);
     }

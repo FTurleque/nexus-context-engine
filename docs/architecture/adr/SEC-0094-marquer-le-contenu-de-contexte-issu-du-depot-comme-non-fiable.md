@@ -34,6 +34,7 @@ Question : que doit faire NEXUS pour que le consommateur sache qu'un élément s
 - Le marquage est uniforme : tout élément servi aujourd'hui vient du dépôt, y compris les éléments de type `INSTRUCTION` et `SKILL`, quels que soient leur nom de fichier, leur profondeur ou leur priorité de sélection. Une valeur de confiance supérieure ne pourra être introduite que par un ADR qui complète celui-ci.
 - Le contenu servi n'est ni filtré ni modifié par ce marquage ; la redaction des secrets et le confinement des chemins restent ceux des ADR existants.
 - Les descriptions des outils MCP de contexte rappellent que le contenu servi est une donnée à évaluer.
+- Le périmètre du marquage est `build_context`, `explain_context` et leurs variantes fédérées. Les extraits de `search_code` et `search_across_projects` (`RankedResult.excerpt`), les signatures de `find_symbol` et les usages de `find_usages` ne portent ni `origin` ni `trust` : leur schéma de sortie ne change pas. Ils viennent du même dépôt et se traitent comme non fiables ; les descriptions des outils MCP de recherche le rappellent, et `SECURITY.md` et `docs/developer/current-limitations.md` le disent.
 - Le modèle de menace (acteur, vecteurs, amplification, bornes existantes, limites restantes, conduite attendue de l'agent) est documenté dans `SECURITY.md` et `docs/developer/current-limitations.md` ; un contrat de documentation vérifie la présence de la section.
 
 Cette décision ne décide pas de la désactivation par projet des sources `INSTRUCTION` et `SKILL`, ni d'une exclusion des répertoires `vendor` ou `third_party` : ces réserves restent ouvertes.
@@ -71,6 +72,7 @@ Cette décision ne décide pas de la désactivation par projet des sources `INST
 |---|---|---|
 | Un consommateur ignore `trust` et suit une instruction du dépôt | Élevé | Modèle de menace publié, description des outils, conduite attendue documentée |
 | Un futur élément non issu du dépôt reçoit `untrusted` par défaut | Faible | Toute autre valeur exige un ADR qui complète celui-ci |
+| Un consommateur prend un extrait de recherche, non marqué, pour un contenu fiable | Moyen | Périmètre du marquage explicite (`SECURITY.md`), avertissement dans les descriptions de `search_code` et `search_across_projects` ; marquer ces sorties exigerait un changement de schéma et reste ouvert |
 | Absence de désactivation par projet des sources d'instructions | Moyen | Réserve consignée (AUD-SEC-06), non décidée ici |
 
 ## Compliance and Enforcement

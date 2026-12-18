@@ -38,6 +38,24 @@ final class IndexingCapacityGate {
         return shared(configuredLimit).acquire();
     }
 
+    /**
+     * Vérifie, sans créer le budget ni consommer de permis, que {@code configuredLimit} est valable
+     * pour ce processus : dans la plage autorisée et identique à la limite déjà installée.
+     *
+     * @throws IllegalArgumentException si la limite est hors de 1 à {@value #MAX_CONFIGURED_CONCURRENT_INDEXING}
+     * @throws IllegalStateException si le budget existe déjà avec une autre limite
+     */
+    static void requireCompatible(int configuredLimit) {
+        if (configuredLimit <= 0 || configuredLimit > MAX_CONFIGURED_CONCURRENT_INDEXING) {
+            throw new IllegalArgumentException(
+                    "maxConcurrentIndexing doit être compris entre 1 et " + MAX_CONFIGURED_CONCURRENT_INDEXING);
+        }
+        IndexingCapacityGate current = shared;
+        if (current != null) {
+            current.requireSameLimit(configuredLimit);
+        }
+    }
+
     /** Supprime le budget du processus. Réservé aux tests : aucun code de production ne l'appelle. */
     static void resetForTests() {
         synchronized (IndexingCapacityGate.class) {
@@ -62,12 +80,16 @@ final class IndexingCapacityGate {
                 current = shared;
             }
         }
-        if (current.limit != configuredLimit) {
+        current.requireSameLimit(configuredLimit);
+        return current;
+    }
+
+    private void requireSameLimit(int configuredLimit) {
+        if (limit != configuredLimit) {
             throw new IllegalStateException(
                     MAX_CONCURRENT_INDEXING_ENVIRONMENT_VARIABLE + " est déjà installé pour ce processus avec une"
                             + " autre limite : une seule limite de concurrence d'indexation vaut par processus");
         }
-        return current;
     }
 
     /** Résout {@value #MAX_CONCURRENT_INDEXING_ENVIRONMENT_VARIABLE} depuis l'environnement fourni. */

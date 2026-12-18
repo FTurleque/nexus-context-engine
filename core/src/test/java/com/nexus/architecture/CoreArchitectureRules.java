@@ -176,11 +176,12 @@ final class CoreArchitectureRules {
                 file -> file.className().equals(COMPOSITION_ROOT), edge -> false);
     }
     private static final Pattern RESET_FOR_TESTS_DECLARATION = Pattern.compile("\\bvoid\\s+resetForTests\\s*\\(");
-    private static final Pattern RESET_FOR_TESTS_CALL = Pattern.compile("\\bresetForTests\\s*\\(");
+    private static final Pattern RESET_FOR_TESTS_CALL = Pattern.compile("\\bresetForTests\\b");
 
     /**
      * Remise à zéro des états de processus (capacité {@code process-wide-configuration}) : aucune
-     * source de production, du cœur ou d'un adaptateur, n'appelle {@code resetForTests()}. La
+     * source de production, du cœur ou d'un adaptateur, ne référence {@code resetForTests} : appel,
+     * référence de méthode ({@code SecurityPolicy::resetForTests}) ou toute autre forme. La
      * déclaration de la méthode, les commentaires et les chaînes ne comptent pas. Chaque violation
      * nomme le fichier, relatif à sa racine.
      */
@@ -198,7 +199,7 @@ final class CoreArchitectureRules {
                     String withoutDeclarations = RESET_FOR_TESTS_DECLARATION.matcher(code).replaceAll(" ");
                     if (RESET_FOR_TESTS_CALL.matcher(withoutDeclarations).find()) {
                         violations.add("[" + RESET_FOR_TESTS_IN_PRODUCTION + "] "
-                                + root.relativize(source).toString().replace('\\', '/') + " : appel à resetForTests()");
+                                + root.relativize(source).toString().replace('\\', '/') + " : référence à resetForTests");
                     }
                 }
             } catch (IOException exception) {

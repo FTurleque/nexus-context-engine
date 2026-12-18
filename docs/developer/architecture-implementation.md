@@ -511,6 +511,10 @@ Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` ; elle durci
 
 Trois états sont valables par processus : la borne de taille de fichier (`ProjectFileLimits`, `NEXUS_MAX_FILE_SIZE_BYTES`), la posture de sécurité (`SecurityPolicy`, deux variables dont `NEXUS_REQUIRE_STRICT_PATH_IO`) et la limite de concurrence d'indexation (`IndexingCapacityGate`, `NEXUS_MAX_CONCURRENT_INDEXING`). Installer une seconde fois la même valeur est sans effet ; installer une valeur différente échoue en `IllegalStateException` française nommant la variable, sans consommer de permis ni ouvrir la seconde `NexusApplication`. La comparaison et l'installation se font sous verrou.
 
+`NexusConfiguration.installProcessPolicies()` vérifie d'abord les trois valeurs (`ProjectFileLimits.requireCompatible`, `SecurityPolicy.requireCompatible`, `ProjectIndexLockManager.requireCompatibleCapacity`), sans consommer de permis ni rien installer, puis installe : un refus laisse donc les trois états intacts, et la limite d'indexation différente est refusée à la composition, avant le premier permis. Le délai entre la vérification et l'installation n'est pas verrouillé : deux compositions simultanées avec des valeurs différentes restent départagées par l'installation, qui compare sous verrou.
+
+La posture de sécurité se compare sur les valeurs résolues : variable absente, blanche ou égale à `false` (casse et espaces ignorés) donnent la même posture ; `true` et `false` diffèrent.
+
 ```mermaid
 stateDiagram-v2
     [*] --> NonInstalle
@@ -520,7 +524,7 @@ stateDiagram-v2
     Installe --> NonInstalle: resetForTests(), tests seulement
 ```
 
-`resetForTests()` remet un état à zéro pour les tests qui composent plusieurs configurations ; `CoreArchitectureTest#resetForTestsIsNeverCalledByProductionCode` interdit tout appel depuis `core/src/main/java` et `adapters/*/src/main/java`, avec une fixture négative.
+`resetForTests()` remet un état à zéro pour les tests qui composent plusieurs configurations ; `CoreArchitectureTest#resetForTestsIsNeverCalledByProductionCode` interdit toute référence à `resetForTests` (appel ou référence de méthode `X::resetForTests`) depuis `core/src/main/java` et `adapters/*/src/main/java`, avec des fixtures négatives.
 
 - [Écart] Le test d'architecture des adaptateurs n'existe pas : la règle unique de `CoreArchitectureTest` parcourt aussi `adapters/*/src/main/java`.
 - [Écart] `IndexingCapacityGate.resetForTests()` est de visibilité paquet : les tests d'autres paquets passent par `ProjectIndexLockManagers.resetCapacity()` (fixture de test).

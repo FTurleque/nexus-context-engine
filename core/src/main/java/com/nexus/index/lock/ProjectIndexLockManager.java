@@ -72,6 +72,17 @@ public final class ProjectIndexLockManager {
         return new ProjectIndexLockManager(Objects.requireNonNull(paths, "paths"), maxConcurrentIndexing);
     }
 
+    /**
+     * Vérifie, sans consommer de permis, qu'une limite d'indexation concurrente est valable pour ce
+     * processus (plage 1 à 16, identique à la limite déjà installée). La composition root l'appelle
+     * avant d'installer ses politiques de processus.
+     *
+     * @throws IllegalStateException si le budget du processus existe déjà avec une autre limite
+     */
+    public static void requireCompatibleCapacity(int maxConcurrentIndexing) {
+        IndexingCapacityGate.requireCompatible(maxConcurrentIndexing);
+    }
+
     /** Résout {@code NEXUS_MAX_CONCURRENT_INDEXING} depuis l'environnement fourni par la composition root. */
     public static int maxConcurrentIndexing(Map<String, String> environment) {
         return IndexingCapacityGate.configuredLimit(environment);

@@ -16,7 +16,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -111,7 +110,7 @@ public class NexusApiApplicationService {
             UUID projectId,
             String query,
             int tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProject(projectId);
@@ -130,7 +129,7 @@ public class NexusApiApplicationService {
             List<UUID> projectIds,
             String query,
             int tokenBudget,
-            Set<String> requestedSources,
+            List<String> requestedSources,
             Map<String, String> constraints,
             boolean explain) {
         requireAllowedProjects(projectIds);

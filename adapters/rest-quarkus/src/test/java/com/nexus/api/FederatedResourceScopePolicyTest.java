@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,7 +24,7 @@ class FederatedResourceScopePolicyTest {
 
         FederatedSearchRequest searchRequest = new FederatedSearchRequest(ids, "query", 10, false);
         FederatedContextRequest contextRequest = new FederatedContextRequest(
-                ids, "task", 1_000, Set.of(), Map.of(), false);
+                ids, "task", 1_000, List.of(), Map.of(), false);
         IllegalArgumentException search = assertThrows(
                 IllegalArgumentException.class, () -> resource.search(searchRequest));
         IllegalArgumentException context = assertThrows(
@@ -43,7 +42,7 @@ class FederatedResourceScopePolicyTest {
 
         FederatedSearchRequest searchRequest = new FederatedSearchRequest(ids, oversized, 10, false);
         FederatedContextRequest contextRequest = new FederatedContextRequest(
-                ids, oversized, 1_000, Set.of(), Map.of(), false);
+                ids, oversized, 1_000, List.of(), Map.of(), false);
         IllegalArgumentException search = assertThrows(
                 IllegalArgumentException.class, () -> resource.search(searchRequest));
         IllegalArgumentException context = assertThrows(

@@ -71,20 +71,20 @@ class NexusApiApplicationServiceRequestedSourcesTest {
 
     @Test
     void anEmptyEntryIsIgnoredAndTheOtherValuesAreKept() {
-        Set<CandidateType> types = contextTypes(Set.of("", "FILE"));
+        Set<CandidateType> types = contextTypes(List.of("", "FILE"));
         assertFalse(types.isEmpty());
         assertEquals(Set.of(CandidateType.FILE), types);
     }
 
     @Test
     void onlyEmptyEntriesMeanNoFilterLikeAnAbsentField() {
-        assertEquals(contextSignature(Set.of()), contextSignature(Set.of("", "  ")));
-        assertEquals(contextSignature(null), contextSignature(Set.of("", "  ")));
+        assertEquals(contextSignature(List.of()), contextSignature(List.of("", "  ")));
+        assertEquals(contextSignature(null), contextSignature(List.of("", "  ")));
     }
 
     @Test
     void caseAndBlanksAreIgnored() {
-        Set<CandidateType> types = contextTypes(Set.of(" instruction ", "Skill"));
+        Set<CandidateType> types = contextTypes(List.of(" instruction ", "Skill"));
         assertTrue(Set.of(CandidateType.INSTRUCTION, CandidateType.SKILL).containsAll(types), types::toString);
         assertTrue(types.contains(CandidateType.INSTRUCTION));
     }
@@ -92,7 +92,7 @@ class NexusApiApplicationServiceRequestedSourcesTest {
     @Test
     void anUnknownValueIsRefusedAsAnInvalidRequest() {
         UUID projectId = project.id();
-        Set<String> unknown = Set.of("binary");
+        List<String> unknown = List.of("binary");
         Map<String, String> noConstraints = Map.of();
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> service.context(projectId, QUERY, 500, unknown, noConstraints, false));
@@ -101,9 +101,9 @@ class NexusApiApplicationServiceRequestedSourcesTest {
 
     @Test
     void moreEntriesThanSourceTypesAreRefusedBeforeConversion() {
-        Set<String> tooMany = java.util.stream.IntStream.rangeClosed(0, CandidateType.values().length)
+        List<String> tooMany = java.util.stream.IntStream.rangeClosed(0, CandidateType.values().length)
                 .mapToObj(index -> "unknown" + index)
-                .collect(Collectors.toSet());
+                .toList();
         assertEquals(CandidateType.values().length + 1, tooMany.size());
         UUID projectId = project.id();
         List<UUID> both = List.of(projectId, second.id());
@@ -116,25 +116,38 @@ class NexusApiApplicationServiceRequestedSourcesTest {
     }
 
     @Test
+    void identicalEntriesAreCountedLikeOnMcpInsteadOfBeingDeduplicatedBeforeTheBound() {
+        List<String> repeated = java.util.Collections.nCopies(CandidateType.values().length + 1, "FILE");
+        UUID projectId = project.id();
+        List<UUID> both = List.of(projectId, second.id());
+        Map<String, String> noConstraints = Map.of();
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> service.context(projectId, QUERY, 500, repeated, noConstraints, false));
+        assertTrue(refused.getMessage().startsWith("requestedSources doit contenir au plus"), refused::getMessage);
+        assertThrows(IllegalArgumentException.class, () -> service.contextAcrossProjects(
+                both, QUERY, 500, repeated, noConstraints, false));
+    }
+
+    @Test
     void theFederatedContextUsesTheSameRule() {
         var operation = service.contextAcrossProjects(
-                List.of(project.id(), second.id()), QUERY, 500, Set.of("", "FILE"), Map.of(), false);
+                List.of(project.id(), second.id()), QUERY, 500, List.of("", "FILE"), Map.of(), false);
         Set<CandidateType> types = operation.bundle().items().stream()
                 .map(federated -> federated.item().type()).collect(Collectors.toSet());
         assertEquals(Set.of(CandidateType.FILE), types);
         List<UUID> only = List.of(project.id());
-        Set<String> unknown = Set.of("binary");
+        List<String> unknown = List.of("binary");
         Map<String, String> noConstraints = Map.of();
         assertThrows(IllegalArgumentException.class, () -> service.contextAcrossProjects(
                 only, QUERY, 500, unknown, noConstraints, false));
     }
 
-    private Set<CandidateType> contextTypes(Set<String> sources) {
+    private Set<CandidateType> contextTypes(List<String> sources) {
         return service.context(project.id(), QUERY, 500, sources, Map.of(), false)
                 .bundle().items().stream().map(ContextItem::type).collect(Collectors.toSet());
     }
 
-    private List<String> contextSignature(Set<String> sources) {
+    private List<String> contextSignature(List<String> sources) {
         return service.context(project.id(), QUERY, 500, sources, Map.of(), false)
                 .bundle().items().stream().map(item -> item.type() + ":" + item.path()).toList();
     }
