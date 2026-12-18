@@ -99,7 +99,7 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures du reactor complet au commit `132c826a` (tête de la PR 432, run NEXUS CI 50310204663) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-132c826a…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-132c826a…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un commit antérieur. Le contrôle `coverage_floors.py --platform linux` du job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures du reactor complet au commit `132c826a` (tête de la PR 432, run NEXUS CI 50310204663) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-132c826a…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-132c826a…` du job `Windows gate`. Exception : la ligne `com.nexus.application` est remesurée après la fusion de `main` (PR 431, S4) sur un `./mvnw -B -ntp clean install` Windows de la branche fusionnée ; ses colonnes Linux reprennent provisoirement cette valeur Windows, jusqu'à la lecture de l'artefact Linux du commit de fusion. Pour les autres lignes, aucune cellule n'est recopiée d'une autre plate-forme ni d'un commit antérieur. Le contrôle `coverage_floors.py --platform linux` du job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
@@ -109,7 +109,7 @@ Mesures du reactor complet au commit `132c826a` (tête de la PR 432, run NEXUS C
 | `core` | `PACKAGE` | `com.nexus.search.lucene` | 398 / 471 (84,50 %) | 103 / 149 (69,13 %) | 398 / 471 (84,50 %) | 103 / 149 (69,13 %) |
 | `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) |
 | `core` | `PACKAGE` | `com.nexus.cli` | 291 / 380 (76,58 %) | 99 / 171 (57,89 %) | 291 / 380 (76,58 %) | 99 / 171 (57,89 %) |
-| `core` | `PACKAGE` | `com.nexus.application` | 315 / 361 (87,26 %) | 64 / 102 (62,75 %) | 315 / 361 (87,26 %) | 64 / 102 (62,75 %) |
+| `core` | `PACKAGE` | `com.nexus.application` | 329 / 364 (90,38 %) | 69 / 102 (67,65 %) | 329 / 364 (90,38 %) | 69 / 102 (67,65 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) | 568 / 812 (69,95 %) | 208 / 375 (55,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 387 / 468 (82,69 %) | 167 / 261 (63,98 %) | 386 / 468 (82,48 %) | 164 / 261 (62,84 %) |
