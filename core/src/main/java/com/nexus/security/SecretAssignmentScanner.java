@@ -237,12 +237,17 @@ final class SecretAssignmentScanner {
             next = Math.max(cursor + 1, afterKey);
             int value = valueStart(cursor, quoted, begin, end);
             if (value < 0) return -1;
-            if (blankOverflow) {
+            if (blankOverflow && !emptyValueAt(value)) {
                 // Une forme reconnue séparée de sa clé par plus de MAX_BLANKS blancs : refuser le contenu
                 // plutôt que laisser la valeur en clair.
                 throw new OversizedSecretException();
             }
             return acceptValue(quoted, begin, value);
+        }
+
+        /** Vrai quand la valeur est vide : fin du texte, fin de ligne ou commentaire {@code #} (blancs de fin de ligne). */
+        private boolean emptyValueAt(int value) {
+            return value >= text.length() || newline(text.charAt(value)) || text.charAt(value) == '#';
         }
 
         /** Vrai quand {@code cursor} peut commencer une clé : quote ou caractère de clé, hors milieu d'identifiant. */
@@ -581,12 +586,6 @@ final class SecretAssignmentScanner {
                 // Une apostrophe doublée reste dans une chaîne YAML entre apostrophes.
                 requireWithinLimit(end + 2 - start);
                 end += 2;
-            } else if (opensNestedLiteral(text, start, end)) {
-                // Une quote qui suit « = » ou « : » ouvre une valeur citée : elle ne ferme pas la chaîne
-                // englobante et ses virgules, « # » et « ; » ne terminent pas le scalaire.
-                end = afterNestedLiteral(text, end);
-                requireWithinLimit(end - start);
-                escaped = false;
             } else if (endsScalar(text, start, end, enclosing, escaped)) {
                 return end;
             } else {
@@ -596,31 +595,6 @@ final class SecretAssignmentScanner {
             }
         }
         return end;
-    }
-
-    /**
-     * Vrai quand la quote en {@code index} ouvre une valeur citée à l'intérieur d'un scalaire : elle suit
-     * {@code =} (qui n'est pas la seconde d'un {@code ==}) ou {@code :}, éventuellement après des blancs,
-     * et soit ces blancs la séparent du séparateur, soit la même quote se retrouve plus loin sur la ligne.
-     * Une quote collée à son séparateur et sans pendant sur la ligne ferme une chaîne ({@code abc=="}).
-     */
-    private static boolean opensNestedLiteral(String text, int start, int index) {
-        char quote = text.charAt(index);
-        if (!Scan.isQuote(quote) || index <= start) return false;
-        int before = index - 1;
-        while (before > start && horizontal(text.charAt(before))) before--;
-        char separator = text.charAt(before);
-        boolean separated = (separator == '=' && !(before > start && text.charAt(before - 1) == '='))
-                || separator == ':';
-        if (!separated || before < start) return false;
-        if (before < index - 1) return true;
-        return quotedEnd(text, index, quote) < text.length() && text.charAt(quotedEnd(text, index, quote)) == quote;
-    }
-
-    /** Fin d'un littéral cité qui s'ouvre en {@code index}, guillemet fermant compris quand la ligne le contient. */
-    private static int afterNestedLiteral(String text, int index) {
-        int end = quotedEnd(text, index, text.charAt(index));
-        return end < text.length() && text.charAt(end) == text.charAt(index) ? end + 1 : end;
     }
 
     private static boolean isDoubledApostrophe(String text, int index, char enclosing, boolean escaped) {

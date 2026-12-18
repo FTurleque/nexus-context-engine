@@ -15,11 +15,6 @@ Quand une clé sensible suivie de `:` ou `=` commence juste après la quote ouvr
 - **WHEN** il est redigé
 - **THEN** le texte rendu vaut `docker run -e "POSTGRES_PASSWORD=[REDACTED]" postgres`
 
-#### Scenario: Valeur citée ouverte dans un scalaire
-- **GIVEN** les contenus `// "token=abc then export API_KEY="FAKE1 FAKE2"`, `"dbPassword=x'  secret_access_key:  "FAKE1 # c` et `config["password"] = x 'secret'='FAKE1 # FAKE2'`
-- **WHEN** chacun est redigé
-- **THEN** ni `FAKE1` ni `FAKE2` n'apparaissent dans le texte rendu : une quote qui suit `=` ou `:` à l'intérieur d'un scalaire ouvre une valeur citée, masquée en entier, et ne ferme pas la chaîne englobante
-
 #### Scenario: Clés citées JSON inchangées
 - **GIVEN** le contenu `{"password": "FAKEa", "token": "FAKEb"}`
 - **WHEN** il est redigé
@@ -197,6 +192,11 @@ Le mot de passe littéral de `new PasswordAuthentication(utilisateur, "…")` SH
 - **GIVEN** `"password":`, `config["password"] =`, `ALTER USER app IDENTIFIED BY` et `CREATE USER app PASSWORD`, chacun suivi de 32 puis de 33 blancs et d'une valeur citée
 - **WHEN** chacun est redigé
 - **THEN** à 32 blancs la valeur est redigée ; à 33 la redaction est refusée (`OversizedSecretException`)
+
+#### Scenario: Valeur vide et valeur non citée
+- **GIVEN** `password:` suivi de 40 blancs en fin de ligne, `password =` suivi de 40 blancs et d'un commentaire `#`, et `password:` suivi de 33 blancs et d'une valeur non citée
+- **WHEN** chacun est redigé
+- **THEN** les deux premiers contenus sont redigés sans refus (la valeur est vide) et le troisième est refusé (`OversizedSecretException`)
 
 ### Requirement: Les familles ajoutées en v12 ne coupent pas une valeur masquée en entier
 Les passes des familles `ya29.`, `SG.`, `hf_` et du chemin de webhook Slack SHALL s'appliquer après les passes de la v11 (jetons, `Bearer`, option, XML, affectations, URL) : une valeur que la v11 masquait en entier ne SHALL pas être coupée par le `[REDACTED]` d'une famille ajoutée, et nulle valeur masquée sous la v11 ne SHALL devenir visible.

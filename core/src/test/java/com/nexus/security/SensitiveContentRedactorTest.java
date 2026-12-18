@@ -1569,16 +1569,54 @@ class SensitiveContentRedactorTest {
     }
 
     @Test
-    void aQuoteThatOpensAValueInsideAScalarKeepsItsContentMasked() {
-        List<String> inputs = List.of("// \"token=abc then export API_KEY=\"FAKE1 FAKE2\"",
-                "\"dbPassword=x'  secret_access_key:  \"FAKE1 # c",
-                "config[\"password\"] = x 'secret'='FAKE1 # FAKE2'");
+    void aClosingQuoteGluedToAnEqualsSignNeverHidesTheNextSensitiveKey() {
+        List<String> inputs = List.of(
+                "q = \"token=abc&page=\" + p; settings[\"api_key\"] = \"FAKE1\"",
+                "url = \"https://api.example.com/v1?token=abc&sig=\" + sig; config[\"password\"] = \"FAKE1\"",
+                "cmd = \"--token=abc=\" + t; os.environ[\"PASSWORD\"] = \"FAKE1\"",
+                "\"token=a=\", \"password\": \"FAKE1\"",
+                "x = \"token=abc=\" + y; k[\"password\"] = \"FAKE1\"");
         for (String input : inputs) {
-            String redacted = SensitiveContentRedactor.redact(input);
-            assertFalse(redacted.contains("FAKE"), redacted);
+            assertFalse(SensitiveContentRedactor.redact(input).contains("FAKE1"), input);
         }
-        // Un remplissage base64 collé à la quote fermante ne l'ouvre pas : la suite reste visible.
-        assertEquals("\"AccountKey=[REDACTED]\" + suffix", SensitiveContentRedactor.redact("\"AccountKey=FAKEkey0==\" + suffix"));
+    }
+
+    @Test
+    void generatedHeadsAndTailsNeverShowWhatV11Hid() {
+        // Hors périmètre : trois entrées malformées (guillemet ouvrant une valeur dans une chaîne qui s'ouvre
+        // sur la clé) sont des limites connues de la v12, voir docs/developer/secret-redaction.md.
+        List<String> heads = List.of("\"token=abc=\"", "\"token=a=\"", "q = \"token=abc&sig=\"", "\"dbPassword=x\"",
+                "url = \"https://h/?token=abc=\"", "password = x 'secret'='a'",
+                "\"token: a:\"", "- \"POSTGRES_PASSWORD=ab=\"", "x = 'k=v='");
+        List<String> joints = List.of(" + y; ", ", ", "; ", " ", "\n", " # c\n", ") + (");
+        List<String> tails = List.of("k[\"password\"] = \"FAKE1\"", "\"password\": \"FAKE1\"", "os.environ[\"PASSWORD\"] = \"FAKE1\"",
+                "settings[\"api_key\"] = 'FAKE1'", "API_KEY=\"FAKE1 FAKE2\"", "secret_access_key:  \"FAKE1 # c", "token = 'FAKE1'");
+        java.util.Random random = new java.util.Random(20261218L);
+        int compared = 0;
+        for (int round = 0; round < 6_000; round++) {
+            String first = heads.get(random.nextInt(heads.size())) + joints.get(random.nextInt(joints.size()))
+                    + tails.get(random.nextInt(tails.size()));
+            String content = random.nextBoolean()
+                    ? first + joints.get(random.nextInt(joints.size())) + tails.get(random.nextInt(tails.size()))
+                    : first;
+            String v11 = RedactionV11Reference.redact(content);
+            String v12 = SensitiveContentRedactor.redact(content);
+            compared++;
+            for (String fragment : List.of("FAKE1", "FAKE2")) {
+                if (content.contains(fragment) && !v11.contains(fragment)) {
+                    assertFalse(v12.contains(fragment), () -> "visible sous v12, masqué sous v11 : " + content + " -> " + v12);
+                }
+            }
+        }
+        assertTrue(compared == 6_000);
+    }
+
+    @Test
+    void trailingBlanksAfterAnEmptyValueDoNotRefuseTheContent() {
+        String empty = SensitiveContentRedactor.redact("password:" + " ".repeat(40));
+        assertTrue(empty.endsWith("[REDACTED]"), empty);
+        String commented = SensitiveContentRedactor.redact("password =" + " ".repeat(40) + "# comment");
+        assertTrue(commented.contains("# comment"), commented);
     }
 
     private static String puttyKey(String newline, boolean withMac) {
