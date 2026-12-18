@@ -222,7 +222,37 @@ try {
         if ($text -notmatch 'openjdk version "21\.0\.4"') { throw "texte inattendu : $text" }
         if ((Get-JavaMajorVersion -VersionText $text) -ne 21) { throw 'version majeure inattendue' }
         $failingJava = Write-FakeJava -Directory (Join-Path $workRoot 'java-ko') -ExitCode 3
-        if ($null -ne (Get-JavaVersionText -JavaExecutable $failingJava)) { throw 'attendu $null pour un code de sortie non nul' }
+        $exitCode = 0
+        if ($null -ne (Get-JavaVersionText -JavaExecutable $failingJava -ExitCode ([ref]$exitCode))) { throw 'attendu $null pour un code de sortie non nul' }
+        if ($exitCode -ne 3) { throw "code de sortie attendu 3, obtenu $exitCode" }
+    }
+
+    Invoke-TestCase 'Measure-Quality : reponse sans cle results, echec explicite qui nomme la cle' {
+        $fakeJar = Join-Path $workRoot 'fake-cli.jar'
+        Set-Content -LiteralPath $fakeJar -Value 'x'
+        $queries = @([pscustomobject]@{ Query = 'q'; Relevant = @('a.md') })
+        $fakeDirectory = Join-Path $workRoot 'java-json'
+        New-Item -ItemType Directory -Force -Path $fakeDirectory | Out-Null
+        if ($isWindowsHost) {
+            $lines = @('@echo off', 'echo {"command":"search"}', 'exit /b 0')
+            [System.IO.File]::WriteAllText((Join-Path $fakeDirectory 'java.cmd'), (($lines -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
+        }
+        else {
+            $lines = @('#!/bin/sh', 'echo ''{"command":"search"}''', 'exit 0')
+            $file = Join-Path $fakeDirectory 'java'
+            [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
+            & chmod +x $file
+        }
+        $previousPath = $env:PATH
+        try {
+            $env:PATH = $fakeDirectory + [System.IO.Path]::PathSeparator + $previousPath
+            Assert-Throws -MessagePattern "cle 'results'" -Body {
+                Measure-Quality -CliJar $fakeJar -ProjectName 'p' -Queries $queries -TopK 3
+            }
+        }
+        finally {
+            $env:PATH = $previousPath
+        }
     }
 
     Invoke-TestCase 'Remove-NexusBuildOutput : chemin absent et dossier supprimable' {

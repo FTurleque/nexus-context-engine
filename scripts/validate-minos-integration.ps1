@@ -26,18 +26,20 @@ if (-not (Test-Path $nexusJava -PathType Leaf)) {
     throw "JAVA_HOME does not contain java.exe: $nexusJava"
 }
 
-$nexusJavaVersion = Get-JavaVersionText -JavaExecutable $nexusJava
+$nexusJavaExitCode = 0
+$nexusJavaVersion = Get-JavaVersionText -JavaExecutable $nexusJava -ExitCode ([ref]$nexusJavaExitCode)
 if ($null -eq $nexusJavaVersion) {
-    throw "Java version probe failed: $nexusJava"
+    throw "Java version probe failed with exit code ${nexusJavaExitCode}: $nexusJava"
 }
 $nexusJavaMajor = Get-JavaMajorVersion -VersionText $nexusJavaVersion
 if ($null -eq $nexusJavaMajor -or $nexusJavaMajor -lt 21) {
     throw "NEXUS replay requires JAVA_HOME on Java 21 or newer. Detected: $nexusJavaVersion"
 }
 
-$java24Version = Get-JavaVersionText -JavaExecutable $java24
+$java24ExitCode = 0
+$java24Version = Get-JavaVersionText -JavaExecutable $java24 -ExitCode ([ref]$java24ExitCode)
 if ($null -eq $java24Version) {
-    throw "Java version probe failed: $java24"
+    throw "Java version probe failed with exit code ${java24ExitCode}: $java24"
 }
 if ($java24Version -notmatch 'version "24(?:\.|\")') {
     throw "The -Java24 executable must be Java 24. Detected: $java24Version"

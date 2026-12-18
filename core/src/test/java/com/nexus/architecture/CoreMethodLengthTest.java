@@ -33,6 +33,9 @@ class CoreMethodLengthTest {
 
     static final int MAX_LINES = 80;
 
+    /** Taille de la baseline au sprint 7 : elle ne peut que décroître, jamais croître. */
+    static final int MAX_BASELINE_SIZE = 5;
+
     private static final Path CORE_SOURCES = Path.of("core", "src", "main", "java");
     private static final String LONG_METHOD_BASELINE = "/architecture/long-methods.txt";
     private static final String RULE = "methodes-longues";
@@ -65,6 +68,21 @@ class CoreMethodLengthTest {
             assertTrue(baseline.stream().noneMatch(entry -> entry.startsWith(member)),
                     () -> member + " ne doit pas figurer dans la baseline");
         }
+    }
+
+    @Test
+    void baselineNeverGrowsBeyondItsSprintSevenSize() throws IOException {
+        List<String> violations = baselineGrowthViolations(baselineLines().size());
+        assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
+    }
+
+    @Test
+    void aBaselineLargerThanTheSprintSevenOneFailsAndNamesItsSize() {
+        assertEquals(List.of("[" + RULE + "] la baseline compte " + (MAX_BASELINE_SIZE + 1) + " entrées, plus que "
+                        + MAX_BASELINE_SIZE + " : elle ne peut que décroître"),
+                baselineGrowthViolations(MAX_BASELINE_SIZE + 1));
+        assertTrue(baselineGrowthViolations(MAX_BASELINE_SIZE).isEmpty());
+        assertTrue(baselineGrowthViolations(0).isEmpty());
     }
 
     @Test
@@ -159,6 +177,14 @@ class CoreMethodLengthTest {
             }
         }
         return violations;
+    }
+
+    static List<String> baselineGrowthViolations(int baselineSize) {
+        if (baselineSize <= MAX_BASELINE_SIZE) {
+            return List.of();
+        }
+        return List.of("[" + RULE + "] la baseline compte " + baselineSize + " entrées, plus que "
+                + MAX_BASELINE_SIZE + " : elle ne peut que décroître");
     }
 
     private static String classWithMethodOf(int lines) {

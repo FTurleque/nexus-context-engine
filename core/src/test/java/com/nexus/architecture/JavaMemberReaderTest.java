@@ -126,13 +126,18 @@ class JavaMemberReaderTest {
                     void four() {
                         throw new IllegalStateException("throws");
                     }
+
+                    void five() throws @Deprecated Exception, @Deprecated java.io.IOException {
+                        four();
+                    }
                 }
                 """;
         assertEquals(Map.of(
                 "demo.Sample#one()", 2,
                 "demo.Sample#two(int)", 4,
                 "demo.Sample#three(List)", 3,
-                "demo.Sample#four()", 3), lengths(source));
+                "demo.Sample#four()", 3,
+                "demo.Sample#five()", 3), lengths(source));
     }
 
     @Test

@@ -261,12 +261,17 @@ final class JavaMemberReader {
         for (int index = from; index < header.length(); index++) {
             char current = header.charAt(index);
             boolean allowed = isAsciiWordCharacter(current) || isRegexWhitespace(current)
-                    || current == '.' || current == ',' || current == '<' || current == '>' || current == '?';
+                    || isThrowsListPunctuation(current);
             if (!allowed) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Ponctuation d'une liste de types levés : qualification, séparateur, génériques, jokers et annotations. */
+    private static boolean isThrowsListPunctuation(char value) {
+        return value == '.' || value == ',' || value == '<' || value == '>' || value == '?' || value == '@';
     }
 
     private static boolean isAsciiWordCharacter(char value) {
@@ -275,7 +280,7 @@ final class JavaMemberReader {
     }
 
     private static boolean isRegexWhitespace(char value) {
-        return value == ' ' || value == '\t' || value == '\n' || value == '\u000B' || value == '\f' || value == '\r';
+        return " \t\n\u000B\f\r".indexOf(value) >= 0;
     }
 
 }

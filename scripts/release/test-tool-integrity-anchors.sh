@@ -232,12 +232,15 @@ tr -d '\r' < "$INTEGRITY" | grep -E '^(docker-desktop\.version|docker-desktop\.b
 find_copied_prerequisite_hash() {
   # $1 = directory to scan, $2 = integrity file; prints the files that repeat a pinned hash.
   for hash in $(tr -d '\r' < "$2" | grep -E "$INSTALLER_PREREQ_KEYS" | cut -d= -f2); do
-    printf '%s\n' "$hash" | grep -Eq '^[0-9a-f]{64}$'
+    printf '%s\n' "$hash" | grep -Eq '^[0-9a-f]{64}$' || return 1
     grep -rlF "$hash" "$1" || true
   done
 }
 for scanned in "$ROOT/scripts" "$ROOT/packaging"; do
-  copied="$(find_copied_prerequisite_hash "$scanned" "$INTEGRITY")"
+  copied="$(find_copied_prerequisite_hash "$scanned" "$INTEGRITY")" || {
+    echo 'a pinned installer prerequisite SHA-256 in config/tool-integrity.properties is not 64 lowercase hexadecimal characters' >&2
+    exit 1
+  }
   if [ -n "$copied" ]; then
     printf 'Installer prerequisite SHA-256 copied outside config/tool-integrity.properties: %s\n' "$copied" >&2
     exit 1
@@ -255,6 +258,13 @@ HASH_TO_COPY="$(tr -d '\r' < "$INTEGRITY" | grep -E '^docker-desktop\.[0-9]+\.wi
 printf '$expected = "%s"\n' "$HASH_TO_COPY" > "$TMP/copied-scripts/copied.ps1"
 if [ "$(find_copied_prerequisite_hash "$TMP/copied-scripts" "$INTEGRITY")" != "$TMP/copied-scripts/copied.ps1" ]; then
   echo 'a pinned prerequisite SHA-256 copied into a script was not named by the check' >&2
+  exit 1
+fi
+
+# Negative fixture: a malformed pinned hash makes the scan fail instead of being skipped.
+sed 's/^\(docker-desktop\.[0-9]*\.windows\.sha256\)=.*/\1=not-a-sha256/' "$INTEGRITY" > "$TMP/malformed-integrity.properties"
+if find_copied_prerequisite_hash "$TMP/copied-scripts" "$TMP/malformed-integrity.properties" >/dev/null 2>&1; then
+  echo 'a malformed pinned prerequisite SHA-256 was not rejected by the scan' >&2
   exit 1
 fi
 

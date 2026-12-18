@@ -176,6 +176,9 @@ function Measure-Quality {
 
     foreach ($query in $Queries) {
         $search = Invoke-NexusJson -CliJar $CliJar -Arguments @("search", $ProjectName, $query.Query, "--limit", "20", "--json")
+        if ($null -eq $search -or $null -eq $search.PSObject.Properties['results']) {
+            throw "Measure-Quality : la reponse de recherche de '$ProjectName' ne porte pas la cle 'results' (requete : $($query.Query))"
+        }
         $rankedPaths = @(
             $search.results |
                 ForEach-Object { ([string]$_.path).Replace('\', '/') } |
@@ -208,9 +211,13 @@ function Measure-Quality {
 function Get-JavaVersionText {
     <#
     .SYNOPSIS
-    Retourne le texte de `java -version` (stderr puis stdout), ou $null si l'executable echoue.
+    Retourne le texte de `java -version` (stderr puis stdout), ou $null si l'executable echoue ;
+    -ExitCode recoit alors le code de sortie du processus.
     #>
-    param([Parameter(Mandatory = $true)][string]$JavaExecutable)
+    param(
+        [Parameter(Mandatory = $true)][string]$JavaExecutable,
+        [ref]$ExitCode
+    )
 
     $processStartInfo = New-Object System.Diagnostics.ProcessStartInfo
     $processStartInfo.FileName = $JavaExecutable
@@ -221,17 +228,23 @@ function Get-JavaVersionText {
     $processStartInfo.CreateNoWindow = $true
 
     $process = New-Object System.Diagnostics.Process
-    $process.StartInfo = $processStartInfo
-    [void]$process.Start()
-    $stdout = $process.StandardOutput.ReadToEnd()
-    $stderr = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
+    try {
+        $process.StartInfo = $processStartInfo
+        [void]$process.Start()
+        $stdout = $process.StandardOutput.ReadToEnd()
+        $stderr = $process.StandardError.ReadToEnd()
+        $process.WaitForExit()
 
-    if ($process.ExitCode -ne 0) {
-        return $null
+        if ($process.ExitCode -ne 0) {
+            if ($null -ne $ExitCode) { $ExitCode.Value = $process.ExitCode }
+            return $null
+        }
+
+        return (($stderr + [Environment]::NewLine + $stdout).Trim())
     }
-
-    return (($stderr + [Environment]::NewLine + $stdout).Trim())
+    finally {
+        $process.Dispose()
+    }
 }
 
 function Get-JavaMajorVersion {

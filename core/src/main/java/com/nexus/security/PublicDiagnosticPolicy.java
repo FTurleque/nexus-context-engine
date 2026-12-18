@@ -47,7 +47,9 @@ public final class PublicDiagnosticPolicy {
     /**
      * Message d'une exception pour un diagnostic interne : son message, ou le nom simple de sa
      * classe quand il est nul ou blanc. Ne filtre rien : la valeur ne doit atteindre une sortie
-     * publique qu'après {@link #text(String)} ou une projection publique.
+     * publique qu'après {@link #text(String)} ou une projection publique. Le CLI local est un canal
+     * interne (l'utilisateur lit sa propre machine) : il l'affiche sans filtre, comme avant ; REST et
+     * MCP passent par leurs messages publics, jamais par cette valeur brute.
      */
     public static String causeMessage(Throwable cause) {
         String message = cause.getMessage();
