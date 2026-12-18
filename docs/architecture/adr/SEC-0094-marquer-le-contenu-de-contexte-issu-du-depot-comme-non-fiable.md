@@ -7,7 +7,7 @@ rules: false
 
 # Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer
 
-- **Statut** : Proposed
+- **Statut** : Accepted
 - **Date** : 2026-12-18
 - **Origine** : audit du 16/11/2026 (AUD-SEC-06), changement OpenSpec `audit-1116-s6-contrats-adaptateurs-contexte` (capacité `context-content-provenance`)
 - **Complète** : [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md), [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)

@@ -7,7 +7,7 @@ rules: false
 
 # Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée
 
-- **Statut** : Proposed
+- **Statut** : Accepted
 - **Date** : 2026-12-17
 - **Origine** : audit du 2026-11-16, sprint S5 (`AUD-ARC-12`, `AUD-ARC-01`, `AUD-ARC-02`, `AUD-ARC-04`) ; changement OpenSpec `audit-1116-s5-frontieres-coeur-api-index`
 - **Complète** : [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)
