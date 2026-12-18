@@ -43,11 +43,10 @@ class RealSemanticSearchBenchmarkTest {
         Path snapshotRoot = snapshotRoot();
         assertTrue(Files.isDirectory(snapshotRoot), "Le snapshot NEXUS doit exister : " + snapshotRoot);
         RealSemanticBenchmarkCorpus.Kind corpus = RealSemanticBenchmarkCorpus.Kind.fromSystemProperties();
-        Path corpusRoot = corpus == RealSemanticBenchmarkCorpus.Kind.PR
-                ? RealSemanticBenchmarkCorpus.materializePrCorpus(
-                        snapshotRoot,
-                        temporaryDirectory.resolve("corpus-pr"))
-                : snapshotRoot;
+        Path corpusRoot = RealSemanticBenchmarkCorpus.materialize(
+                corpus,
+                snapshotRoot,
+                temporaryDirectory.resolve("corpus-" + corpus.id()));
 
         OllamaSettings ollama = OllamaSettings.fromSystemProperties();
         OllamaEmbeddingProvider provider = ollama.provider();

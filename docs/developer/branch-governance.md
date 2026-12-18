@@ -109,7 +109,7 @@ Les workflows versionnés qualifient aussi chaque push sur `main`, ce qui couvre
 - `NEXUS CI`, `CodeQL` et `OSV-Scanner` écoutent directement les pushes `main` ;
 - `Docker Distribution` écoute les pushes `main` sur ses chemins ;
 - Scale Benchmark, Scanner Corpus Benchmark et Windows Installer disposent de callers `Main Push ...` (`main-push-*.yml`) qui réutilisent les workflows qualifiants via `workflow_call` avec les mêmes périmètres de fichiers ;
-- la qualification sémantique réelle exécute le corpus `full` sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md)).
+- la qualification sémantique réelle exécute le corpus `full` (le dépôt sans documents datés, archives d'ADR ni tests) sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), complété par [BE-0091](../architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md)).
 
 Ces qualifications interviennent **après** l'arrivée du commit sur `main`. Elles ne remplacent pas le ruleset GitHub exigeant une pull request et les checks applicables avant merge.
 
