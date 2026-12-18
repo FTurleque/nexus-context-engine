@@ -22,11 +22,20 @@ Preuves locales : Windows 10, JDK Temurin/Microsoft 21.0.12, Maven par `./mvnw`,
 
 ## 4. Validation
 
-- [ ] 4.1 `./mvnw -B -ntp clean install`, `bash .claude/scripts/contracts.sh`, `archgate check`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, plafond du corpus sémantique `full`, `openspec validate rest-suite-independante-de-l-ordre --strict` ; vérifier : résultats consignés dans « Preuves de validation » ci-dessous, puis CI exact-head de la PR.
+- [x] 4.1 `./mvnw -B -ntp clean install`, `bash .claude/scripts/contracts.sh`, `archgate check`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, plafond du corpus sémantique `full`, `openspec validate rest-suite-independante-de-l-ordre --strict` ; vérifier : résultats consignés dans « Preuves de validation » ci-dessous, la CI exact-head de la PR est lue à part (section « Preuves de validation »).
 
 ## Preuves de validation
 
-À remplir avec les résultats réels (4.1).
+Locales, Windows, commit `fbcdeeae` (code et documentation ; seul ce fichier change ensuite) :
+
+- `./mvnw -B -ntp clean install` : `BUILD SUCCESS` ; core 1 512 tests (26 ignorés, `@Disabled` d'origine), REST 123, MCP 66, assistant-clients 24, 0 échec.
+- `python scripts/release/coverage_floors.py --platform windows` : `PASS (windows build)` (aucun plancher modifié).
+- `bash .claude/scripts/contracts.sh` : quatre scripts `PASS`.
+- `archgate check` : 43/43.
+- `pwsh -NoProfile -File scripts/self-smoke.ps1` : `SELF-SMOKE SUCCESS` (13/13).
+- Plafond du corpus sémantique `full` (2 900 000 caractères) : `RealSemanticBenchmarkCorpusTest` (12 tests, dont `repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget`) vert sur une copie LF des fichiers suivis (`git archive HEAD`, hors dépôt) et dans le build complet sur la copie de travail CRLF.
+- `openspec validate rest-suite-independante-de-l-ordre --strict` : valide.
+- CI exact-head de la PR : voir la description de la PR.
 
 ## Workflow follow-up
 
