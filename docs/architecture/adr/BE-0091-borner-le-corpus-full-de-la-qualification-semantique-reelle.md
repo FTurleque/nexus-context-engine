@@ -53,7 +53,7 @@ La question : comment garder une qualification `full` qui termine sans modifier 
 
 ### Positives
 
-- Le run `full` retrouve la charge d'octobre à 8 % près (environ 660 000 tokens avec les spécifications OpenSpec, environ 2 h 28 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090.
+- Le run `full` retrouve la charge d'octobre à 8 % près (environ 646 000 tokens mesurés avec les spécifications OpenSpec, environ 2 h 25 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090.
 - Une croissance trop forte du texte embarqué échoue sur la PR qui l'apporte, pas après trois heures sur `main`.
 
 ### Négatives
