@@ -39,8 +39,12 @@ class RealSemanticRetrievalDiagnosticTest {
 
     @Test
     void diagnoseRawKnnVersusWeightedHybridRankingOnHermeticNexusSnapshot() throws Exception {
-        Path corpusRoot = corpusRoot();
-        assertTrue(Files.isDirectory(corpusRoot), "Le snapshot NEXUS doit exister : " + corpusRoot);
+        Path snapshotRoot = snapshotRoot();
+        assertTrue(Files.isDirectory(snapshotRoot), "Le snapshot NEXUS doit exister : " + snapshotRoot);
+        Path corpusRoot = RealSemanticBenchmarkCorpus.materialize(
+                RealSemanticBenchmarkCorpus.Kind.FULL,
+                snapshotRoot,
+                temporaryDirectory.resolve("corpus-full"));
 
         OllamaSettings ollama = OllamaSettings.fromSystemProperties();
         OllamaEmbeddingProvider provider = ollama.provider();
@@ -294,7 +298,7 @@ class RealSemanticRetrievalDiagnosticTest {
                                 "docs/developer/context-building.md")));
     }
 
-    private static Path corpusRoot() {
+    private static Path snapshotRoot() {
         String configured = System.getProperty("nexus.semantic.realBenchmark.root");
         if (configured == null || configured.isBlank()) {
             throw new IllegalArgumentException("nexus.semantic.realBenchmark.root doit pointer vers le snapshot NEXUS");

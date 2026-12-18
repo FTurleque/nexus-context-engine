@@ -71,7 +71,8 @@ class RealSemanticBenchmarkCorpusTest {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/project/history/hors-corpus.md");
 
-        Path corpus = RealSemanticBenchmarkCorpus.materializePrCorpus(root, temporaryDirectory.resolve("corpus"));
+        Path corpus = RealSemanticBenchmarkCorpus.materialize(
+                RealSemanticBenchmarkCorpus.Kind.PR, root, temporaryDirectory.resolve("corpus"));
 
         assertTrue(Files.isRegularFile(corpus.resolve("docs/developer/mcp.md")));
         assertEquals("contenu docs/developer/mcp.md", Files.readString(corpus.resolve("docs/developer/mcp.md")));
@@ -86,7 +87,7 @@ class RealSemanticBenchmarkCorpusTest {
 
         IllegalStateException rejected = assertThrows(
                 IllegalStateException.class,
-                () -> RealSemanticBenchmarkCorpus.materializePrCorpus(root, target));
+                () -> RealSemanticBenchmarkCorpus.materialize(RealSemanticBenchmarkCorpus.Kind.PR, root, target));
         assertTrue(rejected.getMessage().contains("docs/developer/mcp.md"));
     }
 
@@ -116,6 +117,133 @@ class RealSemanticBenchmarkCorpusTest {
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
     }
 
+    @Test
+    void fullCorpusDropsDatedDocumentsTestsBuildOutputsAndUnsupportedFilesOnly() throws IOException {
+        Path root = fixtureWithEveryRelevantPath();
+        write(root, "docs/architecture/adr/GEN-0099-en-vigueur.md");
+        write(root, "docs/architecture/adr/archive/GEN-0001-remplace.md");
+        write(root, "docs/project/governance/STATUS.md");
+        write(root, "docs/project/audits/2026-11-16/findings.md");
+        write(root, "docs/project/history/releve.md");
+        write(root, "openspec/changes/archive/2026-11-16-sprint/design.md");
+        write(root, "openspec/changes/en-cours/proposal.md");
+        write(root, "openspec/specs/semantic-search-qualification/spec.md");
+        write(root, "core/src/test/java/com/nexus/search/SearchServiceTest.java");
+        write(root, "adapters/rest-quarkus/src/test/java/com/nexus/rest/RestTest.java");
+        write(root, "core/src/main/java/com/nexus/search/lucene/LuceneIndex.java");
+        write(root, "core/target/generated-sources/Genere.java");
+        write(root, "node_modules/paquet/index.js");
+        write(root, ".git/objets.md");
+        write(root, ".claude/worktrees/autre/docs/developer/intrus.md");
+        write(root, "paquet/.claude/worktrees/autre/docs/developer/intrus-profond.md");
+        write(root, "docs/developer/schema.png");
+        write(root, "config/application.yml");
+        write(root, "scripts/outil.ps1");
+        write(root, ".gitignore");
+        write(root, "docs/.nexusignore");
+
+        Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(root);
+
+        assertTrue(files.contains("docs/architecture/adr/GEN-0099-en-vigueur.md"));
+        assertTrue(files.contains("docs/project/governance/STATUS.md"));
+        assertTrue(files.contains("openspec/specs/semantic-search-qualification/spec.md"));
+        assertTrue(files.contains("core/src/main/java/com/nexus/search/lucene/LuceneIndex.java"));
+        assertTrue(files.contains(".gitignore"));
+        assertTrue(files.contains("docs/.nexusignore"));
+        assertFalse(files.contains("docs/architecture/adr/archive/GEN-0001-remplace.md"));
+        assertFalse(files.contains("docs/project/audits/2026-11-16/findings.md"));
+        assertFalse(files.contains("docs/project/history/releve.md"));
+        assertFalse(files.contains("openspec/changes/archive/2026-11-16-sprint/design.md"));
+        assertFalse(files.contains("openspec/changes/en-cours/proposal.md"));
+        assertFalse(files.contains("core/src/test/java/com/nexus/search/SearchServiceTest.java"));
+        assertFalse(files.contains("adapters/rest-quarkus/src/test/java/com/nexus/rest/RestTest.java"));
+        assertFalse(files.contains("core/target/generated-sources/Genere.java"));
+        assertFalse(files.contains("node_modules/paquet/index.js"));
+        assertFalse(files.contains(".git/objets.md"));
+        assertFalse(files.contains(".claude/worktrees/autre/docs/developer/intrus.md"));
+        assertFalse(files.contains("paquet/.claude/worktrees/autre/docs/developer/intrus-profond.md"));
+        assertFalse(files.contains("docs/developer/schema.png"));
+        assertFalse(files.contains("config/application.yml"));
+        assertFalse(files.contains("scripts/outil.ps1"));
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
+    }
+
+    @Test
+    void materializedFullCorpusCopiesSelectedFilesAndRefusesAMissingRelevantPath() throws IOException {
+        Path root = fixtureWithEveryRelevantPath();
+        write(root, "docs/project/history/hors-corpus.md");
+        write(root, "core/src/test/java/com/nexus/search/HorsCorpusTest.java");
+
+        Path corpus = RealSemanticBenchmarkCorpus.materialize(
+                RealSemanticBenchmarkCorpus.Kind.FULL, root, temporaryDirectory.resolve("corpus-full"));
+
+        assertEquals("contenu docs/developer/mcp.md", Files.readString(corpus.resolve("docs/developer/mcp.md")));
+        assertFalse(Files.exists(corpus.resolve("docs/project")));
+        assertFalse(Files.exists(corpus.resolve("core/src/test")));
+
+        Files.delete(root.resolve("docs/developer/mcp.md"));
+        Path secondTarget = temporaryDirectory.resolve("corpus-full-2");
+        IllegalStateException rejected = assertThrows(
+                IllegalStateException.class,
+                () -> RealSemanticBenchmarkCorpus.materialize(
+                        RealSemanticBenchmarkCorpus.Kind.FULL, root, secondTarget));
+        assertTrue(rejected.getMessage().contains("docs/developer/mcp.md"));
+    }
+
+    @Test
+    void embeddingCharsCapsEachSourceAtTheEmbeddingLimitAndIgnoresOtherFiles() throws IOException {
+        Path root = temporaryDirectory.resolve("budget");
+        int limit = SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS;
+        writeBytes(root, "docs/court.md", 100);
+        writeBytes(root, "docs/limite.md", limit);
+        writeBytes(root, "docs/depasse.md", limit + 1);
+        writeBytes(root, ".gitignore", 5_000);
+
+        long chars = RealSemanticBenchmarkCorpus.embeddingChars(
+                root, Set.of("docs/court.md", "docs/limite.md", "docs/depasse.md", ".gitignore"));
+
+        assertEquals(100L + limit + limit, chars);
+    }
+
+    // Lit le dépôt NEXUS lui-même : le travail du corpus full est le temps des embeddings Ollama
+    // séquentiels, qui ne se voit sinon qu'à l'annulation du run réel sur main après 180 minutes.
+    // Il compte l'arbre de travail (hors répertoires ignorés par le scanner) : un document non suivi
+    // par Git compte aussi en local, ce que la CI, sur un checkout propre, ne voit pas.
+    @Test
+    void repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget() throws IOException {
+        Path repositoryRoot = repositoryRoot();
+
+        Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(repositoryRoot);
+        long chars = RealSemanticBenchmarkCorpus.embeddingChars(repositoryRoot, files);
+
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(chars),
+                () -> RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(chars));
+    }
+
+    @Test
+    void fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore() {
+        long limit = RealSemanticBenchmarkCorpus.FULL_EMBEDDING_CHARS_BUDGET;
+
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit - 1));
+        assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit));
+        assertFalse(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(limit + 1));
+
+        String message = RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(limit + 1);
+        assertTrue(message.contains(Long.toString(limit + 1)));
+        assertTrue(message.contains(Long.toString(limit)));
+        assertTrue(message.contains("FULL_EXCLUDED_PREFIXES"));
+    }
+
+    @Test
+    void claudeWorktreesAreRecognizedAtAnyDepthOnly() {
+        assertTrue(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude/worktrees"));
+        assertTrue(RealSemanticBenchmarkCorpus.isClaudeWorktrees("paquet/.claude/worktrees"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude/worktrees-archive"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees("docs/worktrees"));
+        assertFalse(RealSemanticBenchmarkCorpus.isClaudeWorktrees(".claude"));
+    }
+
     private Path fixtureWithEveryRelevantPath() throws IOException {
         Path root = temporaryDirectory.resolve("snapshot");
         for (RealSemanticBenchmarkCorpus.QueryCase queryCase : RealSemanticBenchmarkCorpus.queries()) {
@@ -125,6 +253,12 @@ class RealSemanticBenchmarkCorpusTest {
         }
         write(root, "core/src/main/java/com/nexus/search/SearchService.java");
         return root;
+    }
+
+    private static void writeBytes(Path root, String relativePath, int size) throws IOException {
+        Path file = root.resolve(relativePath);
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[size]);
     }
 
     private static void write(Path root, String relativePath) throws IOException {
