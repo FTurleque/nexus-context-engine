@@ -1,5 +1,7 @@
 package com.nexus.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +42,17 @@ public final class ApiModels {
             Boolean explain) {
     }
 
-    public record ErrorResponse(String error, String message) {
+    /**
+     * Corps d'erreur public. {@code correlationId} n'est renseigné que pour une erreur interne
+     * journalisée côté serveur ; il est omis du JSON sinon.
+     */
+    public record ErrorResponse(
+            String error,
+            String message,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String correlationId) {
+
+        public ErrorResponse(String error, String message) {
+            this(error, message, null);
+        }
     }
 }

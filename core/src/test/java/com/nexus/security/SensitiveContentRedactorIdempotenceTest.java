@@ -11,11 +11,14 @@ import java.util.Random;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * Idempotence de la redaction : {@code redact(redact(x)) == redact(x)} sans refus à la seconde passe.
- * C'est la condition pour que les index dérivés ne redigent pas de nouveau un contenu déjà redigé
- * par l'indexation (AUD-PRF-03).
+ * Point fixe de la redaction marquée : {@code redactMarked} rend un texte que {@code redact} ne change plus et
+ * qui égale la troisième passe, soit ce que le chemin d'indexation publiait avant la session unique (éditeur,
+ * index lexical, index sémantique). La v12 n'est pas idempotente sur quelques formes ; c'est ce point fixe, et
+ * non l'idempotence de {@code redact}, qui autorise les index dérivés à ne pas redire un contenu marqué
+ * (AUD-PRF-03).
  */
 class SensitiveContentRedactorIdempotenceTest {
 
@@ -123,10 +126,29 @@ class SensitiveContentRedactorIdempotenceTest {
         return dashes + "BEGIN " + type + dashes + separator + body + separator + dashes + "END " + type + dashes;
     }
 
+    @Test
+    void markedRedactionHidesAValueThatNeedsASecondPass() {
+        // Jeton à préfixe collé devant une clé : la v12 ne masque la valeur qu'à la seconde passe.
+        String content = "h" + "f_" + "A".repeat(40) + "\"password\": FAKE1\n";
+
+        String marked = SensitiveContentRedactor.redactMarked(content).value();
+
+        assertFalse(marked.contains("FAKE1"), marked);
+        assertEquals(marked, SensitiveContentRedactor.redact(marked));
+    }
+
+    @Test
+    void markedRedactionStopsAfterTheFirstPassWhenNothingChangesAnymore() {
+        String clean = "class A { int count = 3; }\n";
+
+        assertEquals(clean, SensitiveContentRedactor.redactMarked(clean).value());
+    }
+
     private static void assertIdempotent(String content) {
-        String once = SensitiveContentRedactor.redact(content);
-        String twice = SensitiveContentRedactor.redact(once);
-        assertEquals(once, twice);
-        assertEquals(once, SensitiveContentRedactor.redact(twice));
+        String marked = SensitiveContentRedactor.redactMarked(content).value();
+        assertEquals(marked, SensitiveContentRedactor.redact(marked));
+        String thirdPass = SensitiveContentRedactor.redact(
+                SensitiveContentRedactor.redact(SensitiveContentRedactor.redact(content)));
+        assertEquals(thirdPass, marked);
     }
 }

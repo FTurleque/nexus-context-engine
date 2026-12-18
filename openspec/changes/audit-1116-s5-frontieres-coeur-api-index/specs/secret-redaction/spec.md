@@ -2,19 +2,20 @@
 
 ## ADDED Requirements
 
-### Requirement: La redaction est idempotente
-Rediger, avec la politique courante, un texte déjà redigé par cette même politique SHALL rendre ce texte à l'identique, séparateurs de lignes compris.
+### Requirement: La redaction marquée est un point fixe
+Le texte que l'indexation marque comme redigé par la politique courante SHALL être un point fixe de la redaction : rediger de nouveau ce texte le rend à l'identique, séparateurs de lignes compris, sans refus. Il SHALL égaler le résultat de trois passes successives, soit ce que le chemin d'indexation publiait avant la session unique. La politique courante n'étant pas idempotente sur quelques formes, la redaction marquée rédige jusqu'à ce point fixe, une passe suffisant quand le texte ne change plus.
 
 #### Scenario: Corpus de la sonde de redaction
 - **GIVEN** chaque cas de la sonde versionnée de redaction, en LF et en CRLF
-- **WHEN** le texte redigé est redigé une seconde fois
+- **WHEN** le contenu est redigé par la redaction marquée, puis redigé une fois de plus
 - **THEN** le second résultat est égal au premier, caractère pour caractère
+- **AND** le texte marqué égale la troisième passe de la redaction
 
 #### Scenario: Contenus générés
-- **GIVEN** des contenus générés qui mêlent blocs de clé privée, jetons et affectations de secrets
-- **WHEN** chaque texte redigé est redigé une seconde fois
+- **GIVEN** des contenus générés, à graine fixe, qui mêlent blocs de clé privée, jetons et affectations de secrets
+- **WHEN** chaque contenu est redigé par la redaction marquée, puis redigé une fois de plus
 - **THEN** le second résultat est égal au premier
-- **AND** aucune seconde redaction ne lève de refus de redaction
+- **AND** aucune redaction ne lève de refus de redaction
 
 ### Requirement: Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés
 Les sessions des index lexical et sémantique SHALL NOT repasser dans le redacteur un contenu que le pipeline d'indexation a marqué comme redigé par la politique courante, et SHALL rediger avant indexation tout contenu non marqué.

@@ -43,7 +43,9 @@ Cette section présente un index synthétique avec statut, date et relations de 
 | [DATA-0088](../adr/DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | Proposed | 2026-11-09 |
 | [GEN-0089](../adr/GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | Accepted | 2026-11-12 |
 | [BE-0090](../adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | Accepted | 2026-11-12 |
+| [BE-0091](../adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) | Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps | Proposed | 2026-12-17 |
 | [ARCH-0092](../adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) | Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée | Proposed | 2026-12-17 |
+| [ARCH-0093](../adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | Proposed | 2026-12-17 |
 | [ADR-0000](../adr/archive/0000-adopter-les-adr-madr.md) | Adopter MADR comme format et définir la gouvernance des ADR | Superseded (GEN-0057) | 2026-07-19 |
 | [ARCH-0001](../adr/archive/ARCH-0001-positionner-nexus-comme-moteur-intelligence-contexte.md) | Positionner NEXUS comme moteur d'intelligence de contexte indépendant des modèles | Superseded (ARCH-0077) | 2026-07-19 |
 | [ARCH-0003](../adr/archive/ARCH-0003-conserver-un-coeur-java-sans-framework-applicatif.md) | Conserver un cœur Java sans framework applicatif obligatoire | Superseded (ARCH-0076) | 2026-07-19 |
@@ -119,7 +121,7 @@ migrations, SHA-256, identité repository, règles d'exclusion du scan.
 
 ### Recherche, ranking et contexte
 
-BE-0071, BE-0087, BE-0072, BE-0090 — recherche de candidats et score composé, voisinage du graphe
+BE-0071, BE-0087, BE-0072, BE-0090, BE-0091 — recherche de candidats et score composé, voisinage du graphe
 d'imports projeté à la demande, ContextBundle sous budget, recherche sémantique optionnelle et sa
 qualification.
 
@@ -135,8 +137,8 @@ BE-0008, BE-0038, ARCH-0080 — JavaParser, langages additionnels, providers et 
 
 ### Surfaces d'exposition et fédération
 
-ARCH-0075, ARCH-0085, BE-0081 — adaptateurs REST, MCP et clients assistants, contrat de sortie
-publique, fédération locale bornée.
+ARCH-0075, ARCH-0085, ARCH-0093, BE-0081 — adaptateurs REST, MCP et clients assistants, contrat de sortie
+publique, journalisation des erreurs internes, fédération locale bornée.
 
 ### Confinement et chaîne de release
 

@@ -81,6 +81,16 @@ Instructions, skills et Git restent projet-locaux avant fusion.
 
 Les erreurs tools sont structurées avec `isError=true` et un payload JSON stable ; les erreurs de portée/readiness proviennent de la façade commune au lieu d'une politique MCP parallèle.
 
+Une exception autre qu'une erreur d'argument (`IllegalArgumentException`) est journalisée côté serveur, exception et pile comprises (`WARNING` pour une `IllegalStateException`, `ERROR` sinon), et le résultat d'erreur gagne la clé `correlationId`, un UUID tiré au hasard à chaque erreur :
+
+```json
+{"error":"nexus_tool_error","message":"Erreur interne NEXUS","correlationId":"3f0c8b1e-6d2a-4c57-9a41-2e7b5d0c9f11"}
+```
+
+Le repli `serialization_error` (réponse non sérialisable) porte lui aussi `correlationId`. `message` garde sa valeur publique ; le résultat ne contient ni chemin, ni pile, ni nom de classe. Une erreur d'argument (propriété inconnue, valeur invalide) n'a pas d'identifiant et n'est pas journalisée comme erreur interne.
+
+Les journaux du serveur vont sur stderr, jamais sur stdout, réservé au framing JSON-RPC. `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente) règle leur niveau au démarrage ; une valeur inconnue écrit un avertissement sur stderr et garde le niveau par défaut. Les messages SLF4J du SDK MCP et de JGit y arrivent par le fournisseur `slf4j-jdk14`. L'opérateur retrouve l'erreur en cherchant l'identifiant dans stderr du processus : voir [reproduce-and-debug.md](reproduce-and-debug.md#openspec-operational-logging).
+
 ## Build et qualification
 
 ```powershell

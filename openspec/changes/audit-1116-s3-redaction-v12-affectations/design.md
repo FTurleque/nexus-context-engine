@@ -26,7 +26,7 @@
 - `secret-redaction › Les clés AccountKey et SharedAccessKey sont sensibles`, `› Les jetons hf_, SG. et ya29. sont masqués ou refusés`, `› L'URL d'un webhook Slack est masquée`, `› Les lignes privées d'une clé PuTTY sont masquées` (`AUD-SEC-05`).
 - `secret-redaction › Les formats de secrets courants sont redigés` (sonde de 69 cas) et `› Un changement de politique invalide les index dérivés` (`secret-redaction-v12`).
 
-**Hors objectifs :** un parseur de langage (Java, Python, SQL) ; une analyse multiligne des affectations ; le découpage camelCase des noms XML et d'option ; les formes sans règle proposée par l'audit (`PasswordAuthentication`, `PGPASSWORD`, `DB_PASS`, voir Questions ouvertes).
+**Hors objectifs :** un parseur de langage (Java, Python, SQL) ; une analyse multiligne des affectations ; le découpage camelCase des noms XML et d'option ; les formes sans règle proposée par l'audit autres que `PasswordAuthentication`, `PGPASSWORD` et `DB_PASS`, devenues des règles à l'implémentation (voir Questions ouvertes).
 
 ## Composants et responsabilités
 
@@ -46,7 +46,7 @@ Non applicable pour la structure : `SensitiveContentRedactor` et `SecretAssignme
 - Invariant d'URL (`AUD-SEC-04`) : l'autorité va de `://` au premier `/`, `?`, `#` ou blanc ; le mot de passe va du premier `:` après l'utilisateur jusqu'au dernier `@` de l'autorité, dès 1 caractère. `OVERSIZED_URI` compte le même texte pour le refus, comme l'exige le principe « refus et masquage lisent la même classe ».
 - Invariant de famille bornée (`AUD-SEC-05`) : chaque nouveau motif de `STRUCTURED_TOKENS` a son entrée dans `STRUCTURED_TOKEN_PREFIXES`, au même rang (`hf_`, `SG.`, `ya29.`, `hooks.slack.com/services/`). `hf_` et `ya29.` ont leur motif de refus dans `OVERSIZED_TOKENS`, à la borne de masquage plus un.
 - Invariant de lignes : le masquage d'un bloc PuTTY conserve chaque CR et LF (`.claude/rules/search-and-redaction.md`) ; les autres formes restent sur une ligne.
-- Invariant de non-régression : sur tout contenu, ce qui est masqué sous v11 l'est encore sous v12, sauf les deux cas assumés et figés par un test : le cas PuTTY de `#unrecognizedPrivateKeyMarkerFormsStayInClear`, désormais masqué ; aucune valeur visible sous v11 ne devient visible sous v12. La continuation `+` et les parenthèses ne masquent que davantage.
+- Invariant de non-régression : sur tout contenu réaliste, ce qui est masqué sous v11 l'est encore sous v12 ; une valeur visible sous v11 peut devenir masquée (le cas PuTTY de `#unrecognizedPrivateKeyMarkerFormsStayInClear`, par exemple). Des assemblages artificiels font exception, consignés comme limites dans `docs/developer/secret-redaction.md` et non épinglés : `'it''s token=' FAKE…` derrière une clé `dbPassword`, et un jeton `sk-` collé à `Private-Lines:`. Un fragment qui dépasse une borne est refusé (`OversizedSecretException`), jamais publié avec un suffixe. La continuation `+` et les parenthèses ne masquent que davantage.
 
 ## Traitements et interactions
 
@@ -144,7 +144,7 @@ Non applicable : la redaction ne produit pas de diagnostic propre ; `INDEX_REDAC
 - [Décision] `AUD-SEC-01` : reprise à `cursor + 1`, correction proposée par l'audit, complétée par l'arrêt de la valeur à la quote englobante. Alternative écartée : masquer jusqu'à la fin de la ligne, qui cacherait la suite de la commande (`postgres`).
 - [Décision] camelCase en fin de clé seulement. Alternatives écartées : composant à toute position, qui masquerait `passwordHint`, figé intact par `SensitiveContentRedactorTest.java:473`, et `passwordEncoder` ou `tokenService` ; découpage aussi aux transitions majuscule→majuscule, non demandé par l'audit.
 - [Décision] Continuation `+` sans condition, continuation `,` seulement dans les parenthèses de la valeur : protège la reconnaissance des clés suivantes d'un objet JSON.
-- [Décision] Appels limités à `put`, `setProperty` et `setenv`, la liste de l'action de l'audit. `PasswordAuthentication` est hors règle tant que la question ouverte n'est pas tranchée.
+- [Décision] Appels limités à `put`, `setProperty` et `setenv`, la liste de l'action de l'audit ; `PasswordAuthentication` est une règle à part (mot de passe littéral, second argument, premier argument littéral ou non, borné à 4 096 caractères), tranchée par la question ouverte. `Map.of`, `os.environ.get`, `.password(…)`, `setPassword(…)` et `.header(…)` restent des limites connues.
 - [Décision] SQL limité au littéral entre apostrophes, forme de l'audit et syntaxe des littéraux de chaîne SQL standard.
 - [Décision] Format PuTTY masqué de `Private-Lines:` à `Private-MAC:` inclus (action de l'audit), jusqu'à la fin du contenu sans `Private-MAC:`. C'est le choix déjà fait pour un `BEGIN` sans `END` : masquer en trop plutôt que fuir. Le cas « format PuTTY » quitte `#unrecognizedPrivateKeyMarkerFormsStayInClear`.
 - [Décision] `.ppk` ajouté à `SENSITIVE_SUFFIXES` sans nouvelle exigence OpenSpec : la `[Question]` de `docs/developer/indexing-pipeline.md:416` (exigences pour les exclusions intégrées) reste ouverte, et l'ajout est couvert par un test unitaire.
@@ -173,9 +173,9 @@ Cas ajoutés à `SecretRedactionProbeTest` (valeurs factices, jetons assemblés 
 | 16 | AUD-SEC-02 | `setenv("API_TOKEN", "FAKE…", 1)` | `REDACTED` |
 | 17 | AUD-SEC-02 | `CREATE USER app IDENTIFIED BY 'FAKE…'` | `REDACTED` |
 | 18 | AUD-SEC-02 | `ALTER ROLE app WITH PASSWORD 'FAKE…'` | `REDACTED` |
-| 19 | AUD-SEC-02 | `new PasswordAuthentication("user", "FAKE…".toCharArray())` | selon la question ouverte |
-| 20 | AUD-SEC-02 | `PGPASSWORD=FAKE…` | selon la question ouverte |
-| 21 | AUD-SEC-02 | `DB_PASS=FAKE…` | selon la question ouverte |
+| 19 | AUD-SEC-02 | `new PasswordAuthentication("user", "FAKE…".toCharArray())` | `REDACTED` (règle, décision du 2026-12-17) |
+| 20 | AUD-SEC-02 | `PGPASSWORD=FAKE…` | `REDACTED` (composant `pgpassword`) |
+| 21 | AUD-SEC-02 | `DB_PASS=FAKE…` | `REDACTED` (composant `pass`) |
 | 22 | AUD-SEC-02 | `password hunter2` (valeur factice) | `KNOWN_LIMIT` |
 | 23 | AUD-SEC-03 | `password = """FAKE…"""` | `REDACTED` |
 | 24 | AUD-SEC-03 | `password = "abc" + "FAKE…";` | `REDACTED` |
@@ -190,7 +190,7 @@ Cas ajoutés à `SecretRedactionProbeTest` (valeurs factices, jetons assemblés 
 | 33 | AUD-SEC-05 | jeton `ya29.` | `REDACTED` |
 | 34 | AUD-SEC-05 | bloc PuTTY `Private-Lines:` … `Private-MAC:` | `REDACTED` |
 
-Le test affirme 69 cas, 19 formats `auditFormat` et un nombre de `KNOWN_LIMIT` égal à 3 plus le nombre de cas 19 à 21 épinglés comme limite.
+Le test affirme 69 cas, 19 formats `auditFormat` et 3 `KNOWN_LIMIT` : les cas 19 à 21 sont des règles, aucune limite en plus.
 
 ## Risques / Compromis
 
@@ -215,37 +215,39 @@ Le test affirme 69 cas, 19 formats `auditFormat` et un nombre de `KNOWN_LIMIT` �
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Six formes de l'audit | Organigramme de reconnaissance de clé | 1.1, 1.2 | test non écrit |
-| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Quote fermante conservée | Invariant de chaîne englobante | 1.1, 1.2 | test non écrit |
-| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Clés citées JSON inchangées | Invariant de réexamen | 1.1 | test non écrit |
-| `secret-redaction › Une clé camelCase qui se termine par un composant sensible est redigée` | Champs camelCase de l'audit | Invariant camelCase | 2.1, 2.2 | test non écrit |
-| `secret-redaction › Une clé camelCase qui se termine par un composant sensible est redigée` | Composant sensible suivi d'un autre segment | Invariant camelCase, Décisions | 2.1, 2.3 | preuve existante partielle : `SensitiveContentRedactorTest#recognizesAllSupportedCompoundSpellingsAndKeepsKeyBoundaries` (`passwordHint`) ; autres cas : test non écrit |
-| `secret-redaction › Une clé sensible écrite en indice cité est redigée` | Indice de dictionnaire | Organigramme de reconnaissance de clé | 2.4 | test non écrit |
-| `secret-redaction › Une clé sensible écrite en indice cité est redigée` | Indice non sensible | Organigramme de reconnaissance de clé | 2.4 | test non écrit |
-| `secret-redaction › Le second argument d'un appel put, setProperty ou setenv à clé sensible est redigé` | Appels de l'audit | Organigramme de reconnaissance de clé | 2.5 | test non écrit |
-| `secret-redaction › Le second argument d'un appel put, setProperty ou setenv à clé sensible est redigé` | Premier argument non sensible | Organigramme de reconnaissance de clé | 2.5 | test non écrit |
-| `secret-redaction › Le littéral SQL d'un mot de passe est redigé` | Création et modification d'un rôle | Traitements et interactions | 2.6 | test non écrit |
-| `secret-redaction › Une valeur sensible triple-quotée est redigée en entier` | Chaîne Python triple-quotée | Organigramme de fin de valeur | 3.1 | test non écrit |
-| `secret-redaction › Une valeur sensible triple-quotée est redigée en entier` | Délimiteur absent de la ligne | Organigramme de fin de valeur | 3.1 | test non écrit |
-| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Concaténation | Organigramme de fin de valeur | 3.2 | test non écrit |
-| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Tuple d'authentification | Organigramme de fin de valeur | 3.2 | test non écrit |
-| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Virgule de premier niveau | Invariant de fin de valeur, Décisions | 3.2 | test non écrit |
-| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | Mot de passe contenant @ | Invariant d'URL | 4.1 | test non écrit |
-| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | Mot de passe court | Invariant d'URL | 4.1 | test non écrit |
-| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | @ dans le chemin | Invariant d'URL | 4.1 | test non écrit |
-| `secret-redaction › Les clés AccountKey et SharedAccessKey sont sensibles` | Chaînes de connexion Azure | Organigramme de reconnaissance de clé | 5.1 | test non écrit |
-| `secret-redaction › Les jetons hf_, SG. et ya29. sont masqués ou refusés` | Jetons nominaux | Invariant de famille bornée | 5.2 | test non écrit |
-| `secret-redaction › Les jetons hf_, SG. et ya29. sont masqués ou refusés` | Corps trop long | Invariant de famille bornée, Erreurs et reprise | 5.2 | test non écrit |
-| `secret-redaction › L'URL d'un webhook Slack est masquée` | Webhook dans du code | Invariant de famille bornée | 5.3 | test non écrit |
-| `secret-redaction › Les lignes privées d'une clé PuTTY sont masquées` | Fichier PuTTY dans un README | Décisions (PuTTY) | 5.4 | test non écrit ; `SensitiveContentRedactorTest#unrecognizedPrivateKeyMarkerFormsStayInClear` fige l'inverse jusqu'à la tâche 5.4 |
-| `secret-redaction › Les lignes privées d'une clé PuTTY sont masquées` | Ligne Private-MAC absente | Décisions (PuTTY) | 5.4 | test non écrit |
-| `secret-redaction › Les formats de secrets courants sont redigés` | Sonde versionnée | Décisions (tableau de la sonde) | 6.4 | `SecretRedactionProbeTest#probeHasThirtyFiveCasesIncludingTheNineteenAuditFormats` à réécrire pour 69 cas : test non écrit |
-| `secret-redaction › Les formats de secrets courants sont redigés` | Cas négatifs | Invariant camelCase | 6.4 | preuve existante : `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas `INTACT`) |
-| `secret-redaction › Les formats de secrets courants sont redigés` | Formats hors périmètre | Décisions | 6.4 | preuve existante partielle (deux limites) ; cas `password hunter2` : test non écrit |
-| `secret-redaction › Un changement de politique invalide les index dérivés` | Mise à jour d'une base existante | Persistance et intégrité | 7.2 | test non écrit (`SchemaMigratorAssignmentFormUpgradeTest`) |
-| `secret-redaction › Un changement de politique invalide les index dérivés` | Index lexical d'une ancienne politique | Persistance et intégrité | 7.1 | preuve existante, à réaligner sur v12 : `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` |
+| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Six formes de l'audit | Organigramme de reconnaissance de clé | 1.1, 1.2 | `SensitiveContentRedactorTest#sensitiveKeyRightAfterAnOpeningQuoteIsRedacted` |
+| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Quote fermante conservée | Invariant de chaîne englobante | 1.1, 1.2 | `SensitiveContentRedactorTest#enclosingQuoteStaysVisibleAfterARedactedValue` |
+| `secret-redaction › Une clé sensible placée en tête d'une chaîne citée est redigée` | Clés citées JSON inchangées | Invariant de réexamen | 1.1 | `SensitiveContentRedactorTest#quotedJsonKeysKeepTheirRendering` |
+| `secret-redaction › Une clé camelCase qui se termine par un composant sensible est redigée` | Champs camelCase de l'audit | Invariant camelCase | 2.1, 2.2 | `SensitiveContentRedactorTest#camelCaseKeyEndingWithASensitiveComponentIsRedacted` |
+| `secret-redaction › Une clé camelCase qui se termine par un composant sensible est redigée` | Composant sensible suivi d'un autre segment | Invariant camelCase, Décisions | 2.1, 2.3 | `SensitiveContentRedactorTest#camelCaseKeyWithATrailingOrdinarySegmentIsKept` ; `SensitiveContentRedactorTest#recognizesAllSupportedCompoundSpellingsAndKeepsKeyBoundaries` |
+| `secret-redaction › Une clé sensible écrite en indice cité est redigée` | Indice de dictionnaire | Organigramme de reconnaissance de clé | 2.4 | `SensitiveContentRedactorTest#quotedIndexWithASensitiveKeyIsRedacted` |
+| `secret-redaction › Une clé sensible écrite en indice cité est redigée` | Indice non sensible | Organigramme de reconnaissance de clé | 2.4 | `SensitiveContentRedactorTest#quotedIndexWithAnOrdinaryKeyIsKept` |
+| `secret-redaction › Le second argument d'un appel put, setProperty ou setenv à clé sensible est redigé` | Appels de l'audit | Organigramme de reconnaissance de clé | 2.5 | `SensitiveContentRedactorTest#sensitiveFirstArgumentRedactsTheSecondLiteral` |
+| `secret-redaction › Le second argument d'un appel put, setProperty ou setenv à clé sensible est redigé` | Premier argument non sensible | Organigramme de reconnaissance de clé | 2.5 | `SensitiveContentRedactorTest#ordinaryFirstArgumentKeepsTheCall` |
+| `secret-redaction › Le littéral SQL d'un mot de passe est redigé` | Création et modification d'un rôle | Traitements et interactions | 2.6 | `SensitiveContentRedactorTest#sqlPasswordLiteralIsRedacted` |
+| `secret-redaction › Une valeur sensible triple-quotée est redigée en entier` | Chaîne Python triple-quotée | Organigramme de fin de valeur | 3.1 | `SensitiveContentRedactorTest#tripleQuotedValueIsRedactedWholeOnItsLine` |
+| `secret-redaction › Une valeur sensible triple-quotée est redigée en entier` | Délimiteur absent de la ligne | Organigramme de fin de valeur | 3.1 | `SensitiveContentRedactorTest#tripleQuotedValueIsRedactedWholeOnItsLine` |
+| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Concaténation | Organigramme de fin de valeur | 3.2 | `SensitiveContentRedactorTest#concatenatedLiteralsAreRedactedToTheEndOfTheExpression` ; `SensitiveContentRedactorTest#extendedValueAboveTheBoundIsRefused` |
+| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Tuple d'authentification | Organigramme de fin de valeur | 3.2 | `SensitiveContentRedactorTest#parenthesizedValueIsRedactedToItsClosingParenthesis` |
+| `secret-redaction › Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression` | Virgule de premier niveau | Invariant de fin de valeur, Décisions | 3.2 | `SensitiveContentRedactorTest#topLevelCommaStillEndsTheValue` |
+| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | Mot de passe contenant @ | Invariant d'URL | 4.1 | `SensitiveContentRedactorTest#uriPasswordWithAtSignsOrFewCharactersIsRedacted` ; `SensitiveContentRedactorTest#uriPasswordContainingAtSignIsRedactedAtTheBoundAndRefusedJustAbove` |
+| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | Mot de passe court | Invariant d'URL | 4.1 | `SensitiveContentRedactorTest#uriPasswordWithAtSignsOrFewCharactersIsRedacted` |
+| `secret-redaction › Le mot de passe d'une URL est redigé quels que soient sa longueur et ses @` | @ dans le chemin | Invariant d'URL | 4.1 | `SensitiveContentRedactorTest#atSignInThePathDoesNotExtendThePassword` |
+| `secret-redaction › Les clés AccountKey et SharedAccessKey sont sensibles` | Chaînes de connexion Azure | Organigramme de reconnaissance de clé | 5.1 | `SensitiveContentRedactorTest#azureConnectionStringKeysAreRedacted` |
+| `secret-redaction › Les jetons hf_, SG. et ya29. sont masqués ou refusés` | Jetons nominaux | Invariant de famille bornée | 5.2 | `SensitiveContentRedactorTest#newTokenFamiliesAreRedactedAtNominalLength` |
+| `secret-redaction › Les jetons hf_, SG. et ya29. sont masqués ou refusés` | Corps trop long | Invariant de famille bornée, Erreurs et reprise | 5.2 | `SensitiveContentRedactorTest#newBoundedTokenFamiliesAreRedactedAt255AndRefusedAt256` |
+| `secret-redaction › L'URL d'un webhook Slack est masquée` | Webhook dans du code | Invariant de famille bornée | 5.3 | `SensitiveContentRedactorTest#slackWebhookPathIsRedacted` |
+| `secret-redaction › Les lignes privées d'une clé PuTTY sont masquées` | Fichier PuTTY dans un README | Décisions (PuTTY) | 5.4 | `SensitiveContentRedactorTest#puttyPrivateLinesAreRedacted` ; `SensitiveContentRedactorTest#privateLinesWithoutAPuttyHeaderStayVisible` |
+| `secret-redaction › Les lignes privées d'une clé PuTTY sont masquées` | Ligne Private-MAC absente | Décisions (PuTTY) | 5.4 | `SensitiveContentRedactorTest#puttyPrivateLinesAreRedacted` |
+| `secret-redaction › Les formats de secrets courants sont redigés` | Sonde versionnée | Décisions (tableau de la sonde) | 6.4 | `SecretRedactionProbeTest#probeHasSixtyNineCasesIncludingTheNineteenAuditFormats`, `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` |
+| `secret-redaction › Les formats de secrets courants sont redigés` | Cas négatifs | Invariant camelCase | 6.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas `INTACT`) |
+| `secret-redaction › Les formats de secrets courants sont redigés` | Formats hors périmètre | Décisions | 6.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (3 cas `KNOWN_LIMIT`, dont `password hunter2`) |
+| `secret-redaction › Un changement de politique invalide les index dérivés` | Mise à jour d'une base existante | Persistance et intégrité | 7.2 | `SchemaMigratorAssignmentFormUpgradeTest#upgradesRealV022SchemaOnceAndRebuildsDerivedIndexesUnderTheNewPolicy`, `#freshDatabaseRecordsV023WithChecksum` |
+| `secret-redaction › Un changement de politique invalide les index dérivés` | Index lexical d'une ancienne politique | Persistance et intégrité | 7.1 | `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` |
 
 ## Questions ouvertes
 
 - [Question] `PasswordAuthentication`, `PGPASSWORD` et `DB_PASS` : règle ou limite connue (proposition, Questions ouvertes). La réponse change l'attente des cas 19 à 21, pas le nombre de cas ni l'approche. Par défaut, sans réponse avant la tâche 6.4, ils sont épinglés `KNOWN_LIMIT` et cités comme limites dans `secret-redaction.md`.
+  Décision prise à l'implémentation (2026-12-17, session pilotée, recommandation du coordinateur) : `PasswordAuthentication` et `PGPASSWORD` sont des règles (cas 19 et 20 `REDACTED`). `DB_PASS` l'est aussi : `pass` et `pgpassword` rejoignent les composants sensibles, car la première mesure (107 575 lignes de sources Java, Kotlin, TypeScript, JavaScript, Python, SQL et Markdown) ne relevait qu'une ligne de prose ; refaite sur tous les types indexés (121 485 lignes), elle relève aussi des lignes PowerShell (`=== NEXUS QUALIFICATION PASS ===` devient `PASS =[REDACTED]`) et de la prose (`n'est pas un PASS :`), et `pass_through` est masqué en trop. Décision maintenue : `pass` reste un composant sensible, car le restreindre rouvrirait `DB_PASS=` ; l'effet de sécurité du bruit est nul.
 - [Question] Longueur minimale du corps de `hf_` et de `ya29.` (proposition, Questions ouvertes). Elle se règle dans la tâche 5.2 sans changer les specs, qui ne fixent que la borne haute.
+  Décision prise à l'implémentation (2026-12-17) : 20 caractères, comme `sk-` et `glpat-`. Aucun format publié par les fournisseurs n'a été trouvé qui impose une autre longueur (les scanneurs de secrets utilisent `hf_` suivi de 34 caractères alphanumériques) ; la valeur est documentée comme un choix de NEXUS.

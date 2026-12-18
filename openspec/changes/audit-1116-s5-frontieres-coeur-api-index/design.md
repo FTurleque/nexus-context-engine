@@ -34,7 +34,7 @@
 - `core-package-boundaries › La politique d'exclusion de fichiers est hors du package de scan d'indexation`, `› Le package du modèle d'index ne porte ni verrou ni exécution de tâches`.
 - `core-package-boundaries › Une recherche sémantique désactivée est une implémentation sans effet du port`, `› Le code de production n'expose pas de commodité réservée aux tests`.
 - `project-indexing-pipeline › Les index dérivés n'écrivent les documents que par session`, `› La provenance d'un index sémantique n'est jamais ignorée`, `› Le service d'indexation sémantique n'expose que son port`, `› Le service d'indexation exige un gestionnaire de verrou explicite`.
-- `secret-redaction › La redaction est idempotente`, `› Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés`, `› Chaque document est redigé une fois avant l'embedding`.
+- `secret-redaction › La redaction marquée est un point fixe`, `› Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés`, `› Chaque document est redigé une fois avant l'embedding`.
 
 **Hors objectifs :** réduire la visibilité des autres types publics du cœur ; contrôler les imports des adaptateurs Maven (ARCH-0075) ; changer la politique de redaction ou ses motifs ; dédupliquer le code Lucene au-delà de ce que la suppression du chemin par lot rend mort.
 
@@ -153,7 +153,7 @@ classDiagram
 - [Exigence] Invariant de provenance : `openSession` du port sémantique est abstraite et exige une provenance non nulle. Le défaut actuel qui l'avale (`SemanticSearchIndex.java:35-40`, `:53-59`) disparaît avec les méthodes qu'il surchargeait.
 - [Proposition] Invariant de marquage : le contenu d'un `SearchDocument` est soit marqué comme redigé (porteur de la version de politique qui l'a produit), soit brut. Seul `IndexDocumentPublisher`, qui vient d'appeler le redacteur, crée un contenu marqué. Une session ne fait confiance à la marque que si sa version est `SensitiveContentRedactor.POLICY_VERSION`, et redige sinon. Un contenu redigé sous une autre politique est ainsi redigé de nouveau, pas servi tel quel.
 - [Proposition] La valeur marquée ne peut pas être construite hors du package de sécurité, ou du pipeline, sans passer par le redacteur : une fabrique `SensitiveContentRedactor.redactMarked(String)` renvoie la valeur marquée. Cela empêche un appelant de marquer un texte brut. Un `boolean redacted` sur `SearchDocument` serait plus simple, mais n'offrirait pas cette garantie : variante écartée (voir Décisions).
-- [Exigence] Invariant d'idempotence : `redact(redact(x)) == redact(x)` pour la politique courante. C'est la condition pour que retirer les passes 2 et 3 laisse le contenu indexé inchangé (`secret-redaction › La redaction est idempotente`).
+- [Exigence] Invariant de point fixe : `redact(redactMarked(x)) == redactMarked(x)` et `redactMarked(x) == redact³(x)` pour la politique courante (la v12 n'étant pas idempotente sur quelques formes, `redactMarked` itère, trois passes au plus). C'est la condition pour que retirer les passes 2 et 3 laisse le contenu indexé inchangé (`secret-redaction › La redaction marquée est un point fixe`).
 
 ## Traitements et interactions
 
@@ -210,7 +210,7 @@ Non applicable : aucune entité ne gagne d'état. Le cycle de vie d'une session 
 
 ## Persistance et intégrité
 
-Non applicable : aucun schéma SQLite ni format Lucene ne change. Le contenu indexé reste identique, à condition que la redaction soit idempotente (tâche 8.1) ; sinon, la tâche 8.1 bloque la suite (voir Risques).
+Non applicable : aucun schéma SQLite ni format Lucene ne change. Le contenu indexé reste identique, à condition que le texte marqué soit un point fixe égal à la troisième passe (tâche 8.1, voir Risques).
 
 ## Transactions, concurrence et idempotence
 
@@ -263,7 +263,7 @@ Non applicable : aucun journal ni diagnostic nouveau. Les diagnostics `INDEX_RED
 
 ## Risques / Compromis
 
-- [Risque] La redaction n'est pas idempotente sur une forme : retirer une passe changerait le contenu indexé. → La tâche 8.1 écrit d'abord le test d'idempotence (sonde et contenus générés) ; s'il échoue, la suite de `AUD-PRF-03` s'arrête, et l'écart est remonté au sprint de redaction (`nexus-redaction-change`) au lieu de monter `POLICY_VERSION` ici.
+- [Risque] La redaction n'est pas idempotente sur une forme : retirer une passe changerait le contenu indexé. → Constaté après le merge de S3 (v12 : valeur entre parenthèses, jeton à préfixe collé devant une clé). Décision prise sans monter `POLICY_VERSION` : `redactMarked` redige jusqu'à un point fixe (trois passes au plus, celles de l'ancien chemin), le contenu indexé reste celui d'avant et un contenu sans secret ne coûte qu'une passe. Une politique idempotente reste du ressort du sprint de redaction (`nexus-redaction-change`).
 - [Risque] Déplacer des fichiers casse des chemins épinglés : filtres de workflows, contrats `test-final-audit-contracts.sh:142` et `test-operational-doc-contracts.sh:280`, règle Archgate de BE-0083, « Mise en œuvre » de DATA-0074, SEC-0082 et ARCH-0076. → Chaque tâche de déplacement inclut `git grep` de l'ancien chemin, `bash .claude/scripts/contracts.sh` et `archgate check`. Les fichiers d'ADR acceptés ne sont touchés qu'après confirmation du mainteneur (hook `guard-edit.ps1`, `[Question]` de la proposition).
 - [Risque] Réécrire les 17 fichiers de test de l'API par lot leur fait perdre une assertion. → Réécriture mécanique par la fabrique de test, même nombre de tests avant et après (relevé Surefire), revue du diff de test.
 - [Risque] La matrice fige des arêtes aujourd'hui fortuites. → L'ADR les liste explicitement ; une arête retirée plus tard passe par un ADR, comme toute décision acceptée.
@@ -274,7 +274,7 @@ Non applicable : aucun journal ni diagnostic nouveau. Les diagnostics `INDEX_RED
 - Commande ciblée, notée `TEST(<classes>)` dans tasks.md : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 - Architecture : `TEST(CoreArchitectureTest)`. Chaque fixture négative échoue sur sa règle ; une fixture retirée fait échouer le contrôle de complétude.
 - Ports d'index : `TEST(LuceneSearchIndex*Test,LuceneSemanticSearchIndex*Test,SemanticIndexingServiceTest,ProjectIndexing*Test,SemanticIndexProvenanceIntegrationTest)`, plus `rg '\.rebuild\(|\.applyChanges\(' core/src adapters/*/src` limité aux sessions.
-- Redaction : `TEST(SensitiveContentRedactorTest,SecretRedactionProbeTest)` (idempotence), puis le test de comptage de 8.3.
+- Redaction : `TEST(SensitiveContentRedactorTest,SecretRedactionProbeTest)` (point fixe de `redactMarked`), puis le test de 8.3.
 - Mesure : `ScaleRegressionBenchmarkTest` au profil `full`, avant et après, avec les valeurs consignées.
 - Intégration : `./mvnw -B -ntp clean install`, `bash .claude/scripts/contracts.sh`, `archgate check`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1` si un hook ou un chemin qu'il cite change, `openspec validate audit-1116-s5-frontieres-coeur-api-index --strict`.
 - Diagrammes : rendu Mermaid vérifié avant de les reporter dans les pages durables.
@@ -311,8 +311,8 @@ Non applicable : aucun journal ni diagnostic nouveau. Les diagnostics `INDEX_RED
 | `project-indexing-pipeline › Le service d'indexation sémantique n'expose que son port` | Méthodes publiques du service | Contrats d'interface | 2.4 | core/src/test/java/com/nexus/search/semantic/SemanticIndexingServiceTest.java#exposesNoPublicWriteMethodAbsentFromItsPort |
 | `project-indexing-pipeline › Le service d'indexation exige un gestionnaire de verrou explicite` | Composition de production | Contrats d'interface | 7.1 | `ProjectIndexingServiceCompositionTest` (rejoué) |
 | `project-indexing-pipeline › Le service d'indexation exige un gestionnaire de verrou explicite` | Verrouillage limité au processus dans les tests | Contrats d'interface | 7.1 | core/src/test/java/com/nexus/index/lock/ProjectIndexLockManagers.java ; core/src/test/java/com/nexus/index/ProjectIndexingServiceCompositionTest.java#productionLockManagerExposesNoProcessLocalFactory |
-| `secret-redaction › La redaction est idempotente` | Corpus de la sonde de redaction | Modèle de domaine (idempotence), Risques | 8.1 | core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceWithLfSeparators<br>core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceWithCrlfSeparators |
-| `secret-redaction › La redaction est idempotente` | Contenus générés | Modèle de domaine (idempotence) | 8.1 | core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceOnGeneratedMixedContent |
+| `secret-redaction › La redaction marquée est un point fixe` | Corpus de la sonde de redaction | Modèle de domaine (idempotence), Risques | 8.1 | core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceWithLfSeparators<br>core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceWithCrlfSeparators |
+| `secret-redaction › La redaction marquée est un point fixe` | Contenus générés | Modèle de domaine (idempotence) | 8.1 | core/src/test/java/com/nexus/security/SensitiveContentRedactorIdempotenceTest.java#redactingTwiceEqualsRedactingOnceOnGeneratedMixedContent |
 | `secret-redaction › Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés` | Contenu marqué par le pipeline | Organigramme des sessions, Performance | 8.2, 8.3 | core/src/test/java/com/nexus/index/ProjectIndexingBatchingTest.java#publishesEveryDocumentRedactedOnceAndMarkedAtTheCurrentPolicy<br>core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#doesNotRedactAgainContentMarkedAtTheCurrentPolicyButRedactsOtherMarks<br>core/src/test/java/com/nexus/search/semantic/SemanticIndexingServiceTest.java#embedsAndExcerptsRedactedTextForEveryMarkKind (partiel : pas de compteur d'appels, preuve structurelle) |
 | `secret-redaction › Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés` | Contenu non marqué | Organigramme des sessions, Sécurité | 8.3 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#redactsSensitiveContentBeforeBuildingInvertedTerms<br>core/src/test/java/com/nexus/search/semantic/SemanticIndexingServiceTest.java#neverSendsQuotedKeyScalarsToTheEmbeddingProvider |
 | `secret-redaction › Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés` | Contenu non marqué que la redaction refuse | Erreurs et reprise | 8.3 | `ProjectIndexingServiceTest#anOversizedSecretExcludesOnlyItsFileFromDerivedIndexes`, `SemanticIndexingServiceTest#excludesOnlyTheDocumentWhoseSecretExceedsTheRedactionBound` (rejoués) |

@@ -2,6 +2,7 @@ package com.nexus.mcp;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.application.InternalFailureTrace;
 import com.nexus.application.NexusApplication;
 import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.exposure.PublicOutputProjection;
@@ -12,6 +13,7 @@ import com.nexus.config.ResultLimitPolicy;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -233,12 +235,29 @@ final class NexusMcpTools {
                         }
                         return textResult(handler.handle(arguments), false);
                     } catch (Exception exception) {
-                        return textResult(Map.of(
-                                "error", "nexus_tool_error",
-                                "message", safeMessage(exception)), true);
+                        return textResult(toolError(exception), true);
                     }
                 })
                 .build();
+    }
+
+    /**
+     * Résultat public d'une exception d'outil. Une erreur d'argument est une erreur d'utilisation : rendue
+     * telle quelle, sans trace. Toute autre exception est journalisée côté serveur (pile comprise,
+     * {@code WARNING} pour un état indisponible, {@code ERROR} sinon) et l'identifiant de corrélation est
+     * renvoyé au client ; le message public reste celui de {@link #safeMessage(Exception)}.
+     */
+    private static Map<String, Object> toolError(Exception exception) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("error", "nexus_tool_error");
+        error.put("message", safeMessage(exception));
+        if (!(exception instanceof IllegalArgumentException)) {
+            System.Logger.Level level = exception instanceof IllegalStateException
+                    ? System.Logger.Level.WARNING
+                    : System.Logger.Level.ERROR;
+            error.put("correlationId", InternalFailureTrace.log(level, "nexus_tool_error", exception).correlationId());
+        }
+        return error;
     }
 
     McpSchema.CallToolResult textResult(Object value, boolean error) {
@@ -249,9 +268,12 @@ final class NexusMcpTools {
                     .isError(error)
                     .build();
         } catch (JsonProcessingException exception) {
+            String correlationId = InternalFailureTrace.log(
+                    System.Logger.Level.ERROR, "serialization_error", exception).correlationId();
             return McpSchema.CallToolResult.builder()
                     .content(List.of(McpSchema.TextContent.builder(
-                            "{\"error\":\"serialization_error\",\"message\":\"Impossible de sérialiser la réponse NEXUS\"}").build()))
+                            "{\"error\":\"serialization_error\",\"message\":\"Impossible de sérialiser la réponse NEXUS\","
+                                    + "\"correlationId\":\"" + correlationId + "\"}").build()))
                     .isError(true)
                     .build();
         }

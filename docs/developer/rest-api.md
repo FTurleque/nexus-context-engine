@@ -164,6 +164,18 @@ Les métriques applicatives n'utilisent ni requête, ni contenu source, ni chemi
 
 En tests, `quarkus.management.test-port=0` laisse le système choisir un port libre ; des tests dédiés vérifient à la fois l'absence de `/q/*` sur le listener applicatif et leur présence sur le listener de management.
 
+## Erreurs internes et identifiant de corrélation
+
+Une erreur 500 produite par `IOExceptionMapper` (`io_error`) ou par la branche finale d'`IllegalStateExceptionMapper` (`internal_state_error`) est journalisée côté serveur, exception et pile comprises, au niveau `ERROR`, et son corps JSON porte un champ `correlationId` : un UUID tiré au hasard à chaque erreur, qui ne dérive ni de la requête, ni de l'exception, ni d'un chemin.
+
+```json
+{"error":"io_error","message":"Une erreur interne d'entrée/sortie s'est produite","correlationId":"3f0c8b1e-6d2a-4c57-9a41-2e7b5d0c9f11"}
+```
+
+Le champ est facultatif et absent des autres réponses : `400 bad_request`, `403`, `409 project_not_ready` et `project_index_busy`, `429`, `503 indexing_busy`, qui ne changent pas. `error` et `message` gardent leurs valeurs ; la réponse ne contient ni chemin, ni pile, ni nom de classe d'exception.
+
+Pour diagnostiquer, l'opérateur cherche l'identifiant dans le journal Quarkus (sortie du conteneur Docker) : l'enregistrement `Erreur interne NEXUS <code> [<identifiant>]` porte l'exception d'origine. Le niveau se règle par `quarkus.log.level` ou `QUARKUS_LOG_LEVEL` ; voir [reproduce-and-debug.md](reproduce-and-debug.md#openspec-operational-logging).
+
 ## Qualification
 
 Le reactor Maven, NEXUS CI et Docker Distribution qualifient l'adaptateur sur le SHA exact concerné. Le smoke Docker REST exerce le listener packagé ; les tests unitaires couvrent les combinaisons TLS/proxy acceptées et rejetées.
@@ -203,10 +215,10 @@ Spec : [`openspec/specs/public-output-projection/spec.md`](../../openspec/specs/
 | Le record `Project` n'a pas de racine : aucune clé `rootPath` n'est exposée. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutput.java:22-29`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java:58` |
 | `scoreComponents` est copié dans un `TreeMap` par la projection et trié de nouveau par les constructeurs des records ; les `metadata` de contexte sont triées récursivement par clé. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:85,212,223-239`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:59,106,194-196` |
 | `qualifiedName` et `signature` (symbole) puis `source` et `target` (relation) passent par `SensitiveContentRedactor.redactField` ; `id` et `excerpt` d'un résultat classé aussi. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:69-70,80,83,181-182` |
-| `redactField` renvoie `[REDACTED]` quand la redaction refuse la valeur (`OversizedSecretException`), sans faire échouer la réponse. | [Existant vérifié] | `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java:148-161`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java#anOversizedExternalSignatureIsMaskedWithoutFailingTheResponse` |
+| `redactField` renvoie `[REDACTED]` quand la redaction refuse la valeur (`OversizedSecretException`), sans faire échouer la réponse. | [Existant vérifié] | `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java:276-285`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java#anOversizedExternalSignatureIsMaskedWithoutFailingTheResponse` |
 | Le rendu humain de la CLI lit la signature de la structure déjà projetée, donc redigée. | [Existant vérifié] | `core/src/main/java/com/nexus/cli/CliRenderer.java:247-249`, `core/src/test/java/com/nexus/cli/CliRendererSymbolRedactionTest.java#externalSignaturesAreRedactedOnEveryCliOutput` |
 | Le service REST renvoie les records `NexusApplication.*Operation` ; `ApiModels` ne contient que des DTO de requête et `ErrorResponse`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/NexusApiApplicationService.java:57,75,86,101,120`, `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiModels.java:13-43` |
-| Une `IllegalStateException` autre que les deux conflits de cycle de vie devient un HTTP 500 `internal_state_error` côté REST. C'est ce que devient une `IllegalStateException` de la politique de chemins, par lecture du code (aucun test ne la déclenche de bout en bout). | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java:20-43` |
+| Une `IllegalStateException` autre que les deux conflits de cycle de vie devient un HTTP 500 `internal_state_error` côté REST, journalisé avec un `correlationId` (voir « Erreurs internes et identifiant de corrélation »). C'est ce que devient une `IllegalStateException` de la politique de chemins, par lecture du code (aucun test ne la déclenche de bout en bout). | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java:20-43` |
 
 ### Vues
 
