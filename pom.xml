@@ -45,6 +45,8 @@
         <lucene.version>10.6.0</lucene.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
         <jackson.version>2.23.0</jackson.version>
+        <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : version du BOM Quarkus 4.0.2, reprise ici comme plancher. -->
+        <jackson3.version>3.1.9</jackson3.version>
         <micrometer.version>1.18.0</micrometer.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
         <!-- Fournisseur SLF4J vers java.util.logging (cible par défaut de System.Logger) du JAR CLI et du JAR MCP ;
@@ -95,6 +97,13 @@
                 <groupId>com.fasterxml.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
                 <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>tools.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson3.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -333,10 +342,14 @@
                                          - org.jctools:jctools-core : 4.0.5 (BOM Quarkus), mutiny demande 4.0.6 ;
                                          - org.jspecify:jspecify : 1.0.0 (BOM Quarkus), Micrometer demande 1.0.1
                                            (annotations de nullité seulement) ;
-                                         - io.smallrye.common:smallrye-common-* : 2.20.0 (BOM Quarkus 4.0.2), SmallRye Config 4.2.2
-                                           demande 2.21.1 (artefacts constraint, cpu, annotation, classloader,
-                                           function, expression).
-                                         Revoir ces exclusions à chaque montée de quarkus.platform.version. -->
+                                         - io.smallrye.common:smallrye-common-{constraint,cpu,annotation,classloader,
+                                           function,expression} : 2.20.0 (BOM Quarkus 4.0.2), alors que
+                                           jboss-threads 3.11.1 (constraint, cpu, annotation, function) et
+                                           SmallRye Config 4.2.2 (classloader, expression, constraint, annotation)
+                                           demandent 2.21.1 (chemins « version managed from 2.21.1 » de l'enforcer).
+                                         Revoir ces exclusions à chaque montée de quarkus.platform.version :
+                                         retirer celles de smallrye-common dès que le BOM de la plate-forme fixe
+                                         smallrye-common à 2.21.x ou plus. -->
                                     <excludes>
                                         <exclude>org.jctools:jctools-core</exclude>
                                         <exclude>org.jspecify:jspecify</exclude>

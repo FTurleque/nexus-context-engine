@@ -30,7 +30,9 @@ class ExceptionMapperDisclosureTest {
     @Test
     void internalErrorBodiesOnlyGainAnOpaqueCorrelationId() throws Exception {
         String internal = "C:\\private\\workspace\\secret.txt";
-        tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.json.JsonMapper();
+        // Jackson 3 ne lève plus sur un bean vide : FAIL_ON_EMPTY_BEANS évite une assertion d'absence vide.
+        tools.jackson.databind.ObjectMapper mapper = tools.jackson.databind.json.JsonMapper.builder()
+                .enable(tools.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS).build();
 
         try (Response io = new IOExceptionMapper().toResponse(new IOException(internal));
                 Response state = new IllegalStateExceptionMapper().toResponse(new IllegalStateException(internal))) {

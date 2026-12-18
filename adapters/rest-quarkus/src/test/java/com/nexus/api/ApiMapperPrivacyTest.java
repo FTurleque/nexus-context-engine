@@ -12,6 +12,15 @@ import java.util.UUID;
 
 class ApiMapperPrivacyTest {
 
+    /**
+     * Jackson 3 ne lève plus sur un bean vide : sans {@code FAIL_ON_EMPTY_BEANS}, une projection
+     * vide donnerait {@code {}} et les assertions d'absence passeraient à vide.
+     */
+    private static final tools.jackson.databind.json.JsonMapper MAPPER = tools.jackson.databind.json.JsonMapper.builder()
+            .enable(tools.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS)
+            .findAndAddModules()
+            .build();
+
     @org.junit.jupiter.api.io.TempDir Path temporary;
 
 
@@ -26,7 +35,7 @@ class ApiMapperPrivacyTest {
         var bundle = new com.nexus.context.ContextBundle(java.util.List.of(), 50, 0, diagnostics,
                 java.util.Map.of("providerDiagnostics", java.util.List.of(java.util.Map.of("cause", diagnostics))));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, "query", true, 0, bundle));
-        String payload = new tools.jackson.databind.json.JsonMapper().writeValueAsString(response);
+        String payload = MAPPER.writeValueAsString(response);
         for (String secret : java.util.List.of("alice", "Alice", "Build Secret", "Private", "cache", "file.java", "file:", "data/index")) {
             org.junit.jupiter.api.Assertions.assertFalse(payload.contains(secret), payload);
         }
@@ -50,13 +59,12 @@ class ApiMapperPrivacyTest {
             var local = app.context(first.id(), "Needle", 500, Set.of(), java.util.Map.of(), true);
             var multi = app.contextAcrossProjects(java.util.List.of(first.id(), second.id()),
                     "Needle", 1000, Set.of(), java.util.Map.of(), true);
-            var mapper = tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
-            for (Object response : java.util.List.of(
+                        for (Object response : java.util.List.of(
                     ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(local.project(), local.query(),
                             true, 0, local.bundle())),
                     ApiMapper.federatedContext(new com.nexus.application.NexusApplication.FederatedContextOperation(
                             multi.projects(), multi.query(), true, 0, multi.bundle())))) {
-                String payload = mapper.writeValueAsString(response);
+                String payload = MAPPER.writeValueAsString(response);
                 org.junit.jupiter.api.Assertions.assertFalse(payload.contains(temporary.toString().replace("\\", "\\\\")), payload);
                 org.junit.jupiter.api.Assertions.assertFalse(payload.contains(temporary.toString().replace('\\', '/')), payload);
             }
@@ -72,7 +80,7 @@ class ApiMapperPrivacyTest {
                 java.util.Map.of("nested", java.util.List.of(java.util.Map.of("reason",
                         temporary.resolve("missing").toString() + " password=12345678")), "query", clientQuery));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, clientQuery, true, 0, bundle));
-        String json = new tools.jackson.databind.json.JsonMapper().writeValueAsString(response);
+        String json = MAPPER.writeValueAsString(response);
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("12345678"));
         org.junit.jupiter.api.Assertions.assertFalse(json.contains(temporary.toString().replace("\\", "\\\\")));
         org.junit.jupiter.api.Assertions.assertEquals(clientQuery, response.query());
@@ -91,7 +99,7 @@ class ApiMapperPrivacyTest {
                 null,
                 IndexStatus.READY);
 
-        String json = new tools.jackson.databind.json.JsonMapper().writeValueAsString(ApiMapper.project(project));
+        String json = MAPPER.writeValueAsString(ApiMapper.project(project));
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("rootPath"), json);
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("alice"), json);
     }

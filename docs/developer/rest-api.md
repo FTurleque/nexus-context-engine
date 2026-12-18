@@ -87,13 +87,12 @@ Le champ `constraints` existe encore dans les DTO pour compatibilité de contrat
 
 ## Lecture et écriture JSON (Jackson 3)
 
-Quarkus 4 sérialise avec Jackson 3 (`tools.jackson`), alors que le cœur, la CLI et le serveur MCP restent sur Jackson 2 ; seules les annotations (`com.fasterxml.jackson.annotation`) sont communes. Le contrat REST ne change pas :
+Quarkus 4 sérialise avec Jackson 3 (`tools.jackson`), alors que le cœur, la CLI et le serveur MCP restent sur Jackson 2 ; seules les annotations (`com.fasterxml.jackson.annotation`) sont communes.
 
-- un champ inconnu (`quarkus.jackson.fail-on-unknown-properties=true`) et un JSON tronqué sont refusés en `400` ;
-- un jeton résiduel après l'objet JSON (`{"query":"x"} {}`) reste toléré, comme sous Quarkus 3 : Jackson 3 le refuse par défaut, `quarkus.jackson.fail-on-trailing-tokens=false` conserve l'ancien comportement ;
-- l'ordre des clés est celui des composantes des records de `PublicOutput` ;
-- les réponses nominales annoncent `Content-Type: application/json` sans paramètre `charset` (Quarkus 3 ajoutait `;charset=UTF-8`) ; l'encodage reste UTF-8 ;
-- le corps des `400` produits par Jackson lui-même (champ inconnu, type invalide) liste ses clés dans l'ordre alphabétique ; ces corps ne passent pas par `ErrorResponse`.
+- Un champ inconnu (`quarkus.jackson.fail-on-unknown-properties=true`), un type invalide et un JSON tronqué sont refusés en `400`. En production le corps de ce `400` est vide ; en mode dev ou test, Quarkus y renvoie un objet JSON (`objectName`, `attributeName`, `line`, `column`, `value`) dont les clés sont triées par ordre alphabétique. Ces corps ne passent pas par `ErrorResponse`.
+- Un jeton résiduel après l'objet JSON (`{"query":"x"} {}`) est ignoré (`quarkus.jackson.fail-on-trailing-tokens=false`) : le contrat des clients existants l'accepte, et seul le premier document est lu. Risque résiduel : un proxy ou un WAF qui validerait le dernier document, ou le corps entier, peut voir une requête différente de celle que NEXUS interprète. Pour durcir, retirer la propriété : le défaut de Jackson 3 répond alors `400`.
+- L'ordre des clés est celui des composantes des records de `PublicOutput`.
+- Les réponses nominales annoncent `Content-Type: application/json` sans paramètre `charset` ; l'encodage est UTF-8.
 
 ## Fédération
 

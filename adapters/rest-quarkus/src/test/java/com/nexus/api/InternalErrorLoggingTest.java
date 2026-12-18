@@ -28,7 +28,9 @@ class InternalErrorLoggingTest {
 
     private static final String TRACE_LOGGER = "com.nexus.application.InternalFailureTrace";
     private static final String PRIVATE_PATH = "C:\\private\\workspace\\secret.txt";
-    private static final ObjectMapper JSON = new tools.jackson.databind.json.JsonMapper();
+    // Jackson 3 ne lève plus sur un bean vide : FAIL_ON_EMPTY_BEANS évite une assertion d'absence vide.
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder()
+            .enable(tools.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS).build();
 
     @Test
     void ioExceptionIsLoggedAtErrorLevelWithItsCorrelationId() {

@@ -191,12 +191,12 @@ class NexusResourceTest {
     }
 
     /**
-     * Quarkus 4 passe à Jackson 3, dont les défauts diffèrent de Jackson 2 : le contrat de lecture
-     * des corps JSON reste celui de Quarkus 3. Un champ inconnu et un JSON tronqué sont refusés ;
-     * un jeton résiduel après l'objet reste toléré ({@code quarkus.jackson.fail-on-trailing-tokens=false}).
+     * Contrat de lecture des corps JSON, sous Jackson 3 : un champ inconnu et un JSON tronqué sont
+     * refusés en 400 ; un jeton résiduel après l'objet est ignoré
+     * ({@code quarkus.jackson.fail-on-trailing-tokens=false}).
      */
     @Test
-    void jsonRequestBodiesKeepTheQuarkus3ParsingContract() {
+    void jsonRequestBodiesRejectUnknownFieldsAndTruncatedJsonButIgnoreTrailingTokens() {
         given().contentType(ContentType.JSON).body("{\"query\":\"OrderService\",\"unknownField\":1}")
                 .when().post("/api/v1/projects/{projectId}/search", projectId)
                 .then().statusCode(400);
