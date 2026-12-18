@@ -408,6 +408,72 @@ Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doub
 
 Le changement `audit-1116-s5-frontieres-coeur-api-index` ajoute à `core-package-boundaries` huit exigences (spec en attente de fusion dans `openspec/specs/`) ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (Proposed, complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
 
+Les tests sont `CoreArchitectureTest` (matrice, égalité avec le tableau de l'ADR, fixture négative par entrée et contrôle de complétude, adaptateurs référencés par la seule composition, points d'entrée), `ExclusionPolicyConsistencyTest`, `DisabledSemanticSearchIndexTest` et `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` ; `ExternalTaskRunner` est package-privé dans `index.service`, et `ProjectIndexLockManagerTest` et `IndexingCapacityGateTest` ont suivi leur type.
+
+Vue organigramme (non UML) — quel est le sens de dépendance entre les packages du cœur après les déplacements, et lesquels sont des feuilles de modèle (existant, graphe acyclique) ?
+
+```mermaid
+flowchart TD
+    app["application"]
+    idxsvc["index.service"]
+    idx["index"]
+    scan["index.scan"]
+    srch["search"]
+    cand["search.candidate"]
+    rank["ranking"]
+    rankg["ranking.graph"]
+    sem["search.semantic"]
+    oll["search.semantic.ollama"]
+    ctx["context"]
+    ctxm["context.model"]
+    ctxs["context.source.*"]
+    app --> idxsvc
+    app --> oll
+    app --> sem
+    idxsvc --> idx
+    idxsvc --> scan
+    idxsvc --> srch
+    scan --> idx
+    sem --> idx
+    sem --> srch
+    srch --> idx
+    srch --> rank
+    srch --> rankg
+    srch --> cand
+    rank --> cand
+    rankg --> cand
+    rankg --> idx
+    oll --> sem
+    ctx --> ctxm
+    ctx --> ctxs
+    ctxs --> ctxm
+    ctxs --> cand
+```
+
+Une flèche va du package dépendant vers le package dont il dépend. `index.service` est le seul package d'orchestration de l'indexation ; `index`, `search.candidate` et `context.model` ne dépendent d'aucun package orchestrateur. La vue ne montre que les arêtes que l'ADR nomme ; le graphe complet est vérifié par `cycles-baseline`. Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`.
+
+Vue organigramme (non UML) — comment le test `cycles-baseline` décide-t-il de l'échec (existant) ?
+
+```mermaid
+flowchart TD
+    S["sources de core/src/main/java"] --> P["JavaSourceGraph.scan : package, imports et références com.nexus.* qualifiées, hors commentaires et chaînes"]
+    P --> U["union des noms référencés par fichier"]
+    U --> R["règles de sens : project-feuille, index-sans-search, ranking-sans-search, ..."]
+    U --> G["graphe des packages com.nexus, sans arête vers soi-même"]
+    G --> C["composantes fortement connexes"]
+    C --> E["arêtes de cycle : extrémités dans la même composante de plus d'un package"]
+    E --> D{"comparaison avec package-cycles.txt (vide)"}
+    D -- "arête réelle absente de la baseline" --> F1["échec : nouvelle arête de cycle entre packages"]
+    D -- "entrée de baseline qui n'est plus une arête de cycle" --> F2["échec : retirer l'entrée de la baseline"]
+    D -- "ensembles égaux (aucune arête)" --> OK["règle cycles-baseline satisfaite"]
+```
+
+Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doublon échoue par un test distinct (`cycleBaselineIsSorted`). Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`, `core-package-boundaries › Le test d'architecture fait partie de la suite par défaut`.
+
+### Matrice complète des dépendances (`audit-1116-s5-frontieres-coeur-api-index`)
+
+Le changement `audit-1116-s5-frontieres-coeur-api-index` ajoute à `core-package-boundaries` huit exigences (spec en attente de fusion dans `openspec/specs/`) ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (Proposed, complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
+
 | Exigence | Preuve |
 |---|---|
 | Matrice complète des autorisations | `CoreArchitectureTest#productionCodeRespectsTheDependencyMatrix`, `#matrixIsConsistentWithTheProductionSources`, `#adrTableMatchesTheDependencyMatrix` |

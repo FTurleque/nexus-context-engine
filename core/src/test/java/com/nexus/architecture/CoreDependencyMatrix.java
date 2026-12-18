@@ -30,7 +30,7 @@ final class CoreDependencyMatrix {
             "index.jdt", "index.scip", "index.minos");
 
     /**
-     * Arêtes autorisées nommément (ARCH-0092, « Arêtes autorisées nommément »), hors du schéma en couches :
+     * Arêtes autorisées nommément (ARCH-0092, « Matrice des sens »), hors du schéma en couches :
      * {@code package -> package}. La seule qui vise un adaptateur technique sans venir de la composition est
      * {@code search.semantic.lucene -> search.lucene}.
      */
