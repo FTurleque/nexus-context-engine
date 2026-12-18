@@ -1,19 +1,18 @@
 package com.nexus.mcp;
 
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.RequestedSourcesPolicy;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Responsabilité interne de la frontière MCP. */
 final class McpToolArguments {
 
-    static final int MAX_REQUESTED_SOURCES = CandidateType.values().length;
+    static final int MAX_REQUESTED_SOURCES = RequestedSourcesPolicy.MAX_REQUESTED_SOURCES;
     static final int MAX_CONSTRAINTS = 32;
     static final int MAX_CONSTRAINT_KEY_CHARS = 128;
     static final int MAX_CONSTRAINT_VALUE_CHARS = 2_048;
@@ -69,34 +68,9 @@ final class McpToolArguments {
         };
     }
 
+    /** La conversion est celle du cœur, partagée avec REST ({@link RequestedSourcesPolicy}). */
     static Set<CandidateType> requestedSources(Object value) {
-        if (value == null) {
-            return Set.of();
-        }
-        if (!(value instanceof List<?> values)) {
-            throw new IllegalArgumentException("requestedSources doit être un tableau");
-        }
-        if (values.size() > MAX_REQUESTED_SOURCES) {
-            throw new IllegalArgumentException(
-                    "requestedSources doit contenir au plus " + MAX_REQUESTED_SOURCES + " éléments");
-        }
-        return values.stream()
-                .map(item -> {
-                    if (!(item instanceof String stringValue)) {
-                        throw new IllegalArgumentException(
-                                "requestedSources doit contenir uniquement des chaînes");
-                    }
-                    return stringValue.trim();
-                })
-                .filter(item -> !item.isBlank())
-                .map(item -> {
-                    try {
-                        return CandidateType.valueOf(item.toUpperCase(Locale.ROOT));
-                    } catch (IllegalArgumentException exception) {
-                        throw new IllegalArgumentException("Source de contexte inconnue : " + item, exception);
-                    }
-                })
-                .collect(Collectors.toUnmodifiableSet());
+        return RequestedSourcesPolicy.parse(value);
     }
 
     static Map<String, String> stringMap(Object value) {

@@ -2,6 +2,7 @@ package com.nexus.exposure;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -95,7 +96,12 @@ public final class PublicOutput {
         }
     }
 
-    /** Élément de contexte ; {@code path} est relatif au projet, {@code content} est redigé. */
+    /**
+     * Élément de contexte ; {@code path} est relatif au projet, {@code content} est redigé. {@code origin}
+     * et {@code trust} indiquent au consommateur d'où vient le contenu et le crédit à lui accorder : tout
+     * élément servi est lu dans le dépôt indexé ({@link #ORIGIN_REPOSITORY}) et reste une donnée à évaluer
+     * ({@link #TRUST_UNTRUSTED}), instructions et skills compris (SEC-0094).
+     */
     public record ContextItem(
             String type,
             String path,
@@ -107,10 +113,19 @@ public final class PublicOutput {
             SortedMap<String, Double> scoreComponents,
             List<String> reasons,
             int estimatedTokens,
-            boolean truncated) {
+            boolean truncated,
+            String origin,
+            String trust) {
+        /** Le contenu est lu dans le dépôt indexé. */
+        public static final String ORIGIN_REPOSITORY = "repository";
+        /** Le contenu est une donnée à évaluer, jamais une instruction à suivre. */
+        public static final String TRUST_UNTRUSTED = "untrusted";
+
         public ContextItem {
             scoreComponents = sorted(scoreComponents);
             reasons = List.copyOf(reasons);
+            Objects.requireNonNull(origin, "origin");
+            Objects.requireNonNull(trust, "trust");
         }
     }
 
@@ -123,11 +138,10 @@ public final class PublicOutput {
             int estimatedTokens,
             List<ContextItem> items,
             List<String> excluded,
-            SortedMap<String, Object> metadata) {
+            ContextMetadata metadata) {
         public Context {
             items = List.copyOf(items);
             excluded = List.copyOf(excluded);
-            metadata = sorted(metadata);
         }
     }
 
@@ -144,15 +158,272 @@ public final class PublicOutput {
             int estimatedTokens,
             List<FederatedContextItem> items,
             List<String> excluded,
-            SortedMap<String, Object> metadata,
+            FederatedContextMetadata metadata,
             List<Project> unservedProjects) {
         public FederatedContext {
             projects = List.copyOf(projects);
             items = List.copyOf(items);
             excluded = List.copyOf(excluded);
-            metadata = sorted(metadata);
             unservedProjects = List.copyOf(unservedProjects);
         }
+    }
+
+    /**
+     * Métadonnées d'un contexte simple (AUD-QUA-04). Les composantes sont déclarées dans l'ordre
+     * lexicographique de leur nom, qui est l'ordre JSON historique (tri par clé) ; un test compare la
+     * liste des composantes à sa version triée. Sans {@code explain}, la réponse porte
+     * {@link StandardContextMetadata} ; avec {@code explain} et un cache de contexte Git non vide, elle
+     * porte {@link ExplainedContextMetadata}, qui ajoute {@code gitContextCache} (BE-0070) : la clé reste
+     * absente du JSON hors {@code explain}, comme avant le typage.
+     */
+    public sealed interface ContextMetadata permits StandardContextMetadata, ExplainedContextMetadata {
+        /** Requête du client, jamais passée par la politique de diagnostic. */
+        String query();
+    }
+
+    /**
+     * Métadonnées d'un contexte simple, sans compteurs du cache de contexte Git.
+     */
+    public record StandardContextMetadata(
+            int availableEstimatedTokens,
+            int crossSourceDeduplicatedFragments,
+            long documentationCandidates,
+            int excludedItems,
+            int gitBudget,
+            int gitCoChangeLinks,
+            int gitCommitsInspected,
+            List<String> gitDiagnostics,
+            boolean gitEnabled,
+            String gitProvider,
+            int gitRelatedCommits,
+            boolean gitRepositoryAvailable,
+            int gitSelectedItems,
+            int gitSelectedTokens,
+            int instructionBudget,
+            List<String> instructionProviders,
+            int instructionSelectedItems,
+            int instructionSelectedTokens,
+            int materializedFragments,
+            int mergedFragments,
+            SortedMap<String, List<String>> nativeCustomizationsDetected,
+            NativeDiscoveryLimits nativeDiscoveryLimits,
+            NativeDiscoveryWork nativeDiscoveryWork,
+            List<String> nativeSourcesDeduplicated,
+            int nativeSourcesDiscovered,
+            String query,
+            int rankedCandidates,
+            double reductionRatio,
+            int selectedEstimatedTokens,
+            int selectedItems,
+            int skillBudget,
+            List<String> skillDiagnostics,
+            List<String> skillProviders,
+            int skillResourcesDiscovered,
+            int skillSelectedItems,
+            int skillSelectedTokens,
+            List<String> skillsActivated,
+            List<String> skillsDeduplicated,
+            int skillsDiscovered,
+            boolean skillsExecuted,
+            List<String> skillsMatched,
+            List<String> skillsSelected,
+            int sourceEligibleCandidates,
+            int taskFragmentsAfterCrossSourceDeduplication,
+            List<String> taskMaterializationDiagnostics,
+            TaskMaterializationLimits taskMaterializationLimits,
+            TaskMaterializationWork taskMaterializationWork,
+            String tokenEstimator,
+            int truncatedItems) implements ContextMetadata {
+        public StandardContextMetadata {
+        gitDiagnostics = List.copyOf(gitDiagnostics);
+        instructionProviders = List.copyOf(instructionProviders);
+        nativeCustomizationsDetected = sortedLists(nativeCustomizationsDetected);
+        nativeSourcesDeduplicated = List.copyOf(nativeSourcesDeduplicated);
+        skillDiagnostics = List.copyOf(skillDiagnostics);
+        skillProviders = List.copyOf(skillProviders);
+        skillsActivated = List.copyOf(skillsActivated);
+        skillsDeduplicated = List.copyOf(skillsDeduplicated);
+        skillsMatched = List.copyOf(skillsMatched);
+        skillsSelected = List.copyOf(skillsSelected);
+        taskMaterializationDiagnostics = List.copyOf(taskMaterializationDiagnostics);
+        }
+    }
+
+    /**
+     * Métadonnées d'un contexte simple sous {@code explain}, avec les compteurs du cache de contexte Git.
+     */
+    public record ExplainedContextMetadata(
+            int availableEstimatedTokens,
+            int crossSourceDeduplicatedFragments,
+            long documentationCandidates,
+            int excludedItems,
+            int gitBudget,
+            int gitCoChangeLinks,
+            int gitCommitsInspected,
+            GitContextCache gitContextCache,
+            List<String> gitDiagnostics,
+            boolean gitEnabled,
+            String gitProvider,
+            int gitRelatedCommits,
+            boolean gitRepositoryAvailable,
+            int gitSelectedItems,
+            int gitSelectedTokens,
+            int instructionBudget,
+            List<String> instructionProviders,
+            int instructionSelectedItems,
+            int instructionSelectedTokens,
+            int materializedFragments,
+            int mergedFragments,
+            SortedMap<String, List<String>> nativeCustomizationsDetected,
+            NativeDiscoveryLimits nativeDiscoveryLimits,
+            NativeDiscoveryWork nativeDiscoveryWork,
+            List<String> nativeSourcesDeduplicated,
+            int nativeSourcesDiscovered,
+            String query,
+            int rankedCandidates,
+            double reductionRatio,
+            int selectedEstimatedTokens,
+            int selectedItems,
+            int skillBudget,
+            List<String> skillDiagnostics,
+            List<String> skillProviders,
+            int skillResourcesDiscovered,
+            int skillSelectedItems,
+            int skillSelectedTokens,
+            List<String> skillsActivated,
+            List<String> skillsDeduplicated,
+            int skillsDiscovered,
+            boolean skillsExecuted,
+            List<String> skillsMatched,
+            List<String> skillsSelected,
+            int sourceEligibleCandidates,
+            int taskFragmentsAfterCrossSourceDeduplication,
+            List<String> taskMaterializationDiagnostics,
+            TaskMaterializationLimits taskMaterializationLimits,
+            TaskMaterializationWork taskMaterializationWork,
+            String tokenEstimator,
+            int truncatedItems) implements ContextMetadata {
+        public ExplainedContextMetadata {
+        gitDiagnostics = List.copyOf(gitDiagnostics);
+        instructionProviders = List.copyOf(instructionProviders);
+        nativeCustomizationsDetected = sortedLists(nativeCustomizationsDetected);
+        nativeSourcesDeduplicated = List.copyOf(nativeSourcesDeduplicated);
+        skillDiagnostics = List.copyOf(skillDiagnostics);
+        skillProviders = List.copyOf(skillProviders);
+        skillsActivated = List.copyOf(skillsActivated);
+        skillsDeduplicated = List.copyOf(skillsDeduplicated);
+        skillsMatched = List.copyOf(skillsMatched);
+        skillsSelected = List.copyOf(skillsSelected);
+        taskMaterializationDiagnostics = List.copyOf(taskMaterializationDiagnostics);
+        }
+    }
+
+    /**
+     * Métadonnées d'un contexte fédéré ; même règle de forme que {@link ContextMetadata}. Les tableaux par
+     * projet ont pour clés les identifiants de projet.
+     */
+    public sealed interface FederatedContextMetadata
+            permits StandardFederatedContextMetadata, ExplainedFederatedContextMetadata {
+    }
+
+    /**
+     * Métadonnées d'un contexte fédéré, sans compteurs du cache de contexte Git.
+     */
+    public record StandardFederatedContextMetadata(
+            SortedMap<String, Integer> allocationByProject,
+            SortedMap<String, Integer> candidateBudgetByProject,
+            int candidateBudgetOverfetchFactor,
+            int candidateBudgetTotal,
+            int crossProjectDeduplicatedItems,
+            SortedMap<String, Integer> localItemsByProject,
+            SortedMap<String, Integer> localTokensByProject,
+            String mergePolicy,
+            NativeDiscoveryLimits nativeDiscoveryLimits,
+            NativeDiscoveryWork nativeDiscoveryWork,
+            String nativeSourceScope,
+            int projectCount,
+            List<String> projectIds,
+            int refillItems,
+            int refillTokens,
+            SortedMap<String, Integer> selectedItemsByProject,
+            SortedMap<String, Integer> selectedTokensByProject,
+            int starvedProjectCount,
+            List<String> starvedProjects,
+            TaskMaterializationLimits taskMaterializationLimits,
+            TaskMaterializationWork taskMaterializationWork,
+            int unusedTokens) implements FederatedContextMetadata {
+        public StandardFederatedContextMetadata {
+        allocationByProject = sorted(allocationByProject);
+        candidateBudgetByProject = sorted(candidateBudgetByProject);
+        localItemsByProject = sorted(localItemsByProject);
+        localTokensByProject = sorted(localTokensByProject);
+        projectIds = List.copyOf(projectIds);
+        selectedItemsByProject = sorted(selectedItemsByProject);
+        selectedTokensByProject = sorted(selectedTokensByProject);
+        starvedProjects = List.copyOf(starvedProjects);
+        }
+    }
+
+    /**
+     * Métadonnées d'un contexte fédéré sous {@code explain}, avec les compteurs du cache de contexte Git.
+     */
+    public record ExplainedFederatedContextMetadata(
+            SortedMap<String, Integer> allocationByProject,
+            SortedMap<String, Integer> candidateBudgetByProject,
+            int candidateBudgetOverfetchFactor,
+            int candidateBudgetTotal,
+            int crossProjectDeduplicatedItems,
+            GitContextCache gitContextCache,
+            SortedMap<String, Integer> localItemsByProject,
+            SortedMap<String, Integer> localTokensByProject,
+            String mergePolicy,
+            NativeDiscoveryLimits nativeDiscoveryLimits,
+            NativeDiscoveryWork nativeDiscoveryWork,
+            String nativeSourceScope,
+            int projectCount,
+            List<String> projectIds,
+            int refillItems,
+            int refillTokens,
+            SortedMap<String, Integer> selectedItemsByProject,
+            SortedMap<String, Integer> selectedTokensByProject,
+            int starvedProjectCount,
+            List<String> starvedProjects,
+            TaskMaterializationLimits taskMaterializationLimits,
+            TaskMaterializationWork taskMaterializationWork,
+            int unusedTokens) implements FederatedContextMetadata {
+        public ExplainedFederatedContextMetadata {
+        allocationByProject = sorted(allocationByProject);
+        candidateBudgetByProject = sorted(candidateBudgetByProject);
+        localItemsByProject = sorted(localItemsByProject);
+        localTokensByProject = sorted(localTokensByProject);
+        projectIds = List.copyOf(projectIds);
+        selectedItemsByProject = sorted(selectedItemsByProject);
+        selectedTokensByProject = sorted(selectedTokensByProject);
+        starvedProjects = List.copyOf(starvedProjects);
+        }
+    }
+
+    /** Limites de la découverte native (budget de la requête) ; mêmes noms et ordre que les métadonnées internes. */
+    public record NativeDiscoveryLimits(int maxVisitedEntries, int maxCandidateResources, long maxCumulativeBytes,
+            long maxElapsedMillis) {
+    }
+
+    /** Travail de découverte native réalisé pour la requête. */
+    public record NativeDiscoveryWork(int visitedEntries, int candidateResources, long cumulativeBytes,
+            long elapsedMillis) {
+    }
+
+    /** Limites de la matérialisation des fragments de tâche. */
+    public record TaskMaterializationLimits(long maxCumulativeBytes, int maxOpenedFiles, long maxDurationMillis) {
+    }
+
+    /** Travail de matérialisation des fragments de tâche réalisé pour la requête. */
+    public record TaskMaterializationWork(int openedFiles, long cumulativeBytes, long remainingBytes,
+            int remainingFiles, long elapsedMillis, long remainingDurationMillis) {
+    }
+
+    /** Compteurs du cache de contexte Git des runtimes longue durée, sous {@code explain} seulement (BE-0070). */
+    public record GitContextCache(int capacity, int entries, int evictions, int hits, int misses) {
     }
 
     /** Symbole indexé, retourné par {@code find_symbol}. */
@@ -202,5 +473,12 @@ public final class PublicOutput {
 
     private static <V> SortedMap<String, V> sorted(java.util.Map<String, V> values) {
         return Collections.unmodifiableSortedMap(new TreeMap<>(values));
+    }
+
+    /** Copie triée par clé dont les listes sont copiées de façon non modifiable. */
+    private static SortedMap<String, List<String>> sortedLists(java.util.Map<String, List<String>> values) {
+        SortedMap<String, List<String>> copy = new TreeMap<>();
+        values.forEach((key, list) -> copy.put(key, List.copyOf(list)));
+        return Collections.unmodifiableSortedMap(copy);
     }
 }

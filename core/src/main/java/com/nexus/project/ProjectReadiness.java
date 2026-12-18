@@ -9,8 +9,7 @@ public final class ProjectReadiness {
     public static ProjectDescriptor requireReady(ProjectDescriptor project) {
         Objects.requireNonNull(project, "project");
         if (project.indexStatus() != IndexStatus.READY) {
-            throw new IllegalStateException("Le projet " + project.id()
-                    + " n'est pas READY (état " + project.indexStatus() + ")");
+            throw new ProjectNotReadyException(project.id(), project.indexStatus());
         }
         return project;
     }

@@ -218,9 +218,8 @@ public final class ProjectIndexLockManager {
         return fileLock;
     }
 
-    private static IllegalStateException busy(UUID projectId) {
-        return new IllegalStateException(
-                "Une mutation d'index est déjà en cours pour le projet " + projectId);
+    private static ProjectIndexBusyException busy(UUID projectId) {
+        return new ProjectIndexBusyException(projectId);
     }
 
     private static void closeQuietly(FileChannel channel) {

@@ -94,6 +94,16 @@ class CoreArchitectureTest {
     }
 
     @Test
+    void resetForTestsIsNeverCalledByProductionCode() throws IOException {
+        List<Path> roots = new ArrayList<>(List.of(CORE_SOURCES));
+        try (java.util.stream.Stream<Path> adapters = Files.list(Path.of("adapters"))) {
+            adapters.sorted().forEach(adapter -> roots.add(adapter.resolve("src").resolve("main").resolve("java")));
+        }
+        assertTrue(roots.size() > 1, "Aucun adaptateur trouvé sous adapters/");
+        assertNoViolation(CoreArchitectureRules.resetForTestsInProduction(roots));
+    }
+
+    @Test
     void productionCodeRespectsTheDependencyMatrix() {
         assertNoViolation(CoreArchitectureRules.dependencyMatrix(core, CoreDependencyMatrix.entries()));
     }
@@ -263,6 +273,45 @@ class CoreArchitectureTest {
                         "[matrice-dependances:com.nexus.search] com.nexus.search.Strategy"
                                 + " -> com.nexus.cli.NexusCli"),
                 CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void resetForTestsCalledByProductionCodeFailsTheResetRule() throws IOException {
+        writeSource("com/nexus/config/Holder.java", """
+                package com.nexus.config;
+
+                public final class Holder {
+                    // SecurityPolicy.resetForTests() dans un commentaire ne compte pas.
+                    String text = "resetForTests()";
+
+                    /** Déclaration : pas un appel. */
+                    public static void resetForTests() {
+                    }
+                }
+                """);
+        writeSource("com/nexus/application/Composer.java", """
+                package com.nexus.application;
+
+                class Composer {
+                    void reconfigure() {
+                        com.nexus.config.SecurityPolicy.resetForTests();
+                    }
+                }
+                """);
+        writeSource("com/nexus/api/Adapter.java", """
+                package com.nexus.api;
+
+                class Adapter {
+                    void reset() {
+                        ProjectFileLimits . resetForTests ( );
+                    }
+                }
+                """);
+
+        assertEquals(List.of(
+                        "[reset-for-tests-production] com/nexus/api/Adapter.java : appel à resetForTests()",
+                        "[reset-for-tests-production] com/nexus/application/Composer.java : appel à resetForTests()"),
+                CoreArchitectureRules.resetForTestsInProduction(List.of(fixture)));
     }
 
     @Test

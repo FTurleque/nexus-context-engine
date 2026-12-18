@@ -76,7 +76,7 @@ class ApiMapperPrivacyTest {
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("12345678"));
         org.junit.jupiter.api.Assertions.assertFalse(json.contains(temporary.toString().replace("\\", "\\\\")));
         org.junit.jupiter.api.Assertions.assertEquals(clientQuery, response.query());
-        org.junit.jupiter.api.Assertions.assertEquals(clientQuery, response.metadata().get("query"));
+        org.junit.jupiter.api.Assertions.assertEquals(clientQuery, response.metadata().query());
     }
 
     @Test

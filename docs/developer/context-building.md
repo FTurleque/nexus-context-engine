@@ -124,7 +124,7 @@ Les limites REST de budget contexte fédéré réutilisent `ContextBudgetPolicy`
 
 ## Métadonnées et validation
 
-Le bundle explicable expose notamment les métriques de découverte, sélection, déduplication, Git, skills et budget de travail.
+Le bundle explicable expose notamment les métriques de découverte, sélection, déduplication, Git, skills et budget de travail. En sortie publique, ces clés sont les composantes de records typés (voir [rest-api.md](rest-api.md#métadonnées-de-contexte-typées)).
 
 Validation :
 
@@ -187,3 +187,7 @@ Exigences : `context-file-fragments › Un fichier sous le seuil plein est servi
 
 - **[Limite]** Aucune règle JaCoCo `CLASS` ne vise `ContextFragmentFactory` ; la protection vient du test ci-dessus et du plancher `PACKAGE` de `com.nexus.context` (question ouverte du change, à décider après la remesure).
 - **[Limite]** Le test utilise un estimateur d'un token par caractère ; l'estimateur de production (`TokenEstimator`) n'est pas exercé ici.
+
+## OpenSpec context-content-provenance
+
+Le contenu servi vient du dépôt indexé, y compris `AGENTS.md`, `CLAUDE.md`, `SKILL.md` et fichiers référencés. Chaque élément porte `origin` = `repository` et `trust` = `untrusted` ([SEC-0094](../architecture/adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md)), posés par `PublicOutputProjection` sans filtrer le contenu. Bornes existantes, limites et conduite attendue : [SECURITY.md](../../SECURITY.md). Preuve : `ContextContentProvenanceTest`.

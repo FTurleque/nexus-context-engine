@@ -468,3 +468,59 @@ Un message d'exception atteignable depuis la CLI, REST, MCP, un fichier fourni o
 ### Écarts et limites (user-facing-error-language)
 
 - Aucun contrat ne lit la règle de `.claude/rules/java-core.md` ; les tests ci-dessus vérifient les messages, pas la règle.
+
+## OpenSpec query-parameter-normalization
+
+Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (spec déplacée sous `openspec/specs/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+
+REST et MCP convertissent la liste `requestedSources` par la même fonction du cœur, `RequestedSourcesPolicy.parse` (`core/src/main/java/com/nexus/search/candidate/RequestedSourcesPolicy.java`), au lieu de deux copies qui divergeaient sur l'entrée vide et sur la borne.
+
+```mermaid
+flowchart TD
+    A["entrée : null, liste REST ou valeur JSON MCP"] --> N{"null ?"}
+    N -- oui --> E["Set.of() : aucun filtre"]
+    N -- non --> L{"collection ?"}
+    L -- non --> X1["refus : doit être un tableau"]
+    L -- oui --> C{"taille > nombre de CandidateType (7) ?"}
+    C -- oui --> X2["refus : au plus 7 éléments"]
+    C -- non --> S{"chaque élément est une chaîne ?"}
+    S -- non --> X3["refus : uniquement des chaînes"]
+    S -- oui --> T["trim, retrait des entrées vides"]
+    T --> V{"valeur connue, casse ignorée ?"}
+    V -- non --> X4["refus : Source de contexte inconnue"]
+    V -- oui --> R["Set de CandidateType non modifiable"]
+```
+
+### Comportement existant vérifié (query-parameter-normalization)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Avant le changement, REST refusait l'entrée vide (`Source de contexte inconnue`) et MCP l'ignorait ; seul MCP bornait la liste. | `NexusApiApplicationService.parseRequestedSources`, `McpToolArguments.requestedSources` (code retiré) |
+| [Existant vérifié] | Le message « Source de contexte inconnue » reste celui du cœur ; REST le masque en « Requête invalide », MCP l'expose filtré. | `adapters/rest-quarkus/src/test/java/com/nexus/api/NexusApiApplicationServiceRequestedSourcesTest.java`, `adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpRequestedSourcesTest.java` |
+| [Existant vérifié] | `find_usages` sans `limit` utilise `DEFAULT_LIMIT` (`ResultLimitPolicy.DEFAULT_RESULT_LIMIT`, 10) au lieu du littéral 20. | `NexusMcpRequestedSourcesTest#findUsagesWithoutLimitUsesTheCommonDefaultLimit` |
+
+### Exigences (query-parameter-normalization)
+
+- Une règle du cœur pour REST et MCP : `RequestedSourcesPolicyTest` (null, vide, casse et blancs, inconnue, non textuelle, non tableau, 7 et 8 entrées).
+- Une entrée vide est ignorée par les deux canaux : les deux tests `*RequestedSourcesTest`.
+- La CLI n'a pas d'option de sources : divergence déclarée (`PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES`, assertée par `CliOutputParityTest#theAbsenceOfRequestedSourcesOptionIsADeclaredDivergence`).
+
+## OpenSpec process-wide-configuration
+
+Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` ; elle durcit la mise en œuvre d'[ARCH-0086](../architecture/adr/ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md) sans changer sa décision, d'où l'absence d'ADR dédié.
+
+Trois états sont valables par processus : la borne de taille de fichier (`ProjectFileLimits`, `NEXUS_MAX_FILE_SIZE_BYTES`), la posture de sécurité (`SecurityPolicy`, deux variables dont `NEXUS_REQUIRE_STRICT_PATH_IO`) et la limite de concurrence d'indexation (`IndexingCapacityGate`, `NEXUS_MAX_CONCURRENT_INDEXING`). Installer une seconde fois la même valeur est sans effet ; installer une valeur différente échoue en `IllegalStateException` française nommant la variable, sans consommer de permis ni ouvrir la seconde `NexusApplication`. La comparaison et l'installation se font sous verrou.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NonInstalle
+    NonInstalle --> Installe: configure(v) ou acquireShared(v)
+    Installe --> Installe: même valeur, sans effet
+    Installe --> Installe: valeur différente, refusée
+    Installe --> NonInstalle: resetForTests(), tests seulement
+```
+
+`resetForTests()` remet un état à zéro pour les tests qui composent plusieurs configurations ; `CoreArchitectureTest#resetForTestsIsNeverCalledByProductionCode` interdit tout appel depuis `core/src/main/java` et `adapters/*/src/main/java`, avec une fixture négative.
+
+- [Écart] Le test d'architecture des adaptateurs n'existe pas : la règle unique de `CoreArchitectureTest` parcourt aussi `adapters/*/src/main/java`.
+- [Écart] `IndexingCapacityGate.resetForTests()` est de visibilité paquet : les tests d'autres paquets passent par `ProjectIndexLockManagers.resetCapacity()` (fixture de test).

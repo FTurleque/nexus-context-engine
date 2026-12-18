@@ -1,8 +1,12 @@
 package com.nexus.mcp;
 
+import com.nexus.index.lock.ProjectIndexBusyException;
+import com.nexus.project.IndexStatus;
+import com.nexus.project.ProjectNotReadyException;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,5 +38,41 @@ class NexusMcpErrorSanitizationTest {
 
         assertEquals("Opération NEXUS indisponible dans l'état courant", message);
         assertFalse(message.contains("provider"));
+    }
+
+    @Test
+    void projectNotReadyHasItsOwnCodeAndAPublicMessageWithoutIdentifierNorState() {
+        UUID projectId = UUID.randomUUID();
+        Exception notReady = new ProjectNotReadyException(projectId, IndexStatus.NOT_INDEXED);
+
+        assertEquals("project_not_ready", NexusMcpTools.errorCode(notReady));
+        String message = NexusMcpTools.safeMessage(notReady);
+        assertEquals("Le projet n'est pas prêt pour cette opération", message);
+        assertFalse(message.contains(projectId.toString()));
+        assertFalse(message.contains("NOT_INDEXED"));
+    }
+
+    @Test
+    void concurrentIndexMutationHasItsOwnCodeAndAPublicMessageWithoutIdentifier() {
+        UUID projectId = UUID.randomUUID();
+        Exception busy = new ProjectIndexBusyException(projectId);
+
+        assertEquals("project_index_busy", NexusMcpTools.errorCode(busy));
+        String message = NexusMcpTools.safeMessage(busy);
+        assertEquals("Une mutation d'index est déjà en cours pour ce projet", message);
+        assertFalse(message.contains(projectId.toString()));
+    }
+
+    @Test
+    void otherStateErrorsKeepTheGenericCodeWhateverTheirText() {
+        Exception imitation = new IllegalStateException(
+                "Une mutation d'index est déjà en cours pour le projet " + UUID.randomUUID());
+        Exception imitationNotReady = new IllegalStateException("Le projet demo n'est pas READY (état NOT_INDEXED)");
+
+        assertEquals("nexus_tool_error", NexusMcpTools.errorCode(imitation));
+        assertEquals("nexus_tool_error", NexusMcpTools.errorCode(imitationNotReady));
+        assertEquals("nexus_tool_error", NexusMcpTools.errorCode(new IllegalArgumentException("x")));
+        assertEquals("nexus_tool_error", NexusMcpTools.errorCode(new IOException("x")));
+        assertEquals("Opération NEXUS indisponible dans l'état courant", NexusMcpTools.safeMessage(imitation));
     }
 }

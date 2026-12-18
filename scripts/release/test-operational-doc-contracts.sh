@@ -542,6 +542,16 @@ for needle in (
     "core/src/test/java/com/nexus/security/SensitiveContentRedactorTest.java",
 ):
     require("SECURITY.md", needle)
+# The threat model of instruction injection by an indexed repository is written, with its marking.
+for path in ("SECURITY.md", "docs/developer/current-limitations.md"):
+    for needle in (
+        "## Modèle de menace : injection d'instructions par un dépôt indexé",
+        "`trust` = `untrusted`",
+        "SEC-0094",
+        "`vendor/`",
+    ):
+        require(path, needle)
+require("SECURITY.md", "**Conduite attendue de l'agent**")
 if not (root / "core/src/test/java/com/nexus/security/SensitiveContentRedactorTest.java").is_file():
     raise SystemExit("security contract drift: redaction fixture path cited by SECURITY.md is missing")
 

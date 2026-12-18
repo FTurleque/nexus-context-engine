@@ -5,15 +5,19 @@ import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Contrat de clés des sorties publiques et divergences déclarées entre canaux.
  *
  * <p>Les clés attendues sont les composantes des records de {@link PublicOutput}, dans leur ordre.
  * Les tests de parité de la CLI, de REST et de MCP comparent leur JSON réel à ce contrat : toute clé
- * ajoutée, retirée, renommée ou déplacée par un adaptateur est signalée.</p>
+ * ajoutée, retirée, renommée ou déplacée par un adaptateur est signalée. Le contrôle descend dans les
+ * records imbriqués, les listes de records et les métadonnées de contexte (types scellés dont les
+ * variantes sont des records).</p>
  */
 public final class PublicOutputSchema {
 
@@ -22,6 +26,13 @@ public final class PublicOutputSchema {
 
     /** Opérations exposées par MCP seul ; la CLI et REST n'ont pas d'équivalent. */
     public static final List<String> MCP_ONLY_OPERATIONS = List.of("find_symbol", "find_usages");
+
+    /**
+     * Commandes CLI qui construisent leur contexte sans filtre de source : la CLI n'a pas d'option de
+     * sources demandées, alors que REST et MCP acceptent {@code requestedSources}. Divergence déclarée
+     * (capacité {@code query-parameter-normalization}), documentée dans {@code docs/developer/cli.md}.
+     */
+    public static final List<String> CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES = List.of("context", "context-federated");
 
     private PublicOutputSchema() {
     }
@@ -64,14 +75,17 @@ public final class PublicOutputSchema {
     }
 
     private static void walkComponent(RecordComponent component, Object value, String path, List<String> out) {
-        Class<?> raw = component.getType();
-        if (raw.isRecord() && value instanceof Map<?, ?> nested) {
-            walk(raw, nested, keysOf(nested), path, out);
-            return;
+        if (value instanceof Map<?, ?> nested) {
+            Optional<Class<?>> record = recordOf(component.getType(), nested);
+            if (record.isPresent()) {
+                walk(record.get(), nested, keysOf(nested), path, out);
+            }
+        } else if (value instanceof List<?> list && List.class.isAssignableFrom(component.getType())) {
+            walkElements(component, list, path, out);
         }
-        if (!List.class.isAssignableFrom(raw) || !(value instanceof List<?> list)) {
-            return;
-        }
+    }
+
+    private static void walkElements(RecordComponent component, List<?> list, String path, List<String> out) {
         Class<?> element = elementType(component.getGenericType());
         if (element == null || !element.isRecord()) {
             return;
@@ -83,6 +97,32 @@ public final class PublicOutputSchema {
                 out.add(path + "[] : objet attendu");
             }
         }
+    }
+
+    /** Record décrivant un objet JSON : le type du composant, ou la variante d'un type scellé de records. */
+    private static Optional<Class<?>> recordOf(Class<?> declared, Map<?, ?> json) {
+        return declared.isRecord() ? Optional.of(declared) : variantOf(declared, keysOf(json));
+    }
+
+    /**
+     * Variante d'un type scellé dont les variantes sont des records (métadonnées de contexte, avec ou sans
+     * {@code explain}) : celle dont les clés sont exactement celles du JSON, à défaut celle qui en partage
+     * le plus ; vide pour un type non scellé.
+     */
+    private static Optional<Class<?>> variantOf(Class<?> sealed, List<String> actualKeys) {
+        Class<?>[] variants = sealed.getPermittedSubclasses();
+        if (variants == null) {
+            return Optional.empty();
+        }
+        return Arrays.stream(variants)
+                .filter(Class::isRecord)
+                .max(Comparator.comparingLong(variant -> sharedKeys(variant, actualKeys)));
+    }
+
+    /** Clés communes au record et au JSON ; l'égalité exacte des listes l'emporte sur tout recouvrement. */
+    private static long sharedKeys(Class<?> record, List<String> actualKeys) {
+        List<String> keys = Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList();
+        return keys.equals(actualKeys) ? Long.MAX_VALUE : keys.stream().filter(actualKeys::contains).count();
     }
 
     private static List<String> keysOf(Map<?, ?> map) {

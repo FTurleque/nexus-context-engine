@@ -13,4 +13,12 @@ public final class ProjectIndexLockManagers {
     public static ProjectIndexLockManager processLocalOnly() {
         return new ProjectIndexLockManager(null, IndexingCapacityGate.DEFAULT_MAX_CONCURRENT_INDEXING);
     }
+
+    /**
+     * Remet à zéro le budget d'indexations concurrentes du processus, pour les tests qui composent
+     * plusieurs limites. Aucun code de production ne dispose de cette remise à zéro.
+     */
+    public static void resetCapacity() {
+        IndexingCapacityGate.resetForTests();
+    }
 }

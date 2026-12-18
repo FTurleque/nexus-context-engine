@@ -54,7 +54,7 @@ Chaque module exécute deux `jacoco:check` : `jacoco-check`, hérité du `pom.xm
 |---|---|---:|---:|
 | core | `jacoco-check-core` | 85 % | 71 % |
 | REST | `jacoco-check-rest` | 88 % | 75 % |
-| MCP | `jacoco-check-mcp` | 88 % | 76 % |
+| MCP | `jacoco-check-mcp` | 89 % | 80 % |
 | assistant-clients | `jacoco-check-assistant-clients` | 92 % | 84 % |
 
 ### Niveau paquet et classe
@@ -76,7 +76,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
 | core | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 74 % | 68 % |
-| REST | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 82 % | 58 % |
+| REST | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 89 % | 73 % |
 | REST | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 77 % | 49 % |
 
 Le plancher de branches de `JdtStdioSession` (16 %) est une garde contre la régression, pas un objectif de couverture : la classe pilote le processus JDT LS, que la suite par défaut n'exécute pas de bout en bout.
@@ -118,9 +118,9 @@ Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean in
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) |
 | `rest-quarkus` | `BUNDLE` | — | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
 | `rest-quarkus` | `PACKAGE` | `com.nexus.api` | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) | 501 / 552 (90,76 %) | 241 / 311 (77,49 %) |
-| `rest-quarkus` | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 69 / 82 (84,15 %) | 6 / 10 (60,00 %) | 69 / 82 (84,15 %) | 6 / 10 (60,00 %) |
+| `rest-quarkus` | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 72 / 79 (91,14 %) | 6 / 8 (75,00 %) | 72 / 79 (91,14 %) | 6 / 8 (75,00 %) |
 | `rest-quarkus` | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) | 49 / 62 (79,03 %) | 28 / 54 (51,85 %) |
-| `mcp-java` | `BUNDLE` | — | 314 / 347 (90,49 %) | 89 / 113 (78,76 %) | 314 / 347 (90,49 %) | 89 / 113 (78,76 %) |
+| `mcp-java` | `BUNDLE` | — | 314 / 342 (91,81 %) | 96 / 117 (82,05 %) | 314 / 342 (91,81 %) | 96 / 117 (82,05 %) |
 | `assistant-clients` | `BUNDLE` | — | 121 / 128 (94,53 %) | 77 / 89 (86,52 %) | 121 / 128 (94,53 %) | 79 / 89 (88,76 %) |
 
 `MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) : sous Linux, `com.nexus.security` mesurait 1,6 point de lignes de moins que sous Windows au commit `f8a27f89` ; le plancher de lignes de ce paquet (90 %) est dérivé de la seule mesure Windows et doit être revérifié sur le relevé Linux.

@@ -297,7 +297,7 @@ final class CliRenderer {
         out.println("-----");
     }
 
-    private void printContextDiagnostics(Map<String, Object> metadata, List<String> excluded, boolean explain) {
+    private void printContextDiagnostics(Object metadata, List<String> excluded, boolean explain) {
         if (!explain) {
             return;
         }

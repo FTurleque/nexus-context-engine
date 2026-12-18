@@ -24,7 +24,7 @@ nexus --version [--json]
 
 Les réponses sont construites par la projection publique du cœur, `com.nexus.exposure.PublicOutputProjection` ([ARCH-0085](../architecture/adr/ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)), commune à la CLI, REST et MCP : mêmes clés, dans le même ordre, sur les trois canaux. Chemins relatifs au projet, aucune clé `rootPath`, `rank`, `id` et `excerpt` redigé sur chaque résultat classé, `qualifiedName`, `signature`, `source` et `target` redigés, `scoreComponents` et `metadata` triés par clé, `languages` et `technologies` en listes triées ; la liste des projets est triée par nom sans tenir compte de la casse, puis par identifiant, et une portée fédérée garde l'ordre demandé. Les résultats fédérés imbriquent `project` et `result` (recherche) ou `project` et `item` (contexte). Les tests `*OutputParityTest` des trois modules comparent chaque canal au contrat de `PublicOutputSchema`.
 
-En JSON, la CLI ajoute la clé `command` en tête de chaque objet de premier niveau : c'est la seule divergence déclarée de ce canal. Le rendu humain lit les mêmes structures, signatures redigées comprises.
+En JSON, la CLI ajoute la clé `command` en tête de chaque objet de premier niveau : c'est la seule divergence de forme de ce canal. Autre divergence déclarée : `context` et `context-federated` n'ont pas d'option de sources demandées (`PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES`). Le rendu humain lit les mêmes structures, signatures redigées comprises.
 
 | Code | Sens |
 |---:|---|

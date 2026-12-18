@@ -9,6 +9,8 @@ import com.nexus.index.scip.ScipIndexLimits;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.project.FederationDeadlinePolicy;
 import com.nexus.security.ProjectFileLimits;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +27,13 @@ class NexusConfigurationTest {
 
     @TempDir
     Path temporaryDirectory;
+
+    @BeforeEach
+    @AfterEach
+    void resetProcessState() {
+        ProjectFileLimits.resetForTests();
+        SecurityPolicy.resetForTests();
+    }
 
     @Test
     void emptyEnvironmentResolvesTheHistoricalDefaults() {
@@ -91,5 +101,51 @@ class NexusConfigurationTest {
 
     private NexusPaths paths() {
         return new NexusPaths(temporaryDirectory.resolve("home"));
+    }
+
+    @Test
+    void aSecondCompositionWithAnotherFileSizeLimitIsRefusedAndTheFirstLimitStaysInForce() {
+        NexusApplicationFactory.configuration(paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024"))
+                .installProcessPolicies();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(
+                paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "2048"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        assertTrue(refused.getMessage().contains(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE));
+        assertEquals(1024L, ProjectFileLimits.configuredMaxFileSize());
+    }
+
+    @Test
+    void aSecondCompositionWithTheSameFileSizeLimitSucceeds() {
+        Map<String, String> environment = Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024");
+        NexusApplicationFactory.configuration(paths(), environment).installProcessPolicies();
+
+        assertDoesNotThrow(() -> NexusApplicationFactory.configuration(paths(), environment).installProcessPolicies());
+
+        assertEquals(1024L, ProjectFileLimits.configuredMaxFileSize());
+    }
+
+    @Test
+    void aSecondCompositionWithAnotherSecurityPostureIsRefused() {
+        NexusApplicationFactory.configuration(paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "true"))
+                .installProcessPolicies();
+
+        NexusConfiguration other = NexusApplicationFactory.configuration(
+                paths(), Map.of(SecurityPolicy.STRICT_PATH_IO_ENV, "false"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, other::installProcessPolicies);
+
+        assertTrue(refused.getMessage().contains(SecurityPolicy.STRICT_PATH_IO_ENV));
+    }
+
+    @Test
+    void twoTestsWithDifferentLimitsPassOnceTheStateIsResetBetweenThem() {
+        NexusApplicationFactory.configuration(paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "1024"))
+                .installProcessPolicies();
+        ProjectFileLimits.resetForTests();
+
+        assertDoesNotThrow(() -> NexusApplicationFactory.configuration(
+                paths(), Map.of(ProjectFileLimits.MAX_FILE_SIZE_ENVIRONMENT_VARIABLE, "2048")).installProcessPolicies());
+        assertEquals(2048L, ProjectFileLimits.configuredMaxFileSize());
     }
 }

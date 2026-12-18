@@ -41,6 +41,29 @@ class ProjectIndexLockManagerTest {
     }
 
     @Test
+    void aMutationAlreadyInProgressRaisesTheTypedErrorThatIsStillAnIllegalStateException() throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("busy-home"));
+        ProjectIndexLockManager firstManager = ProjectIndexLockManager.fileBacked(paths);
+        ProjectIndexLockManager secondManager = ProjectIndexLockManager.fileBacked(paths);
+        UUID projectId = UUID.randomUUID();
+
+        try (ProjectIndexLockManager.LockHandle ignored = firstManager.acquire(projectId)) {
+            ProjectIndexBusyException busy = assertThrows(
+                    ProjectIndexBusyException.class, () -> secondManager.acquire(projectId));
+            assertEquals(projectId, busy.projectId());
+            assertEquals("Une mutation d'index est déjà en cours pour le projet " + projectId, busy.getMessage());
+
+            IllegalStateException caught = null;
+            try {
+                secondManager.acquire(projectId);
+            } catch (IllegalStateException failure) {
+                caught = failure;
+            }
+            assertTrue(caught instanceof ProjectIndexBusyException);
+        }
+    }
+
+    @Test
     void allowsConcurrentReadersButExcludesWriters() throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("read-home"));
         ProjectIndexLockManager manager = ProjectIndexLockManager.fileBacked(paths);

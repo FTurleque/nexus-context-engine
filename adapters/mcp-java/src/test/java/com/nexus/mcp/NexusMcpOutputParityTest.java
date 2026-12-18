@@ -87,6 +87,32 @@ class NexusMcpOutputParityTest {
     }
 
     @Test
+    void aRenamedContextMetadataKeyIsReportedByTheContract() throws Exception {
+        Map<?, ?> payload = call("explain_context", Map.of("project", "first", "query", QUERY));
+        assertEquals(1, PublicOutputSchema.divergences(
+                PublicOutput.Context.class, withRenamedMetadataKey(payload, "rankedCandidates"), List.of()).size());
+        Map<?, ?> federated = call("explain_context_across_projects",
+                Map.of("projects", List.of("first", "second"), "query", QUERY));
+        assertEquals(1, PublicOutputSchema.divergences(
+                PublicOutput.FederatedContext.class, withRenamedMetadataKey(federated, "refillItems"), List.of()).size());
+    }
+
+    @Test
+    void contextItemsCarryTheirProvenanceAndTheContractReportsAMissingMarker() throws Exception {
+        for (String tool : List.of("build_context", "explain_context")) {
+            Map<?, ?> payload = call(tool, Map.of("project", "first", "query", QUERY));
+            assertProvenance((List<?>) payload.get("items"));
+            assertEquals(1, PublicOutputSchema.divergences(
+                    PublicOutput.Context.class, withoutTrust(payload), List.of()).size(), tool);
+        }
+        Map<?, ?> federated = call("build_context_across_projects",
+                Map.of("projects", List.of("first", "second"), "query", QUERY));
+        for (Object entry : (List<?>) federated.get("items")) {
+            assertProvenance(List.of(((Map<?, ?>) entry).get("item")));
+        }
+    }
+
+    @Test
     void federatedContextToolsMatchThePublicContract() throws Exception {
         for (String tool : List.of("build_context_across_projects", "explain_context_across_projects")) {
             Map<?, ?> payload = call(tool, Map.of("projects", List.of("first", "second"), "query", QUERY));
@@ -173,5 +199,39 @@ class NexusMcpOutputParityTest {
 
     private static String text(McpSchema.CallToolResult result) {
         return ((McpSchema.TextContent) result.content().getFirst()).text();
+    }
+
+    /** Copie du JSON d'un contexte dont une clé de {@code metadata} est renommée sur place. */
+    private static Map<String, Object> withRenamedMetadataKey(Map<?, ?> payload, String key) {
+        Map<String, Object> copy = new java.util.LinkedHashMap<>();
+        payload.forEach((name, value) -> copy.put(String.valueOf(name), value));
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        ((Map<?, ?>) copy.get("metadata")).forEach((name, value) ->
+                metadata.put(String.valueOf(name).equals(key) ? key + "Renamed" : String.valueOf(name), value));
+        copy.put("metadata", metadata);
+        return copy;
+    }
+
+    /** Chaque élément servi porte la provenance et la confiance (SEC-0094), clés posées par le cœur. */
+    private static void assertProvenance(List<?> items) {
+        assertFalse(items.isEmpty());
+        for (Object item : items) {
+            Map<?, ?> fields = (Map<?, ?>) item;
+            assertEquals("repository", fields.get("origin"));
+            assertEquals("untrusted", fields.get("trust"));
+        }
+    }
+
+    /** Copie du premier élément sans sa clé {@code trust}, pour le cas négatif du contrat. */
+    private static Map<String, Object> withoutTrust(Map<?, ?> payload) {
+        Map<String, Object> copy = new java.util.LinkedHashMap<>();
+        payload.forEach((name, value) -> copy.put(String.valueOf(name), value));
+        List<Object> items = new java.util.ArrayList<>((List<?>) copy.get("items"));
+        Map<String, Object> first = new java.util.LinkedHashMap<>();
+        ((Map<?, ?>) items.getFirst()).forEach((name, value) -> first.put(String.valueOf(name), value));
+        first.remove("trust");
+        items.set(0, first);
+        copy.put("items", items);
+        return copy;
     }
 }
