@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 final class InstructionDiscoverySupport {
 
@@ -38,7 +39,7 @@ final class InstructionDiscoverySupport {
         ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(root, budget::bytes);
         Set<String> normalizedNames = names.stream()
                 .map(name -> name.toLowerCase(Locale.ROOT))
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
         List<Path> matches = new ArrayList<>();
 
         Files.walkFileTree(root, new SimpleFileVisitor<>() {

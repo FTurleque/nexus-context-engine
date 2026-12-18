@@ -5,6 +5,7 @@ import com.nexus.paths.RepositoryPath;
 import com.nexus.context.model.ContextFragment;
 import com.nexus.context.source.ContextDiscoveryLimitExceededException;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.lib.Repository;
@@ -68,96 +69,13 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         }
 
         List<String> diagnostics = new ArrayList<>();
-        List<CommitSummary> related = new ArrayList<>();
-        Map<String, List<CommitSummary>> history = new LinkedHashMap<>();
-        Map<String, Integer> coChanges = new HashMap<>();
-        int commitsInspected = 0;
-        int cumulativeChangedPaths = 0;
-
+        HistoryScan scan = new HistoryScan();
         try (Repository repository = repositoryLocator.open(query.project().rootPath());
              Git git = new Git(repository);
              RevWalk revWalk = new RevWalk(repository)) {
-            String projectPrefix = projectPrefix(repository, query.project().rootPath());
-            Map<String, String> projectPathByGitTarget = new LinkedHashMap<>();
-            for (String projectTarget : projectTargets) {
-                projectPathByGitTarget.put(toGitPath(projectPrefix, projectTarget), projectTarget);
-            }
-            Set<String> gitTargets = projectPathByGitTarget.keySet();
-
-            for (RevCommit commit : git.log().setMaxCount(MAX_COMMITS).call()) {
-                query.discoveryBudget().checkpoint();
-                query.discoveryBudget().candidate(GIT_HISTORY_WORK);
-                commitsInspected++;
-                if (commit.getParentCount() == 0) {
-                    continue;
-                }
-
-                RevCommit parent = revWalk.parseCommit(commit.getParent(0).getId());
-                Set<String> changedGitPaths = changedPaths(repository, parent, commit, query);
-                cumulativeChangedPaths += changedGitPaths.size();
-                if (cumulativeChangedPaths > MAX_CUMULATIVE_CHANGED_PATHS) {
-                    throw new ContextDiscoveryLimitExceededException(
-                            "Budget Git dépassé: plus de " + MAX_CUMULATIVE_CHANGED_PATHS
-                                    + " chemins modifiés dans la fenêtre d'historique");
-                }
-                Set<String> touchedGitTargets = intersection(changedGitPaths, gitTargets);
-                if (touchedGitTargets.isEmpty()) {
-                    continue;
-                }
-
-                List<String> changedProjectPaths = changedGitPaths.stream()
-                        .map(path -> toProjectPath(projectPrefix, path))
-                        .filter(Objects::nonNull)
-                        .sorted()
-                        .toList();
-                CommitSummary summary = new CommitSummary(
-                        commit.getId().abbreviate(8).name(),
-                        Objects.requireNonNull(
-                                commit.getCommitterIdent(),
-                                "Git commit without committer identity")
-                                .getWhenAsInstant(),
-                        commit.getShortMessage(),
-                        changedProjectPaths);
-                related.add(summary);
-
-                for (String gitTarget : touchedGitTargets) {
-                    String projectTarget = projectPathByGitTarget.get(gitTarget);
-                    List<CommitSummary> fileHistory = history.computeIfAbsent(
-                            projectTarget,
-                            ignored -> new ArrayList<>());
-                    if (fileHistory.size() < MAX_HISTORY_PER_PATH) {
-                        fileHistory.add(summary);
-                    }
-                }
-
-                for (String changedGitPath : changedGitPaths) {
-                    String projectPath = toProjectPath(projectPrefix, changedGitPath);
-                    if (projectPath != null && !projectTargets.contains(projectPath)) {
-                        coChanges.merge(projectPath, 1, Integer::sum);
-                    }
-                }
-            }
-
-            List<ContextFragment> fragments = new ArrayList<>();
-            addRecentCommitsFragment(fragments, related, projectTargets);
-            addHistoryFragment(fragments, history);
-            addWorkingTreeFragment(
-                    fragments,
-                    git,
-                    targetStatus(git, gitTargets),
-                    projectPathByGitTarget,
-                    projectPrefix,
-                    query);
-            int coChangeLinks = addCoChangesFragment(fragments, coChanges);
-
-            return new GitContextResult(
-                    fragments,
-                    true,
-                    true,
-                    commitsInspected,
-                    related.size(),
-                    coChangeLinks,
-                    diagnostics);
+            TargetMapping targets = targetMapping(repository, query, projectTargets);
+            scanHistory(git, revWalk, repository, query, targets, scan);
+            return assemble(git, query, targets, scan, diagnostics);
         } catch (ContextDiscoveryLimitExceededException limitExceeded) {
             throw limitExceeded;
         } catch (RepositoryNotFoundException exception) {
@@ -165,9 +83,110 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         } catch (GitRepositoryLocator.RejectedParentRepositoryException exception) {
             return GitContextResult.unavailable(GitRepositoryLocator.PARENT_REPOSITORY_REJECTED);
         } catch (Exception exception) {
-            diagnostics.add("contexte Git indisponible : " + safeMessage(exception));
-            return new GitContextResult(List.of(), true, false, commitsInspected, 0, 0, diagnostics);
+            diagnostics.add("contexte Git indisponible : " + failureDescription(exception));
+            return new GitContextResult(List.of(), true, false, scan.commitsInspected, 0, 0, diagnostics);
         }
+    }
+
+    private static TargetMapping targetMapping(Repository repository, GitContextQuery query,
+                                               Set<String> projectTargets) throws IOException {
+        String projectPrefix = projectPrefix(repository, query.project().rootPath());
+        Map<String, String> projectPathByGitTarget = new LinkedHashMap<>();
+        for (String projectTarget : projectTargets) {
+            projectPathByGitTarget.put(toGitPath(projectPrefix, projectTarget), projectTarget);
+        }
+        return new TargetMapping(projectPrefix, projectTargets, projectPathByGitTarget);
+    }
+
+    private static void scanHistory(
+            Git git,
+            RevWalk revWalk,
+            Repository repository,
+            GitContextQuery query,
+            TargetMapping targets,
+            HistoryScan scan) throws IOException, GitAPIException {
+        for (RevCommit commit : git.log().setMaxCount(MAX_COMMITS).call()) {
+            query.discoveryBudget().checkpoint();
+            query.discoveryBudget().candidate(GIT_HISTORY_WORK);
+            scan.commitsInspected++;
+            if (commit.getParentCount() == 0) {
+                continue;
+            }
+
+            RevCommit parent = revWalk.parseCommit(commit.getParent(0).getId());
+            Set<String> changedGitPaths = changedPaths(repository, parent, commit, query);
+            scan.countChangedPaths(changedGitPaths.size());
+            Set<String> touchedGitTargets = intersection(changedGitPaths, targets.gitTargets());
+            if (!touchedGitTargets.isEmpty()) {
+                recordCommit(commit, changedGitPaths, touchedGitTargets, targets, scan);
+            }
+        }
+    }
+
+    private static void recordCommit(
+            RevCommit commit,
+            Set<String> changedGitPaths,
+            Set<String> touchedGitTargets,
+            TargetMapping targets,
+            HistoryScan scan) {
+        List<String> changedProjectPaths = changedGitPaths.stream()
+                .map(path -> toProjectPath(targets.projectPrefix(), path))
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList();
+        CommitSummary summary = new CommitSummary(
+                commit.getId().abbreviate(8).name(),
+                Objects.requireNonNull(
+                        commit.getCommitterIdent(),
+                        "Git commit without committer identity")
+                        .getWhenAsInstant(),
+                commit.getShortMessage(),
+                changedProjectPaths);
+        scan.related.add(summary);
+
+        for (String gitTarget : touchedGitTargets) {
+            List<CommitSummary> fileHistory = scan.history.computeIfAbsent(
+                    targets.projectPathByGitTarget().get(gitTarget),
+                    ignored -> new ArrayList<>());
+            if (fileHistory.size() < MAX_HISTORY_PER_PATH) {
+                fileHistory.add(summary);
+            }
+        }
+
+        for (String changedGitPath : changedGitPaths) {
+            String projectPath = toProjectPath(targets.projectPrefix(), changedGitPath);
+            if (projectPath != null && !targets.projectTargets().contains(projectPath)) {
+                scan.coChanges.merge(projectPath, 1, Integer::sum);
+            }
+        }
+    }
+
+    private static GitContextResult assemble(
+            Git git,
+            GitContextQuery query,
+            TargetMapping targets,
+            HistoryScan scan,
+            List<String> diagnostics) throws IOException, GitAPIException {
+        List<ContextFragment> fragments = new ArrayList<>();
+        addRecentCommitsFragment(fragments, scan.related, targets.projectTargets());
+        addHistoryFragment(fragments, scan.history);
+        addWorkingTreeFragment(
+                fragments,
+                git,
+                targetStatus(git, targets.gitTargets()),
+                targets.projectPathByGitTarget(),
+                targets.projectPrefix(),
+                query);
+        int coChangeLinks = addCoChangesFragment(fragments, scan.coChanges);
+
+        return new GitContextResult(
+                fragments,
+                true,
+                true,
+                scan.commitsInspected,
+                scan.related.size(),
+                coChangeLinks,
+                diagnostics);
     }
 
     private static Set<String> changedPaths(
@@ -242,11 +261,40 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         return result;
     }
 
-    private static String safeMessage(Exception exception) {
+    /** Diagnostic d'échec : le nom simple du type, suivi du message quand il existe. */
+    private static String failureDescription(Exception exception) {
         String message = exception.getMessage();
-        if (message == null || message.isBlank()) {
-            return exception.getClass().getSimpleName();
+        String type = exception.getClass().getSimpleName();
+        return message == null || message.isBlank() ? type : type + ": " + message;
+    }
+
+    /** Cibles du projet et leur écriture dans le repository Git (le projet peut être un sous-dossier). */
+    private record TargetMapping(
+            String projectPrefix,
+            Set<String> projectTargets,
+            Map<String, String> projectPathByGitTarget) {
+
+        Set<String> gitTargets() {
+            return projectPathByGitTarget.keySet();
         }
-        return exception.getClass().getSimpleName() + ": " + message;
+    }
+
+    /** État accumulé pendant le parcours de l'historique, conservé pour le diagnostic d'un échec partiel. */
+    private static final class HistoryScan {
+
+        final List<CommitSummary> related = new ArrayList<>();
+        final Map<String, List<CommitSummary>> history = new LinkedHashMap<>();
+        final Map<String, Integer> coChanges = new HashMap<>();
+        int commitsInspected;
+        private int cumulativeChangedPaths;
+
+        void countChangedPaths(int count) throws ContextDiscoveryLimitExceededException {
+            cumulativeChangedPaths += count;
+            if (cumulativeChangedPaths > MAX_CUMULATIVE_CHANGED_PATHS) {
+                throw new ContextDiscoveryLimitExceededException(
+                        "Budget Git dépassé: plus de " + MAX_CUMULATIVE_CHANGED_PATHS
+                                + " chemins modifiés dans la fenêtre d'historique");
+            }
+        }
     }
 }

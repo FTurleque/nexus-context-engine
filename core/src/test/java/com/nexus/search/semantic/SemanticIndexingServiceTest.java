@@ -222,6 +222,21 @@ class SemanticIndexingServiceTest {
         assertFalse(hasIsolatedSurrogate(index.rebuilt.getFirst().excerpt()));
     }
 
+    @Test
+    void excerptCollapsesExactlyTheCharactersTheRegexWhitespaceClassMatches() {
+        Pattern whitespace = Pattern.compile("\\s");
+        for (char value = 0; value < Character.MAX_VALUE; value++) {
+            if (Character.isSurrogate(value)) {
+                continue;
+            }
+            String expected = whitespace.matcher(String.valueOf(value)).matches()
+                    ? "a b"
+                    : "a" + value + value + "b";
+            assertEquals(expected, SemanticIndexingService.excerpt("p.txt", "a" + value + value + "b"),
+                    "U+" + Integer.toHexString(value));
+        }
+    }
+
     private static boolean hasIsolatedSurrogate(String value) {
         for (int index = 0; index < value.length(); index++) {
             char current = value.charAt(index);

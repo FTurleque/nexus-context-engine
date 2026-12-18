@@ -1,5 +1,6 @@
 package com.nexus.index.lock;
 
+import com.nexus.security.Closeables;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
@@ -173,7 +174,7 @@ public final class ProjectIndexLockManager {
             try {
                 fileLock = acquireFileLock(channel, projectId, true);
             } catch (IOException | RuntimeException failure) {
-                closeQuietly(channel);
+                Closeables.closeSuppressing(failure, channel);
                 throw failure;
             }
             SharedReadLock created = new SharedReadLock(key, channel, fileLock);
@@ -203,7 +204,7 @@ public final class ProjectIndexLockManager {
             PrivateStoragePolicy.hardenPrivateFile(paths, lockPath);
             return channel;
         } catch (IOException failure) {
-            closeQuietly(channel);
+            Closeables.closeSuppressing(failure, channel);
             throw failure;
         }
     }
@@ -213,18 +214,15 @@ public final class ProjectIndexLockManager {
         try {
             fileLock = channel.tryLock(0L, Long.MAX_VALUE, shared);
         } catch (OverlappingFileLockException alreadyLockedInJvm) {
-            closeQuietly(channel);
-            throw busy(projectId);
+            throw closedAfter(busy(projectId), channel);
         } catch (NonReadableChannelException unsupportedSharedLock) {
-            closeQuietly(channel);
-            throw new IOException("Le système de fichiers ne permet pas le verrou de lecture partagé", unsupportedSharedLock);
+            throw closedAfter(new IOException(
+                    "Le système de fichiers ne permet pas le verrou de lecture partagé", unsupportedSharedLock), channel);
         } catch (IOException failure) {
-            closeQuietly(channel);
-            throw failure;
+            throw closedAfter(failure, channel);
         }
         if (fileLock == null) {
-            closeQuietly(channel);
-            throw busy(projectId);
+            throw closedAfter(busy(projectId), channel);
         }
         return fileLock;
     }
@@ -233,12 +231,10 @@ public final class ProjectIndexLockManager {
         return new ProjectIndexBusyException(projectId);
     }
 
-    private static void closeQuietly(FileChannel channel) {
-        try {
-            channel.close();
-        } catch (IOException ignored) {
-            // Best effort lors d'un échec d'acquisition.
-        }
+    /** Ferme le canal d'une acquisition échouée ; un échec de fermeture devient {@code suppressed} de {@code failure}. */
+    private static <T extends Exception> T closedAfter(T failure, FileChannel channel) {
+        Closeables.closeSuppressing(failure, channel);
+        return failure;
     }
 
     static void releaseAndClose(IoOperation releaseOperation, IoOperation closeOperation) throws IOException {

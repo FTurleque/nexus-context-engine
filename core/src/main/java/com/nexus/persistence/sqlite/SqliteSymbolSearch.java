@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.nexus.persistence.sqlite.SqliteIndexSql.*;
@@ -382,12 +383,11 @@ final class SqliteSymbolSearch {
             armQueries.add(normalized);
             armRanges.add(false);
             armBounds.add(new Object[] {normalized});
-            String upperBound = prefixUpperBound(normalized);
-            if (upperBound != null) {
+            prefixUpperBound(normalized).ifPresent(upperBound -> {
                 armQueries.add(normalized);
                 armRanges.add(true);
                 armBounds.add(new Object[] {normalized, upperBound});
-            }
+            });
         }
         List<String> countArms = new ArrayList<>();
         List<Object[]> countParameters = new ArrayList<>();
@@ -430,24 +430,24 @@ final class SqliteSymbolSearch {
     /**
      * Plus petite chaîne qui dépasse toutes celles qui commencent par {@code prefix} : le dernier point de
      * code est incrémenté (l'ordre binaire UTF-8 de SQLite suit l'ordre des points de code), en sautant les
-     * substituts et en retirant un dernier point de code déjà maximal. Rend {@code null} si tous les points de
+     * substituts et en retirant un dernier point de code déjà maximal. Rend un résultat vide si tous les points de
      * code valent U+10FFFF : le bras de préfixe est alors omis, l'égalité reste cherchée.
      */
-    static String prefixUpperBound(String prefix) {
+    static Optional<String> prefixUpperBound(String prefix) {
         int[] codePoints = prefix.codePoints().toArray();
         int length = codePoints.length;
         while (length > 0 && codePoints[length - 1] == Character.MAX_CODE_POINT) {
             length--;
         }
         if (length == 0) {
-            return null;
+            return Optional.empty();
         }
         int next = codePoints[length - 1] + 1;
         if (next == Character.MIN_SURROGATE) {
             next = Character.MAX_SURROGATE + 1;
         }
         codePoints[length - 1] = next;
-        return new String(codePoints, 0, length);
+        return Optional.of(new String(codePoints, 0, length));
     }
 
     private static Map<String, List<IndexedSymbol>> runArms(

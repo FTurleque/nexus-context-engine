@@ -1,5 +1,8 @@
 package com.nexus.security;
 
+import com.nexus.paths.RepositoryPath;
+import java.nio.file.Path;
+
 /**
  * Une valeur sensible dépasse la longueur que la redaction sait borner.
  *
@@ -13,10 +16,10 @@ public final class OversizedSecretException extends IllegalArgumentException {
     public static final String PUBLIC_REASON = "valeur sensible dépassant la limite de redaction";
 
     /** Exclusion publique d'un fichier ; un chemin absolu ou hors projet n'est jamais cité. */
-    public static String exclusion(java.nio.file.Path path) {
+    public static String exclusion(Path path) {
         String label;
         try {
-            label = path.isAbsolute() ? "[INTERNAL_PATH]" : com.nexus.paths.RepositoryPath.encode(path);
+            label = path.isAbsolute() ? "[INTERNAL_PATH]" : RepositoryPath.encode(path);
         } catch (IllegalArgumentException invalid) {
             label = "[INTERNAL_PATH]";
         }

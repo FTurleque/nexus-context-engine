@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 public final class ProjectScanner {
 
@@ -58,7 +59,7 @@ public final class ProjectScanner {
             throw new IllegalArgumentException("maxFileSizeBytes must be greater than zero");
         }
         this.maxFileSizeBytes = maxFileSizeBytes;
-        this.scanLimits = java.util.Objects.requireNonNull(scanLimits, "scanLimits");
+        this.scanLimits = Objects.requireNonNull(scanLimits, "scanLimits");
     }
 
     public long maxFileSizeBytes() {

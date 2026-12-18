@@ -2,6 +2,7 @@ package com.nexus.search;
 
 import com.nexus.config.ResultLimitPolicy;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectReadiness;
 import com.nexus.ranking.ContextRanker;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.ranking.RankingRequest;
@@ -63,7 +64,7 @@ public final class SearchService {
         Objects.requireNonNull(queryContext, "queryContext");
         String normalizedQuery = QueryPolicy.normalize(query);
         ResultLimitPolicy.validate(limit);
-        com.nexus.project.ProjectReadiness.requireReady(project);
+        ProjectReadiness.requireReady(project);
 
         int retrievalLimit = Math.clamp((long) limit * 3, 20, ResultLimitPolicy.MAX_RESULT_LIMIT);
         List<SearchCandidate> rawCandidates = new ArrayList<>();

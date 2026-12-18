@@ -1,5 +1,6 @@
 package com.nexus.context;
 
+import com.nexus.security.PublicCounterSnapshot;
 import java.util.Map;
 import java.util.Objects;
 
@@ -7,7 +8,7 @@ import java.util.Objects;
 public record ContextMaterializationLimits(
         long maxCumulativeBytes,
         int maxOpenedFiles,
-        long maxDurationMillis) implements com.nexus.security.PublicCounterSnapshot {
+        long maxDurationMillis) implements PublicCounterSnapshot {
 
     public static final String MAX_CUMULATIVE_BYTES_ENVIRONMENT_VARIABLE =
             "NEXUS_MAX_CONTEXT_MATERIALIZATION_BYTES";

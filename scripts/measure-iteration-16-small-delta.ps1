@@ -8,6 +8,7 @@ param(
     [string]$Output = "target\iteration-16-small-delta-baseline.json"
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Import-Module (Join-Path $PSScriptRoot "lib/NexusScript.psm1") -Force

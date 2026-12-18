@@ -18,6 +18,7 @@ import com.nexus.index.SymbolRelation;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectReadiness;
 import com.nexus.project.ProjectRegistry;
 import com.nexus.project.ProjectRepository;
 import com.nexus.ranking.RankedCandidate;
@@ -42,6 +43,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Façade applicative indépendante des adaptateurs clients.
@@ -66,7 +69,7 @@ public final class NexusApplication implements AutoCloseable {
     private final SearchIndex searchIndex;
     private final SemanticSearchIndex semanticSearchIndex;
     /** Projets dont le dernier contrôle de l'index dérivé a échoué : la panne n'est journalisée qu'à son apparition. */
-    private final java.util.Set<UUID> unavailableDerivedIndexes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<UUID> unavailableDerivedIndexes = ConcurrentHashMap.newKeySet();
 
     NexusApplication(
             ProjectRepository projectRepository,
@@ -400,19 +403,19 @@ public final class NexusApplication implements AutoCloseable {
 
     private ProjectDescriptor requireReadyProject(UUID projectId) {
         ProjectDescriptor project = getProject(projectId);
-        com.nexus.project.ProjectReadiness.requireReady(project);
+        ProjectReadiness.requireReady(project);
         return project;
     }
 
     private List<ProjectDescriptor> requireReadyProjects(List<UUID> projectIds) {
         Map<UUID, ProjectDescriptor> found = projectRepository.findByIds(projectIds).stream()
-                .collect(java.util.stream.Collectors.toMap(ProjectDescriptor::id, project -> project));
+                .collect(Collectors.toMap(ProjectDescriptor::id, project -> project));
         return projectIds.stream().map(projectId -> {
             ProjectDescriptor project = found.get(projectId);
             if (project == null) {
                 throw new IllegalArgumentException("Projet NEXUS introuvable : " + projectId);
             }
-            com.nexus.project.ProjectReadiness.requireReady(project);
+            ProjectReadiness.requireReady(project);
             return project;
         }).toList();
     }

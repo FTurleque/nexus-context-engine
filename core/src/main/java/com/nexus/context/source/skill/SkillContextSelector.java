@@ -5,8 +5,11 @@ import com.nexus.paths.RepositoryPath;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.model.ContextSelectionResult;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.security.OversizedSecretException;
+import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,11 +39,11 @@ public final class SkillContextSelector {
         List<String> contents = new ArrayList<>();
         for (ActivatedSkill skill : activatedSkills) {
             try {
-                contents.add(com.nexus.security.SensitiveContentRedactor.redact(skill.content()));
+                contents.add(SensitiveContentRedactor.redact(skill.content()));
                 redactable.add(skill);
-            } catch (com.nexus.security.OversizedSecretException exception) {
+            } catch (OversizedSecretException exception) {
                 oversized.add(repositoryPath(skill.descriptor().definitionPath()) + " exclu : "
-                        + com.nexus.security.OversizedSecretException.PUBLIC_REASON);
+                        + OversizedSecretException.PUBLIC_REASON);
             }
         }
         activatedSkills = redactable;
@@ -100,7 +103,7 @@ public final class SkillContextSelector {
                 0);
     }
 
-    private static String repositoryPath(java.nio.file.Path path) {
+    private static String repositoryPath(Path path) {
         return RepositoryPath.encode(path);
     }
 }

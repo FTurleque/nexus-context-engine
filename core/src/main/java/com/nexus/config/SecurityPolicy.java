@@ -1,5 +1,6 @@
 package com.nexus.config;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -91,7 +92,7 @@ public final class SecurityPolicy {
         if (value == null || value.isBlank()) {
             return null;
         }
-        String canonical = value.trim().toLowerCase(java.util.Locale.ROOT);
+        String canonical = value.trim().toLowerCase(Locale.ROOT);
         return "false".equals(canonical) ? null : canonical;
     }
 

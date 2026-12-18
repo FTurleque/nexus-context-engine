@@ -4,7 +4,9 @@ import com.nexus.context.model.ContextFragment;
 import com.nexus.index.CodeSymbol;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
+import com.nexus.security.OversizedSecretException;
 import com.nexus.security.ProjectPathGuard;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SafeFileIO;
 import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
@@ -148,11 +150,11 @@ public final class ContextFragmentFactory {
 
                 RankedCandidate fileCandidate = entry.getValue().getFirst();
                 fragments.addAll(fileFragments(relativePath, lines, query, fileCandidate, tokenBudget));
-            } catch (com.nexus.security.OversizedSecretException exception) {
-                String diagnostic = new com.nexus.security.PublicDiagnosticPolicy(List.of(project.rootPath())).render(
-                        new com.nexus.security.PublicDiagnosticPolicy.Diagnostic(
+            } catch (OversizedSecretException exception) {
+                String diagnostic = new PublicDiagnosticPolicy(List.of(project.rootPath())).render(
+                        new PublicDiagnosticPolicy.Diagnostic(
                                 "CONTEXT_REDACTION_LIMIT",
-                                "Candidat de contexte exclu : " + com.nexus.security.OversizedSecretException.PUBLIC_REASON,
+                                "Candidat de contexte exclu : " + OversizedSecretException.PUBLIC_REASON,
                                 candidatePath, exception.getClass().getSimpleName()), project.rootPath());
                 diagnostics.add(diagnostic);
                 LOGGER.log(System.Logger.Level.WARNING, diagnostic);
@@ -178,10 +180,10 @@ public final class ContextFragmentFactory {
     }
 
     private static String materializationDiagnostic(Path root, Path candidatePath, IOException exception) {
-        return new com.nexus.security.PublicDiagnosticPolicy(List.of(root)).render(
-                new com.nexus.security.PublicDiagnosticPolicy.Diagnostic(
+        return new PublicDiagnosticPolicy(List.of(root)).render(
+                new PublicDiagnosticPolicy.Diagnostic(
                         "CONTEXT_READ_REFUSED", "Candidat de contexte exclu sans lecture : "
-                                + new com.nexus.security.PublicDiagnosticPolicy(List.of(root)).text(exception.getMessage()),
+                                + new PublicDiagnosticPolicy(List.of(root)).text(exception.getMessage()),
                         candidatePath, exception.getClass().getSimpleName()), root);
     }
 
