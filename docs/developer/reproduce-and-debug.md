@@ -659,7 +659,7 @@ Un test crée tous ses fichiers sous le `@TempDir` que JUnit nettoie, y compris 
 
 ## OpenSpec operational-logging
 
-Spec : [`openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/operational-logging/spec.md`](../../openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/operational-logging/spec.md) (déplacée sous `openspec/specs/operational-logging/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+Spec : [`openspec/specs/operational-logging/spec.md`](../../openspec/specs/operational-logging/spec.md) (synchronisée depuis le changement archivé `audit-1116-s2-couverture-et-erreurs-tracees`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
 Cette section dit ce que NEXUS journalise côté serveur pour qu'un opérateur diagnostique une erreur interne REST ou MCP ou une disponibilité dégradée sans que la réponse publique expose un détail interne, et comment se règlent les journaux de la CLI et du serveur MCP.
 

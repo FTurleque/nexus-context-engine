@@ -90,5 +90,5 @@ Livr√©e par la PR du changement `audit-1116-s2-couverture-et-erreurs-tracees`. √
 ## References
 
 - [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md), [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md), [GEN-0031](GEN-0031-packager-la-cli-dans-un-jar-autonome.md).
-- Changement OpenSpec `openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/` (spec `operational-logging`).
+- Changement OpenSpec `openspec/changes/archive/2026-12-18-audit-1116-s2-couverture-et-erreurs-tracees/` (spec `operational-logging`).
 - [reproduce-and-debug.md](../../developer/reproduce-and-debug.md#openspec-operational-logging), [rest-api.md](../../developer/rest-api.md), [mcp.md](../../developer/mcp.md).

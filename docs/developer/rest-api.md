@@ -402,7 +402,7 @@ Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre tes
 
 ## OpenSpec project-state-conflicts
 
-Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (spec déplacée sous `openspec/specs/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (specs synchronisées dans `openspec/specs/`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
 Deux conflits d'état ont chacun un type d'exception, sous-classe d'`IllegalStateException` au message interne inchangé : `ProjectNotReadyException` (projet non `READY`, levée par `ProjectReadiness`) et `ProjectIndexBusyException` (mutation d'index déjà en cours, levée par `ProjectIndexLockManager` et par `ProjectIndexingService` quand une indexation ou un import du même projet est déjà en cours dans le processus). Les adaptateurs choisissent la réponse par le type, jamais par le texte du message.
 

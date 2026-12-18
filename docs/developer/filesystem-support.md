@@ -212,7 +212,7 @@ Un chemin absolu situé sous la racine est refusé par `resolve(Path)` mais acce
 
 ## OpenSpec safe-file-reads
 
-Spec : [`openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/safe-file-reads/spec.md`](../../openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/safe-file-reads/spec.md) (capacité ajoutée par le changement `audit-1116-s4-robustesse-requete-indexation`, pas encore synchronisée dans `openspec/specs/`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+Spec : [`openspec/specs/safe-file-reads/spec.md`](../../openspec/specs/safe-file-reads/spec.md) (capacité ajoutée par le changement archivé `audit-1116-s4-robustesse-requete-indexation`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
 ### Comportement existant vérifié
 
