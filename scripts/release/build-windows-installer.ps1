@@ -30,6 +30,7 @@ if ($Smoke -and $env:GITHUB_ACTIONS -eq 'true' -and (-not [string]::IsNullOrWhit
 }
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+Import-Module (Join-Path $PSScriptRoot '../lib/NexusScript.psm1') -Force
 [xml]$pom = Get-Content -LiteralPath (Join-Path $repo 'pom.xml') -Raw
 $projectVersion = [string]$pom.project.version
 if ([string]::IsNullOrWhiteSpace($Version)) { $Version = $projectVersion }
@@ -109,7 +110,8 @@ $outputBase = if ($Smoke) { "NEXUS-$Version-windows-x64-smoke-setup" } else { "N
 $generatedIss = Join-Path $work "$outputBase.iss"
 $setup = Join-Path $installerOutput "$outputBase.exe"
 $checksum = "$setup.sha256"
-Remove-Item -LiteralPath $generatedIss, $setup, $checksum -Force -ErrorAction SilentlyContinue
+# A locked previous setup must stop the build before ISCC, never be reported as the new setup.
+Remove-NexusBuildOutput -LiteralPath $generatedIss, $setup, $checksum
 
 function Escape-Inno([string]$value) {
     return $value.Replace('"', '""')
@@ -153,6 +155,20 @@ $iss = $iss.Replace('@@SOURCE_DIR@@', (Escape-Inno $DistributionRoot))
 $iss = $iss.Replace('@@PACKAGING_DIR@@', (Escape-Inno (Split-Path -Parent $template)))
 $iss = $iss.Replace('@@OUTPUT_DIR@@', (Escape-Inno $installerOutput))
 $iss = $iss.Replace('@@OUTPUT_BASENAME@@', (Escape-Inno $outputBase))
+
+# Versions, build and SHA-256 of the downloaded prerequisites come from the integrity file only
+# (AUD-DEP-07): a missing or malformed key stops the build here, before any setup is produced.
+$sha256Pattern = '^[0-9a-f]{64}$'
+$dockerDesktopVersion = Get-NexusToolIntegrityValue -Key 'docker-desktop.version' -Pattern '^[0-9]+\.[0-9]+\.[0-9]+$'
+$dockerDesktopBuild = Get-NexusToolIntegrityValue -Key 'docker-desktop.build' -Pattern '^[0-9]+$'
+$dockerDesktopSha256 = Get-NexusToolIntegrityValue -Key "docker-desktop.$dockerDesktopBuild.windows.sha256" -Pattern $sha256Pattern
+$ollamaVersion = Get-NexusToolIntegrityValue -Key 'ollama.windows-setup.version' -Pattern '^[0-9]+\.[0-9]+\.[0-9]+$'
+$ollamaSha256 = Get-NexusToolIntegrityValue -Key "ollama.$ollamaVersion.windows-setup.sha256" -Pattern $sha256Pattern
+$iss = $iss.Replace('@@DOCKER_DESKTOP_VERSION@@', $dockerDesktopVersion)
+$iss = $iss.Replace('@@DOCKER_DESKTOP_BUILD@@', $dockerDesktopBuild)
+$iss = $iss.Replace('@@DOCKER_DESKTOP_SHA256@@', $dockerDesktopSha256)
+$iss = $iss.Replace('@@OLLAMA_VERSION@@', $ollamaVersion)
+$iss = $iss.Replace('@@OLLAMA_SHA256@@', $ollamaSha256)
 if ($iss -match '@@[A-Z0-9_]+@@') {
     throw "Unresolved Inno Setup template token: $($Matches[0])"
 }
@@ -178,10 +194,14 @@ foreach ($requiredHardeningFragment in @(
     'NativeToken := GenerateLocalToken();',
     'RuntimePage.Values[3] := NativeToken;',
     'NEXUS_REST_EXPOSURE_MODE=loopback-forward',
-    'https://desktop.docker.com/win/main/amd64/236216/Docker%20Desktop%20Installer.exe',
-    '820438e75c16e44b393079154bea7d27958a15845c23a635b1a1f6f586b2ed44',
-    'https://github.com/ollama/ollama/releases/download/v0.33.3/OllamaSetup.exe',
-    '32cdcb1da477bc7fffbf1c1cdeeb99b1db003af094db56dd3c156abd04d34f8e'
+    'https://desktop.docker.com/win/main/amd64/{#NexusDockerDesktopBuild}/Docker%20Desktop%20Installer.exe',
+    "#define NexusDockerDesktopBuild `"$dockerDesktopBuild`"",
+    "#define NexusDockerDesktopSha256 `"$dockerDesktopSha256`"",
+    "VerifyFileSha256(InstallerPath, '{#NexusDockerDesktopSha256}')",
+    'https://github.com/ollama/ollama/releases/download/v{#NexusOllamaVersion}/OllamaSetup.exe',
+    "#define NexusOllamaVersion `"$ollamaVersion`"",
+    "#define NexusOllamaSha256 `"$ollamaSha256`"",
+    "VerifyFileSha256(InstallerPath, '{#NexusOllamaSha256}')"
 )) {
     if ($iss.IndexOf($requiredHardeningFragment, [StringComparison]::Ordinal) -lt 0) {
         throw "Generated installer source is missing hardening fragment: $requiredHardeningFragment"

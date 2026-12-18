@@ -418,6 +418,40 @@ def step_range(lines: list[str], index: int) -> tuple[int, int]:
     return start, end
 
 
+def persist_credentials_values(lines: list[str], with_at: int, end: int) -> list[str]:
+    """Values of the `persist-credentials:` keys directly under the `with:` line at `with_at`."""
+    with_indent = len(lines[with_at]) - len(lines[with_at].lstrip())
+    values = []
+    for n in range(with_at + 1, end):
+        text = lines[n]
+        if text.strip() and len(text) - len(text.lstrip()) <= with_indent:
+            break
+        key = re.match(r"^\s*persist-credentials:\s*(?P<value>[^#]*?)\s*(?:#.*)?$", text)
+        if key:
+            values.append(key.group("value").strip("'\""))
+    return values
+
+
+def checkout_step_errors(lines: list[str], where: str, start: int, end: int) -> list[str]:
+    """Errors of the `actions/checkout` step spanning [start, end): one `with:` block, `persist-credentials: false`."""
+    with_blocks = [n for n in range(start, end) if re.match(r"^\s*with:\s*(?:#.*)?$", lines[n])]
+    if not with_blocks:
+        return [f"{where}: actions/checkout step has no with: block, persist-credentials: false is required"]
+    if len(with_blocks) > 1:
+        return [f"{where}: actions/checkout step has {len(with_blocks)} with: blocks, use a single one"]
+    values = persist_credentials_values(lines, with_blocks[0], end)
+    if not values:
+        return [f"{where}: actions/checkout step does not set persist-credentials: false"]
+    if len(values) > 1:
+        return [
+            f"{where}: actions/checkout step sets persist-credentials {len(values)} times "
+            f"({', '.join(values)}), set it once to false"
+        ]
+    if values[0] != "false":
+        return [f"{where}: actions/checkout step sets persist-credentials: {values[0]}, it must be false"]
+    return []
+
+
 def check_credentials(files: list[Path]) -> list[str]:
     """Every `actions/checkout` step sets `persist-credentials: false` under `with:`."""
     errors: list[str] = check_forms(files)
@@ -427,34 +461,8 @@ def check_credentials(files: list[Path]) -> list[str]:
             match = USES.match(line)
             if not match or not match.group("ref").startswith("actions/checkout@"):
                 continue
-            where = f"{path.as_posix()}:{index + 1}"
             start, end = step_range(lines, index)
-            with_blocks = [n for n in range(start, end) if re.match(r"^\s*with:\s*(?:#.*)?$", lines[n])]
-            if not with_blocks:
-                errors.append(f"{where}: actions/checkout step has no with: block, persist-credentials: false is required")
-                continue
-            if len(with_blocks) > 1:
-                errors.append(f"{where}: actions/checkout step has {len(with_blocks)} with: blocks, use a single one")
-                continue
-            with_at = with_blocks[0]
-            with_indent = len(lines[with_at]) - len(lines[with_at].lstrip())
-            values = []
-            for n in range(with_at + 1, end):
-                text = lines[n]
-                if text.strip() and len(text) - len(text.lstrip()) <= with_indent:
-                    break
-                key = re.match(r"^\s*persist-credentials:\s*(?P<value>[^#]*?)\s*(?:#.*)?$", text)
-                if key:
-                    values.append(key.group("value").strip("'\""))
-            if not values:
-                errors.append(f"{where}: actions/checkout step does not set persist-credentials: false")
-            elif len(values) > 1:
-                errors.append(
-                    f"{where}: actions/checkout step sets persist-credentials {len(values)} times "
-                    f"({', '.join(values)}), set it once to false"
-                )
-            elif values[0] != "false":
-                errors.append(f"{where}: actions/checkout step sets persist-credentials: {values[0]}, it must be false")
+            errors.extend(checkout_step_errors(lines, f"{path.as_posix()}:{index + 1}", start, end))
     return errors
 
 
@@ -471,29 +479,41 @@ def normalise_expression(body: str) -> str:
     return re.sub(r"\s*\.\s*", ".", text)
 
 
+def unsafe_expression_reason(text: str, match: re.Match) -> str | None:
+    """Why the `${{` expression opened at `match` may not be interpolated in a run: block (None when it is safe)."""
+    end = text.find("}}", match.end())
+    if end < 0:
+        return "an unterminated ${{ expression"
+    body = text[match.end() : end]
+    if SAFE_CONTEXT.match(normalise_expression(body)):
+        return None
+    return f"the expression '{' '.join(body.split())}'"
+
+
+def block_context_errors(path: Path, block: list[tuple[int, str]]) -> list[str]:
+    """Errors of one run: or script: block, each reported at the line of its `${{`."""
+    text = "\n".join(line for _, line in block)
+    first = block[0][0]
+    offsets = [(number, sum(len(line) + 1 for _, line in block[: number - first])) for number, _ in block]
+    errors = []
+    for match in re.finditer(r"\$\{\{", text):
+        reason = unsafe_expression_reason(text, match)
+        if reason is None:
+            continue
+        line = max(number for number, offset in offsets if offset <= match.start())
+        errors.append(
+            f"{path.as_posix()}:{line}: a GitHub context outside the safe list ({reason}) is interpolated "
+            "inside a run: or script: block, pass it through env: "
+            "(allowed: github.event_name, github.sha, github.run_id, runner.*, matrix.*, env.*, inputs.*)"
+        )
+    return errors
+
+
 def check_contexts(files: list[Path]) -> list[str]:
     errors: list[str] = check_forms(files)
     for path in files:
         for block in run_blocks(lines_of(path)):
-            text = "\n".join(line for _, line in block)
-            first = block[0][0]
-            offsets = [(number, sum(len(line) + 1 for _, line in block[: number - first])) for number, _ in block]
-            for match in re.finditer(r"\$\{\{", text):
-                end = text.find("}}", match.end())
-                body = text[match.end() : end] if end >= 0 else text[match.end() :]
-                line = max(number for number, offset in offsets if offset <= match.start())
-                expression = " ".join(body.split())
-                if end < 0:
-                    reason = "an unterminated ${{ expression"
-                elif SAFE_CONTEXT.match(normalise_expression(body)):
-                    continue
-                else:
-                    reason = f"the expression '{expression}'"
-                errors.append(
-                    f"{path.as_posix()}:{line}: a GitHub context outside the safe list ({reason}) is interpolated "
-                    "inside a run: or script: block, pass it through env: "
-                    "(allowed: github.event_name, github.sha, github.run_id, runner.*, matrix.*, env.*, inputs.*)"
-                )
+            errors.extend(block_context_errors(path, block))
     return errors
 
 
@@ -513,51 +533,68 @@ def job_java_versions(lines: list[str], start: int, end: int) -> list[tuple[int,
     return found
 
 
+def job_starts(lines: list[str]) -> dict[str, int]:
+    return {job: number for job, number, _ in jobs_of(lines)}
+
+
+def job_end(starts: dict[str, int], start: int, line_count: int) -> int:
+    """Line after the job starting at `start`: the next job's start, or the end of the file."""
+    return min((n for n in starts.values() if n > start), default=line_count + 1)
+
+
+def reference_jdk(jobs: dict[str, tuple[Path, list[str]]]) -> str | None:
+    """Java version of the reference job (the Windows gate), None when it cannot be read."""
+    ref_file, ref_job = TOOLCHAIN_REFERENCE
+    if ref_file not in jobs:
+        return None
+    _, lines = jobs[ref_file]
+    starts = job_starts(lines)
+    if ref_job not in starts:
+        return None
+    versions = job_java_versions(lines, starts[ref_job], job_end(starts, starts[ref_job], len(lines)))
+    return versions[0][1] if versions else None
+
+
+def gate_job_errors(path: Path, lines: list[str], job: str, start: int, end: int, reference: str | None) -> list[str]:
+    """Errors of one required gate job: pinned Linux runner image and exact JDK equal to the reference."""
+    where = path.as_posix()
+    runners = declared_runners(lines, start, end)
+    errors = [f"{where}:{start}: job '{job}' declares no runner image"] if not runners else []
+    errors.extend(
+        f"{where}:{number}: job '{job}' runs on unpinned image {value!r}, use ubuntu-NN.NN"
+        for number, value in runners
+        if not LINUX_RUNNER.match(value)
+    )
+    versions = job_java_versions(lines, start, end)
+    if not versions:
+        errors.append(f"{where}:{start}: job '{job}' declares no java-version")
+    for number, value in versions:
+        if not EXACT_JDK.match(value):
+            errors.append(f"{where}:{number}: job '{job}' java-version {value!r} is not an exact version")
+        elif reference and value != reference:
+            errors.append(
+                f"{where}:{number}: job '{job}' java-version {value!r} "
+                f"differs from {TOOLCHAIN_REFERENCE[1]} ({reference!r})"
+            )
+    return errors
+
+
 def check_toolchain(files: list[Path]) -> list[str]:
     errors: list[str] = check_forms(files)
-    reference = None
-    scanned = {path.name: path for path in files if path.name in TOOLCHAIN_JOBS}
-    jobs = {name: (path, lines_of(path)) for name, path in scanned.items()}
-    ref_file, ref_job = TOOLCHAIN_REFERENCE
-    if ref_file in jobs:
-        path, lines = jobs[ref_file]
-        starts = {job: number for job, number, _ in jobs_of(lines)}
-        if ref_job in starts:
-            end = min((n for n in starts.values() if n > starts[ref_job]), default=len(lines) + 1)
-            versions = job_java_versions(lines, starts[ref_job], end)
-            reference = versions[0][1] if versions else None
+    jobs = {path.name: (path, lines_of(path)) for path in files if path.name in TOOLCHAIN_JOBS}
+    reference = reference_jdk(jobs)
     if reference is None or not EXACT_JDK.match(reference):
-        errors.append(f"{ref_file}: reference job '{ref_job}' does not declare an exact java-version")
+        errors.append(f"{TOOLCHAIN_REFERENCE[0]}: reference job '{TOOLCHAIN_REFERENCE[1]}' does not declare an exact java-version")
     for name, expected in TOOLCHAIN_JOBS.items():
         if name not in jobs:
             continue
         path, lines = jobs[name]
-        starts = {job: number for job, number, _ in jobs_of(lines)}
+        starts = job_starts(lines)
         for job in expected:
             if job not in starts:
                 errors.append(f"{path.as_posix()}: required gate job '{job}' not found")
                 continue
-            start = starts[job]
-            end = min((n for n in starts.values() if n > start), default=len(lines) + 1)
-            runners = declared_runners(lines, start, end)
-            if not runners:
-                errors.append(f"{path.as_posix()}:{start}: job '{job}' declares no runner image")
-            errors.extend(
-                f"{path.as_posix()}:{number}: job '{job}' runs on unpinned image {value!r}, use ubuntu-NN.NN"
-                for number, value in runners
-                if not LINUX_RUNNER.match(value)
-            )
-            versions = job_java_versions(lines, start, end)
-            if not versions:
-                errors.append(f"{path.as_posix()}:{start}: job '{job}' declares no java-version")
-            for number, value in versions:
-                if not EXACT_JDK.match(value):
-                    errors.append(f"{path.as_posix()}:{number}: job '{job}' java-version {value!r} is not an exact version")
-                elif reference and value != reference:
-                    errors.append(
-                        f"{path.as_posix()}:{number}: job '{job}' java-version {value!r} "
-                        f"differs from {ref_job} ({reference!r})"
-                    )
+            errors.extend(gate_job_errors(path, lines, job, starts[job], job_end(starts, starts[job], len(lines)), reference))
     return errors
 
 

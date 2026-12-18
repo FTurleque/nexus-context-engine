@@ -19,6 +19,7 @@ on:
     paths:
       - 'packaging/windows/**'
       - 'scripts/release/**'
+      - 'scripts/lib/**'
       - 'distribution/**'
       - 'core/src/**'
       - 'adapters/**'

@@ -25,7 +25,8 @@ status=$?
 
 if [[ $status -eq 0 ]]; then
   tail -n 40 "$LOG"
-  echo "::error::Régression attendue non détectée : le build du module REST a réussi sans les tests exclus, la règle CLASS de NexusRestTransportPolicy est inopérante"
+  echo "::error::Régression attendue non détectée : le build du module REST a réussi sans les tests exclus,"\
+    "la règle CLASS de NexusRestTransportPolicy est inopérante"
   exit 1
 fi
 

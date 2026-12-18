@@ -9,6 +9,7 @@ param(
     [string]$Fixture
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $jar = (Resolve-Path $MinosJar).Path
@@ -25,56 +26,19 @@ if (-not (Test-Path $nexusJava -PathType Leaf)) {
     throw "JAVA_HOME does not contain java.exe: $nexusJava"
 }
 
-function Get-JavaVersionText {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Executable
-    )
-
-    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = $Executable
-    $startInfo.Arguments = '-version'
-    $startInfo.UseShellExecute = $false
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    $startInfo.CreateNoWindow = $true
-
-    $process = [System.Diagnostics.Process]::Start($startInfo)
-    try {
-        $stdout = $process.StandardOutput.ReadToEnd()
-        $stderr = $process.StandardError.ReadToEnd()
-        $process.WaitForExit()
-
-        if ($process.ExitCode -ne 0) {
-            throw "Java version probe failed with exit code $($process.ExitCode): $Executable"
-        }
-
-        return (($stderr + [Environment]::NewLine + $stdout).Trim())
-    }
-    finally {
-        $process.Dispose()
-    }
+$nexusJavaVersion = Get-JavaVersionText -JavaExecutable $nexusJava
+if ($null -eq $nexusJavaVersion) {
+    throw "Java version probe failed: $nexusJava"
 }
-
-function Get-JavaMajorVersion {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$VersionText
-    )
-
-    if ($VersionText -notmatch 'version\s+"(?<version>[0-9]+)(?:\.[^"]*)?"') {
-        return $null
-    }
-    return [int]$Matches['version']
-}
-
-$nexusJavaVersion = Get-JavaVersionText -Executable $nexusJava
 $nexusJavaMajor = Get-JavaMajorVersion -VersionText $nexusJavaVersion
 if ($null -eq $nexusJavaMajor -or $nexusJavaMajor -lt 21) {
     throw "NEXUS replay requires JAVA_HOME on Java 21 or newer. Detected: $nexusJavaVersion"
 }
 
-$java24Version = Get-JavaVersionText -Executable $java24
+$java24Version = Get-JavaVersionText -JavaExecutable $java24
+if ($null -eq $java24Version) {
+    throw "Java version probe failed: $java24"
+}
 if ($java24Version -notmatch 'version "24(?:\.|\")') {
     throw "The -Java24 executable must be Java 24. Detected: $java24Version"
 }

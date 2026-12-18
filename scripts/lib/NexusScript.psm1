@@ -158,4 +158,149 @@ function Invoke-NexusJson {
     }
 }
 
-Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson
+function Measure-Quality {
+    <#
+    .SYNOPSIS
+    Mesure la precision et le rappel au rang K d'un corpus de requetes via la CLI NEXUS.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$CliJar,
+        [Parameter(Mandatory = $true)][string]$ProjectName,
+        [Parameter(Mandatory = $true)][object[]]$Queries,
+        [Parameter(Mandatory = $true)][int]$TopK
+    )
+
+    $precisionSum = 0.0
+    $recallSum = 0.0
+    $details = @()
+
+    foreach ($query in $Queries) {
+        $search = Invoke-NexusJson -CliJar $CliJar -Arguments @("search", $ProjectName, $query.Query, "--limit", "20", "--json")
+        $rankedPaths = @(
+            $search.results |
+                ForEach-Object { ([string]$_.path).Replace('\', '/') } |
+                Select-Object -Unique
+        )
+        $topPaths = @($rankedPaths | Select-Object -First $TopK)
+        $relevant = @($query.Relevant)
+        $hits = @($relevant | Where-Object { $topPaths -contains $_ }).Count
+        $precision = [double]$hits / [double]$TopK
+        $recall = if ($relevant.Count -eq 0) { 0.0 } else { [double]$hits / [double]$relevant.Count }
+        $precisionSum += $precision
+        $recallSum += $recall
+        $details += [pscustomobject]@{
+            query = $query.Query
+            relevant = $relevant
+            topK = $topPaths
+            precisionAtK = $precision
+            recallAtK = $recall
+        }
+    }
+
+    return [pscustomobject]@{
+        corpusSize = $Queries.Count
+        precisionAtK = $precisionSum / [double]$Queries.Count
+        recallAtK = $recallSum / [double]$Queries.Count
+        queries = $details
+    }
+}
+
+function Get-JavaVersionText {
+    <#
+    .SYNOPSIS
+    Retourne le texte de `java -version` (stderr puis stdout), ou $null si l'executable echoue.
+    #>
+    param([Parameter(Mandatory = $true)][string]$JavaExecutable)
+
+    $processStartInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $processStartInfo.FileName = $JavaExecutable
+    $processStartInfo.Arguments = "-version"
+    $processStartInfo.UseShellExecute = $false
+    $processStartInfo.RedirectStandardOutput = $true
+    $processStartInfo.RedirectStandardError = $true
+    $processStartInfo.CreateNoWindow = $true
+
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $processStartInfo
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEnd()
+    $stderr = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+
+    if ($process.ExitCode -ne 0) {
+        return $null
+    }
+
+    return (($stderr + [Environment]::NewLine + $stdout).Trim())
+}
+
+function Get-JavaMajorVersion {
+    <#
+    .SYNOPSIS
+    Retourne la version majeure lue dans un texte `java -version`, ou $null si le texte est mal forme.
+    #>
+    param([Parameter(Mandatory = $true)][string]$VersionText)
+
+    if ($VersionText -notmatch 'version\s+"(?<version>[0-9]+)(?:\.[^"]*)?"') {
+        return $null
+    }
+    return [int]$Matches['version']
+}
+
+function Remove-NexusBuildOutput {
+    <#
+    .SYNOPSIS
+    Supprime la sortie d'une construction precedente et echoue si un element subsiste.
+    .DESCRIPTION
+    Un fichier verrouille ne se supprime pas : sans cette verification, la construction recopierait
+    par-dessus un reste de la distribution precedente. L'exception nomme le premier chemin restant.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string[]]$LiteralPath,
+        [switch]$Recurse
+    )
+
+    foreach ($path in $LiteralPath) {
+        if ($Recurse) {
+            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        else {
+            Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        }
+    }
+    foreach ($path in $LiteralPath) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Previous build output could not be removed: $path"
+        }
+    }
+}
+
+function Get-NexusToolIntegrityValue {
+    <#
+    .SYNOPSIS
+    Lit une valeur de config/tool-integrity.properties, seule source des versions et empreintes epinglees.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [string]$Pattern,
+        [string]$Path = (Join-Path $script:RepositoryRoot 'config/tool-integrity.properties')
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Tool integrity file not found: $Path"
+    }
+    $prefix = "$Key="
+    $line = Get-Content -LiteralPath $Path -Encoding UTF8 |
+        Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) } |
+        Select-Object -First 1
+    if ($null -eq $line) {
+        throw "Tool integrity key missing: $Key ($Path)"
+    }
+    $value = $line.Substring($prefix.Length).Trim()
+    if ($PSBoundParameters.ContainsKey('Pattern') -and $value -cnotmatch $Pattern) {
+        throw "Tool integrity value for $Key does not match $Pattern"
+    }
+    return $value
+}
+
+Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson, Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion, Remove-NexusBuildOutput, Get-NexusToolIntegrityValue

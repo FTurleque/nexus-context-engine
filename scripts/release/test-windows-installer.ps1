@@ -32,9 +32,10 @@ if (-not (Test-Path -LiteralPath $installerTemplate -PathType Leaf)) {
     throw "Installer template not found: $installerTemplate"
 }
 $installerSource = [IO.File]::ReadAllText($installerTemplate, [Text.Encoding]::UTF8)
+Import-Module (Join-Path $PSScriptRoot '../lib/NexusScript.psm1') -Force
 Assert-TextContains -Text $installerSource -Needle 'DockerPrereqPage' -Description 'Docker prerequisite wizard page'
 Assert-TextContains -Text $installerSource -Needle 'DownloadTemporaryFile(' -Description 'runtime Docker Desktop download'
-Assert-TextContains -Text $installerSource -Needle 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' -Description 'template Docker Desktop x64 URL hardening anchor'
+Assert-TextContains -Text $installerSource -Needle 'https://desktop.docker.com/win/main/amd64/{#NexusDockerDesktopBuild}/Docker%20Desktop%20Installer.exe' -Description 'template versioned Docker Desktop x64 URL'
 Assert-TextContains -Text $installerSource -Needle 'Get-AuthenticodeSignature' -Description 'Authenticode verification'
 Assert-TextContains -Text $installerSource -Needle 'CN=Docker Inc' -Description 'Docker Inc signer constraint'
 Assert-TextContains -Text $installerSource -Needle 'install --user --backend=wsl-2 --quiet' -Description 'per-user WSL 2 Docker Desktop install command'
@@ -98,32 +99,52 @@ if ([regex]::IsMatch($hardenedSource, "function ContainsUnsafeConfigChars\(Value
 }
 
 Write-Host '[contract] external prerequisite provenance is immutable and fail-closed'
-$dockerPinnedUrl = 'https://desktop.docker.com/win/main/amd64/236216/Docker%20Desktop%20Installer.exe'
-$dockerSha256 = '820438e75c16e44b393079154bea7d27958a15845c23a635b1a1f6f586b2ed44'
-$ollamaPinnedUrl = 'https://github.com/ollama/ollama/releases/download/v0.33.3/OllamaSetup.exe'
-$ollamaSha256 = '32cdcb1da477bc7fffbf1c1cdeeb99b1db003af094db56dd3c156abd04d34f8e'
-Assert-TextContains -Text $hardenedSource -Needle $dockerPinnedUrl -Description 'qualified Docker Desktop 4.86.0 build 236216 URL'
-Assert-TextContains -Text $hardenedSource -Needle $dockerSha256 -Description 'qualified Docker Desktop 4.86.0 SHA-256'
-Assert-TextContains -Text $hardenedSource -Needle $ollamaPinnedUrl -Description 'qualified Ollama v0.33.3 release URL'
-Assert-TextContains -Text $hardenedSource -Needle $ollamaSha256 -Description 'qualified Ollama v0.33.3 SHA-256'
-if ($hardenedSource.IndexOf('https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe', [StringComparison]::Ordinal) -ge 0) {
-    throw 'Generated installer source must not retain the mutable Docker Desktop latest URL.'
+# Version, build and SHA-256 come from config/tool-integrity.properties only; the template carries
+# the versioned URLs through Inno preprocessor defines and the hardener no longer pins anything.
+$sha256Pattern = '^[0-9a-f]{64}$'
+$dockerBuild = Get-NexusToolIntegrityValue -Key 'docker-desktop.build' -Pattern '^[0-9]+$'
+$dockerSha256 = Get-NexusToolIntegrityValue -Key "docker-desktop.$dockerBuild.windows.sha256" -Pattern $sha256Pattern
+$ollamaVersion = Get-NexusToolIntegrityValue -Key 'ollama.windows-setup.version' -Pattern '^[0-9]+\.[0-9]+\.[0-9]+$'
+$ollamaSha256 = Get-NexusToolIntegrityValue -Key "ollama.$ollamaVersion.windows-setup.sha256" -Pattern $sha256Pattern
+$dockerVersion = Get-NexusToolIntegrityValue -Key 'docker-desktop.version' -Pattern '^[0-9]+\.[0-9]+\.[0-9]+$'
+$resolvedSource = $hardenedSource.
+    Replace('@@DOCKER_DESKTOP_VERSION@@', $dockerVersion).
+    Replace('@@DOCKER_DESKTOP_BUILD@@', $dockerBuild).
+    Replace('@@DOCKER_DESKTOP_SHA256@@', $dockerSha256).
+    Replace('@@OLLAMA_VERSION@@', $ollamaVersion).
+    Replace('@@OLLAMA_SHA256@@', $ollamaSha256)
+Assert-TextContains -Text $resolvedSource -Needle "#define NexusDockerDesktopBuild `"$dockerBuild`"" -Description 'qualified Docker Desktop build define'
+Assert-TextContains -Text $resolvedSource -Needle "#define NexusDockerDesktopSha256 `"$dockerSha256`"" -Description 'qualified Docker Desktop SHA-256 define'
+Assert-TextContains -Text $resolvedSource -Needle "#define NexusOllamaVersion `"$ollamaVersion`"" -Description 'qualified Ollama version define'
+Assert-TextContains -Text $resolvedSource -Needle "#define NexusOllamaSha256 `"$ollamaSha256`"" -Description 'qualified Ollama SHA-256 define'
+Assert-TextContains -Text $resolvedSource -Needle 'https://desktop.docker.com/win/main/amd64/{#NexusDockerDesktopBuild}/Docker%20Desktop%20Installer.exe' -Description 'versioned Docker Desktop URL'
+Assert-TextContains -Text $resolvedSource -Needle 'https://github.com/ollama/ollama/releases/download/v{#NexusOllamaVersion}/OllamaSetup.exe' -Description 'versioned Ollama release URL'
+if ($resolvedSource -match '@@(DOCKER_DESKTOP|OLLAMA)_[A-Z0-9_]+@@') {
+    throw "Generated installer source keeps an unresolved prerequisite token: $($Matches[0])"
 }
-if ($hardenedSource.IndexOf('https://ollama.com/download/OllamaSetup.exe', [StringComparison]::Ordinal) -ge 0) {
-    throw 'Generated installer source must not retain the mutable Ollama latest URL.'
+if ($installerSource.IndexOf('https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe', [StringComparison]::Ordinal) -ge 0) {
+    throw 'Installer template must not carry the mutable Docker Desktop latest URL.'
+}
+if ($installerSource.IndexOf('https://ollama.com/download/OllamaSetup.exe', [StringComparison]::Ordinal) -ge 0) {
+    throw 'Installer template must not carry the mutable Ollama latest URL.'
+}
+foreach ($literal in @($dockerSha256, $ollamaSha256)) {
+    if ($installerSource.IndexOf($literal, [StringComparison]::Ordinal) -ge 0 -or $hardenedSource.IndexOf($literal, [StringComparison]::Ordinal) -ge 0) {
+        throw 'A prerequisite SHA-256 is copied into the template or the hardener: read it from config/tool-integrity.properties.'
+    }
 }
 
-$dockerHashIdx = $hardenedSource.IndexOf("VerifyFileSha256(InstallerPath, '$dockerSha256')", [StringComparison]::Ordinal)
-$dockerVerifyIdx = $hardenedSource.IndexOf('VerifyDockerDesktopInstaller(InstallerPath)', [StringComparison]::Ordinal)
-$dockerExecIdx = $hardenedSource.IndexOf("Exec(InstallerPath, 'install --user --backend=wsl-2 --quiet'", [StringComparison]::Ordinal)
+$dockerHashIdx = $resolvedSource.IndexOf("VerifyFileSha256(InstallerPath, '{#NexusDockerDesktopSha256}')", [StringComparison]::Ordinal)
+$dockerVerifyIdx = $resolvedSource.IndexOf('VerifyDockerDesktopInstaller(InstallerPath)', [StringComparison]::Ordinal)
+$dockerExecIdx = $resolvedSource.IndexOf("Exec(InstallerPath, 'install --user --backend=wsl-2 --quiet'", [StringComparison]::Ordinal)
 if ($dockerHashIdx -lt 0 -or $dockerVerifyIdx -lt 0 -or $dockerExecIdx -lt 0 -or
     $dockerHashIdx -gt $dockerVerifyIdx -or $dockerVerifyIdx -gt $dockerExecIdx) {
     throw 'Docker Desktop must be SHA-256 verified, then Authenticode verified, BEFORE execution.'
 }
 
-$ollamaHashIdx = $hardenedSource.IndexOf("VerifyFileSha256(InstallerPath, '$ollamaSha256')", [StringComparison]::Ordinal)
-$ollamaVerifyIdx = $hardenedSource.IndexOf('VerifyOllamaInstaller(InstallerPath)', [StringComparison]::Ordinal)
-$ollamaExecIdx = $hardenedSource.IndexOf("Exec(InstallerPath, '/S'", [StringComparison]::Ordinal)
+$ollamaHashIdx = $resolvedSource.IndexOf("VerifyFileSha256(InstallerPath, '{#NexusOllamaSha256}')", [StringComparison]::Ordinal)
+$ollamaVerifyIdx = $resolvedSource.IndexOf('VerifyOllamaInstaller(InstallerPath)', [StringComparison]::Ordinal)
+$ollamaExecIdx = $resolvedSource.IndexOf("Exec(InstallerPath, '/S'", [StringComparison]::Ordinal)
 if ($ollamaHashIdx -lt 0 -or $ollamaVerifyIdx -lt 0 -or $ollamaExecIdx -lt 0 -or
     $ollamaHashIdx -gt $ollamaVerifyIdx -or $ollamaVerifyIdx -gt $ollamaExecIdx) {
     throw 'Ollama must be SHA-256 verified, then Authenticode verified, BEFORE execution.'
@@ -138,8 +159,9 @@ $installerBuilder = Join-Path $repo 'scripts\release\build-windows-installer.ps1
 $builderSource = Get-Content -Raw -LiteralPath $installerBuilder
 Assert-TextContains -Text $builderSource -Needle 'Protect-NexusInstallerSource' -Description 'deterministic generated-source hardening hook'
 Assert-TextContains -Text $builderSource -Needle 'missing strict Docker engine readiness detection' -Description 'build-time integrity guard for Docker detector drift'
-Assert-TextContains -Text $builderSource -Needle $dockerSha256 -Description 'build-time integrity guard for qualified Docker SHA-256'
-Assert-TextContains -Text $builderSource -Needle $ollamaSha256 -Description 'build-time integrity guard for qualified Ollama SHA-256'
+Assert-TextContains -Text $builderSource -Needle "VerifyFileSha256(InstallerPath, '{#NexusDockerDesktopSha256}')" -Description 'build-time integrity guard for qualified Docker SHA-256'
+Assert-TextContains -Text $builderSource -Needle "VerifyFileSha256(InstallerPath, '{#NexusOllamaSha256}')" -Description 'build-time integrity guard for qualified Ollama SHA-256'
+Assert-TextContains -Text $builderSource -Needle 'Get-NexusToolIntegrityValue' -Description 'prerequisite versions and SHA-256 read from the integrity file'
 
 Write-Host '[contract] REST Bearer token uses a CSPRNG, not Random()'
 Assert-TextContains -Text $installerSource -Needle 'BCryptGenRandom' -Description 'REST token generated via Windows CSPRNG'

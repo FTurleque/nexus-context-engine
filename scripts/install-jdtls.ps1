@@ -5,7 +5,9 @@ param(
     [switch]$Force
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+Import-Module (Join-Path $PSScriptRoot "lib/NexusScript.psm1") -Force
 
 $archiveName = "jdt-language-server-$Version.tar.gz"
 $downloadBase = "https://download.eclipse.org/jdtls/snapshots"
@@ -57,21 +59,8 @@ function Get-PinnedHash {
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Key
     )
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw "Fichier d'ancres d'integrite introuvable : $Path"
-    }
-    $prefix = "$Key="
-    $line = Get-Content -LiteralPath $Path -Encoding UTF8 |
-        Where-Object { $_.StartsWith($prefix, [StringComparison]::Ordinal) } |
-        Select-Object -First 1
-    if ([string]::IsNullOrWhiteSpace($line)) {
-        throw "Ancre SHA-256 JDT LS absente de $Path pour $Version"
-    }
-    $value = $line.Substring($prefix.Length).Trim().ToLowerInvariant()
-    if ($value -notmatch '^[0-9a-f]{64}$') {
-        throw "Ancre SHA-256 JDT LS invalide dans $Path pour $Version"
-    }
-    return $value
+    # Lecture et validation communes a tous les outils epingles (NexusScript.psm1).
+    return Get-NexusToolIntegrityValue -Key $Key -Path $Path -Pattern '^[0-9a-f]{64}$'
 }
 
 function Test-PinnedArchive {
