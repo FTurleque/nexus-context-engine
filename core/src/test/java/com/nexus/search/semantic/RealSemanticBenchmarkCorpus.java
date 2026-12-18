@@ -68,13 +68,14 @@ final class RealSemanticBenchmarkCorpus {
     /**
      * Plafond du texte embarqué du corpus {@code full}, en caractères (somme, par fichier supporté, de
      * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}). Les runs réels donnent environ 4,13 caractères
-     * par token ; 2 700 000 caractères font environ 654 000 tokens, soit environ 139 minutes d'embeddings
-     * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 147 minutes
-     * de job avec environ 8 minutes de préparation : 33 minutes, soit 18 % de la borne de 180 minutes, de
-     * marge. Le corpus actuel (environ 2,5 M de caractères) en laisse environ 8 % de croissance. Voir
+     * par token ; 2 900 000 caractères font environ 702 000 tokens, soit environ 149 minutes d'embeddings
+     * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 157 minutes
+     * de job avec environ 8 minutes de préparation : 23 minutes, soit 13 % de la borne de 180 minutes, de
+     * marge. Le corpus actuel (environ 2,73 M de caractères, avec les spécifications OpenSpec) en laisse
+     * environ 6 % de croissance. Voir
      * {@code docs/developer/semantic-search.md}.
      */
-    static final long FULL_EMBEDDING_CHARS_BUDGET = 2_700_000L;
+    static final long FULL_EMBEDDING_CHARS_BUDGET = 2_900_000L;
 
     /** Répertoires jamais copiés ni comptés : le scanner NEXUS les ignore de toute façon. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(

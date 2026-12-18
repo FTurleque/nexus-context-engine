@@ -31,7 +31,7 @@ La question : comment garder une qualification `full` qui termine sans modifier 
 **Option retenue : borner le corpus `full`, ajuster le corpus avant la borne de temps.**
 
 - Le corpus `full` est le dépôt privé de ses documents datés ou archivés et de ses tests : `openspec/changes/`, `docs/project/audits/`, `docs/project/history/`, `docs/architecture/adr/archive/` et toute source sous `src/test/`. `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` en est la liste ; elle est copiée avant indexation, comme le corpus `pr`. Le mot « complet » de BE-0090 s'entend ainsi.
-- Un plafond de texte embarqué, `FULL_EMBEDDING_CHARS_BUDGET` (2 700 000 caractères, soit environ 654 000 tokens et environ 147 minutes de job au débit le plus lent observé de 78,6 tok/s), est vérifié à chaque build par `RealSemanticBenchmarkCorpusTest`, avec la présence de chaque chemin pertinent des requêtes.
+- Un plafond de texte embarqué, `FULL_EMBEDDING_CHARS_BUDGET` (2 900 000 caractères, soit environ 702 000 tokens et environ 157 minutes de job au débit le plus lent observé de 78,6 tok/s), est vérifié à chaque build par `RealSemanticBenchmarkCorpusTest`, avec la présence de chaque chemin pertinent des requêtes.
 - Quand le corpus approche de la borne de temps, il est ajusté (exclusions, plafond) **avant** d'augmenter `timeout-minutes`. Relever la borne de 180 minutes passe par un ADR qui remplace BE-0090.
 - Ne changent pas : les six requêtes et leurs chemins pertinents, les seuils `recallAt3`, `hitAt3`, `mrrAt3`, la borne de 45 minutes du corpus `pr`, la règle « un run `main` n'est jamais annulé ».
 
@@ -53,7 +53,7 @@ La question : comment garder une qualification `full` qui termine sans modifier 
 
 ### Positives
 
-- Le run `full` retrouve la charge d'octobre (environ 610 000 tokens, environ 2 h 20 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090.
+- Le run `full` retrouve la charge d'octobre à 8 % près (environ 660 000 tokens avec les spécifications OpenSpec, environ 2 h 28 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090.
 - Une croissance trop forte du texte embarqué échoue sur la PR qui l'apporte, pas après trois heures sur `main`.
 
 ### Négatives

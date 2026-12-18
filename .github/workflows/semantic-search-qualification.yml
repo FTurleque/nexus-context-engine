@@ -63,9 +63,9 @@ jobs:
     runs-on: ubuntu-latest
     # Real-model qualification is CPU-bound on GitHub-hosted runners at 86-165 tok/s
     # depending on the allocated CPU (measured 2026-10, see docs/developer/semantic-search.md).
-    # Corpus `full` (~610k embedded tokens since the 2026-12 bounding, see RealSemanticBenchmarkCorpus)
-    # needs up to ~2h20 at 78.6 tok/s (slowest observed): 40 minutes, i.e. 22% of the 180-minute bound,
-    # of margin (18% at the 2.7M-char cap of RealSemanticBenchmarkCorpusTest). Do not raise this bound
+    # Corpus `full` (~660k embedded tokens, 2.73M chars, see RealSemanticBenchmarkCorpus) needs up to
+    # ~2h28 at 78.6 tok/s (slowest observed): 32 minutes, i.e. 18% of the 180-minute bound, of margin
+    # (13% at the 2.9M-char cap of RealSemanticBenchmarkCorpusTest). Do not raise this bound
     # before bounding the corpus again (BE-0091).
     # Corpus `pr` (about a third of the entries) stays under 45 minutes on the slowest runner.
     # Per-request Ollama timeouts remain independently bounded below at 120 seconds.
@@ -258,7 +258,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Le diagnostic indexe le snapshot NEXUS complet une fois puis interroge chaque poids RRF :
     # 2 h 58 mesurées le 2026-10-30 (run 41122508294, dépôt entier d'alors, ~0,94 M de tokens estimés) ;
-    # il indexe désormais le corpus `full` borné (~610k tokens, RealSemanticBenchmarkCorpus), plus petit.
+    # il indexe désormais le corpus `full` borné (~660k tokens, RealSemanticBenchmarkCorpus), plus petit.
     # La durée sur ce corpus n'est pas encore mesurée : la borne de 240 minutes reste celle d'avant.
     timeout-minutes: 240
     env:
