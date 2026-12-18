@@ -146,7 +146,7 @@ class RealSemanticBenchmarkCorpusTest {
 
         assertTrue(files.contains("docs/architecture/adr/GEN-0099-en-vigueur.md"));
         assertTrue(files.contains("docs/project/governance/STATUS.md"));
-        assertTrue(files.contains("openspec/specs/semantic-search-qualification/spec.md"));
+        assertFalse(files.contains("openspec/specs/semantic-search-qualification/spec.md"));
         assertTrue(files.contains("core/src/main/java/com/nexus/search/lucene/LuceneIndex.java"));
         assertTrue(files.contains(".gitignore"));
         assertTrue(files.contains("docs/.nexusignore"));

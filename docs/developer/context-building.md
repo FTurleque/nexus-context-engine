@@ -154,7 +154,7 @@ En contexte fédéré, une seule instance de `ContextMaterializationBudget` est 
 
 ## OpenSpec context-file-fragments
 
-Spec : [`openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/context-file-fragments/spec.md`](../../openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/specs/context-file-fragments/spec.md) (déplacée sous `openspec/specs/context-file-fragments/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+Spec : [`openspec/specs/context-file-fragments/spec.md`](../../openspec/specs/context-file-fragments/spec.md) (synchronisée depuis le changement archivé `audit-1116-s2-couverture-et-erreurs-tracees`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
 Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand aucun candidat symbole ne cible ce fichier.
 

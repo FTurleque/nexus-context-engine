@@ -41,3 +41,15 @@ Un test de `src/test` désactivé par défaut par une propriété système SHALL
 - **WHEN** on recherche `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` dans `.github/workflows`
 - **THEN** chacun est nommé dans un argument `-Dtest=` d'un workflow, avec la propriété qui l'active
 - **AND** `docs/developer/ci-and-supply-chain.md` nomme le workflow et le job qui le lancent
+
+### Requirement: Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut
+Les méthodes `queryRanges`, `queryTerms` et `mergeRanges` de `ContextFragmentFactory` SHALL être exécutées par au moins un test de la suite par défaut du module `core`, avec un fichier au-dessus du seuil plein.
+
+#### Scenario: Couverture des trois méthodes
+- **WHEN** on lit les lignes `queryRanges`, `queryTerms` et `mergeRanges` du `jacoco.xml` de `core` après `./mvnw clean install`
+- **THEN** chacune a au moins une ligne couverte
+
+#### Scenario: Régression de la fusion
+- **GIVEN** une modification de `mergeRanges` qui ne fusionne plus deux fenêtres contiguës
+- **WHEN** la suite par défaut du core s'exécute
+- **THEN** au moins un test échoue

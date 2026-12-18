@@ -413,7 +413,7 @@ Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doub
 
 ### Matrice complète des dépendances (`audit-1116-s5-frontieres-coeur-api-index`)
 
-Le changement `audit-1116-s5-frontieres-coeur-api-index` ajoute à `core-package-boundaries` huit exigences (spec en attente de fusion dans `openspec/specs/`) ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (Proposed, complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
+Le changement `audit-1116-s5-frontieres-coeur-api-index` (archivé) a ajouté à `core-package-boundaries` huit exigences, synchronisées dans `openspec/specs/` ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (Proposed, complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
 
 Les tests sont `CoreArchitectureTest` (matrice, égalité avec le tableau de l'ADR, fixture négative par entrée et contrôle de complétude, adaptateurs référencés par la seule composition, points d'entrée), `ExclusionPolicyConsistencyTest`, `DisabledSemanticSearchIndexTest` et `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` ; `ExternalTaskRunner` est package-privé dans `index.service`, et `ProjectIndexLockManagerTest` et `IndexingCapacityGateTest` ont suivi leur type.
 
@@ -471,7 +471,7 @@ Un message d'exception atteignable depuis la CLI, REST, MCP, un fichier fourni o
 
 ## OpenSpec query-parameter-normalization
 
-Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (spec déplacée sous `openspec/specs/` à la synchronisation) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+Capacité livrée par `audit-1116-s6-contrats-adaptateurs-contexte` (specs synchronisées dans `openspec/specs/`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
 REST et MCP convertissent la liste `requestedSources` par la même fonction du cœur, `RequestedSourcesPolicy.parse` (`core/src/main/java/com/nexus/search/candidate/RequestedSourcesPolicy.java`), au lieu de deux copies qui divergeaient sur l'entrée vide et sur la borne.
 

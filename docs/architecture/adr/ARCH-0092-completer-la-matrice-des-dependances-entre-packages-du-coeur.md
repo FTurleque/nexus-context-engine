@@ -104,4 +104,4 @@ Chemins courants, sans réécrire [DATA-0074](DATA-0074-garantir-le-cycle-de-vie
 
 ## References
 
-[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md), [ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md) ; changement `openspec/changes/audit-1116-s5-frontieres-coeur-api-index/` ; audit `docs/project/audits/2026-11-16/`. Description : [architecture d'implémentation](../../developer/architecture-implementation.md).
+[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md), [ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md) ; changement `openspec/changes/archive/2026-12-18-audit-1116-s5-frontieres-coeur-api-index/` ; audit `docs/project/audits/2026-11-16/`. Description : [architecture d'implémentation](../../developer/architecture-implementation.md).
