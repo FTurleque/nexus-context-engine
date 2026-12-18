@@ -12,6 +12,7 @@ import com.nexus.index.IndexWriteSession;
 import com.nexus.index.IndexedFileUpdate;
 import com.nexus.index.RelationKind;
 import com.nexus.index.ScannedFile;
+import com.nexus.index.SemanticIndexing;
 import com.nexus.index.SymbolKind;
 import com.nexus.index.SymbolRelation;
 import com.nexus.persistence.sqlite.SqliteBatchInsert;
@@ -871,18 +872,24 @@ class ScaleRegressionBenchmarkTest {
                 .newInstance(relativePath, "java", FileCategory.SOURCE, content, List.of());
     }
 
-    /** Appelle {@code rebuild} par réflexion : la signature porte un type que le harnais ne nomme pas. */
+    /**
+     * Reconstruit l'index sémantique par une session ouverte en reconstruction, comme le fait l'indexation :
+     * le harnais ne nomme pas le type des documents : {@code applyChanges} est appelé par réflexion.
+     */
     private static void rebuild(SemanticIndexingService service, UUID projectId, String fingerprint,
                                 List<Object> documents) throws Exception {
-        try {
-            SemanticIndexingService.class
-                    .getMethod("rebuild", UUID.class, String.class, List.class)
-                    .invoke(service, projectId, fingerprint, documents);
-        } catch (InvocationTargetException exception) {
-            if (exception.getCause() instanceof Exception cause) {
-                throw cause;
+        try (SemanticIndexing.Session session = service.openSession(projectId, fingerprint, true)) {
+            try {
+                SemanticIndexing.Session.class
+                        .getMethod("applyChanges", List.class, Set.class)
+                        .invoke(session, documents, Set.of());
+            } catch (InvocationTargetException exception) {
+                if (exception.getCause() instanceof Exception cause) {
+                    throw cause;
+                }
+                throw exception;
             }
-            throw exception;
+            session.commit();
         }
     }
 

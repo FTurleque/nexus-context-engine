@@ -1,5 +1,6 @@
-package com.nexus.index;
+package com.nexus.index.service;
 
+import com.nexus.testsupport.NonCooperativeTaskSupport;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

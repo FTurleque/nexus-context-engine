@@ -4,13 +4,16 @@
 // ProjectScannerTest vérifie le comportement des exclusions, pas le moteur qui les évalue.
 // - Décision : « JGit parse et évalue les règles de type `.gitignore` » et « L'usage de JGit dans le
 //   scanner concerne uniquement la sémantique d'ignore ».
-// - Contrôle, sur core/src/main/java/com/nexus/index/scan/ (commentaires et littéraux effacés) :
+// - Contrôle, sur core/src/main/java/com/nexus/index/scan/ et core/src/main/java/com/nexus/scan/rules/ (commentaires et littéraux effacés) :
 //   ProjectIgnoreMatcher importe org.eclipse.jgit.ignore.IgnoreNode ; aucun import JGit hors de
 //   org.eclipse.jgit.ignore ; aucun PathMatcher (conversion maison des motifs) ni lancement de
 //   processus (git check-ignore).
 
-const SOURCES = "core/src/main/java/com/nexus/index/scan/**/*.java";
-const MATCHER = "core/src/main/java/com/nexus/index/scan/ProjectIgnoreMatcher.java";
+const SOURCES = [
+  "core/src/main/java/com/nexus/index/scan/**/*.java",
+  "core/src/main/java/com/nexus/scan/rules/**/*.java",
+];
+const MATCHER = "core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java";
 const IGNORE_NODE_IMPORT = /\bimport\s+org\s*\.\s*eclipse\s*\.\s*jgit\s*\.\s*ignore\s*\.\s*IgnoreNode\s*;/;
 
 const INTERDITS: { motif: RegExp; quoi: string }[] = [
@@ -85,7 +88,7 @@ export default {
         "Le scanner évalue .gitignore et .nexusignore avec IgnoreNode de JGit, sans PathMatcher, sans processus git et sans autre usage de JGit",
       severity: "error",
       async check(ctx) {
-        const fichiers = (await ctx.glob(SOURCES)).map((f) => f.replace(/\\/g, "/")).sort();
+        const fichiers = (await Promise.all(SOURCES.map((motif) => ctx.glob(motif)))).flat().map((f) => f.replace(/\\/g, "/")).sort();
         if (!fichiers.includes(MATCHER)) {
           ctx.report.violation({ message: `${MATCHER} introuvable : le moteur d'ignore du scanner ne peut pas être vérifié.` });
           return;

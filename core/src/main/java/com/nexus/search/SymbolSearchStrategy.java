@@ -30,10 +30,7 @@ public final class SymbolSearchStrategy implements SearchStrategy {
     private static final int MAX_CANDIDATE_POOL = 2_000;
     static final int MAX_QUERY_TERMS = 8;
     static final int MAX_QUERY_TERM_CHARS = 128;
-    /**
-     * Longueur minimale, en points de code, d'un terme envoyé à la base de symboles ; même mesure que
-     * l'index trigramme de SQLite (AUD-PRF-01). Un terme plus court reste dans le score.
-     */
+    /** Points de code minimaux d'un terme envoyé à la base de symboles, comme le trigramme SQLite (AUD-PRF-01). */
     static final int MIN_STORE_TERM_CODE_POINTS = 3;
 
     private final IndexRepository indexRepository;
@@ -49,9 +46,8 @@ public final class SymbolSearchStrategy implements SearchStrategy {
         int candidatePoolLimit = Math.clamp((long) limit * 20, MIN_CANDIDATE_POOL, MAX_CANDIDATE_POOL);
 
         // La requête entière puis ses termes sont interrogés en lot : le nombre de requêtes SQL ne
-        // dépend pas du nombre de termes (AUD-PRF-09). Un terme de moins de trois points de code ne part pas :
-        // il ne servirait qu'à une recherche par sous-chaîne qui parcourt le projet (AUD-PRF-01) ; la
-        // requête entière part toujours, et les termes courts comptent dans le score ci-dessous.
+        // dépend pas du nombre de termes (AUD-PRF-09). Un terme court ne part pas (AUD-PRF-01), mais
+        // compte dans le score ; la requête entière part toujours.
         List<String> queries = new ArrayList<>();
         queries.add(normalizedQuery);
         terms.stream()

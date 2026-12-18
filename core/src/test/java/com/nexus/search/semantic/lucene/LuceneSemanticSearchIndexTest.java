@@ -1,5 +1,6 @@
 package com.nexus.search.semantic.lucene;
 
+import com.nexus.search.semantic.SemanticIndexWrites;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
@@ -41,14 +42,14 @@ class LuceneSemanticSearchIndexTest {
         UUID project = UUID.randomUUID();
         LuceneSemanticSearchIndex writer = new LuceneSemanticSearchIndex(paths, 3);
         try (var reader = new PersistentLuceneSemanticSearchIndex(paths, 3)) {
-            writer.rebuild(project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
+            SemanticIndexWrites.rebuild(writer, project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
             assertEquals("before.java", reader.search(project, new float[]{1, 0, 0}, 1).getFirst().relativePath());
             for (int iteration = 0; iteration < 3; iteration++) {
                 String path = "after-" + iteration + ".java";
-                writer.rebuild(project, List.of(document(path, FileCategory.SOURCE, "after", 1, 0, 0)));
+                SemanticIndexWrites.rebuild(writer, project, List.of(document(path, FileCategory.SOURCE, "after", 1, 0, 0)));
                 assertEquals(path, reader.search(project, new float[]{1, 0, 0}, 1).getFirst().relativePath());
             }
-            writer.rebuild(project, List.of());
+            SemanticIndexWrites.rebuild(writer, project, List.of());
             assertEquals(List.of(), reader.search(project, new float[]{1, 0, 0}, 1));
         }
         deleteTree(paths.projectSemanticLuceneIndex(project));
@@ -61,7 +62,7 @@ class LuceneSemanticSearchIndexTest {
         SemanticIndexProvenance expected = new SemanticIndexProvenance("fp-1", "provider", "model", 3, "profile", 1);
         SemanticIndexProvenance other = new SemanticIndexProvenance("fp-2", "provider", "model", 3, "profile", 1);
         LuceneSemanticSearchIndex writer = new LuceneSemanticSearchIndex(paths, 3);
-        writer.rebuild(project, expected, List.of(document("a.java", FileCategory.SOURCE, "a", 1, 0, 0)));
+        SemanticIndexWrites.rebuild(writer, project, expected, List.of(document("a.java", FileCategory.SOURCE, "a", 1, 0, 0)));
         try (var reader = new PersistentLuceneSemanticSearchIndex(paths, 3)) {
             // Sans reader en cache : lecture du dernier commit, aucun DirectoryReader ouvert.
             assertTrue(reader.isCompatible(project, expected));
@@ -79,7 +80,7 @@ class LuceneSemanticSearchIndexTest {
             assertFalse(reader.isCompatible(UUID.randomUUID(), expected));
 
             // Un commit d'un autre writer est vu par le reader en cache, sans nouvelle ouverture.
-            writer.rebuild(project, other, List.of(document("b.java", FileCategory.SOURCE, "b", 1, 0, 0)));
+            SemanticIndexWrites.rebuild(writer, project, other, List.of(document("b.java", FileCategory.SOURCE, "b", 1, 0, 0)));
             assertFalse(reader.isCompatible(project, expected));
             assertTrue(reader.isCompatible(project, other));
         }
@@ -91,12 +92,12 @@ class LuceneSemanticSearchIndexTest {
         UUID project = UUID.randomUUID();
         LuceneSemanticSearchIndex writer = new LuceneSemanticSearchIndex(paths, 3);
         try (var reader = new PersistentLuceneSemanticSearchIndex(paths, 3)) {
-            writer.rebuild(project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
+            SemanticIndexWrites.rebuild(writer, project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
             assertEquals("before.java", reader.search(project, new float[]{1, 0, 0}, 1).getFirst().relativePath());
             corruptCommitFiles(paths.projectSemanticLuceneIndex(project));
-            writer.rebuild(project, List.of(document("recovered.java", FileCategory.SOURCE, "after", 1, 0, 0)));
+            SemanticIndexWrites.rebuild(writer, project, List.of(document("recovered.java", FileCategory.SOURCE, "after", 1, 0, 0)));
             // An idle cached reader may be followed by a mutation, not only by a search.
-            reader.applyChanges(project,
+            SemanticIndexWrites.applyChanges(reader, project,
                     List.of(document("updated.java", FileCategory.SOURCE, "updated", 1, 0, 0)),
                     Set.of("recovered.java"));
             assertEquals("updated.java", reader.search(project, new float[]{1, 0, 0}, 1).getFirst().relativePath());
@@ -111,10 +112,10 @@ class LuceneSemanticSearchIndexTest {
         UUID project = UUID.randomUUID();
         LuceneSemanticSearchIndex original = new LuceneSemanticSearchIndex(paths, 2);
         try (var oldReader = new PersistentLuceneSemanticSearchIndex(paths, 2)) {
-            original.rebuild(project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0)));
+            SemanticIndexWrites.rebuild(original, project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0)));
             oldReader.search(project, new float[]{1, 0}, 1);
             LuceneSemanticSearchIndex resized = new LuceneSemanticSearchIndex(paths, 3);
-            resized.rebuild(project, List.of(document("after.java", FileCategory.SOURCE, "after", 1, 0, 0)));
+            SemanticIndexWrites.rebuild(resized, project, List.of(document("after.java", FileCategory.SOURCE, "after", 1, 0, 0)));
             assertEquals("after.java", resized.search(project, new float[]{1, 0, 0}, 1).getFirst().relativePath());
             assertThrows(IllegalArgumentException.class, () -> oldReader.search(project, new float[]{1, 0}, 1));
         }
@@ -125,11 +126,11 @@ class LuceneSemanticSearchIndexTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("failed-rebuild"));
         UUID project = UUID.randomUUID();
         LuceneSemanticSearchIndex writer = new LuceneSemanticSearchIndex(paths, 3);
-        writer.rebuild(project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
+        SemanticIndexWrites.rebuild(writer, project, List.of(document("before.java", FileCategory.SOURCE, "before", 1, 0, 0)));
         List<SemanticVectorDocument> invalidDocuments = List.of(
                 document("partial.java", FileCategory.SOURCE, "partial", 1, 0, 0),
                 document("invalid.java", FileCategory.SOURCE, "invalid", 1, 0));
-        assertThrows(IllegalArgumentException.class, () -> writer.rebuild(project, invalidDocuments));
+        assertThrows(IllegalArgumentException.class, () -> SemanticIndexWrites.rebuild(writer, project, invalidDocuments));
         assertEquals("before.java", writer.search(project, new float[]{1, 0, 0}, 2).getFirst().relativePath());
         assertEquals(1, writer.search(project, new float[]{1, 0, 0}, 2).size());
     }
@@ -185,7 +186,7 @@ class LuceneSemanticSearchIndexTest {
                 3);
         UUID projectId = UUID.randomUUID();
 
-        index.rebuild(projectId, List.of(
+        SemanticIndexWrites.rebuild(index, projectId, List.of(
                 document("docs/architecture.md", FileCategory.DOCUMENTATION, "architecture", 1.0f, 0.0f, 0.0f),
                 document("docs/database.md", FileCategory.DOCUMENTATION, "database", 0.0f, 1.0f, 0.0f)));
 
@@ -203,11 +204,11 @@ class LuceneSemanticSearchIndexTest {
                 3);
         UUID projectId = UUID.randomUUID();
 
-        index.rebuild(projectId, List.of(
+        SemanticIndexWrites.rebuild(index, projectId, List.of(
                 document("docs/architecture.md", FileCategory.DOCUMENTATION, "architecture", 1.0f, 0.0f, 0.0f),
                 document("docs/database.md", FileCategory.DOCUMENTATION, "database", 0.0f, 1.0f, 0.0f)));
 
-        index.applyChanges(
+        SemanticIndexWrites.applyChanges(index, 
                 projectId,
                 List.of(document("docs/boundaries.md", FileCategory.DOCUMENTATION, "boundaries", 1.0f, 0.0f, 0.0f)),
                 Set.of("docs/architecture.md"));
@@ -223,7 +224,7 @@ class LuceneSemanticSearchIndexTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("semantic-corruption-home"));
         LuceneSemanticSearchIndex index = new LuceneSemanticSearchIndex(paths, 3);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(
+        SemanticIndexWrites.rebuild(index, projectId, List.of(
                 document("docs/before.md", FileCategory.DOCUMENTATION, "before", 1.0f, 0.0f, 0.0f)));
 
         corruptCommitFiles(paths.projectSemanticLuceneIndex(projectId));
@@ -232,7 +233,7 @@ class LuceneSemanticSearchIndexTest {
                 IOException.class,
                 () -> index.search(projectId, new float[]{1.0f, 0.0f, 0.0f}, 5));
 
-        index.rebuild(projectId, List.of(
+        SemanticIndexWrites.rebuild(index, projectId, List.of(
                 document("docs/recovered.md", FileCategory.DOCUMENTATION, "recovered", 1.0f, 0.0f, 0.0f)));
         List<SemanticSearchHit> recovered =
                 index.search(projectId, new float[]{1.0f, 0.0f, 0.0f}, 5);
@@ -246,9 +247,9 @@ class LuceneSemanticSearchIndexTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("semantic-lifecycle-home"));
         LuceneSemanticSearchIndex index = new LuceneSemanticSearchIndex(paths, 3);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, List.of(
+        SemanticIndexWrites.rebuild(index, projectId, List.of(
                 document("docs/a.md", FileCategory.DOCUMENTATION, "a", 1.0f, 0.0f, 0.0f)));
-        index.applyChanges(projectId, List.of(
+        SemanticIndexWrites.applyChanges(index, projectId, List.of(
                 document("docs/b.md", FileCategory.DOCUMENTATION, "b", 0.9f, 0.1f, 0.0f)), Set.of());
         index.search(projectId, new float[]{1.0f, 0.0f, 0.0f}, 5);
 

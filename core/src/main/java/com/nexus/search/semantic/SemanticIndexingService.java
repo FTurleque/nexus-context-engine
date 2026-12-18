@@ -110,39 +110,6 @@ public final class SemanticIndexingService implements SemanticIndexing {
         return semanticSearchIndex.isCompatible(projectId, provenance(canonicalFingerprint));
     }
 
-    public void rebuild(UUID projectId, List<SearchDocument> documents) throws IOException {
-        semanticSearchIndex.rebuild(projectId, vectorize(documents));
-    }
-
-    public void rebuild(
-            UUID projectId,
-            String canonicalFingerprint,
-            List<SearchDocument> documents) throws IOException {
-        semanticSearchIndex.rebuild(
-                projectId,
-                provenance(canonicalFingerprint),
-                vectorize(documents));
-    }
-
-    public void applyChanges(
-            UUID projectId,
-            List<SearchDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        semanticSearchIndex.applyChanges(projectId, vectorize(documents), removedRelativePaths);
-    }
-
-    public void applyChanges(
-            UUID projectId,
-            String canonicalFingerprint,
-            List<SearchDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        semanticSearchIndex.applyChanges(
-                projectId,
-                provenance(canonicalFingerprint),
-                vectorize(documents),
-                removedRelativePaths);
-    }
-
     /**
      * Ouvre les écritures d'une indexation : les lots sont vectorisés puis accumulés sans commit,
      * la provenance n'est publiée qu'au {@link IndexingSession#commit()}.
@@ -177,80 +144,111 @@ public final class SemanticIndexingService implements SemanticIndexing {
         public void close() throws IOException {
             delegate.close();
         }
-    }
 
-    private SemanticIndexProvenance provenance(String canonicalFingerprint) {
-        return SemanticIndexProvenance.current(
-                canonicalFingerprint,
-                embeddingProvider,
-                profileId());
-    }
-
-    private static String profileId(int maxEmbeddingChars) {
-        return "content-v" + CONTENT_PROFILE_VERSION
-                + ";redactionPolicy=" + SensitiveContentRedactor.POLICY_VERSION
-                + ";maxEmbeddingChars=" + maxEmbeddingChars
-                + ";excerptChars=" + DEFAULT_EXCERPT_CHARS;
-    }
-
-    private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents) throws IOException {
-        Objects.requireNonNull(documents, "documents");
-        if (documents.isEmpty()) {
-            return List.of();
-        }
-
-        List<String> redactedContents = new ArrayList<>(documents.size());
-        documents = redactOnce(documents, redactedContents);
-
-        List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
-        int documentIndex = 0;
-        while (documentIndex < documents.size()) {
-            int batchCapacity = Math.min(batchSize, documents.size() - documentIndex);
-            List<SearchDocument> batch = new ArrayList<>(batchCapacity);
-            List<String> texts = new ArrayList<>(batchCapacity);
-            List<String> contents = new ArrayList<>(batchCapacity);
-            int batchChars = 0;
-
-            while (documentIndex < documents.size() && batch.size() < batchSize) {
-                SearchDocument document = documents.get(documentIndex);
-                String content = redactedContents.get(documentIndex);
-                String text = embeddingText(document, content);
-                if (!batch.isEmpty() && text.length() > maxEmbeddingChars - batchChars) {
-                    break;
-                }
-                batch.add(document);
-                texts.add(text);
-                contents.add(content);
-                batchChars += text.length();
-                documentIndex++;
+        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents) throws IOException {
+            Objects.requireNonNull(documents, "documents");
+            if (documents.isEmpty()) {
+                return List.of();
             }
 
-            List<float[]> embedded = embedBatch(List.copyOf(texts));
-            if (embedded.size() != batch.size()) {
+            List<String> redactedContents = new ArrayList<>(documents.size());
+            documents = redactOnce(documents, redactedContents);
+
+            List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
+            int documentIndex = 0;
+            while (documentIndex < documents.size()) {
+                int batchCapacity = Math.min(batchSize, documents.size() - documentIndex);
+                List<SearchDocument> batch = new ArrayList<>(batchCapacity);
+                List<String> texts = new ArrayList<>(batchCapacity);
+                List<String> contents = new ArrayList<>(batchCapacity);
+                int batchChars = 0;
+
+                while (documentIndex < documents.size() && batch.size() < batchSize) {
+                    SearchDocument document = documents.get(documentIndex);
+                    String content = redactedContents.get(documentIndex);
+                    String text = embeddingText(document, content);
+                    if (!batch.isEmpty() && text.length() > maxEmbeddingChars - batchChars) {
+                        break;
+                    }
+                    batch.add(document);
+                    texts.add(text);
+                    contents.add(content);
+                    batchChars += text.length();
+                    documentIndex++;
+                }
+
+                List<float[]> embedded = embedBatch(List.copyOf(texts));
+                if (embedded.size() != batch.size()) {
+                    throw new IOException(
+                            "Le provider d'embeddings " + embeddingProvider.modelId()
+                                    + " a produit " + embedded.size() + " vecteur(s) pour " + batch.size() + " document(s)");
+                }
+                for (int index = 0; index < batch.size(); index++) {
+                    SearchDocument document = batch.get(index);
+                    float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
+                    validateDimensions(vector);
+                    vectors.add(new SemanticVectorDocument(
+                            document.relativePath(),
+                            document.category(),
+                            excerpt(document.relativePath(), contents.get(index)),
+                            vector));
+                }
+            }
+            return List.copyOf(vectors);
+        }
+
+        /**
+         * Redige chaque document une seule fois ; embedding et extrait partent de ce texte. Un document
+         * que la redaction refuse est écarté seul. Renvoie les documents retenus, alignés sur
+         * {@code redactedContents}.
+         */
+        private static List<SearchDocument> redactOnce(List<SearchDocument> documents, List<String> redactedContents) {
+            List<SearchDocument> redactable = new ArrayList<>(documents.size());
+            for (SearchDocument document : documents) {
+                try {
+                    redactedContents.add(document.safeContent());
+                    redactable.add(document);
+                } catch (OversizedSecretException exception) {
+                    LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "
+                            + document.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
+                }
+            }
+            return redactable;
+        }
+
+        private void validateDimensions(float[] vector) throws IOException {
+            if (vector.length != embeddingProvider.dimensions()) {
                 throw new IOException(
                         "Le provider d'embeddings " + embeddingProvider.modelId()
-                                + " a produit " + embedded.size() + " vecteur(s) pour " + batch.size() + " document(s)");
-            }
-            for (int index = 0; index < batch.size(); index++) {
-                SearchDocument document = batch.get(index);
-                float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
-                validateDimensions(vector);
-                vectors.add(new SemanticVectorDocument(
-                        document.relativePath(),
-                        document.category(),
-                        excerpt(document.relativePath(), contents.get(index)),
-                        vector));
+                                + " a produit un vecteur de dimension " + vector.length
+                                + " au lieu de " + embeddingProvider.dimensions());
             }
         }
-        return List.copyOf(vectors);
+
+        private String embeddingText(SearchDocument document, String redactedContent) {
+            StringBuilder text = new StringBuilder();
+            text.append("path: ").append(document.relativePath()).append('\n');
+            text.append("language: ").append(document.language()).append('\n');
+            if (!document.symbols().isEmpty()) {
+                text.append("symbols:");
+                for (CodeSymbol symbol : document.symbols()) {
+                    text.append(' ').append(symbol.name());
+                }
+                text.append('\n');
+            }
+            int remaining = Math.max(0, maxEmbeddingChars - text.length());
+            if (remaining > 0) {
+                text.append(redactedContent, 0, safePrefixEnd(redactedContent, remaining));
+            }
+            String candidate = text.toString();
+            return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
+        }
     }
 
     /**
-     * Appelle le fournisseur pour un lot. Une indisponibilité transitoire ({@link
-     * EmbeddingProviderUnavailableException} : HTTP 429 ou 5xx, délai dépassé, connexion impossible) est reprise
-     * après une attente croissante et plafonnée, au plus {@code maxAttempts} appels au total, avec le même lot
-     * déjà redigé (AUD-PRF-02). Toute autre erreur, de protocole ou de contrat, sort au premier appel. Après le
-     * dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
+     * Appelle le fournisseur pour un lot (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
+     * reprise, au plus {@code maxAttempts} appels au total ; toute autre erreur sort au premier appel. Après
+     * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
      */
     private List<float[]> embedBatch(List<String> texts) throws IOException {
         List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
@@ -288,64 +286,26 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
     }
 
-    /**
-     * Redige chaque document une seule fois ; embedding et extrait partent de ce texte. Un document
-     * que la redaction refuse est écarté seul. Renvoie les documents retenus, alignés sur
-     * {@code redactedContents}.
-     */
-    private static List<SearchDocument> redactOnce(List<SearchDocument> documents, List<String> redactedContents) {
-        List<SearchDocument> redactable = new ArrayList<>(documents.size());
-        for (SearchDocument document : documents) {
-            try {
-                redactedContents.add(SensitiveContentRedactor.redact(document.content()));
-                redactable.add(document);
-            } catch (OversizedSecretException exception) {
-                LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "
-                        + document.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
-            }
-        }
-        return redactable;
+    private SemanticIndexProvenance provenance(String canonicalFingerprint) {
+        return SemanticIndexProvenance.current(
+                canonicalFingerprint,
+                embeddingProvider,
+                profileId());
     }
 
-    private void validateDimensions(float[] vector) throws IOException {
-        if (vector.length != embeddingProvider.dimensions()) {
-            throw new IOException(
-                    "Le provider d'embeddings " + embeddingProvider.modelId()
-                            + " a produit un vecteur de dimension " + vector.length
-                            + " au lieu de " + embeddingProvider.dimensions());
-        }
-    }
-
-    private String embeddingText(SearchDocument document, String redactedContent) {
-        StringBuilder text = new StringBuilder();
-        text.append("path: ").append(document.relativePath()).append('\n');
-        text.append("language: ").append(document.language()).append('\n');
-        if (!document.symbols().isEmpty()) {
-            text.append("symbols:");
-            for (CodeSymbol symbol : document.symbols()) {
-                text.append(' ').append(symbol.name());
-            }
-            text.append('\n');
-        }
-        int remaining = Math.max(0, maxEmbeddingChars - text.length());
-        if (remaining > 0) {
-            text.append(redactedContent, 0, safePrefixEnd(redactedContent, remaining));
-        }
-        String candidate = text.toString();
-        return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
+    private static String profileId(int maxEmbeddingChars) {
+        return "content-v" + CONTENT_PROFILE_VERSION
+                + ";redactionPolicy=" + SensitiveContentRedactor.POLICY_VERSION
+                + ";maxEmbeddingChars=" + maxEmbeddingChars
+                + ";excerptChars=" + DEFAULT_EXCERPT_CHARS;
     }
 
     /**
-     * Extrait d'un document : préfixe de {@link #DEFAULT_EXCERPT_CHARS} caractères du contenu redigé dont
-     * chaque suite de {@code \s} (espace, tabulation, LF, VT, FF, CR) est réduite à une espace, rogné des
-     * caractères inférieurs ou égaux à U+0020 en tête et en fin comme {@link String#trim()}, sans couper une
-     * paire de substitution. Le chemin relatif tient lieu d'extrait quand rien ne reste (AUD-PRF-05).
-     *
-     * <p>Un seul balayage, sans {@code Matcher} ni copie du contenu : le tampon garde au plus
-     * {@code DEFAULT_EXCERPT_CHARS + 1} caractères (le suivant sert au contrôle de la paire de substitution).
-     * Une fois le tampon plein, le balayage s'arrête au premier caractère supérieur à U+0020 : la fin du
-     * contenu ne peut plus rogner les premiers caractères. Il ne lit jusqu'à la fin que si tout ce qui suit
-     * est formé de caractères inférieurs ou égaux à U+0020, et ne copie jamais plus que le tampon.</p>
+     * Extrait d'un document (AUD-PRF-05) : les {@link #DEFAULT_EXCERPT_CHARS} premiers caractères du contenu
+     * redigé, suites de {@code \s} réduites à une espace, rogné comme {@link String#trim()}, sans couper une
+     * paire de substitution ; le chemin relatif quand rien ne reste. Un seul balayage, tampon de
+     * {@code DEFAULT_EXCERPT_CHARS + 1} caractères : une fois plein, il s'arrête au premier caractère
+     * supérieur à U+0020, sauf si tout le reste est blanc.
      */
     static String excerpt(String relativePath, CharSequence redactedContent) {
         int bufferCapacity = DEFAULT_EXCERPT_CHARS + 1;

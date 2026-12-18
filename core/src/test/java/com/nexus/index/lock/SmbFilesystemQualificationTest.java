@@ -1,4 +1,4 @@
-package com.nexus.index;
+package com.nexus.index.lock;
 
 import com.nexus.config.NexusPaths;
 import org.junit.jupiter.api.Assumptions;

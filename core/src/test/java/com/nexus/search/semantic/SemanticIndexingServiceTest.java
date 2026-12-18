@@ -2,13 +2,23 @@ package com.nexus.search.semantic;
 
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
+import com.nexus.index.SemanticIndexing;
+import com.nexus.security.RedactedTextFixtures;
+import com.nexus.security.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,7 +36,7 @@ class SemanticIndexingServiceTest {
             public float[] embed(String text) { texts.add(text); return new float[]{1, 0, 0}; }
         };
         var service = new SemanticIndexingService(provider, index);
-        service.rebuild(UUID.randomUUID(), List.of(document("fixture.md",
+        rebuild(service, UUID.randomUUID(), List.of(document("fixture.md",
                 "{\"password\": 123456789, \"api_key\": synthetic-unquoted-secret-123456}")));
         assertEquals(1, texts.size());
         for (String value : List.of(texts.getFirst(), index.rebuilt.getFirst().excerpt())) {
@@ -35,6 +45,38 @@ class SemanticIndexingServiceTest {
             assertTrue(value.contains("[REDACTED]"));
         }
         assertTrue(service.profileId().startsWith("content-v11;"));
+    }
+
+    @Test
+    void embedsAndExcerptsRedactedTextForEveryMarkKind() throws Exception {
+        String text = "password = \"embedded-secret-value-0123\"; visible";
+        var embedded = new ArrayList<String>();
+        EmbeddingProvider provider = new EmbeddingProvider() {
+            public String modelId() { return "local/mark-fixture"; }
+            public int dimensions() { return 3; }
+            public float[] embed(String value) { embedded.add(value); return new float[]{1, 0, 0}; }
+        };
+        var index = new CapturingSemanticIndex(3);
+        var service = new SemanticIndexingService(provider, index);
+
+        rebuild(service, UUID.randomUUID(), List.of(
+                SearchDocument.redacted("trusted.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, SensitiveContentRedactor.POLICY_VERSION), List.of()),
+                SearchDocument.redacted("stale.md", "markdown", FileCategory.DOCUMENTATION,
+                        RedactedTextFixtures.forged(text, "secret-redaction-v0"), List.of()),
+                document("raw.md", text),
+                SearchDocument.redacted("pipeline.md", "markdown", FileCategory.DOCUMENTATION,
+                        SensitiveContentRedactor.redactMarked(text), List.of())));
+
+        assertEquals(4, embedded.size());
+        // Le contenu marqué à la version courante n'est pas redigé de nouveau (texte forgé laissé tel quel) ;
+        // tout autre contenu, brut ou marqué sous une autre version, l'est avant l'embedding.
+        assertTrue(embedded.get(0).contains("embedded-secret-value-0123"));
+        for (int position = 1; position < 4; position++) {
+            assertFalse(embedded.get(position).contains("embedded-secret-value-0123"), embedded.get(position));
+            assertTrue(embedded.get(position).contains("[REDACTED]"));
+            assertFalse(index.rebuilt.get(position).excerpt().contains("embedded-secret-value-0123"));
+        }
     }
 
     @Test
@@ -61,14 +103,15 @@ class SemanticIndexingServiceTest {
         SemanticIndexingService service = new SemanticIndexingService(provider, index);
         UUID projectId = UUID.randomUUID();
 
-        service.rebuild(projectId, List.of(document("docs/architecture.md", "domain boundary architecture")));
+        rebuild(service, projectId, List.of(document("docs/architecture.md", "domain boundary architecture")));
 
         assertEquals("test/semantic-model", service.modelId());
         assertEquals(1, index.rebuilt.size());
         assertEquals("docs/architecture.md", index.rebuilt.getFirst().relativePath());
         assertEquals(1.0f, index.rebuilt.getFirst().vector()[0]);
 
-        service.applyChanges(
+        applyChanges(
+                service,
                 projectId,
                 List.of(document("docs/database.md", "database migration")),
                 Set.of("docs/architecture.md"));
@@ -90,7 +133,7 @@ class SemanticIndexingServiceTest {
                 maxEmbeddingChars,
                 32);
 
-        service.rebuild(UUID.randomUUID(), List.of(
+        rebuild(service, UUID.randomUUID(), List.of(
                 document("docs/a.md", "a".repeat(100)),
                 document("docs/b.md", "b".repeat(100)),
                 document("docs/c.md", "c".repeat(100))));
@@ -112,7 +155,7 @@ class SemanticIndexingServiceTest {
                 maxEmbeddingChars,
                 32);
 
-        service.rebuild(UUID.randomUUID(), List.of(
+        rebuild(service, UUID.randomUUID(), List.of(
                 document("docs/" + "very-long-path-".repeat(10) + ".md", "content")));
 
         assertEquals(List.of(1), provider.batchSizes());
@@ -130,7 +173,7 @@ class SemanticIndexingServiceTest {
                 1_000,
                 2);
 
-        service.rebuild(UUID.randomUUID(), List.of(
+        rebuild(service, UUID.randomUUID(), List.of(
                 document("a.md", "a"),
                 document("b.md", "b"),
                 document("c.md", "c")));
@@ -171,7 +214,7 @@ class SemanticIndexingServiceTest {
                 header.length() + 320,
                 1);
 
-        service.rebuild(UUID.randomUUID(), List.of(document(path, content)));
+        rebuild(service, UUID.randomUUID(), List.of(document(path, content)));
 
         assertEquals(header + prefix, embeddedText[0]);
         assertEquals(prefix, index.rebuilt.getFirst().excerpt());
@@ -205,7 +248,7 @@ class SemanticIndexingServiceTest {
         };
         var service = new SemanticIndexingService(provider, index);
 
-        service.rebuild(UUID.randomUUID(), List.of(
+        rebuild(service, UUID.randomUUID(), List.of(
                 document("big.md", "password = \"" + "x".repeat(5_000) + "\""),
                 document("small.md", "password = \"short-secret\" visible")));
 
@@ -228,7 +271,7 @@ class SemanticIndexingServiceTest {
         var pauses = new ArrayList<java.time.Duration>();
         var service = retryingService(provider, index, pauses::add);
 
-        service.rebuild(UUID.randomUUID(), List.of(document("fixture.md", "contenu stable")));
+        rebuild(service, UUID.randomUUID(), List.of(document("fixture.md", "contenu stable")));
 
         assertEquals(3, provider.calls.size());
         assertEquals(provider.calls.getFirst(), provider.calls.get(2), "le même lot est renvoyé à l'identique");
@@ -248,7 +291,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, index, pauses::add);
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
-                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals("dernier échec", failure.getMessage());
         assertEquals(List.of("premier échec", "deuxième échec"),
@@ -265,7 +308,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), ignored -> { });
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
-                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
         org.junit.jupiter.api.Assertions.assertSame(shared, failure);
         assertEquals(3, provider.calls.size());
@@ -279,7 +322,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), pauses::add);
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
-                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals("HTTP 400 : requête refusée", failure.getMessage());
         assertEquals(1, provider.calls.size());
@@ -292,7 +335,7 @@ class SemanticIndexingServiceTest {
         var service = retryingService(provider, new CapturingSemanticIndex(3), delay -> { });
 
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
         assertEquals(1, provider.calls.size());
     }
@@ -306,7 +349,7 @@ class SemanticIndexingServiceTest {
 
         try {
             var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
-                    () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                    () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
             assertEquals(1, provider.calls.size(), "aucun nouvel appel après l'interruption");
             assertTrue(Thread.currentThread().isInterrupted(), "le fil reste marqué interrompu");
@@ -325,7 +368,7 @@ class SemanticIndexingServiceTest {
         Thread.currentThread().interrupt();
         try {
             org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
-                    () -> service.rebuild(PROJECT_ID, SINGLE_DOCUMENT));
+                    () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
 
             assertEquals(1, provider.calls.size());
             assertTrue(Thread.currentThread().isInterrupted());
@@ -511,6 +554,39 @@ class SemanticIndexingServiceTest {
     private static final UUID PROJECT_ID = UUID.randomUUID();
     private static final List<SearchDocument> SINGLE_DOCUMENT = List.of(document("fixture.md", "contenu"));
 
+    @Test
+    void exposesNoPublicWriteMethodAbsentFromItsPort() {
+        Set<String> portMethods = Arrays.stream(SemanticIndexing.class.getMethods())
+                .map(Method::getName)
+                .collect(Collectors.toSet());
+        Set<String> serviceOnly = Arrays.stream(SemanticIndexingService.class.getDeclaredMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .map(Method::getName)
+                .filter(name -> !portMethods.contains(name))
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertEquals(Set.of("defaultProfileId", "modelId", "profileId"), serviceOnly);
+    }
+
+    private static void rebuild(SemanticIndexingService service, UUID projectId, List<SearchDocument> documents)
+            throws IOException {
+        try (SemanticIndexing.Session session = service.openSession(projectId, "test-fingerprint", true)) {
+            session.applyChanges(documents, Set.of());
+            session.commit();
+        }
+    }
+
+    private static void applyChanges(
+            SemanticIndexingService service,
+            UUID projectId,
+            List<SearchDocument> documents,
+            Set<String> removedRelativePaths) throws IOException {
+        try (SemanticIndexing.Session session = service.openSession(projectId, "test-fingerprint", false)) {
+            session.applyChanges(documents, removedRelativePaths);
+            session.commit();
+        }
+    }
+
     private static SearchDocument document(String path, String content) {
         return new SearchDocument(path, "markdown", FileCategory.DOCUMENTATION, content, List.of());
     }
@@ -570,17 +646,32 @@ class SemanticIndexingServiceTest {
         }
 
         @Override
-        public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) {
-            rebuilt = List.copyOf(documents);
-        }
-
-        @Override
-        public void applyChanges(
+        public SemanticIndexSession openSession(
                 UUID projectId,
-                List<SemanticVectorDocument> documents,
-                Set<String> removedRelativePaths) {
-            updated = List.copyOf(documents);
-            removed = Set.copyOf(removedRelativePaths);
+                SemanticIndexProvenance provenance,
+                boolean rebuild) {
+            Objects.requireNonNull(provenance, "provenance");
+            return new SemanticIndexSession() {
+                @Override
+                public void applyChanges(List<SemanticVectorDocument> documents, Set<String> removedRelativePaths) {
+                    if (rebuild) {
+                        rebuilt = List.copyOf(documents);
+                    } else {
+                        updated = List.copyOf(documents);
+                        removed = Set.copyOf(removedRelativePaths);
+                    }
+                }
+
+                @Override
+                public void commit() {
+                    // Capture seulement : rien à publier.
+                }
+
+                @Override
+                public void close() {
+                    // Aucune ressource ouverte.
+                }
+            };
         }
 
         @Override

@@ -1,5 +1,6 @@
 package com.nexus.search.lucene;
 
+import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
@@ -55,7 +56,7 @@ class LuceneSearchIndexSessionTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
         LuceneSearchIndex index = new LuceneSearchIndex(paths);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, documents("seed", 3));
+        SearchIndexWrites.rebuild(index, projectId, documents("seed", 3));
         long before = commitGeneration(paths, projectId);
 
         try (SearchIndexSession session = index.openSession(projectId, false)) {
@@ -72,7 +73,7 @@ class LuceneSearchIndexSessionTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
         LuceneSearchIndex index = new LuceneSearchIndex(paths);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, documents("previous", 2));
+        SearchIndexWrites.rebuild(index, projectId, documents("previous", 2));
         long before = commitGeneration(paths, projectId);
 
         try (SearchIndexSession session = index.openSession(projectId, true)) {
@@ -98,7 +99,7 @@ class LuceneSearchIndexSessionTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
         LuceneSearchIndex index = new LuceneSearchIndex(paths);
         UUID projectId = UUID.randomUUID();
-        index.rebuild(projectId, documents("seed", 4));
+        SearchIndexWrites.rebuild(index, projectId, documents("seed", 4));
         long before = commitGeneration(paths, projectId);
 
         try (SearchIndexSession session = index.openSession(projectId, false)) {

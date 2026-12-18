@@ -22,7 +22,7 @@ public record RepositoryPath(String value) {
         }
     }
 
-    public static RepositoryPath fromPath(Path relative) {
+    static RepositoryPath fromPath(Path relative) {
         return new RepositoryPath(encode(relative));
     }
 

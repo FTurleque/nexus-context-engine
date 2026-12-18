@@ -1,4 +1,4 @@
-package com.nexus.index.scan;
+package com.nexus.scan.rules;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

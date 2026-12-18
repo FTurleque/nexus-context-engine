@@ -9,13 +9,17 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -29,6 +33,8 @@ class CoreArchitectureTest {
 
     private static final Path CORE_SOURCES = Path.of("core", "src", "main", "java");
     private static final String CYCLE_BASELINE = "/architecture/package-cycles.txt";
+    private static final Path ADR_MATRIX = Path.of("docs", "architecture", "adr",
+            "ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md");
 
     private static JavaSourceGraph core;
 
@@ -85,6 +91,178 @@ class CoreArchitectureTest {
     @Test
     void processEnvironmentIsReadOnlyByTheCompositionRoot() {
         assertNoViolation(CoreArchitectureRules.getenvInCompositionRoot(core));
+    }
+
+    @Test
+    void productionCodeRespectsTheDependencyMatrix() {
+        assertNoViolation(CoreArchitectureRules.dependencyMatrix(core, CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void matrixIsConsistentWithTheProductionSources() {
+        assertNoViolation(CoreArchitectureRules.matrixConsistency(core, CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void technicalAdaptersAreReferencedOnlyByTheCompositionRootOrNamedEdges() {
+        SortedMap<String, SortedSet<String>> matrix = CoreDependencyMatrix.entries();
+        List<String> offenders = new ArrayList<>();
+        matrix.forEach((pkg, allowed) -> {
+            for (String adapter : CoreDependencyMatrix.TECHNICAL_ADAPTERS) {
+                if (allowed.contains(adapter) && !pkg.equals(CoreDependencyMatrix.APPLICATION)
+                        && !CoreDependencyMatrix.NAMED_EDGES.contains(pkg + " -> " + adapter)) {
+                    offenders.add(pkg + " -> " + adapter);
+                }
+            }
+        });
+        assertEquals(List.of(), offenders);
+        assertTrue(matrix.get(CoreDependencyMatrix.APPLICATION).containsAll(CoreDependencyMatrix.TECHNICAL_ADAPTERS));
+    }
+
+    @Test
+    void onlyTheCliReferencesTheCompositionRootAndNobodyReferencesTheCli() {
+        SortedMap<String, SortedSet<String>> matrix = CoreDependencyMatrix.entries();
+        List<String> referencingApplication = new ArrayList<>();
+        List<String> referencingCli = new ArrayList<>();
+        matrix.forEach((pkg, allowed) -> {
+            if (allowed.contains(CoreDependencyMatrix.APPLICATION)) {
+                referencingApplication.add(pkg);
+            }
+            if (allowed.contains(CoreDependencyMatrix.CLI)) {
+                referencingCli.add(pkg);
+            }
+        });
+        assertEquals(List.of(CoreDependencyMatrix.CLI), referencingApplication);
+        assertEquals(List.of(), referencingCli);
+    }
+
+    @Test
+    void contextSourcesDoNotReferenceTheIndexScanPackage() {
+        CoreDependencyMatrix.entries().forEach((pkg, allowed) -> {
+            if (pkg.startsWith("com.nexus.context.source")) {
+                assertFalse(allowed.contains("com.nexus.index.scan"), pkg);
+            }
+        });
+    }
+
+    @Test
+    void adrTableMatchesTheDependencyMatrix() throws IOException {
+        assertEquals(CoreDependencyMatrix.entries(), readAdrMatrix());
+    }
+
+    @Test
+    void everyMatrixEntryFailsOnItsOwnNegativeFixtureAndOnNoOtherRule() throws IOException {
+        SortedMap<String, SortedSet<String>> matrix = CoreDependencyMatrix.entries();
+        SortedSet<String> fixtured = new TreeSet<>();
+        for (String pkg : matrix.keySet()) {
+            String target = DependencyMatrixFixtures.forbiddenTarget(matrix, pkg);
+            Path entryRoot = Files.createTempDirectory(fixture, "entry");
+            DependencyMatrixFixtures.write(entryRoot, pkg, target);
+
+            List<String> violations = CoreArchitectureRules.dependencyMatrix(
+                    JavaSourceGraph.scan(entryRoot, CoreArchitectureRules.WATCHED_QUALIFIED_PREFIXES), matrix);
+
+            assertEquals(List.of("[" + CoreArchitectureRules.DEPENDENCY_MATRIX_PREFIX + pkg + "] "
+                    + pkg + ".Fixture -> " + target + ".Marker"), violations, pkg);
+            fixtured.add(pkg);
+        }
+        SortedSet<String> sources = CoreArchitectureRules.sourcePackages(core);
+        assertEquals(sources, matrix.keySet(), "la matrice classe exactement les packages des sources");
+        assertEquals(List.of(), CoreArchitectureRules.entriesWithoutFixture(sources, fixtured));
+    }
+
+    @Test
+    void matrixEntryWithoutNegativeFixtureFailsTheCompletenessCheck() {
+        SortedSet<String> fixtured = new TreeSet<>(CoreArchitectureRules.sourcePackages(core));
+        SortedSet<String> expected = new TreeSet<>(fixtured);
+        expected.add("com.nexus.added");
+
+        assertEquals(List.of("[matrice-fixture-manquante] com.nexus.added"),
+                CoreArchitectureRules.entriesWithoutFixture(expected, fixtured));
+    }
+
+    @Test
+    void contextImportOfTheSqliteAdapterFailsTheContextRule() throws IOException {
+        writeSource("com/nexus/context/Loader.java", """
+                package com.nexus.context;
+
+                import com.nexus.persistence.sqlite.SqliteIndexRepository;
+
+                class Loader {
+                }
+                """);
+
+        assertEquals(List.of("[matrice-dependances:com.nexus.context] com.nexus.context.Loader"
+                        + " -> com.nexus.persistence.sqlite.SqliteIndexRepository"),
+                CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void qualifiedLuceneAdapterNameWithoutImportInExposureFailsTheExposureRule() throws IOException {
+        writeSource("com/nexus/exposure/Facade.java", """
+                package com.nexus.exposure;
+
+                class Facade {
+                    Object index() {
+                        return new com.nexus.search.lucene.LuceneSearchIndex(null);
+                    }
+                }
+                """);
+
+        assertEquals(List.of("[matrice-dependances:com.nexus.exposure] com.nexus.exposure.Facade"
+                        + " -> com.nexus.search.lucene.LuceneSearchIndex"),
+                CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void unclassifiedPackageFailsNamingItAsAbsentFromTheMatrix() throws IOException {
+        writeSource("com/nexus/newpackage/Thing.java", """
+                package com.nexus.newpackage;
+
+                import com.nexus.project.ProjectDescriptor;
+
+                class Thing {
+                }
+                """);
+
+        assertEquals(List.of("[matrice-package-non-classe] com.nexus.newpackage.Thing"
+                        + " : le package com.nexus.newpackage ne figure pas dans la matrice"),
+                CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void searchImportOfTheCliAndServiceImportOfTheCompositionRootFailTheirRules() throws IOException {
+        writeSource("com/nexus/search/Strategy.java", """
+                package com.nexus.search;
+
+                import com.nexus.cli.NexusCli;
+
+                class Strategy {
+                }
+                """);
+        writeSource("com/nexus/index/service/Publisher.java", """
+                package com.nexus.index.service;
+
+                import com.nexus.application.NexusApplication;
+
+                class Publisher {
+                }
+                """);
+        writeSource("com/nexus/cli/Main.java", """
+                package com.nexus.cli;
+
+                import com.nexus.application.NexusApplication;
+
+                class Main {
+                }
+                """);
+
+        assertEquals(List.of(
+                        "[matrice-dependances:com.nexus.index.service] com.nexus.index.service.Publisher"
+                                + " -> com.nexus.application.NexusApplication",
+                        "[matrice-dependances:com.nexus.search] com.nexus.search.Strategy"
+                                + " -> com.nexus.cli.NexusCli"),
+                CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
     }
 
     @Test
@@ -635,6 +813,32 @@ class CoreArchitectureTest {
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .toList();
         }
+    }
+
+    /** Lit le tableau de la matrice dans l'ADR ARCH-0092 : {@code | `package` | `cible`, `cible` |}. */
+    private static SortedMap<String, SortedSet<String>> readAdrMatrix() throws IOException {
+        List<String> lines = Files.readAllLines(ADR_MATRIX, StandardCharsets.UTF_8);
+        SortedMap<String, SortedSet<String>> table = new TreeMap<>();
+        for (String line : lines) {
+            if (!line.startsWith("| `")) {
+                continue;
+            }
+            String[] cells = line.split("\\|");
+            String pkg = CoreDependencyMatrix.ROOT + cells[1].strip().replace("`", "");
+            String targets = cells[2].strip();
+            SortedSet<String> allowed = new TreeSet<>();
+            if (targets.startsWith("tous")) {
+                allowed.addAll(CoreDependencyMatrix.entries().keySet());
+                allowed.remove(pkg);
+                allowed.remove(CoreDependencyMatrix.CLI);
+            } else if (!targets.equals("aucun")) {
+                for (String target : targets.split(",")) {
+                    allowed.add(CoreDependencyMatrix.ROOT + target.strip().replace("`", ""));
+                }
+            }
+            assertNull(table.put(pkg, allowed), "Entrée en double dans l'ADR : " + pkg);
+        }
+        return table;
     }
 
     private static void assertNoViolation(List<String> violations) {

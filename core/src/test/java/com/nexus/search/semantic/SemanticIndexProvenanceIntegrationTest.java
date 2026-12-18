@@ -50,7 +50,7 @@ class SemanticIndexProvenanceIntegrationTest {
         String fingerprint = fingerprint(files, project);
         var legacy = SemanticIndexProvenance.current(fingerprint, model,
                 "content-v3;maxEmbeddingChars=12000;excerptChars=320");
-        semantic.rebuild(project.id(), legacy, List.of());
+        SemanticIndexWrites.rebuild(semantic, project.id(), legacy, List.of());
         service(paths, projects, files, SemanticIndexing.disabled()).rebuild(project.id());
         assertEquals(fingerprint, fingerprint(files, project));
         assertFalse(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(fingerprint, model)));
@@ -85,7 +85,7 @@ class SemanticIndexProvenanceIntegrationTest {
         String legacy = java.util.HexFormat.of().formatHex(digest.digest());
         var model = new TestEmbeddingProvider("same-model", 3);
         var semantic = new LuceneSemanticSearchIndex(paths, 3);
-        semantic.rebuild(project.id(), SemanticIndexProvenance.current(legacy, model), List.of());
+        SemanticIndexWrites.rebuild(semantic, project.id(), SemanticIndexProvenance.current(legacy, model), List.of());
         String current = fingerprint(files, project);
         assertNotEquals(legacy, current);
         assertFalse(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(current, model)));
