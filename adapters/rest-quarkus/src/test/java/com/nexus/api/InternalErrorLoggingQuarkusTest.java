@@ -95,6 +95,27 @@ class InternalErrorLoggingQuarkusTest {
         }
     }
 
+    @Test
+    void aProjectRootThatIsAFileIsABadRequestWithoutAnyErrorLogRecord() throws IOException {
+        Path file = Files.writeString(temporaryDirectory.resolve("fichier-" + UUID.randomUUID() + ".txt"), "pas un dossier\n");
+
+        try (LogCapture capture = LogCapture.attach("com.nexus.application.InternalFailureTrace")) {
+            String body = given()
+                    .contentType(ContentType.JSON)
+                    .body(Map.of("rootPath", file.toString(), "name", "fichier"))
+                    .when()
+                    .post("/api/v1/projects")
+                    .then()
+                    .statusCode(400)
+                    .extract()
+                    .asString();
+
+            assertEquals("bad_request", parse(body).path("error").asText());
+            assertFalse(body.contains(file.toString()), body);
+            assertTrue(capture.records().isEmpty(), () -> "journal inattendu : " + capture.records());
+        }
+    }
+
     private static JsonNode parse(String body) {
         try {
             return new ObjectMapper().readTree(body);
