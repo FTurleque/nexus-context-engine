@@ -1608,7 +1608,7 @@ class SensitiveContentRedactorTest {
                 }
             }
         }
-        assertTrue(compared == 6_000);
+        assertEquals(6_000, compared);
     }
 
     @Test
