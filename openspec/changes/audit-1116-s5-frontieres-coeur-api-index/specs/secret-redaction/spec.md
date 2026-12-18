@@ -2,23 +2,23 @@
 
 ## ADDED Requirements
 
-### Requirement: La redaction marquée est un point fixe
-Le texte que l'indexation marque comme redigé par la politique courante SHALL être un point fixe de la redaction, séparateurs de lignes compris, et égal à trois passes successives, sans refus.
+### Requirement: La redaction marquée est bornée et stable
+Le texte que l'indexation marque comme redigé par la politique courante SHALL égaler trois passes successives de la redaction (qui valent deux passes dès que la redaction se stabilise) et SHALL rester inchangé par une passe de plus sur la sonde versionnée, séparateurs de lignes compris, sans refus.
 
 #### Scenario: Corpus de la sonde de redaction
 - **GIVEN** chaque cas de la sonde versionnée de redaction, en LF et en CRLF
 - **WHEN** le contenu est redigé par la redaction marquée, puis redigé une fois de plus
-- **THEN** le second résultat est égal au premier, caractère pour caractère
-- **AND** le texte marqué égale la troisième passe de la redaction
+- **THEN** le texte marqué égale la troisième passe de la redaction
+- **AND** le second résultat est égal au premier, caractère pour caractère
 
 #### Scenario: Contenus générés
 - **GIVEN** des contenus générés, à graine fixe, qui mêlent blocs de clé privée, jetons et affectations de secrets
 - **WHEN** chaque contenu est redigé par la redaction marquée, puis redigé une fois de plus
-- **THEN** le second résultat est égal au premier
+- **THEN** le texte marqué égale la troisième passe de la redaction et le second résultat est égal au premier
 - **AND** aucune redaction ne lève de refus de redaction
 
 #### Scenario: Forme que la politique ne rend pas idempotente
-- **GIVEN** un jeton à préfixe collé devant une clé dont la valeur n'est masquée qu'à la seconde passe
+- **GIVEN** un contenu qui ne se stabilise qu'à la troisième passe (jeton à préfixe collé devant une clé, valeur commençant par `#`, valeur entre parenthèses)
 - **WHEN** le contenu est redigé par la redaction marquée
 - **THEN** la valeur n'apparaît pas dans le texte marqué
 

@@ -12,13 +12,14 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
- * Point fixe de la redaction marquée : {@code redactMarked} rend un texte que {@code redact} ne change plus et
- * qui égale la troisième passe, soit ce que le chemin d'indexation publiait avant la session unique (éditeur,
- * index lexical, index sémantique). La v12 n'est pas idempotente sur quelques formes ; c'est ce point fixe, et
- * non l'idempotence de {@code redact}, qui autorise les index dérivés à ne pas redire un contenu marqué
- * (AUD-PRF-03).
+ * Redaction marquée : {@code redactMarked} rend {@code redact³} (la boucle s'arrête dès qu'une passe ne change
+ * plus le texte), stable sous {@code redact} sur la sonde et sur les contenus générés. Avant la session unique,
+ * chaque index dérivé recevait {@code redact²} ; la v12 n'étant pas idempotente sur quelques formes, ce sont ce
+ * texte stable et sa borne de trois passes, non l'idempotence de {@code redact}, qui autorisent les index
+ * dérivés à ne pas redire un contenu marqué (AUD-PRF-03).
  */
 class SensitiveContentRedactorIdempotenceTest {
 
@@ -133,6 +134,22 @@ class SensitiveContentRedactorIdempotenceTest {
 
         String marked = SensitiveContentRedactor.redactMarked(content).value();
 
+        assertFalse(marked.contains("FAKE1"), marked);
+        assertEquals(marked, SensitiveContentRedactor.redact(marked));
+    }
+
+    @Test
+    void markedRedactionReachesTheThirdPassOnAFormThatNeedsIt() {
+        // Jeton collé devant une clé, valeur commençant par # et valeur entre parenthèses : trois passes.
+        String content = "h" + "f_" + "A".repeat(40) + "\"password\": #FAKE1 auth=(zzz) token=#abc\n";
+        String once = SensitiveContentRedactor.redact(content);
+        String twice = SensitiveContentRedactor.redact(once);
+        String thrice = SensitiveContentRedactor.redact(twice);
+
+        assertNotEquals(once, twice);
+        assertNotEquals(twice, thrice);
+        String marked = SensitiveContentRedactor.redactMarked(content).value();
+        assertEquals(thrice, marked);
         assertFalse(marked.contains("FAKE1"), marked);
         assertEquals(marked, SensitiveContentRedactor.redact(marked));
     }

@@ -48,7 +48,7 @@ Ordre interne imposé par le sprint : `AUD-ARC-12` (décision) avant `AUD-ARC-02
   - [Existant vérifié] `IndexDocumentPublisher` redige le contenu une fois (`IndexDocumentPublisher.java:188`, `:212-214`) et construit le document avec le contenu redigé (`:195-200`), seul producteur de `SearchDocument` en production. `LuceneSearchIndex.java:317` le redige de nouveau, puis `SemanticIndexingService.java:184` et `:240` (`redactOnce`) une troisième fois. Ce choix est documenté comme « seconde barrière volontaire » (`docs/developer/secret-redaction.md:134`, `docs/developer/semantic-search.md:53`).
   - [Écart] L'idempotence de la redaction est affirmée (`docs/developer/secret-redaction.md:39`), mais aucune exigence de `secret-redaction` ne la porte, et aucun test de `core/src/test/java/com/nexus/security/` ne la nomme. Or retirer une passe sans changer le contenu indexé suppose cette idempotence. Sinon, il faudrait monter `POLICY_VERSION`.
   - [Écart] La mesure de l'audit (4,1 à 4,6 Mo/s par passe, environ 0,45 s de CPU par Mo indexé pour les deux passes redondantes) a été faite sur des classes compilées hors dépôt. Elle n'est pas rejouable ici : c'est une estimation, pas un `[Existant vérifié]`.
-  - [Exigence] Les sessions Lucene et sémantique ne repassent pas dans le redacteur un contenu marqué comme redigé par le pipeline, et rédigent tout contenu non marqué. La redaction marquée est un point fixe.
+  - [Exigence] Les sessions Lucene et sémantique ne repassent pas dans le redacteur un contenu marqué comme redigé par le pipeline, et rédigent tout contenu non marqué. La redaction marquée est bornée à trois passes et stable.
 
 ## Type de changement
 

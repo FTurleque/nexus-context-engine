@@ -20,7 +20,7 @@ public final class SensitiveContentRedactor {
     /** Version persistée dans les index dérivés ; toute évolution impose leur reconstruction. */
     public static final String POLICY_VERSION = "secret-redaction-v12";
 
-    /** Passes au plus de {@link #redactMarked} : celles que le chemin d'indexation appliquait avant la session unique. */
+    /** Passes au plus de {@link #redactMarked} : au moins les deux que chaque index dérivé recevait, plus une de marge. */
     private static final int MAX_MARKED_PASSES = 3;
 
     private static final String REDACTED = "[REDACTED]";
@@ -246,27 +246,30 @@ public final class SensitiveContentRedactor {
     }
 
     /**
-     * Redige {@code content} jusqu'à un point fixe et marque le résultat de {@link #POLICY_VERSION}.
-     * Seul point de construction d'un {@link RedactedText} : les index dérivés s'en servent pour ne
-     * pas redire un contenu déjà redigé par l'indexation.
+     * Redige {@code content}, repasse la redaction sur son résultat tant qu'il change (au plus
+     * {@link #MAX_MARKED_PASSES} passes) et marque le texte obtenu de {@link #POLICY_VERSION}. Seul
+     * point de construction d'un {@link RedactedText} : les index dérivés s'en servent pour ne pas
+     * redire un contenu déjà redigé par l'indexation.
      *
      * <p>La v12 n'est pas idempotente sur quelques formes (valeur entre parenthèses, jeton à préfixe
-     * collé devant une clé) : une seconde passe masque ce que la première laisse. Le chemin
-     * d'indexation appliquait jusqu'à trois passes (éditeur, index lexical, index sémantique) ; une
-     * nouvelle passe n'est donc faite que si la précédente a changé le texte, dans la limite de
-     * {@link #MAX_MARKED_PASSES}. Un contenu sans secret coûte une seule passe, et le texte marqué
-     * est aussi redigé que ce que le chemin à trois passes publiait.</p>
+     * collé devant une clé) : une seconde passe masque ce que la première laisse. Avant la session
+     * unique, l'éditeur redigeait une fois et chaque index dérivé redigeait de nouveau ce texte, soit
+     * {@code redact²} par index et trois appels par fichier. Le texte marqué masque au moins autant :
+     * il égale {@code redact³}, qui vaut {@code redact²} dès que la redaction se stabilise. Un
+     * contenu sans secret ne coûte qu'un appel (la passe qui ne change rien arrête la boucle), un
+     * contenu masqué deux. Le plafond de trois passes ne garantit pas un point fixe : une forme rare
+     * peut encore changer à la quatrième passe.</p>
      */
     public static RedactedText redactMarked(String content) {
-        String redacted = redact(content);
-        for (int pass = 1; pass < MAX_MARKED_PASSES; pass++) {
-            String next = redact(redacted);
-            if (next.equals(redacted)) {
+        String current = content;
+        for (int pass = 0; pass < MAX_MARKED_PASSES; pass++) {
+            String next = redact(current);
+            if (next.equals(current)) {
                 break;
             }
-            redacted = next;
+            current = next;
         }
-        return new RedactedText(redacted, POLICY_VERSION);
+        return new RedactedText(current, POLICY_VERSION);
     }
 
     /**
