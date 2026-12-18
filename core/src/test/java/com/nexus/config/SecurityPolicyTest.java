@@ -89,9 +89,12 @@ class SecurityPolicyTest {
     void anExplicitFalseThenTrueIsStillADifferentPosture() {
         SecurityPolicy.configure(Map.of(STRICT, "false"));
 
-        assertThrows(IllegalStateException.class, () -> SecurityPolicy.configure(Map.of(STRICT, "true")));
-        assertThrows(IllegalStateException.class, () -> SecurityPolicy.requireCompatible(Map.of(STRICT, "true")));
-        assertDoesNotThrow(() -> SecurityPolicy.requireCompatible(Map.of()));
+        Map<String, String> strict = Map.of(STRICT, "true");
+        Map<String, String> absent = Map.of();
+
+        assertThrows(IllegalStateException.class, () -> SecurityPolicy.configure(strict));
+        assertThrows(IllegalStateException.class, () -> SecurityPolicy.requireCompatible(strict));
+        assertDoesNotThrow(() -> SecurityPolicy.requireCompatible(absent));
     }
 
     @Test

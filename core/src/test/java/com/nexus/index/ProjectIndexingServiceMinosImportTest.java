@@ -55,10 +55,11 @@ class ProjectIndexingServiceMinosImportTest {
 
             UUID projectId = fixture.project().id();
             String payload = payload(fixture.project());
+            ProjectIndexingService service = fixture.service();
             ProjectIndexBusyException importRefusal = assertThrows(ProjectIndexBusyException.class,
-                    () -> fixture.service().importExternalCodeIntelligence(projectId, payload));
+                    () -> service.importExternalCodeIntelligence(projectId, payload));
             ProjectIndexBusyException indexRefusal = assertThrows(ProjectIndexBusyException.class,
-                    () -> fixture.service().index(projectId));
+                    () -> service.index(projectId));
             assertEquals(projectId, importRefusal.projectId());
             assertEquals(projectId, indexRefusal.projectId());
 
@@ -84,13 +85,14 @@ class ProjectIndexingServiceMinosImportTest {
         fixture.service().index(fixture.project().id());
         UUID projectId = fixture.project().id();
         String payload = payload(fixture.project());
+        ProjectIndexingService service = fixture.service();
 
         ProjectIndexLockManager secondOwner = ProjectIndexLockManager.fileBacked(fixture.paths());
         try (ProjectIndexLockManager.LockHandle ignored = secondOwner.acquire(projectId)) {
             ProjectIndexBusyException importRefusal = assertThrows(ProjectIndexBusyException.class,
-                    () -> fixture.service().importExternalCodeIntelligence(projectId, payload));
+                    () -> service.importExternalCodeIntelligence(projectId, payload));
             ProjectIndexBusyException indexRefusal = assertThrows(ProjectIndexBusyException.class,
-                    () -> fixture.service().index(projectId));
+                    () -> service.index(projectId));
             assertEquals(projectId, importRefusal.projectId());
             assertEquals(projectId, indexRefusal.projectId());
 
