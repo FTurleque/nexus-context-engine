@@ -86,8 +86,4 @@ fonctionnel (chemin de requête de symboles, indexation sémantique, lecture de 
 
 ## Questions ouvertes
 
-- [Question] Numéro de la migration d'index : celui qui suit la migration de `AUD-SEC-01` sur `main` au moment de l'implémentation (`V024` si S3 prend `V023`). À relire avec `ls core/src/main/resources/db/migration | sort | tail -1` avant d'écrire le fichier.
-- [Question] Forme de l'index et de la requête courte (index global sur `LOWER(name)`, index `(file_id, LOWER(name))`, ou autre), à trancher sur le plan `EXPLAIN QUERY PLAN` et le banc : voir `design.md`, « Persistance et intégrité ».
-- [Question] Budget p95 de la requête courte par palier dans `scripts/verify-scale-budgets.py` : aucune source ne le fixe ; à poser sur la première mesure sqlite-jdbc du banc.
-- [Question] Nombre de tentatives, attente initiale et plafond de la reprise Ollama (voir `AUD-PRF-02`).
-- [Question] Le délai par défaut de 120 s doit-il aussi s'appliquer au vecteur de requête hors fédération (`core/src/main/java/com/nexus/search/semantic/SemanticSearchStrategy.java:205-206`), ou seulement à l'indexation ?
+Les questions de numéro de migration, de forme d'index, de budget, de reprise et de délai de requête sont tranchées dans `design.md` (Décisions) le 2026-12-18 : `V024`, forme (c), budgets 30 / 60 / 120 / 150 ms, trois tentatives avec attentes de 2 s puis 4 s, délai de 120 s pour tout le fournisseur. Reste la question du résidu `find_usages` (`design.md`, Questions ouvertes).

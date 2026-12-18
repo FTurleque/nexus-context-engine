@@ -9,7 +9,7 @@ import java.io.IOException;
  * que la recherche puisse dégrader uniquement un provider indisponible sans
  * masquer une réponse invalide, une dimension incohérente ou un bug de modèle.</p>
  */
-public final class EmbeddingProviderUnavailableException extends IOException {
+public class EmbeddingProviderUnavailableException extends IOException {
 
     public EmbeddingProviderUnavailableException(String message) {
         super(message);

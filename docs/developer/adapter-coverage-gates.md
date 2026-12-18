@@ -68,7 +68,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.search.lucene` | 82 % | 67 % |
 | core | `PACKAGE` | `com.nexus.context` | 91 % | 79 % |
 | core | `PACKAGE` | `com.nexus.cli` | 74 % | 55 % |
-| core | `PACKAGE` | `com.nexus.application` | 85 % | 61 % |
+| core | `PACKAGE` | `com.nexus.application` | 88 % | 66 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 80 % | 60 % |

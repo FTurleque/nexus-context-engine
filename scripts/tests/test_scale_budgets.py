@@ -23,7 +23,8 @@ class ScaleBudgetsTest(unittest.TestCase):
         tier = {
             'populationMs': 289, 'populationSamplesMs': [280, 289, 290], 'databaseBytes': 1_000,
             **{name: {'p95Ms': 1} for name in (
-                'symbolExact', 'symbolContains', 'symbolMissingWorstCase', 'relationContains', 'targeted100Files')},
+                'symbolExact', 'symbolContains', 'symbolMissingWorstCase', 'symbolShort', 'relationContains',
+                'targeted100Files')},
         }
         self.report = {
             'profile': 'full', 'protocol': {'version': 5}, 'populationWarmupSamplesMs': [990, 350],
@@ -88,6 +89,19 @@ class ScaleBudgetsTest(unittest.TestCase):
     def test_reported_search_regression_still_fails(self):
         self.report['portfolio']['tiers'][1]['search']['p95Ms'] = 168.577
         with self.assertRaisesRegex(AssertionError, '25.*search.*168.577.*160'):
+            self.verify()
+
+    def test_short_query_over_budget_names_the_tier_the_measure_and_its_value(self):
+        self.verify()
+        self.report['sqliteTiers'][1]['symbolShort']['p95Ms'] = 60.5
+        with self.assertRaisesRegex(AssertionError, r'100000.*short.*60\.5'):
+            self.verify()
+        self.report['sqliteTiers'][1]['symbolShort']['p95Ms'] = 60
+        self.verify()
+
+    def test_short_query_without_measure_fails(self):
+        del self.report['sqliteTiers'][2]['symbolShort']
+        with self.assertRaisesRegex(AssertionError, '500000.*short-missing'):
             self.verify()
 
     def test_full_profile_total_duration_budget(self):
@@ -167,6 +181,27 @@ class ScaleBudgetsTest(unittest.TestCase):
     def million_symbol_population(self, population_500k, population_1m):
         self.report['sqliteTiers'][2].update(populationMs=population_500k, populationSamplesMs=[population_500k])
         self.report['sqliteTiers'][3].update(populationMs=population_1m, populationSamplesMs=[population_1m])
+
+    def test_million_symbol_relative_ceiling_admits_the_measured_cost_of_the_lower_name_indexes(self):
+        # Run CI de la PR 431 : 33 278 ms pour la base, 40 773 ms avec les deux index de V024 (+22,5 %).
+        self.million_symbol_population(14_580, 33_278)
+        self.baseline()
+        self.million_symbol_population(16_990, 40_773)
+        self.verify(require_base=True)
+
+    def test_million_symbol_relative_ceiling_still_refuses_a_slowdown_beyond_the_index_cost(self):
+        self.million_symbol_population(15_000, 33_278)
+        self.baseline()
+        self.million_symbol_population(17_300, 44_926)
+        with self.assertRaisesRegex(AssertionError, 'population-relative.*44926.*33278.*44925'):
+            self.verify(require_base=True)
+
+    def test_other_tiers_keep_the_relative_factor_of_one_point_two(self):
+        self.report['sqliteTiers'][2].update(populationMs=14_580, populationSamplesMs=[14_580])
+        self.baseline()
+        self.report['sqliteTiers'][2].update(populationMs=17_497, populationSamplesMs=[17_497])
+        with self.assertRaisesRegex(AssertionError, 'population-relative.*17497.*14580.*17496'):
+            self.verify(require_base=True)
 
     def test_slow_runner_million_symbol_population_follows_same_report_scaling(self):
         # Rapport général v0.2.0 du 2026-11-11 : runner lent à tous les paliers, rapport 1M/500k de 2,42.

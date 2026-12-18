@@ -7,12 +7,13 @@ import com.nexus.security.OversizedSecretException;
 import com.nexus.security.SensitiveContentRedactor;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /**
  * Construit l'index vectoriel dérivé uniquement lorsqu'un provider d'embeddings
@@ -25,12 +26,13 @@ public final class SemanticIndexingService implements SemanticIndexing {
     public static final int DEFAULT_EXCERPT_CHARS = 320;
     public static final int DEFAULT_BATCH_SIZE = 32;
     private static final int CONTENT_PROFILE_VERSION = 11;
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;
     private final int maxEmbeddingChars;
     private final int batchSize;
+    private final EmbeddingRetryPolicy retryPolicy;
+    private final EmbeddingRetryPolicy.Pause pause;
 
     public SemanticIndexingService(
             EmbeddingProvider embeddingProvider,
@@ -50,6 +52,21 @@ public final class SemanticIndexingService implements SemanticIndexing {
             SemanticSearchIndex semanticSearchIndex,
             int maxEmbeddingChars,
             int batchSize) {
+        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, batchSize,
+                EmbeddingRetryPolicy.DEFAULT, EmbeddingRetryPolicy.Pause.sleeping());
+    }
+
+    /**
+     * Variante pour les tests : politique de reprise et attente injectées, pour ne pas attendre
+     * réellement.
+     */
+    SemanticIndexingService(
+            EmbeddingProvider embeddingProvider,
+            SemanticSearchIndex semanticSearchIndex,
+            int maxEmbeddingChars,
+            int batchSize,
+            EmbeddingRetryPolicy retryPolicy,
+            EmbeddingRetryPolicy.Pause pause) {
         this.embeddingProvider = Objects.requireNonNull(embeddingProvider, "embeddingProvider");
         this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
         if (embeddingProvider.dimensions() <= 0) {
@@ -67,6 +84,8 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
         this.maxEmbeddingChars = maxEmbeddingChars;
         this.batchSize = batchSize;
+        this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
+        this.pause = Objects.requireNonNull(pause, "pause");
     }
 
     public String modelId() {
@@ -158,9 +177,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
                     documentIndex++;
                 }
 
-                List<float[]> embedded = Objects.requireNonNull(
-                        embeddingProvider.embedAll(List.copyOf(texts)),
-                        "embedding vectors");
+                List<float[]> embedded = embedBatch(List.copyOf(texts));
                 if (embedded.size() != batch.size()) {
                     throw new IOException(
                             "Le provider d'embeddings " + embeddingProvider.modelId()
@@ -173,7 +190,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
                     vectors.add(new SemanticVectorDocument(
                             document.relativePath(),
                             document.category(),
-                            excerpt(document, contents.get(index)),
+                            excerpt(document.relativePath(), contents.get(index)),
                             vector));
                 }
             }
@@ -227,30 +244,48 @@ public final class SemanticIndexingService implements SemanticIndexing {
             return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
         }
 
-        private static String excerpt(SearchDocument document, String redactedContent) {
-            String normalized = WHITESPACE.matcher(redactedContent)
-                    .replaceAll(" ")
-                    .trim();
-            if (normalized.isEmpty()) {
-                return document.relativePath();
+        /**
+         * Appelle le fournisseur pour un lot (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
+         * reprise, au plus {@code maxAttempts} appels au total ; un {@link EmbeddingProviderTimeoutException}
+         * ou toute autre erreur sort au premier appel (une reprise après délai le multiplierait). Après
+         * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
+         */
+        private List<float[]> embedBatch(List<String> texts) throws IOException {
+            List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    return Objects.requireNonNull(embeddingProvider.embedAll(texts), "embedding vectors");
+                } catch (EmbeddingProviderTimeoutException timeout) {
+                    throw timeout;
+                } catch (EmbeddingProviderUnavailableException unavailable) {
+                    if (attempt >= retryPolicy.maxAttempts()) {
+                        // Une même instance relancée à chaque appel ne peut pas se supprimer elle-même.
+                        previous.stream().filter(earlier -> earlier != unavailable).forEach(unavailable::addSuppressed);
+                        throw unavailable;
+                    }
+                    previous.add(unavailable);
+                    Duration delay = retryPolicy.delayBeforeRetry(attempt);
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "code=embedding_provider_unavailable : fournisseur d'embeddings indisponible, tentative "
+                                    + attempt + "/" + retryPolicy.maxAttempts() + ", nouvel essai dans "
+                                    + delay.toMillis() + " ms");
+                    pauseBeforeRetry(delay, unavailable);
+                }
             }
-            return normalized.substring(0, safePrefixEnd(normalized, DEFAULT_EXCERPT_CHARS));
         }
 
-        /**
-         * Retourne une borne UTF-16 qui ne coupe jamais une paire surrogate. La limite
-         * publique reste exprimée en chars pour compatibilité, mais le préfixe produit
-         * reste toujours une chaîne Unicode valide.
-         */
-        private static int safePrefixEnd(String value, int maxChars) {
-            int end = Math.clamp(maxChars, 0, value.length());
-            if (end > 0
-                    && end < value.length()
-                    && Character.isHighSurrogate(value.charAt(end - 1))
-                    && Character.isLowSurrogate(value.charAt(end))) {
-                end--;
+        private void pauseBeforeRetry(Duration delay, EmbeddingProviderUnavailableException unavailable)
+                throws InterruptedIOException {
+            try {
+                pause.pause(delay);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                InterruptedIOException stopped = new InterruptedIOException(
+                        "Indexation sémantique interrompue pendant l'attente avant une nouvelle tentative du fournisseur d'embeddings");
+                stopped.initCause(interrupted);
+                stopped.addSuppressed(unavailable);
+                throw stopped;
             }
-            return end;
         }
     }
 
@@ -268,4 +303,80 @@ public final class SemanticIndexingService implements SemanticIndexing {
                 + ";excerptChars=" + DEFAULT_EXCERPT_CHARS;
     }
 
+    /**
+     * Extrait d'un document (AUD-PRF-05) : les {@link #DEFAULT_EXCERPT_CHARS} premiers caractères du contenu
+     * redigé, suites de {@code \s} réduites à une espace, rogné comme {@link String#trim()}, sans couper une
+     * paire de substitution ; le chemin relatif quand rien ne reste. Un seul balayage, tampon de
+     * {@code DEFAULT_EXCERPT_CHARS + 1} caractères : une fois plein, il s'arrête au premier caractère
+     * supérieur à U+0020, sauf si tout le reste est blanc.
+     */
+    static String excerpt(String relativePath, CharSequence redactedContent) {
+        int bufferCapacity = DEFAULT_EXCERPT_CHARS + 1;
+        int length = redactedContent.length();
+        int position = skipLeadingBlanks(redactedContent);
+        StringBuilder buffer = new StringBuilder(bufferCapacity);
+        boolean inWhitespaceRun = false;
+        boolean complete = true;
+        for (; position < length; position++) {
+            char current = redactedContent.charAt(position);
+            if (buffer.length() >= bufferCapacity) {
+                if (current > ' ') {
+                    complete = false;
+                    break;
+                }
+            } else if (isCollapsibleWhitespace(current)) {
+                if (!inWhitespaceRun) {
+                    buffer.append(' ');
+                    inWhitespaceRun = true;
+                }
+            } else {
+                buffer.append(current);
+                inWhitespaceRun = false;
+            }
+        }
+        if (complete) {
+            buffer.setLength(trimmedEnd(buffer));
+        }
+        if (buffer.isEmpty()) {
+            return relativePath;
+        }
+        return buffer.substring(0, safePrefixEnd(buffer, DEFAULT_EXCERPT_CHARS));
+    }
+
+    private static int skipLeadingBlanks(CharSequence value) {
+        int position = 0;
+        while (position < value.length() && value.charAt(position) <= ' ') {
+            position++;
+        }
+        return position;
+    }
+
+    private static int trimmedEnd(CharSequence value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) <= ' ') {
+            end--;
+        }
+        return end;
+    }
+
+    /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS. */
+    private static boolean isCollapsibleWhitespace(char value) {
+        return value == ' ' || value == '\t' || value == '\n' || value == '\u000B' || value == '\f' || value == '\r';
+    }
+
+    /**
+     * Retourne une borne UTF-16 qui ne coupe jamais une paire surrogate. La limite
+     * publique reste exprimée en chars pour compatibilité, mais le préfixe produit
+     * reste toujours une chaîne Unicode valide.
+     */
+    private static int safePrefixEnd(CharSequence value, int maxChars) {
+        int end = Math.clamp(maxChars, 0, value.length());
+        if (end > 0
+                && end < value.length()
+                && Character.isHighSurrogate(value.charAt(end - 1))
+                && Character.isLowSurrogate(value.charAt(end))) {
+            end--;
+        }
+        return end;
+    }
 }

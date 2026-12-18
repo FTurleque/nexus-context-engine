@@ -174,7 +174,7 @@ class SqliteGraphQueryPlanTest {
             for (String table : List.of("symbol_relations", "indexed_files", "symbols", "index_staged_files")) {
                 Map<String, List<String>> columnsByIndex = new LinkedHashMap<>();
                 for (String index : SchemaMigratorFileIndexUpgradeTest.indexNames(connection, table)) {
-                    columnsByIndex.put(index, SchemaMigratorFileIndexUpgradeTest.indexColumns(connection, index));
+                    columnsByIndex.put(index, indexKeys(connection, index));
                 }
                 columnsByIndex.forEach((index, columns) -> columnsByIndex.forEach((other, otherColumns) ->
                         assertFalse(!index.equals(other)
@@ -183,6 +183,46 @@ class SqliteGraphQueryPlanTest {
                                 index + " est un préfixe strict de " + other + " sur " + table)));
             }
         }
+    }
+
+    /**
+     * Colonnes d'un index ; une colonne d'expression (nom nul pour {@code PRAGMA index_info}) est remplacée par
+     * le texte de l'expression lu dans le DDL, pour qu'un index d'expression ne soit pas pris pour le préfixe
+     * d'un autre index d'expression, par exemple {@code (file_id, LOWER(name))} et
+     * {@code (file_id, SUBSTR(LOWER(name), 1, 1), LENGTH(name))}.
+     */
+    private static List<String> indexKeys(Connection connection, String index) throws SQLException {
+        List<String> columns = SchemaMigratorFileIndexUpgradeTest.indexColumns(connection, index);
+        if (!columns.contains(null)) {
+            return columns;
+        }
+        String ddl = null;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")) {
+            statement.setString(1, index);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    ddl = rows.getString(1);
+                }
+            }
+        }
+        if (ddl == null || ddl.indexOf('(') < 0) {
+            return columns;
+        }
+        List<String> keys = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        for (char character : ddl.substring(ddl.indexOf('(') + 1, ddl.lastIndexOf(')')).toCharArray()) {
+            if (character == ',' && depth == 0) {
+                keys.add(current.toString().replaceAll("\\s+", " ").trim().toUpperCase(java.util.Locale.ROOT));
+                current.setLength(0);
+                continue;
+            }
+            depth += character == '(' ? 1 : character == ')' ? -1 : 0;
+            current.append(character);
+        }
+        keys.add(current.toString().replaceAll("\\s+", " ").trim().toUpperCase(java.util.Locale.ROOT));
+        return keys.size() == columns.size() ? keys : columns;
     }
 
     @Test

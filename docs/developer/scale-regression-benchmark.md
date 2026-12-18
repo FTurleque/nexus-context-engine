@@ -133,19 +133,55 @@ Le gate est exécutable localement avec `python scripts/verify-scale-budgets.py 
 
 ### Budgets SQLite p95
 
-| Palier | Exact | Contains | Miss | Relation |
-|---:|---:|---:|---:|---:|
-| 10k | 50 ms | 30 ms | 30 ms | 25 ms |
-| 100k | 250 ms | 150 ms | 150 ms | 100 ms |
-| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms |
-| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms |
+| Palier | Exact | Contains | Miss | Relation | Short |
+|---:|---:|---:|---:|---:|---:|
+| 10k | 50 ms | 30 ms | 30 ms | 25 ms | 30 ms |
+| 100k | 250 ms | 150 ms | 150 ms | 100 ms | 60 ms |
+| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms | 120 ms |
+| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms | 150 ms |
+
+#### Recherche courte (`symbolShort`)
+
+`symbolShort` mesure `SqliteSymbolSearch.searchSymbols` pour la requête `be`, préfixe de presque tous les symboles `BenchSymbol%08d` : c'est le cas le plus coûteux du bras court (égalité puis préfixe du nom en minuscules, index V024). Avant V024 ce bras cherchait une sous-chaîne (`LIKE '%be%'`) et parcourait tous les symboles du projet, à un coût linéaire.
+
+Source des budgets `Short` (mesure locale du 2026-12-18, sqlite-jdbc, profil `ci`, `-Dnexus.scale.benchmark.sqliteOnly=true`, p95 de la requête `be`) :
+
+| Palier | Avant V024 (LIKE) | Après V024 |
+|---:|---:|---:|
+| 10k | 12,4 ms | 7,8 ms (7,6 à 8,8 sur trois lancements) |
+| 100k | 106,8 ms | 7,5 ms (7,0 à 9,4 sur trois lancements) |
+
+Les budgets 10k et 100k valent environ quatre fois la mesure après V024 (30 et 60 ms), de même ordre que le rapport entre budget et mesure des autres requêtes. Les budgets 500k et 1M (120 et 150 ms) ne sont pas mesurés : ils extrapolent un coût indépendant de la taille de la base, parce que le bras trié lit au plus 10 001 candidats avant de passer au parcours ordonné qui s'arrête à la limite. Ils sont à relire au premier run complet du benchmark.
+
+Coût des deux index de V024 : voir [Coût de peuplement des index de V024](#coût-de-peuplement-des-index-de-v024).
+
+#### Coût de peuplement des index de V024
+
+Mesure locale du 2026-12-18 (`-Dnexus.scale.benchmark.profile=full -Dnexus.scale.benchmark.sqliteOnly=true`, trois lancements chacun en alternance base / deux index / index global seul, médiane de chaque `populationMs`, qui est déjà la médiane de trois peuplements) :
+
+| Palier | Base (`main`) | Deux index (V024) | Index global seul |
+|---:|---:|---:|---:|
+| 10k | 245 ms | 256 ms (+4,5 %) | 243 ms (-1 %) |
+| 100k | 2 305 ms | 2 559 ms (+11 %) | 2 499 ms (+8 %) |
+| 500k | 13 420 ms | 15 423 ms (+15 %) | 13 768 ms (+2,6 %) |
+| 1M | 31 830 ms | 38 427 ms (+20,7 %) | 33 056 ms (+3,8 %) |
+
+Taille de la base à 1M : 922,9 Mo, 989,1 Mo (+7,2 %) et 954,9 Mo (+3,5 %). Le `symbolShort` p95 reste de 5 à 10 ms avec l'une ou l'autre variante sur ce banc à projet seul.
+
+Le run CI de la PR (même runner pour la base et le candidat) a donné à 1M 33 278 ms pour la base et 40 773 ms pour le candidat (+22,5 %), au-dessus du plafond relatif de 1,20 (39 933 ms) ; les autres paliers passaient (500k : 16 990 ms contre 14 580 ms, plafond 17 496 ms).
+
+Arbitrage : l'index `(file_id, LOWER(name))` porte presque tout le surcoût. Le retirer ramènerait le peuplement à +4 % mais ferait dépendre le coût de la requête courte d'un projet minoritaire des symboles des autres projets : l'index global seul est parcouru sur tout l'intervalle du préfixe, tous projets confondus, avant le filtre de projet (le plan « contraint par `file_id` » que `symbol-search-scoping › La recherche de symboles est scopée projet avant le tri` exige n'existerait plus). L'équité entre projets, dans la portée démontrée par `SqliteSymbolSearchScopingTest` (voir la limite ci-dessous), prime sur un surcoût de peuplement ponctuel (indexation, une fois par projet) : les deux index sont conservés et le facteur relatif du palier 1M passe de 1,20 à 1,35, soit le coût mesuré (+20,7 % local, +22,5 % en CI) plus une marge d'environ 0,12. Le plafond absolu (48 906 ms) et le plafond proportionnel au palier 500k ne changent pas. Les paliers 10k à 500k gardent 1,20 : le palier 500k (+15 % local, +16,5 % en CI) n'a que 3 à 5 points de marge, donc un risque de faux rouge au moindre bruit, et est à surveiller.
+
+Portée démontrée : la requête courte d'un projet seul dans sa base (index global) et, pour un projet minoritaire, la phase de comptage et le bras trié sous le seuil de 10 000 candidats (index `(file_id, LOWER(name))`, plan vérifié par `SqliteSymbolSearchScopingTest`). Non mesuré : au-delà de 10 000 candidats, le bras ordonné parcourt l'index global `idx_symbols_qualified_name` puis filtre par projet ; le coût d'un projet minoritaire dans une base à plusieurs projets n'y est donc pas borné par sa taille et dépend des autres projets. Cette limite est consignée, sans mesure multi-projet.
+
+Réserve sur le facteur 1,35 : une fois ce changement fusionné, la base de comparaison de la PR suivante contiendra déjà `V024` ; le facteur reste pourtant 1,35 pour toute régression future, ce qui desserre le contrôle de 1,20 à 1,35 sur le palier 1M sans qu'une régression le justifie. C'est un relâchement à revoir à la première base mesurée avec `V024` (suite à créer par le mainteneur : revenir à 1,20 si le peuplement mesuré sur cette base ne dépasse pas 1,20 de la précédente).
 
 Autres plafonds SQLite :
 
 - lookup de 100 fichiers : <= 30 ms p95 ;
 - population : <= 1,4 s / 5 s / 20 s aux paliers 10k / 100k / 500k, plafond de 1M décrit au [protocole 6](#protocole-6) ;
 - base à 1M : taille candidat <= taille de la base de la PR × 1,20, mesurées sur le même runner ;
-- lorsque base et candidat sont mesurés avec le même harness compatible, population candidat <= `max(base × 1,20, base + jitter)` avec jitters 0,2 / 0,5 / 1,5 / 3 s.
+- lorsque base et candidat sont mesurés avec le même harness compatible, population candidat <= `max(base × facteur, base + jitter)` avec jitters 0,2 / 0,5 / 1,5 / 3 s et un facteur de 1,20, sauf à 1M où il vaut 1,35 (`population_relative_factor` de `scripts/verify-scale-budgets.py`, voir [Coût de peuplement des index de V024](#coût-de-peuplement-des-index-de-v024)) ;
 
 Le gate dédié PR exige exactement les quatre paliers SQLite dans `scale-benchmark-sqlite-full.json`.
 
@@ -207,7 +243,7 @@ Spec : [`openspec/specs/scale-benchmark-gate/spec.md`](../../openspec/specs/scal
 - **[Existant vérifié]** Le déclencheur `pull_request` de `.github/workflows/scale-benchmark.yml:11-13` ne filtre aucun chemin. L'étape `Detect scale-sensitive changes` (`:49-107`) compare le diff de la PR à `WATCHED_PATHS` (`:59`) et écrit `measure=false` avec la notice « Aucun chemin surveillé n'est touché » (`:104-107`) ; les étapes de mesure sont conditionnées par `measure == 'true'` (`:111` à `:221`).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh:466-485` fait échouer les contrats si le filtre push de `main-push-scale-benchmark.yml` diverge de `WATCHED_PATHS` ou si le déclencheur `pull_request` retrouve un filtre `paths` ; l'auto-test `:441-462` vérifie que les trois dérives sont détectées, dont un chemin ajouté à `WATCHED_PATHS` seul.
 - **[Existant vérifié]** Le ruleset `Protect main` (20503835) liste `Hermetic scale benchmark` dans sa règle `required_status_checks` (lecture `gh api repos/FTurleque/nexus-context-engine/rulesets/20503835` du 2026-11-12).
-- **[Existant vérifié]** `scripts/verify-scale-budgets.py:66-68` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:105-111` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
+- **[Existant vérifié]** `scripts/verify-scale-budgets.py:69-71` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:119-125` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
 - **[Existant vérifié]** `scripts/tests/test_scale_budgets.py` refuse le ralentissement uniforme 20 000 / 52 000 ms sur le rapport général (`test_uniform_slowdown_fails_on_million_symbol_hard_ceiling`) et sur la courbe dédiée répétée (`test_uniform_slowdown_on_repeated_curve_fails_on_million_symbol_hard_ceiling`), vérifie la borne incluse (`test_million_symbol_hard_ceiling_is_inclusive`) et son application avec une base comparable (`test_million_symbol_hard_ceiling_also_bounds_comparable_base_runs`) ; il admet le run de release v0.2.0 (`test_slow_runner_million_symbol_population_follows_same_report_scaling`, 16 810 / 40 755 ms) et refuse la croissance plus que proportionnelle (`test_super_linear_million_symbol_slowdown_still_fails`, plafond 43 706 ms).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh` (fonction `check_population_hard_ceiling`) relit la valeur de `population_hard_ceiling` dans le script, exige que cette page l'énonce une seule fois comme plafond absolu de 1M et la reprenne dans la formule, et refuse toute affirmation que les plafonds de population sont inchangés ; son auto-test vérifie la détection d'une valeur changée dans la page, d'une valeur changée dans le script et de l'affirmation rétablie.
 
