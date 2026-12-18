@@ -39,8 +39,8 @@ class SecurityPolicyTest {
     void aStrictPostureReplacedByAnotherIsRefusedAndStaysInForce() {
         SecurityPolicy.configure(Map.of(STRICT, "true"));
 
-        IllegalStateException refused = assertThrows(
-                IllegalStateException.class, () -> SecurityPolicy.configure(Map.of(STRICT, "false")));
+        Map<String, String> other = Map.of(STRICT, "false");
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> SecurityPolicy.configure(other));
 
         assertTrue(refused.getMessage().contains(STRICT), refused.getMessage());
         assertFalse(refused.getMessage().contains(PRIVATE), refused.getMessage());
@@ -51,8 +51,8 @@ class SecurityPolicyTest {
     void thePrivateStoragePostureIsCompared() {
         SecurityPolicy.configure(Map.of(PRIVATE, "false"));
 
-        IllegalStateException refused = assertThrows(
-                IllegalStateException.class, () -> SecurityPolicy.configure(Map.of(PRIVATE, "true")));
+        Map<String, String> other = Map.of(PRIVATE, "true");
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> SecurityPolicy.configure(other));
 
         assertTrue(refused.getMessage().contains(PRIVATE), refused.getMessage());
         assertFalse(SecurityPolicy.requirePrivateStorage());

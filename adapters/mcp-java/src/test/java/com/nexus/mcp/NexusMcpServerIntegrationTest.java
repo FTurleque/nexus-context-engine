@@ -277,7 +277,7 @@ class NexusMcpServerIntegrationTest {
         try {
             var result = ownServer.client().callTool(McpSchema.CallToolRequest.builder("search_code")
                     .arguments(Map.of("project", "not-indexed", "query", QUERY)).build());
-            assertTrue(Boolean.TRUE.equals(result.isError()));
+            assertEquals(Boolean.TRUE, result.isError());
             JsonNode body = json(result);
             assertEquals("project_not_ready", body.path("error").asText());
             assertEquals("Le projet n'est pas prêt pour cette opération", body.path("message").asText());

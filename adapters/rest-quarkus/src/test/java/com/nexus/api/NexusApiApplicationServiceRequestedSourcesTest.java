@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,8 +91,11 @@ class NexusApiApplicationServiceRequestedSourcesTest {
 
     @Test
     void anUnknownValueIsRefusedAsAnInvalidRequest() {
+        UUID projectId = project.id();
+        Set<String> unknown = Set.of("binary");
+        Map<String, String> noConstraints = Map.of();
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> service.context(project.id(), QUERY, 500, Set.of("binary"), Map.of(), false));
+                () -> service.context(projectId, QUERY, 500, unknown, noConstraints, false));
         assertEquals("Source de contexte inconnue : binary", refused.getMessage());
     }
 
@@ -101,11 +105,14 @@ class NexusApiApplicationServiceRequestedSourcesTest {
                 .mapToObj(index -> "unknown" + index)
                 .collect(Collectors.toSet());
         assertEquals(CandidateType.values().length + 1, tooMany.size());
+        UUID projectId = project.id();
+        List<UUID> both = List.of(projectId, second.id());
+        Map<String, String> noConstraints = Map.of();
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> service.context(project.id(), QUERY, 500, tooMany, Map.of(), false));
+                () -> service.context(projectId, QUERY, 500, tooMany, noConstraints, false));
         assertTrue(refused.getMessage().startsWith("requestedSources doit contenir au plus"), refused::getMessage);
         assertThrows(IllegalArgumentException.class, () -> service.contextAcrossProjects(
-                List.of(project.id(), second.id()), QUERY, 500, tooMany, Map.of(), false));
+                both, QUERY, 500, tooMany, noConstraints, false));
     }
 
     @Test
@@ -115,8 +122,11 @@ class NexusApiApplicationServiceRequestedSourcesTest {
         Set<CandidateType> types = operation.bundle().items().stream()
                 .map(federated -> federated.item().type()).collect(Collectors.toSet());
         assertEquals(Set.of(CandidateType.FILE), types);
+        List<UUID> only = List.of(project.id());
+        Set<String> unknown = Set.of("binary");
+        Map<String, String> noConstraints = Map.of();
         assertThrows(IllegalArgumentException.class, () -> service.contextAcrossProjects(
-                List.of(project.id()), QUERY, 500, Set.of("binary"), Map.of(), false));
+                only, QUERY, 500, unknown, noConstraints, false));
     }
 
     private Set<CandidateType> contextTypes(Set<String> sources) {

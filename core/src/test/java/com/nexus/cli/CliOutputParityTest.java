@@ -151,7 +151,7 @@ class CliOutputParityTest {
 
     @Test
     void theAbsenceOfRequestedSourcesOptionIsADeclaredDivergence() throws Exception {
-        assertEquals(List.of("context", "context-federated"), PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES);
+        assertEquals(PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES, List.of("context", "context-federated"));
         for (String command : PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES) {
             Map<?, ?> payload = command.equals("context")
                     ? json("context", "first", QUERY)

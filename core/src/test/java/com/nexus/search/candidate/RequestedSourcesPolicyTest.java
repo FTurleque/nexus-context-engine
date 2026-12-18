@@ -38,8 +38,9 @@ class RequestedSourcesPolicyTest {
 
     @Test
     void unknownValueIsRefusedWithTheTrimmedValue() {
+        List<String> requested = List.of(" binary ");
         IllegalArgumentException refused = assertThrows(
-                IllegalArgumentException.class, () -> RequestedSourcesPolicy.parse(List.of(" binary ")));
+                IllegalArgumentException.class, () -> RequestedSourcesPolicy.parse(requested));
         assertEquals("Source de contexte inconnue : binary", refused.getMessage());
     }
 
@@ -63,7 +64,7 @@ class RequestedSourcesPolicyTest {
     @Test
     void cardinalityIsBoundedAtTheNumberOfSourceTypes() {
         int maximum = CandidateType.values().length;
-        assertEquals(maximum, RequestedSourcesPolicy.MAX_REQUESTED_SOURCES);
+        assertEquals(RequestedSourcesPolicy.MAX_REQUESTED_SOURCES, maximum);
         assertEquals(7, maximum);
 
         List<String> allTypes = Arrays.stream(CandidateType.values()).map(Enum::name).toList();

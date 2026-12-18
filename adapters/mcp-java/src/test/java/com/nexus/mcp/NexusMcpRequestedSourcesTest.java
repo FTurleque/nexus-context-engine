@@ -23,6 +23,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -75,7 +76,7 @@ class NexusMcpRequestedSourcesTest {
     @Test
     void anEmptyEntryIsIgnoredAndTheOtherValuesAreKept() throws Exception {
         McpSchema.CallToolResult result = call("build_context", sources(Arrays.asList("", "FILE")));
-        assertFalse(Boolean.TRUE.equals(result.isError()), result::toString);
+        assertNotEquals(Boolean.TRUE, result.isError(), result::toString);
         Set<String> types = itemTypes(body(result));
         assertFalse(types.isEmpty());
         assertEquals(Set.of("FILE"), types);
@@ -97,7 +98,7 @@ class NexusMcpRequestedSourcesTest {
         assertEquals(Set.of("INSTRUCTION", "SKILL"), expected);
 
         McpSchema.CallToolResult result = call("build_context", sources(requested));
-        assertFalse(Boolean.TRUE.equals(result.isError()), result::toString);
+        assertNotEquals(Boolean.TRUE, result.isError(), result::toString);
         Set<String> types = itemTypes(body(result));
         assertTrue(expected.containsAll(types), types::toString);
         assertTrue(types.contains("INSTRUCTION"), types::toString);
@@ -106,7 +107,7 @@ class NexusMcpRequestedSourcesTest {
     @Test
     void anUnknownValueIsRefusedAsAnInvalidRequest() throws Exception {
         McpSchema.CallToolResult result = call("build_context", sources(List.of("binary")));
-        assertTrue(Boolean.TRUE.equals(result.isError()));
+        assertEquals(Boolean.TRUE, result.isError());
         JsonNode body = body(result);
         assertEquals("nexus_tool_error", body.path("error").asText());
         assertEquals("Source de contexte inconnue : binary", body.path("message").asText());
@@ -119,7 +120,7 @@ class NexusMcpRequestedSourcesTest {
             tooMany.add("FILE");
         }
         McpSchema.CallToolResult result = call("build_context", sources(tooMany));
-        assertTrue(Boolean.TRUE.equals(result.isError()));
+        assertEquals(Boolean.TRUE, result.isError());
         assertTrue(body(result).path("message").asText().startsWith("requestedSources doit contenir au plus"));
     }
 
@@ -131,7 +132,7 @@ class NexusMcpRequestedSourcesTest {
                 "la fixture doit dépasser la limite par défaut : " + unlimited.size());
 
         McpSchema.CallToolResult result = call("find_usages", Map.of("project", "mcp-sources", "symbol", "OrderService"));
-        assertFalse(Boolean.TRUE.equals(result.isError()), result::toString);
+        assertNotEquals(Boolean.TRUE, result.isError(), result::toString);
         assertEquals(com.nexus.config.ResultLimitPolicy.DEFAULT_RESULT_LIMIT, body(result).path("relations").size());
     }
 

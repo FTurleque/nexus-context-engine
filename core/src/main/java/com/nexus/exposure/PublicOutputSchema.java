@@ -76,9 +76,9 @@ public final class PublicOutputSchema {
 
     private static void walkComponent(RecordComponent component, Object value, String path, List<String> out) {
         if (value instanceof Map<?, ?> nested) {
-            Optional<Class<?>> record = recordOf(component.getType(), nested);
-            if (record.isPresent()) {
-                walk(record.get(), nested, keysOf(nested), path, out);
+            Optional<Class<?>> described = recordOf(component.getType(), nested);
+            if (described.isPresent()) {
+                walk(described.get(), nested, keysOf(nested), path, out);
             }
         } else if (value instanceof List<?> list && List.class.isAssignableFrom(component.getType())) {
             walkElements(component, list, path, out);
@@ -120,8 +120,8 @@ public final class PublicOutputSchema {
     }
 
     /** Clés communes au record et au JSON ; l'égalité exacte des listes l'emporte sur tout recouvrement. */
-    private static long sharedKeys(Class<?> record, List<String> actualKeys) {
-        List<String> keys = Arrays.stream(record.getRecordComponents()).map(RecordComponent::getName).toList();
+    private static long sharedKeys(Class<?> variant, List<String> actualKeys) {
+        List<String> keys = Arrays.stream(variant.getRecordComponents()).map(RecordComponent::getName).toList();
         return keys.equals(actualKeys) ? Long.MAX_VALUE : keys.stream().filter(actualKeys::contains).count();
     }
 

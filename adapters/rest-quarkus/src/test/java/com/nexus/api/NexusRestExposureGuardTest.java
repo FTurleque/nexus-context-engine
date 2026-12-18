@@ -89,9 +89,9 @@ class NexusRestExposureGuardTest {
         com.nexus.config.SecurityPolicy.resetForTests();
         com.nexus.config.SecurityPolicy.configure(Map.of(com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV, "true"));
 
+        Map<String, String> other = Map.of(com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV, "false");
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> com.nexus.config.SecurityPolicy.configure(
-                        Map.of(com.nexus.config.SecurityPolicy.STRICT_PATH_IO_ENV, "false")));
+                () -> com.nexus.config.SecurityPolicy.configure(other));
 
         assertTrue(refused.getMessage().contains("NEXUS_REQUIRE_STRICT_PATH_IO"));
     }

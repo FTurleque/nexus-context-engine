@@ -110,10 +110,10 @@ final class ContextMetadataProjection {
     /** Sous-structure à clés fixes : un record interne de compteurs, ou une map de mêmes clés. */
     private static Object nested(String key, Class<? extends Record> type, Object value) {
         Map<String, Object> source = new TreeMap<>();
-        if (value instanceof Record record) {
-            for (RecordComponent component : record.getClass().getRecordComponents()) {
+        if (value instanceof Record internal) {
+            for (RecordComponent component : internal.getClass().getRecordComponents()) {
                 try {
-                    source.put(component.getName(), component.getAccessor().invoke(record));
+                    source.put(component.getName(), component.getAccessor().invoke(internal));
                 } catch (ReflectiveOperationException exception) {
                     throw new IllegalStateException("Métadonnée de contexte illisible : " + key, exception);
                 }
