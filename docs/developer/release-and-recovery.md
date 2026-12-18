@@ -448,9 +448,10 @@ inchangées. `SchemaMigratorLowerNameIndexUpgradeTest` migre une base V023 et v�
 index, la conservation des projets, des générations et des symboles, et la migration unique.
 
 Coût : le premier démarrage crée les deux index, en un temps proportionnel au nombre de symboles
-(non mesuré au-delà de 100 000 symboles, voir [Mesure de la recherche courte](scale-regression-benchmark.md#recherche-courte-symbolshort)) ;
-la base grossit d'environ 7 % à 100 000 symboles, et chaque écriture de symbole maintient deux
-index de plus.
+(non mesuré isolément : voir [Mesure de la recherche courte](scale-regression-benchmark.md#recherche-courte-symbolshort)) ;
+la base grossit d'environ 7 % (989 Mo contre 923 Mo à 1 million de symboles), et chaque écriture de
+symbole maintient deux index de plus : le peuplement d'un projet de 1 million de symboles passe de
+31,8 s à 38,4 s (+21 %), 11 % à 100 000 symboles ([coût de peuplement](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024)).
 
 Retour arrière : V024 ne change aucune donnée ; un binaire antérieur refuse une base dont la
 version de schéma est supérieure. Pour revenir en arrière, restaurer la sauvegarde de

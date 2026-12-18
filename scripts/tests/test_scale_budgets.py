@@ -182,6 +182,27 @@ class ScaleBudgetsTest(unittest.TestCase):
         self.report['sqliteTiers'][2].update(populationMs=population_500k, populationSamplesMs=[population_500k])
         self.report['sqliteTiers'][3].update(populationMs=population_1m, populationSamplesMs=[population_1m])
 
+    def test_million_symbol_relative_ceiling_admits_the_measured_cost_of_the_lower_name_indexes(self):
+        # Run CI de la PR 431 : 33 278 ms pour la base, 40 773 ms avec les deux index de V024 (+22,5 %).
+        self.million_symbol_population(14_580, 33_278)
+        self.baseline()
+        self.million_symbol_population(16_990, 40_773)
+        self.verify(require_base=True)
+
+    def test_million_symbol_relative_ceiling_still_refuses_a_slowdown_beyond_the_index_cost(self):
+        self.million_symbol_population(15_000, 33_278)
+        self.baseline()
+        self.million_symbol_population(17_300, 44_926)
+        with self.assertRaisesRegex(AssertionError, 'population-relative.*44926.*33278.*44925'):
+            self.verify(require_base=True)
+
+    def test_other_tiers_keep_the_relative_factor_of_one_point_two(self):
+        self.report['sqliteTiers'][2].update(populationMs=14_580, populationSamplesMs=[14_580])
+        self.baseline()
+        self.report['sqliteTiers'][2].update(populationMs=17_497, populationSamplesMs=[17_497])
+        with self.assertRaisesRegex(AssertionError, 'population-relative.*17497.*14580.*17496'):
+            self.verify(require_base=True)
+
     def test_slow_runner_million_symbol_population_follows_same_report_scaling(self):
         # Rapport général v0.2.0 du 2026-11-11 : runner lent à tous les paliers, rapport 1M/500k de 2,42.
         self.million_symbol_population(16_810, 40_755)

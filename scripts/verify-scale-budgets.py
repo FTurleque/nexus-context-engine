@@ -69,6 +69,13 @@ def verify_reports(directory: Path, require_base: bool = False):
     population_hard_ceiling = {
         1_000_000: 48_906,
     }
+    # Facteur relatif de peuplement par rapport à la base de la PR, 1,20 sauf mention. À 1M, les deux
+    # index du nom en minuscules de V024 (AUD-PRF-01) coûtent à eux seuls environ 21 % de peuplement
+    # (médianes de trois mesures locales : 38,4 s contre 31,8 s, 40 773 ms contre 33 278 ms en CI) ;
+    # 1,35 vaut ce coût mesuré plus une marge d'environ 0,12. Sources : docs/developer/scale-regression-benchmark.md.
+    population_relative_factor = {
+        1_000_000: 1.35,
+    }
     population_jitter_ms = {
         10_000: 200,
         100_000: 500,
@@ -117,7 +124,7 @@ def verify_reports(directory: Path, require_base: bool = False):
         if population_comparable and symbols in baseline_sqlite:
             baseline_population = baseline_sqlite[symbols]['populationMs']
             relative_ceiling = max(
-                int(baseline_population * 1.20),
+                int(baseline_population * population_relative_factor.get(symbols, 1.20)),
                 baseline_population + population_jitter_ms[symbols])
             assert population <= relative_ceiling, (
                 symbols,
