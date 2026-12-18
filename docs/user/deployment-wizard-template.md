@@ -638,6 +638,8 @@ codex mcp add nexus -- docker exec -i <container> java -jar /opt/nexus/lib/nexus
 
 Une entrée `nexus` existante est toujours préservée.
 
+Le serveur MCP lit la variable facultative `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente). Le template ne la génère pas : on l'ajoute à l'environnement de l'entrée `nexus` du client (natif) ou à `docker exec -i -e NEXUS_LOG_LEVEL=<niveau>` (Docker). Les journaux restent sur stderr ; une valeur inconnue écrit un avertissement et garde le niveau par défaut. Voir `docs/user/windows-installation.md#journalisation`.
+
 ## Désinstallation
 
 ```yaml

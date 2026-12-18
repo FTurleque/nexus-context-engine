@@ -28,6 +28,26 @@ class ExceptionMapperDisclosureTest {
     }
 
     @Test
+    void internalErrorBodiesOnlyGainAnOpaqueCorrelationId() throws Exception {
+        String internal = "C:\\private\\workspace\\secret.txt";
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+        try (Response io = new IOExceptionMapper().toResponse(new IOException(internal));
+                Response state = new IllegalStateExceptionMapper().toResponse(new IllegalStateException(internal))) {
+            for (Response response : java.util.List.of(io, state)) {
+                String body = mapper.writeValueAsString(response.getEntity());
+                assertEquals(500, response.getStatus());
+                assertFalse(body.contains("secret.txt"), body);
+                assertFalse(body.contains("stackTrace"), body);
+                assertFalse(body.contains("IOException"), body);
+                assertFalse(body.contains("IllegalStateException"), body);
+                String correlationId = mapper.readTree(body).path("correlationId").asText();
+                assertEquals(correlationId, java.util.UUID.fromString(correlationId).toString());
+            }
+        }
+    }
+
+    @Test
     void invalidArgumentMapperDoesNotExposeInternalValidationMessage() {
         String internal = "/srv/internal/project/path";
 

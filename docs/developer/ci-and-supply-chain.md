@@ -61,6 +61,15 @@ Le gate documentaire contrôle notamment :
 - **Images de runner** (`test-operational-doc-contracts.sh`) : les jobs de benchmark et de qualification de performance (`scale-benchmark.yml`, `lucene-lifecycle-benchmark.yml`, `scanner-corpus-benchmark.yml`, `git-context-cache-qualification.yml`, job `scale-comparison` de `runtime-flags-qualification.yml`, jobs `minos-replay` et `index-baselines` de `measurement-tools.yml`, job `semantic-diagnostics` de `semantic-search-qualification.yml`) tournent sur `ubuntu-24.04` et `windows-2025`, pour que leurs budgets comparent des mesures prises sur la même image. Les autres jobs restent sur `ubuntu-latest` et `windows-latest`, sauf les deux gates requis Linux (voir « JDK et image des gates requis Linux » ci-dessous). Le retrait d'une image épinglée par GitHub fait échouer le benchmark ; la montée d'image est alors explicite.
 - **Cache Maven** : `setup-java` `cache: maven` n'est activé sur aucun job. Mesure du 2026-10-30 sur `linux-reactor` (`ubuntu-latest`) : sans cache, l'étape `Run Maven reactor` dure 80, 102 et 114 s sur trois runs de PR ; avec cache, 102 s au premier run (cache absent, puis 5 s de sauvegarde) et 90 s au second (≈ 270 Mo restaurés en 2 s). L'écart reste dans la variance d'un run à l'autre : le cache n'apporte pas de gain mesurable et ajouterait une surface d'empoisonnement. Les jobs de release et de qualification d'artefacts publiés restent de toute façon construits sans cache.
 
+## Ordre aléatoire et preuve de règle de classe
+
+`.github/workflows/test-order-and-floor-proof.yml` porte deux jobs hors des checks obligatoires de `main` (liste de `.claude/rules/ci-and-scripts.md`), car leur coût (build complet du reactor ou du module REST) ne se justifie pas à chaque PR :
+
+- `random-order` (`:38`, planification du lundi 04:23 UTC et `workflow_dispatch`, jamais sur `pull_request`) exécute les tests de `adapters/mcp-java` dans un ordre aléatoire de classes (`ClassOrderer$Random`) et de méthodes (`MethodOrderer$Random`). La graine vient de l'input `seed` ou, à défaut, de l'identifiant du run ; elle passe par `env:`, est validée (`^[0-9]{1,18}$`), imprimée dans le log avec la commande de rejeu (`gh workflow run test-order-and-floor-proof.yml -f seed=<graine>`) et les rapports Surefire sont conservés 30 jours (`nexus-random-order-reports-<run_id>`). Le POM parent et le `core` sont installés sans leurs tests (`-pl core -am install -DskipTests`, `:72` ; le POM parent doit y figurer, sinon Maven ne résout pas les dépendances transitives du `core` pour le module) : seul le module MCP est rejoué dans le désordre, JaCoCo est coupé (`-Djacoco.skip=true`). Le module REST en est **exclu** : sa suite a des dépendances d'ordre préexistantes (voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-adapter-contract-tests)), à isoler dans un change séparé avant de l'ajouter ;
+- `class-floor-proof` (`:94`, planification, `workflow_dispatch` et `pull_request` sur le workflow, `scripts/release/prove-class-floor-regression.sh`, `pom.xml` et `adapters/rest-quarkus/pom.xml`) rejoue la preuve qu'une règle JaCoCo `CLASS` fait échouer le build : voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-coverage-gates).
+
+Le workflow respecte l'hygiène ci-dessus : actions épinglées par SHA, `timeout-minutes`, `ubuntu-24.04`, `persist-credentials: false`, input hors de `run:`.
+
 ## Scripts de validation
 
 Les seuls points d'entrée de validation sont `scripts/validate-phase-6.ps1` (qualification Windows complète, appelée par le job `Windows gate`) et `scripts/self-smoke.ps1` (self-smoke du JAR, exigé avant toute PR). Les runners d'itération `validate-iteration-*.ps1` sont archivés, non maintenus, dans `scripts/archive/`.
@@ -131,7 +140,7 @@ La borne Lucene de 128 termes est couverte par un test de non-régression du rea
 `.github/workflows/semantic-search-qualification.yml` n'est pas exécuté sur chaque PR. Ses déclencheurs et ses corpus suivent [BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) :
 
 - sur une PR vers `main`, lorsque le workflow, l'ancre d'intégrité ou le code/test sémantique concerné change : corpus réduit `pr` ;
-- sur un `push` vers `main` qui touche ces mêmes chemins, donc après fusion : corpus complet `full`, groupé par SHA : un push ultérieur ne l'annule pas et un run en cours n'est jamais annulé ;
+- sur un `push` vers `main` qui touche ces mêmes chemins, donc après fusion : corpus complet `full` (le dépôt sans ses documents datés ni ses tests, borné par `RealSemanticBenchmarkCorpusTest` ; voir [`semantic-search.md`](semantic-search.md#dépassement-de-décembre-2026-et-borne-du-corpus-full)), groupé par SHA : un push ultérieur ne l'annule pas et un run en cours n'est jamais annulé ;
 - manuellement, corpus au choix (`full` par défaut) ;
 - selon une planification mensuelle, sur `main` : corpus `full`.
 
@@ -151,7 +160,7 @@ Le workflow :
 
 Le job dispose d'un budget de **45 minutes** pour le corpus `pr` et d'un budget de **180 minutes** pour le corpus `full`. Ces budgets sont dérivés des mesures et non d'un confort arbitraire ; voir [`semantic-search.md`](semantic-search.md#budget-de-temps-de-la-qualification-réelle).
 
-Sur `workflow_dispatch` avec `diagnostics` à `true`, le job `semantic-diagnostics` lance en plus, sur le même runtime, `SemanticSearchBenchmarkTest` (corpus synthétique de 8 documents) et `RealSemanticRetrievalDiagnosticTest` (snapshot NEXUS complet, un rapport par poids RRF), sans seuil : ce sont des outils de mesure dont les rapports JSON sont conservés 90 jours. Le job dispose d'un budget de **240 minutes** : le diagnostic a duré 2 h 58 le 2026-10-30 (run 41122508294), dont l'indexation sémantique du snapshot complet.
+Sur `workflow_dispatch` avec `diagnostics` à `true`, le job `semantic-diagnostics` lance en plus, sur le même runtime, `SemanticSearchBenchmarkTest` (corpus synthétique de 8 documents) et `RealSemanticRetrievalDiagnosticTest` (corpus `full` borné, un rapport par poids RRF), sans seuil : ce sont des outils de mesure dont les rapports JSON sont conservés 90 jours. Le job dispose d'un budget de **240 minutes** : le diagnostic a duré 2 h 58 le 2026-10-30 (run 41122508294), dont l'indexation sémantique du snapshot complet d'alors (environ 0,94 M de tokens estimés), avant la borne du corpus `full` ; sa durée sur le corpus borné n'est pas encore mesurée.
 
 Ce gate est une sentinelle de qualité réelle et un gate ciblé des changements sémantiques, pas une dépendance nécessaire au fonctionnement lexical ni un téléchargement imposé aux PR sans rapport avec cette surface.
 

@@ -321,6 +321,18 @@ docker exec -i nexus java -jar /opt/nexus/lib/nexus-mcp.jar
 
 Cette commande est réutilisée par toutes les intégrations assistants quand le runtime MCP Docker est sélectionné.
 
+## Journaux
+
+Le serveur REST du conteneur journalise sur la sortie du conteneur (`docker logs nexus`). Son niveau se règle avec `quarkus.log.level`, ou la variable `QUARKUS_LOG_LEVEL` ajoutée à la section `environment` du service Compose ; `NEXUS_LOG_LEVEL` ne s'applique pas à REST. Une erreur interne renvoyée au client porte un identifiant `correlationId` que l'on retrouve dans ce journal (voir [`reproduce-and-debug.md`](../developer/reproduce-and-debug.md#openspec-operational-logging)).
+
+Le format est du texte. Un format JSON structuré pour un collecteur de journaux est possible avec l'extension Quarkus `quarkus-logging-json`, qui remplace le format de la console par du JSON (`quarkus.log.console.json.enabled=false` le désactive). NEXUS ne l'embarque pas : elle suppose une image construite avec cette extension.
+
+Le serveur MCP du conteneur lit `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente ; une valeur inconnue produit un avertissement sur stderr et garde le niveau par défaut). Ses journaux restent sur stderr, jamais sur stdout, réservé au protocole. Pour le passer à `docker exec` :
+
+```text
+docker exec -i -e NEXUS_LOG_LEVEL=DEBUG nexus java -jar /opt/nexus/lib/nexus-mcp.jar
+```
+
 ## Intégrations assistants avec Docker
 
 La matrice est identique au mode natif :

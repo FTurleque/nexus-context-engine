@@ -2,18 +2,27 @@ package com.nexus.application;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.search.SearchIndex;
+import com.nexus.testsupport.LogCapture;
 import com.nexus.search.QueryPolicy;
 import com.nexus.config.ResultLimitPolicy;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,6 +53,139 @@ class NexusApplicationHardeningTest {
         assertTrue(registered.operational());
         assertFalse(registered.allProjectsReady());
         assertFalse(registered.degraded());
+    }
+
+    @Test
+    void degradedReadinessLogsTheProjectAndTheCauseWhenTheDerivedIndexCannotBeRead() throws Exception {
+        IOException failure = new IOException("Index Lucene illisible : C:\\private\\index");
+        try (NexusApplication real = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("nexus-home")),
+                SemanticSearchConfiguration.disabled());
+                LogCapture capture = LogCapture.attach(NexusApplication.class)) {
+            var project = readyProject(real);
+            NexusApplication application = withSearchIndex(real, searchIndexWhosePresenceCheck(real, failure));
+
+            NexusApplication.ReadinessSnapshot snapshot = application.readiness();
+
+            assertTrue(snapshot.operational());
+            assertTrue(snapshot.degraded());
+            assertFalse(snapshot.allProjectsReady());
+            List<LogRecord> records = capture.records();
+            assertEquals(1, records.size());
+            assertEquals(Level.WARNING, records.getFirst().getLevel());
+            assertTrue(records.getFirst().getMessage().contains(project.id().toString()));
+            assertEquals(failure.toString(), records.getFirst().getThrown().toString());
+        }
+    }
+
+    @Test
+    void degradedReadinessWithAMissingDerivedIndexLogsNoException() throws Exception {
+        try (NexusApplication real = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("nexus-home")),
+                SemanticSearchConfiguration.disabled());
+                LogCapture capture = LogCapture.attach(NexusApplication.class)) {
+            readyProject(real);
+            NexusApplication application = withSearchIndex(real, searchIndexWhosePresenceCheck(real, null));
+
+            NexusApplication.ReadinessSnapshot snapshot = application.readiness();
+
+            assertTrue(snapshot.degraded());
+            assertFalse(snapshot.allProjectsReady());
+            assertTrue(capture.records().stream().noneMatch(entry -> entry.getThrown() != null));
+            assertTrue(capture.records().isEmpty());
+        }
+    }
+
+    private com.nexus.project.ProjectDescriptor readyProject(NexusApplication application) throws Exception {
+        Path root = Files.createDirectories(temporaryDirectory.resolve("ready-project"));
+        Files.writeString(root.resolve("README.md"), "# Démo\n");
+        var registered = application.registerProject(root, "ready-demo");
+        application.index(registered.id(), false, false);
+        return application.getProject(registered.id());
+    }
+
+    @Test
+    void aSustainedDerivedIndexFailureIsLoggedOnceAndItsRecoveryOnce() throws Exception {
+        AtomicReference<IOException> failure = new AtomicReference<>(new IOException("Index Lucene illisible"));
+        try (NexusApplication real = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("nexus-home")),
+                SemanticSearchConfiguration.disabled());
+                LogCapture capture = LogCapture.attach(NexusApplication.class)) {
+            readyProject(real);
+            NexusApplication application = withSearchIndex(real, searchIndexWithChangingFailure(real, failure::get));
+
+            for (int probe = 0; probe < 5; probe++) {
+                assertTrue(application.readiness().degraded());
+            }
+            assertEquals(1, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().getFirst().getLevel());
+
+            failure.set(null);
+            application.readiness();
+            application.readiness();
+            assertEquals(2, capture.records().size());
+            assertEquals(Level.INFO, capture.records().get(1).getLevel());
+
+            failure.set(new IOException("Index Lucene de nouveau illisible"));
+            application.readiness();
+            application.readiness();
+            assertEquals(3, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().get(2).getLevel());
+        }
+    }
+
+    /** Index dérivé dont la vérification de présence lève {@code failure}, ou rend « absent » si nul. */
+    private static SearchIndex searchIndexWhosePresenceCheck(NexusApplication source, IOException failure)
+            throws ReflectiveOperationException {
+        return searchIndexWithChangingFailure(source, () -> failure);
+    }
+
+    /** Variante dont la panne change d'un appel à l'autre : l'échec courant est relu à chaque vérification. */
+    private static SearchIndex searchIndexWithChangingFailure(
+            NexusApplication source, java.util.function.Supplier<IOException> currentFailure)
+            throws ReflectiveOperationException {
+        SearchIndex delegate = field(source, "searchIndex", SearchIndex.class);
+        return (SearchIndex) Proxy.newProxyInstance(
+                SearchIndex.class.getClassLoader(),
+                new Class<?>[] {SearchIndex.class},
+                (proxy, method, arguments) -> {
+                    if ("isPresent".equals(method.getName())) {
+                        IOException failure = currentFailure.get();
+                        if (failure != null) {
+                            throw failure;
+                        }
+                        return false;
+                    }
+                    try {
+                        return method.invoke(delegate, arguments);
+                    } catch (InvocationTargetException exception) {
+                        throw exception.getCause();
+                    }
+                });
+    }
+
+    private static NexusApplication withSearchIndex(NexusApplication source, SearchIndex searchIndex)
+            throws ReflectiveOperationException {
+        return new NexusApplication(
+                field(source, "projectRepository", com.nexus.project.ProjectRepository.class),
+                field(source, "indexRepository", com.nexus.index.IndexRepository.class),
+                field(source, "projectRegistry", com.nexus.project.ProjectRegistry.class),
+                field(source, "indexingService", com.nexus.index.service.ProjectIndexingService.class),
+                field(source, "projectIndexLockManager", ProjectIndexLockManager.class),
+                field(source, "searchService", com.nexus.search.SearchService.class),
+                field(source, "federatedSearchService", com.nexus.search.FederatedSearchService.class),
+                field(source, "contextBuilder", com.nexus.context.ContextBuilder.class),
+                field(source, "federatedContextService", com.nexus.context.FederatedContextService.class),
+                searchIndex,
+                null,
+                false);
+    }
+
+    private static <T> T field(NexusApplication application, String name, Class<T> type)
+            throws ReflectiveOperationException {
+        Field field = NexusApplication.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return type.cast(field.get(application));
     }
 
     @Test
