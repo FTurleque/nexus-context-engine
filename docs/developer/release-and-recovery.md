@@ -453,8 +453,10 @@ la base grossit d'environ 7 % (989 Mo contre 923 Mo à 1 million de symboles), e
 symbole maintient deux index de plus : le peuplement d'un projet de 1 million de symboles passe de
 31,8 s à 38,4 s (+21 %), 11 % à 100 000 symboles ([coût de peuplement](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024)).
 
-Retour arrière : V024 ne change aucune donnée ; un binaire antérieur refuse une base dont la
-version de schéma est supérieure. Pour revenir en arrière, restaurer la sauvegarde de
+Retour arrière : V024 ne change aucune donnée et un binaire antérieur ignore les migrations
+qu'il ne connaît pas (`SchemaMigrator.migrate` ne contrôle pas une version de schéma
+supérieure) ; il ouvre donc la base. Les deux index restent, sans effet sur ses requêtes, et
+alourdissent ses écritures de symboles. Pour les retirer, restaurer la sauvegarde de
 `NEXUS_HOME` prise avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration

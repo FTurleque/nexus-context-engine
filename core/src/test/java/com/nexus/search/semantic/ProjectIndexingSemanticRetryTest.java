@@ -59,6 +59,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ProjectIndexingSemanticRetryTest {
 
     private static final int DIMENSIONS = 3;
+    /** Code factice : le serveur se tait plus longtemps que le délai du fournisseur. */
+    private static final int TIMEOUT_STATUS = 599;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @TempDir
@@ -142,6 +144,20 @@ class ProjectIndexingSemanticRetryTest {
         assertEquals(0L, fixture.indexRepository.generation(fixture.project.id()));
     }
 
+    @Test
+    void aTimeoutIsNotRetriedAndLeavesTheProjectFailedAfterASingleCall() throws Exception {
+        Fixture fixture = fixture(List.of(call -> TIMEOUT_STATUS), Duration.ofMillis(300));
+
+        EmbeddingProviderTimeoutException failure = assertThrows(EmbeddingProviderTimeoutException.class,
+                () -> fixture.service.index(fixture.project.id()));
+
+        assertEquals(1, fixture.requests.get(), "un appel : une reprise après délai le multiplierait");
+        assertTrue(fixture.pauses.isEmpty());
+        assertEquals(0, failure.getSuppressed().length);
+        assertEquals(IndexStatus.FAILED, fixture.registry.get(fixture.project.id()).indexStatus());
+        assertEquals(0L, fixture.indexRepository.generation(fixture.project.id()));
+    }
+
     // --- Banc ------------------------------------------------------------------------------------------
 
     /**
@@ -149,6 +165,10 @@ class ProjectIndexingSemanticRetryTest {
      * code 201 des vecteurs de mauvaise dimension (code factice : le serveur répond 200 avec ces vecteurs).
      */
     private Fixture fixture(List<IntFunction<Integer>> statuses) throws Exception {
+        return fixture(statuses, Duration.ofSeconds(5));
+    }
+
+    private Fixture fixture(List<IntFunction<Integer>> statuses, Duration providerTimeout) throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
         SqliteDatabase database = new SqliteDatabase(paths);
         SqliteProjectRepository projectRepository = new SqliteProjectRepository(database);
@@ -165,7 +185,7 @@ class ProjectIndexingSemanticRetryTest {
         URI baseUri = serve(requests, script);
 
         OllamaEmbeddingProvider provider = new OllamaEmbeddingProvider(
-                baseUri, "fixture-embedding:latest", DIMENSIONS, Duration.ofSeconds(5));
+                baseUri, "fixture-embedding:latest", DIMENSIONS, providerTimeout);
         List<Duration> pauses = Collections.synchronizedList(new ArrayList<>());
         SemanticIndexingService semantic = new SemanticIndexingService(
                 provider, new LuceneSemanticSearchIndex(paths, DIMENSIONS),
@@ -196,6 +216,11 @@ class ProjectIndexingSemanticRetryTest {
             JsonNode request = MAPPER.readTree(exchange.getRequestBody());
             int inputs = request.path("input").size();
             int status = script.apply(requests.incrementAndGet());
+            if (status == TIMEOUT_STATUS) {
+                // Silence plus long que le délai du fournisseur : l'appel échoue sur le délai.
+                sleepQuietly(2_000);
+                status = 503;
+            }
             String body;
             int httpStatus = status;
             if (status == 200 || status == 201) {
@@ -219,6 +244,14 @@ class ProjectIndexingSemanticRetryTest {
             try (OutputStream output = exchange.getResponseBody()) {
                 output.write(bytes);
             }
+        }
+    }
+
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

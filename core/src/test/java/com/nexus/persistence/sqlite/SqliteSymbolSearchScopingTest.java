@@ -265,6 +265,28 @@ class SqliteSymbolSearchScopingTest {
     }
 
     @Test
+    void shortQueryWithNonBmpAndReplacementCharactersReturnsTheEqualityAndThePrefixWithoutError() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-unicode")));
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        String grin = new String(Character.toChars(0x1F600));
+        String maximal = new String(Character.toChars(Character.MAX_CODE_POINT));
+        try (Connection connection = database.openConnection()) {
+            UUID target = insertProjectWithNames(connection, 0, List.of(
+                    grin, grin + "a", "a\uFFFD", "a\uFFFDz", "a\uFFFE", "a",
+                    maximal, maximal + "x"));
+
+            // Point de code hors plan de base : la borne haute reste un point de code valide.
+            assertEquals(List.of(grin, grin + "a"), names(repository.searchSymbols(target, grin, LIMIT)));
+            // U+FFFD : la borne haute U+FFFE exclut « a\uFFFE », qui n'a pas ce préfixe.
+            assertEquals(List.of("a\uFFFD", "a\uFFFDz"), names(repository.searchSymbols(target, "a\uFFFD", LIMIT)));
+            // Dernier point de code : pas de borne haute, seule l'égalité est cherchée (limite documentée).
+            assertEquals(List.of(maximal), names(repository.searchSymbols(target, maximal, LIMIT)));
+            // Requête sans aucun nom correspondant : résultat vide, sans erreur.
+            assertEquals(List.of(), names(repository.searchSymbols(target, "\uFFFD", LIMIT)));
+        }
+    }
+
+    @Test
     void shortQueryPlansConstrainTheLowerCaseNameByAnIndexWithoutAnyFullSymbolScan() throws Exception {
         SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-plan")));
         List<UUID> projects = new ArrayList<>();

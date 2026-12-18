@@ -73,6 +73,8 @@ def verify_reports(directory: Path, require_base: bool = False):
     # index du nom en minuscules de V024 (AUD-PRF-01) coûtent à eux seuls environ 21 % de peuplement
     # (médianes de trois mesures locales : 38,4 s contre 31,8 s, 40 773 ms contre 33 278 ms en CI) ;
     # 1,35 vaut ce coût mesuré plus une marge d'environ 0,12. Sources : docs/developer/scale-regression-benchmark.md.
+    # Relâchement à revoir : la base de comparaison contiendra V024 après la fusion, 1,35 reste donc
+    # appliqué à toute régression future ; revenir à 1,20 à la première base mesurée avec V024.
     population_relative_factor = {
         1_000_000: 1.35,
     }

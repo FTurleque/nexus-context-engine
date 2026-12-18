@@ -3,6 +3,7 @@ package com.nexus.search.semantic.ollama;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.search.semantic.EmbeddingProvider;
+import com.nexus.search.semantic.EmbeddingProviderTimeoutException;
 import com.nexus.search.semantic.EmbeddingProviderUnavailableException;
 
 import java.io.IOException;
@@ -311,8 +312,8 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
         return List.copyOf(vectors);
     }
 
-    private static EmbeddingProviderUnavailableException timeoutFailure(Throwable cause, Duration callTimeout) {
-        return new EmbeddingProviderUnavailableException(
+    private static EmbeddingProviderTimeoutException timeoutFailure(Throwable cause, Duration callTimeout) {
+        return new EmbeddingProviderTimeoutException(
                 "Ollama /api/embed indisponible : délai dépassé après " + callTimeout.toMillis() + " ms", cause);
     }
 

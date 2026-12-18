@@ -243,46 +243,49 @@ public final class SemanticIndexingService implements SemanticIndexing {
             String candidate = text.toString();
             return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
         }
-    }
 
-    /**
-     * Appelle le fournisseur pour un lot (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
-     * reprise, au plus {@code maxAttempts} appels au total ; toute autre erreur sort au premier appel. Après
-     * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
-     */
-    private List<float[]> embedBatch(List<String> texts) throws IOException {
-        List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return Objects.requireNonNull(embeddingProvider.embedAll(texts), "embedding vectors");
-            } catch (EmbeddingProviderUnavailableException unavailable) {
-                if (attempt >= retryPolicy.maxAttempts()) {
-                    // Une même instance relancée à chaque appel ne peut pas se supprimer elle-même.
-                    previous.stream().filter(earlier -> earlier != unavailable).forEach(unavailable::addSuppressed);
-                    throw unavailable;
+        /**
+         * Appelle le fournisseur pour un lot (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
+         * reprise, au plus {@code maxAttempts} appels au total ; un {@link EmbeddingProviderTimeoutException}
+         * ou toute autre erreur sort au premier appel (une reprise après délai le multiplierait). Après
+         * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
+         */
+        private List<float[]> embedBatch(List<String> texts) throws IOException {
+            List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    return Objects.requireNonNull(embeddingProvider.embedAll(texts), "embedding vectors");
+                } catch (EmbeddingProviderTimeoutException timeout) {
+                    throw timeout;
+                } catch (EmbeddingProviderUnavailableException unavailable) {
+                    if (attempt >= retryPolicy.maxAttempts()) {
+                        // Une même instance relancée à chaque appel ne peut pas se supprimer elle-même.
+                        previous.stream().filter(earlier -> earlier != unavailable).forEach(unavailable::addSuppressed);
+                        throw unavailable;
+                    }
+                    previous.add(unavailable);
+                    Duration delay = retryPolicy.delayBeforeRetry(attempt);
+                    LOGGER.log(System.Logger.Level.WARNING,
+                            "code=embedding_provider_unavailable : fournisseur d'embeddings indisponible, tentative "
+                                    + attempt + "/" + retryPolicy.maxAttempts() + ", nouvel essai dans "
+                                    + delay.toMillis() + " ms");
+                    pauseBeforeRetry(delay, unavailable);
                 }
-                previous.add(unavailable);
-                Duration delay = retryPolicy.delayBeforeRetry(attempt);
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "code=embedding_provider_unavailable : fournisseur d'embeddings indisponible, tentative "
-                                + attempt + "/" + retryPolicy.maxAttempts() + ", nouvel essai dans "
-                                + delay.toMillis() + " ms");
-                pauseBeforeRetry(delay, unavailable);
             }
         }
-    }
 
-    private void pauseBeforeRetry(Duration delay, EmbeddingProviderUnavailableException unavailable)
-            throws InterruptedIOException {
-        try {
-            pause.pause(delay);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            InterruptedIOException stopped = new InterruptedIOException(
-                    "Indexation sémantique interrompue pendant l'attente avant une nouvelle tentative du fournisseur d'embeddings");
-            stopped.initCause(interrupted);
-            stopped.addSuppressed(unavailable);
-            throw stopped;
+        private void pauseBeforeRetry(Duration delay, EmbeddingProviderUnavailableException unavailable)
+                throws InterruptedIOException {
+            try {
+                pause.pause(delay);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                InterruptedIOException stopped = new InterruptedIOException(
+                        "Indexation sémantique interrompue pendant l'attente avant une nouvelle tentative du fournisseur d'embeddings");
+                stopped.initCause(interrupted);
+                stopped.addSuppressed(unavailable);
+                throw stopped;
+            }
         }
     }
 

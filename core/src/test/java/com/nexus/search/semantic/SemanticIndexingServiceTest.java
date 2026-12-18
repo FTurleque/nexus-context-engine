@@ -316,6 +316,21 @@ class SemanticIndexingServiceTest {
     }
 
     @Test
+    void aTimeoutIsNeverRetriedButStillDegradesAsAnUnavailableProvider() {
+        var timeout = new EmbeddingProviderTimeoutException("délai dépassé", null);
+        var provider = new ScriptedProvider(timeout, null);
+        var pauses = new ArrayList<java.time.Duration>();
+        var service = retryingService(provider, new CapturingSemanticIndex(3), pauses::add);
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        org.junit.jupiter.api.Assertions.assertSame(timeout, failure);
+        assertEquals(1, provider.calls.size());
+        assertTrue(pauses.isEmpty());
+    }
+
+    @Test
     void aContractErrorIsNeverRetried() {
         var provider = new ScriptedProvider(new java.io.IOException("HTTP 400 : requête refusée"), null);
         var pauses = new ArrayList<java.time.Duration>();
