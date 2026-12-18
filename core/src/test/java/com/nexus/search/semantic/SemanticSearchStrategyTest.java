@@ -166,16 +166,11 @@ class SemanticSearchStrategyTest {
             }
 
             @Override
-            public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) {
-                // no-op
-            }
-
-            @Override
-            public void applyChanges(
+            public SemanticIndexSession openSession(
                     UUID projectId,
-                    List<SemanticVectorDocument> documents,
-                    Set<String> removedRelativePaths) {
-                // no-op
+                    SemanticIndexProvenance provenance,
+                    boolean rebuild) {
+                throw new UnsupportedOperationException("Index en lecture seule pour ce test");
             }
 
             @Override
@@ -261,16 +256,11 @@ class SemanticSearchStrategyTest {
             }
 
             @Override
-            public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) {
-                // no-op for strategy tests
-            }
-
-            @Override
-            public void applyChanges(
+            public SemanticIndexSession openSession(
                     UUID projectId,
-                    List<SemanticVectorDocument> documents,
-                    Set<String> removedRelativePaths) {
-                // no-op for strategy tests
+                    SemanticIndexProvenance provenance,
+                    boolean rebuild) {
+                throw new UnsupportedOperationException("Index en lecture seule pour ce test");
             }
 
             @Override

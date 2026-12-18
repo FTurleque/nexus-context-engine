@@ -13,7 +13,7 @@ import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.service.ProjectIndexingService;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.SymbolRelation;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.IndexStatus;
@@ -65,7 +65,6 @@ public final class NexusApplication implements AutoCloseable {
     private final FederatedContextService federatedContextService;
     private final SearchIndex searchIndex;
     private final SemanticSearchIndex semanticSearchIndex;
-    private final boolean semanticSearchEnabled;
     /** Projets dont le dernier contrôle de l'index dérivé a échoué : la panne n'est journalisée qu'à son apparition. */
     private final java.util.Set<UUID> unavailableDerivedIndexes = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -80,8 +79,7 @@ public final class NexusApplication implements AutoCloseable {
             ContextBuilder contextBuilder,
             FederatedContextService federatedContextService,
             SearchIndex searchIndex,
-            SemanticSearchIndex semanticSearchIndex,
-            boolean semanticSearchEnabled) {
+            SemanticSearchIndex semanticSearchIndex) {
         this.projectRepository = Objects.requireNonNull(projectRepository, "projectRepository");
         this.indexRepository = Objects.requireNonNull(indexRepository, "indexRepository");
         this.projectRegistry = Objects.requireNonNull(projectRegistry, "projectRegistry");
@@ -92,8 +90,7 @@ public final class NexusApplication implements AutoCloseable {
         this.contextBuilder = Objects.requireNonNull(contextBuilder, "contextBuilder");
         this.federatedContextService = Objects.requireNonNull(federatedContextService, "federatedContextService");
         this.searchIndex = Objects.requireNonNull(searchIndex, "searchIndex");
-        this.semanticSearchIndex = semanticSearchIndex;
-        this.semanticSearchEnabled = semanticSearchEnabled;
+        this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
     }
 
     /** Compose NEXUS avec les opt-ins opérationnels explicitement présents dans l'environnement. */
@@ -331,18 +328,16 @@ public final class NexusApplication implements AutoCloseable {
                 degraded,
                 projects.size(),
                 counts,
-                semanticSearchEnabled);
+                semanticSearchIndex.enabled());
     }
 
     @Override
     public void close() throws IOException {
         IOException failure = null;
-        if (semanticSearchIndex != null) {
-            try {
-                semanticSearchIndex.close();
-            } catch (IOException exception) {
-                failure = exception;
-            }
+        try {
+            semanticSearchIndex.close();
+        } catch (IOException exception) {
+            failure = exception;
         }
         try {
             searchIndex.close();

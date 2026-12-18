@@ -1,5 +1,6 @@
 package com.nexus.index;
 
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.service.ProjectIndexingService;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,10 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Composition de {@link ProjectIndexingService} : un constructeur public, un verrou explicite. */
+/**
+ * Composition de {@link ProjectIndexingService} : un constructeur public, un verrou explicite, aucune
+ * fabrique de verrou limité au processus dans le code de production.
+ */
 class ProjectIndexingServiceCompositionTest {
 
     /** Le répertoire de travail de surefire est la racine du module ou celle du reactor. */
@@ -41,12 +45,26 @@ class ProjectIndexingServiceCompositionTest {
         try (Stream<Path> sources = Files.walk(MAIN_SOURCES)) {
             offenders = sources
                     .filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !path.getFileName().toString().equals("ProjectIndexLockManager.java"))
                     .filter(ProjectIndexingServiceCompositionTest::callsProcessLocalOnly)
                     .toList();
         }
 
         assertEquals(List.of(), offenders);
+    }
+
+    @Test
+    void productionLockManagerExposesNoProcessLocalFactory() {
+        List<String> publicFactories = Arrays.stream(ProjectIndexLockManager.class.getDeclaredMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()) && Modifier.isStatic(method.getModifiers()))
+                .filter(method -> method.getReturnType().equals(ProjectIndexLockManager.class))
+                .map(java.lang.reflect.Method::getName)
+                .distinct()
+                .sorted()
+                .toList();
+
+        assertEquals(List.of("fileBacked"), publicFactories);
+        assertTrue(Arrays.stream(ProjectIndexLockManager.class.getDeclaredConstructors())
+                .noneMatch(constructor -> Modifier.isPublic(constructor.getModifiers())));
     }
 
     private static boolean callsProcessLocalOnly(Path source) {

@@ -22,7 +22,7 @@ import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.service.ProjectIndexingService;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
@@ -157,7 +157,7 @@ final class NexusApplicationFactory {
         searchStrategies.add(new SymbolSearchStrategy(indexRepository));
 
         SemanticIndexing semanticIndexingService = SemanticIndexing.disabled();
-        SemanticSearchIndex semanticSearchIndex = null;
+        SemanticSearchIndex semanticSearchIndex = SemanticSearchIndex.disabled();
         if (semanticSearchConfiguration.enabled()) {
             EmbeddingProvider embeddingProvider = semanticSearchConfiguration.embeddingProvider()
                     .orElseThrow(() -> new IllegalStateException("Configuration sémantique activée sans provider"));
@@ -235,8 +235,7 @@ final class NexusApplicationFactory {
                 contextBuilder,
                 federatedContextService,
                 searchIndex,
-                semanticSearchIndex,
-                semanticSearchConfiguration.enabled());
+                semanticSearchIndex);
     }
 
     /**

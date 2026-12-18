@@ -1,12 +1,13 @@
 package com.nexus.application;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.ProjectIndexLockManager;
+import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.search.SearchIndex;
 import com.nexus.testsupport.LogCapture;
 import com.nexus.search.QueryPolicy;
 import com.nexus.config.ResultLimitPolicy;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
+import com.nexus.search.semantic.SemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -177,8 +178,7 @@ class NexusApplicationHardeningTest {
                 field(source, "contextBuilder", com.nexus.context.ContextBuilder.class),
                 field(source, "federatedContextService", com.nexus.context.FederatedContextService.class),
                 searchIndex,
-                null,
-                false);
+                SemanticSearchIndex.disabled());
     }
 
     private static <T> T field(NexusApplication application, String name, Class<T> type)

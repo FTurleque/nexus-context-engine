@@ -275,11 +275,11 @@ require("docs/developer/current-limitations.md", "INDEX_REDACTION_LIMIT")
 
 # NXA4 + audit follow-up: lexical content is redacted before Lucene tokenization.
 lucene = "core/src/main/java/com/nexus/search/lucene/LuceneSearchIndex.java"
-require(lucene, "SensitiveContentRedactor.redact(source.content())")
+require(lucene, "source.safeContent()"); require("core/src/main/java/com/nexus/index/SearchDocument.java", "SensitiveContentRedactor.redact(content)")
 require("docs/developer/release-and-recovery.md", "anciens segments Lucene")
 
 # NXA4: external work/JDT framing bounds.
-external_runner = "core/src/main/java/com/nexus/index/ExternalTaskRunner.java"
+external_runner = "core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java"
 require(external_runner, "MAX_CONCURRENT_TASKS = 8")
 require(external_runner, "Circuit-breaker ouvert")
 require("docs/developer/release-and-recovery.md", "ExternalTaskRunner.status()")

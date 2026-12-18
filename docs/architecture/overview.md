@@ -52,6 +52,8 @@ MCP ───────┘        │
                     └─ FederatedContextService
 ```
 
+Les dépendances entre packages du cœur suivent une matrice complète, une entrée par package ([ARCH-0092](adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md), qui complète ARCH-0076) : seule la composition référence les adaptateurs techniques, aucun package ne référence `application` ni `cli` hors de la CLI. La politique d'exclusion `ProjectIgnoreMatcher` est dans `com.nexus.scan.rules`, les verrous de projet dans `com.nexus.index.lock` ; le port sémantique désactivé est `SemanticSearchIndex.disabled()`.
+
 ## Indexation et autorité
 
 ```text

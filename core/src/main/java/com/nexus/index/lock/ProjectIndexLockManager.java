@@ -1,4 +1,4 @@
-package com.nexus.index;
+package com.nexus.index.lock;
 
 import com.nexus.security.PrivateStoragePolicy;
 
@@ -47,7 +47,8 @@ public final class ProjectIndexLockManager {
     private final NexusPaths paths;
     private final int maxConcurrentIndexing;
 
-    private ProjectIndexLockManager(NexusPaths paths, int maxConcurrentIndexing) {
+    /** Package-private : les tests unitaires sans {@code NEXUS_HOME} passent par la fabrique de test du package. */
+    ProjectIndexLockManager(NexusPaths paths, int maxConcurrentIndexing) {
         this.paths = paths;
         this.maxConcurrentIndexing = maxConcurrentIndexing;
     }
@@ -74,15 +75,6 @@ public final class ProjectIndexLockManager {
     /** Résout {@code NEXUS_MAX_CONCURRENT_INDEXING} depuis l'environnement fourni par la composition root. */
     public static int maxConcurrentIndexing(Map<String, String> environment) {
         return IndexingCapacityGate.configuredLimit(environment);
-    }
-
-    /**
-     * Verrouillage limité au processus, réservé aux tests unitaires qui n'ont pas de
-     * {@code NEXUS_HOME}. Aucun code de production ne l'appelle : la composition de
-     * production fournit explicitement {@link #fileBacked(NexusPaths)}.
-     */
-    public static ProjectIndexLockManager processLocalOnly() {
-        return new ProjectIndexLockManager(null, IndexingCapacityGate.DEFAULT_MAX_CONCURRENT_INDEXING);
     }
 
     public LockHandle acquire(UUID projectId) throws IOException {

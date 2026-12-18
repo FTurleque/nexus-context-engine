@@ -6,6 +6,7 @@ import com.nexus.index.FileCategory;
 import com.nexus.index.FileHasher;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SourceLanguage;
+import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.security.ProjectFileLimits;
 import com.nexus.security.ProjectPathGuard;
 

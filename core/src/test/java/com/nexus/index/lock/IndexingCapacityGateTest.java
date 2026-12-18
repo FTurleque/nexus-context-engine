@@ -1,5 +1,6 @@
-package com.nexus.index;
+package com.nexus.index.lock;
 
+import com.nexus.index.IndexingCapacityExceededException;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;

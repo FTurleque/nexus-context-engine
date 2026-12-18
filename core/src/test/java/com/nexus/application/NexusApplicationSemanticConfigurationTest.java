@@ -7,10 +7,12 @@ import com.nexus.ranking.SemanticHybridContextRanker;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
+import com.nexus.search.semantic.SemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NexusApplicationSemanticConfigurationTest {
@@ -73,6 +76,35 @@ class NexusApplicationSemanticConfigurationTest {
         assertTrue(first.reasons().stream().anyMatch(reason -> reason.contains("fusion RRF sémantique")));
         assertTrue(first.reasons().stream().anyMatch(reason -> reason.contains("x8.00")));
         assertTrue(provider.calls() >= 3, "Deux documents et la requête doivent être vectorisés");
+    }
+
+    @Test
+    void compositionWithoutSemanticSearchHasNoNullFieldAndClosesCleanly() throws Exception {
+        NexusApplication application = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("disabled-home")),
+                SemanticSearchConfiguration.disabled());
+        boolean closed = false;
+        try {
+            assertFalse(application.readiness().semanticSearchEnabled());
+            Field semanticIndex = NexusApplication.class.getDeclaredField("semanticSearchIndex");
+            semanticIndex.setAccessible(true);
+            assertSame(SemanticSearchIndex.disabled(), semanticIndex.get(application));
+            application.close();
+            closed = true;
+        } finally {
+            if (!closed) {
+                application.close();
+            }
+        }
+    }
+
+    @Test
+    void compositionWithSemanticSearchReportsItEnabled() throws Exception {
+        try (NexusApplication application = NexusApplication.create(
+                new NexusPaths(temporaryDirectory.resolve("enabled-home")),
+                SemanticSearchConfiguration.enabled(new CountingSemanticProvider()))) {
+            assertTrue(application.readiness().semanticSearchEnabled());
+        }
     }
 
     private Path repository(String name) throws IOException {

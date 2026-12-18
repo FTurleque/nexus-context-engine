@@ -1,5 +1,7 @@
 package com.nexus.benchmark;
 
+import com.nexus.search.semantic.SemanticIndexWrites;
+import com.nexus.search.SearchIndexWrites;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.nexus.config.NexusPaths;
@@ -110,14 +112,14 @@ class LuceneLifecycleQualificationBenchmarkTest {
         UUID semanticScopedWriteProject = UUID.randomUUID();
         UUID semanticPersistentWriteProject = UUID.randomUUID();
 
-        lexical.rebuild(lexicalScopedSearchProject, lexicalCorpus);
-        lexical.rebuild(lexicalPersistentSearchProject, lexicalCorpus);
-        lexical.rebuild(lexicalScopedWriteProject, lexicalCorpus);
-        lexical.rebuild(lexicalPersistentWriteProject, lexicalCorpus);
-        semantic.rebuild(semanticScopedSearchProject, semanticCorpus);
-        semantic.rebuild(semanticPersistentSearchProject, semanticCorpus);
-        semantic.rebuild(semanticScopedWriteProject, semanticCorpus);
-        semantic.rebuild(semanticPersistentWriteProject, semanticCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalScopedSearchProject, lexicalCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalPersistentSearchProject, lexicalCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalScopedWriteProject, lexicalCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalPersistentWriteProject, lexicalCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticScopedSearchProject, semanticCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticPersistentSearchProject, semanticCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticScopedWriteProject, semanticCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticPersistentWriteProject, semanticCorpus);
 
         long heapBeforePersistent = stableUsedHeapBytes();
         LifecycleMeasurements lexicalSearch;
@@ -145,7 +147,7 @@ class LuceneLifecycleQualificationBenchmarkTest {
             AtomicInteger lexicalPersistentSequence = new AtomicInteger();
             lexicalWrite = measureAbba(
                     () -> {
-                        lexical.applyChanges(
+                        SearchIndexWrites.applyChanges(lexical, 
                                 lexicalScopedWriteProject,
                                 List.of(lexicalUpdate(lexicalScopedSequence.getAndIncrement())),
                                 Set.of());
@@ -164,7 +166,7 @@ class LuceneLifecycleQualificationBenchmarkTest {
             AtomicInteger semanticPersistentSequence = new AtomicInteger();
             semanticWrite = measureAbba(
                     () -> {
-                        semantic.applyChanges(
+                        SemanticIndexWrites.applyChanges(semantic, 
                                 semanticScopedWriteProject,
                                 List.of(semanticUpdate(semanticScopedSequence.getAndIncrement())),
                                 Set.of());
@@ -260,23 +262,23 @@ class LuceneLifecycleQualificationBenchmarkTest {
             List<SearchDocument> lexicalCorpus,
             List<SemanticVectorDocument> semanticCorpus) throws Exception {
         UUID lexicalProject = UUID.randomUUID();
-        lexical.rebuild(lexicalProject, lexicalCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalProject, lexicalCorpus);
         try (PersistentLexicalWriter writer =
                      new PersistentLexicalWriter(paths.projectLuceneIndex(lexicalProject), lexicalProject)) {
             writer.stage(lexicalUpdate(999_999));
             writer.rollback();
         }
-        lexical.rebuild(lexicalProject, lexicalCorpus);
+        SearchIndexWrites.rebuild(lexical, lexicalProject, lexicalCorpus);
         boolean lexicalRecovered = !lexical.search(lexicalProject, "LifecycleNeedle", SEARCH_LIMIT).isEmpty();
 
         UUID semanticProject = UUID.randomUUID();
-        semantic.rebuild(semanticProject, semanticCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticProject, semanticCorpus);
         try (PersistentSemanticWriter writer =
                      new PersistentSemanticWriter(paths.projectSemanticLuceneIndex(semanticProject))) {
             writer.stage(semanticUpdate(999_999));
             writer.rollback();
         }
-        semantic.rebuild(semanticProject, semanticCorpus);
+        SemanticIndexWrites.rebuild(semantic, semanticProject, semanticCorpus);
         boolean semanticRecovered = !semantic.search(semanticProject, vectorFor(0), SEARCH_LIMIT).isEmpty();
 
         assertTrue(lexicalRecovered, "Lexical index must rebuild after a rolled-back persistent writer");

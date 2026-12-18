@@ -1,11 +1,11 @@
-package com.nexus.index;
+package com.nexus.testsupport;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.LockSupport;
 
 /** Test support for providers that deliberately ignore interruption. */
-final class NonCooperativeTaskSupport {
+public final class NonCooperativeTaskSupport {
 
     private static final long PARK_NANOS = Duration.ofMillis(10).toNanos();
 
@@ -18,7 +18,7 @@ final class NonCooperativeTaskSupport {
      * rather than as a wall-clock duration. {@code safetyCap} only bounds a leaked daemon worker
      * when the test fails before releasing it.
      */
-    static void ignoreInterruptsUntil(CountDownLatch release, Duration safetyCap) {
+    public static void ignoreInterruptsUntil(CountDownLatch release, Duration safetyCap) {
         long stopAt = System.nanoTime() + safetyCap.toNanos();
         while (release.getCount() > 0L && System.nanoTime() < stopAt) {
             LockSupport.parkNanos(PARK_NANOS);

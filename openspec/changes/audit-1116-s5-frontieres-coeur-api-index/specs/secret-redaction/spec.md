@@ -2,19 +2,25 @@
 
 ## ADDED Requirements
 
-### Requirement: La redaction est idempotente
-Rediger, avec la politique courante, un texte déjà redigé par cette même politique SHALL rendre ce texte à l'identique, séparateurs de lignes compris.
+### Requirement: La redaction marquée est bornée et stable
+Le texte que l'indexation marque comme redigé par la politique courante SHALL égaler trois passes successives de la redaction (qui valent deux passes dès que la redaction se stabilise) et SHALL rester inchangé par une passe de plus sur la sonde versionnée, séparateurs de lignes compris, sans refus.
 
 #### Scenario: Corpus de la sonde de redaction
 - **GIVEN** chaque cas de la sonde versionnée de redaction, en LF et en CRLF
-- **WHEN** le texte redigé est redigé une seconde fois
-- **THEN** le second résultat est égal au premier, caractère pour caractère
+- **WHEN** le contenu est redigé par la redaction marquée, puis redigé une fois de plus
+- **THEN** le texte marqué égale la troisième passe de la redaction
+- **AND** le second résultat est égal au premier, caractère pour caractère
 
 #### Scenario: Contenus générés
-- **GIVEN** des contenus générés qui mêlent blocs de clé privée, jetons et affectations de secrets
-- **WHEN** chaque texte redigé est redigé une seconde fois
-- **THEN** le second résultat est égal au premier
-- **AND** aucune seconde redaction ne lève de refus de redaction
+- **GIVEN** des contenus générés, à graine fixe, qui mêlent blocs de clé privée, jetons et affectations de secrets
+- **WHEN** chaque contenu est redigé par la redaction marquée, puis redigé une fois de plus
+- **THEN** le texte marqué égale la troisième passe de la redaction et le second résultat est égal au premier
+- **AND** aucune redaction ne lève de refus de redaction
+
+#### Scenario: Forme que la politique ne rend pas idempotente
+- **GIVEN** un contenu qui ne se stabilise qu'à la troisième passe (jeton à préfixe collé devant une clé, valeur commençant par `#`, valeur entre parenthèses)
+- **WHEN** le contenu est redigé par la redaction marquée
+- **THEN** la valeur n'apparaît pas dans le texte marqué
 
 ### Requirement: Un contenu redigé par l'indexation n'est pas redigé de nouveau par les index dérivés
 Les sessions des index lexical et sémantique SHALL NOT repasser dans le redacteur un contenu que le pipeline d'indexation a marqué comme redigé par la politique courante, et SHALL rediger avant indexation tout contenu non marqué.

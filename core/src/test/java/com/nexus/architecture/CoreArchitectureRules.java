@@ -3,6 +3,7 @@ package com.nexus.architecture;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -25,6 +26,12 @@ final class CoreArchitectureRules {
     static final String RANKING_WITHOUT_SEARCH = "ranking-sans-search";
     static final String SEARCH_SEMANTIC_WITHOUT_OLLAMA = "search-semantic-sans-ollama";
     static final String GETENV_IN_COMPOSITION_ROOT = "getenv-composition-root";
+    /** Préfixe de la règle d'un package de la matrice : {@code matrice-dependances:<package>}. */
+    static final String DEPENDENCY_MATRIX_PREFIX = "matrice-dependances:";
+    static final String UNCLASSIFIED_PACKAGE = "matrice-package-non-classe";
+    static final String MISSING_FIXTURE = "matrice-fixture-manquante";
+    static final String STALE_MATRIX_ENTRY = "matrice-entree-obsolete";
+    static final String UNKNOWN_MATRIX_TARGET = "matrice-cible-inconnue";
 
     static final List<String> FRAMEWORK_PREFIXES = List.of(
             "io.quarkus.", "jakarta.", "javax.ws.", "org.springframework.", "io.modelcontextprotocol.");
@@ -160,6 +167,81 @@ final class CoreArchitectureRules {
                 name -> GETENV_PREFIXES.stream().anyMatch(prefix -> name.equals(prefix) || name.startsWith(prefix + ".")),
                 file -> file.className().equals(COMPOSITION_ROOT), edge -> false);
     }
+    /**
+     * Matrice complète des sens (ARCH-0092) : chaque classe de production ne référence, importé ou
+     * pleinement qualifié, que les packages que la matrice autorise à son package. Une violation nomme
+     * {@code matrice-dependances:<package>}, la classe et le nom référencé ; un package absent de la
+     * matrice échoue sous {@value #UNCLASSIFIED_PACKAGE}.
+     */
+    static List<String> dependencyMatrix(JavaSourceGraph graph, SortedMap<String, SortedSet<String>> matrix) {
+        List<String> violations = new ArrayList<>();
+        for (JavaSourceGraph.SourceFile file : graph.files()) {
+            SortedSet<String> allowed = matrix.get(file.packageName());
+            if (allowed == null) {
+                violations.add("[" + UNCLASSIFIED_PACKAGE + "] " + file.className()
+                        + " : le package " + file.packageName() + " ne figure pas dans la matrice");
+                continue;
+            }
+            for (String name : file.referencedNames()) {
+                String owner = owningMatrixPackage(name, matrix.keySet());
+                if (owner != null && !owner.equals(file.packageName()) && !allowed.contains(owner)) {
+                    violations.add("[" + DEPENDENCY_MATRIX_PREFIX + file.packageName() + "] "
+                            + file.className() + " -> " + name);
+                }
+            }
+        }
+        violations.sort(String::compareTo);
+        return violations;
+    }
+
+    /** Packages qui ont au moins une source de production, relevés indépendamment de la matrice. */
+    static SortedSet<String> sourcePackages(JavaSourceGraph graph) {
+        SortedSet<String> packages = new TreeSet<>();
+        graph.files().forEach(file -> packages.add(file.packageName()));
+        return packages;
+    }
+
+    /** Packages attendus (sources) sans fixture négative exécutée, nommés un par ligne. */
+    static List<String> entriesWithoutFixture(Set<String> expectedPackages, Set<String> fixtured) {
+        return expectedPackages.stream().sorted()
+                .filter(entry -> !fixtured.contains(entry))
+                .map(entry -> "[" + MISSING_FIXTURE + "] " + entry)
+                .toList();
+    }
+
+    /**
+     * Cohérence de la matrice avec les sources : aucun package de la matrice sans source, aucune cible
+     * autorisée hors de la matrice.
+     */
+    static List<String> matrixConsistency(JavaSourceGraph graph, SortedMap<String, SortedSet<String>> matrix) {
+        Set<String> sourcePackages = new TreeSet<>();
+        graph.files().forEach(file -> sourcePackages.add(file.packageName()));
+        List<String> violations = new ArrayList<>();
+        matrix.forEach((pkg, allowed) -> {
+            if (!sourcePackages.contains(pkg)) {
+                violations.add("[" + STALE_MATRIX_ENTRY + "] " + pkg + " n'a aucune source de production");
+            }
+            for (String target : allowed) {
+                if (!matrix.containsKey(target)) {
+                    violations.add("[" + UNKNOWN_MATRIX_TARGET + "] " + pkg + " -> " + target);
+                }
+            }
+        });
+        violations.sort(String::compareTo);
+        return violations;
+    }
+
+    /** Plus long package de la matrice qui préfixe {@code name} ({@code a.b.Type}, {@code a.b.*}), sinon nul. */
+    private static String owningMatrixPackage(String name, Set<String> packages) {
+        String best = null;
+        for (String pkg : packages) {
+            if ((name.equals(pkg) || name.startsWith(pkg + ".")) && (best == null || pkg.length() > best.length())) {
+                best = pkg;
+            }
+        }
+        return best;
+    }
+
     private static List<String> check(JavaSourceGraph graph, String rule, Predicate<String> forbidden,
                                       Predicate<JavaSourceGraph.SourceFile> exempt, Predicate<String> allowedEdge) {
         List<String> violations = new ArrayList<>();

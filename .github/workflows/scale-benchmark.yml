@@ -58,6 +58,7 @@ jobs:
           WATCHED_PATHS: |
             core/src/main/java/com/nexus/application/**
             core/src/main/java/com/nexus/index/**
+            core/src/main/java/com/nexus/scan/**
             core/src/main/java/com/nexus/project/**
             core/src/main/java/com/nexus/config/**
             core/src/main/java/com/nexus/persistence/sqlite/**

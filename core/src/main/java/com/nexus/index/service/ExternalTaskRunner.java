@@ -1,4 +1,4 @@
-package com.nexus.index;
+package com.nexus.index.service;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -31,7 +31,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * reste effectué par worker afin que deux timeouts concurrents du même provider ne puissent pas
  * s'écraser mutuellement. {@link #status()} expose l'occupation et le nombre de workers timeoutés.</p>
  */
-public final class ExternalTaskRunner {
+final class ExternalTaskRunner {
 
     static final int MAX_CONCURRENT_TASKS = 8;
     static final Duration MAX_TIMEOUT = Duration.ofHours(1);
@@ -43,7 +43,7 @@ public final class ExternalTaskRunner {
 
     private final Duration timeout;
 
-    public ExternalTaskRunner(Duration timeout) {
+    ExternalTaskRunner(Duration timeout) {
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         if (timeout.isZero() || timeout.isNegative() || timeout.compareTo(MAX_TIMEOUT) > 0) {
             throw new IllegalArgumentException(
@@ -51,11 +51,11 @@ public final class ExternalTaskRunner {
         }
     }
 
-    public Duration timeout() {
+    Duration timeout() {
         return timeout;
     }
 
-    public static Status status() {
+    static Status status() {
         pruneCompletedTimedOutTasks();
         int timedOutTasks = TIMED_OUT_TASKS.size();
         int activeTasks = Math.max(
@@ -64,7 +64,7 @@ public final class ExternalTaskRunner {
         return new Status(activeTasks, timedOutTasks);
     }
 
-    public <T> T run(String taskName, Callable<T> task) throws IOException {
+    <T> T run(String taskName, Callable<T> task) throws IOException {
         Objects.requireNonNull(taskName, "taskName");
         Objects.requireNonNull(task, "task");
         if (taskName.isBlank()) {
@@ -187,8 +187,8 @@ public final class ExternalTaskRunner {
     private record TimedOutTask(String taskName, Thread worker) {
     }
 
-    public record Status(int activeTasks, int timedOutTasks) {
-        public Status {
+    record Status(int activeTasks, int timedOutTasks) {
+        Status {
             if (activeTasks < 0 || activeTasks > MAX_CONCURRENT_TASKS) {
                 throw new IllegalArgumentException("activeTasks out of range: " + activeTasks);
             }

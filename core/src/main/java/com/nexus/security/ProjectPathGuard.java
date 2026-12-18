@@ -88,7 +88,7 @@ public final class ProjectPathGuard {
     }
 
     /** Indique explicitement si le chemin contient un lien symbolique sous la racine. */
-    public boolean containsSymbolicLink(Path candidate) throws IOException {
+    boolean containsSymbolicLink(Path candidate) throws IOException {
         Path contained = requireContained(candidate);
         Path current = root;
         for (Path segment : root.relativize(contained)) {

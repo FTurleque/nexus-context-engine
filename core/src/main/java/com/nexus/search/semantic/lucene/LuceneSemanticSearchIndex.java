@@ -104,110 +104,6 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
         }
     }
 
-    @Override
-    public void rebuild(UUID projectId, List<SemanticVectorDocument> documents) throws IOException {
-        rebuildInternal(projectId, null, documents);
-    }
-
-    @Override
-    public void rebuild(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        rebuildInternal(projectId, Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT), documents);
-    }
-
-    private void rebuildInternal(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(documents, DOCUMENTS_ARGUMENT);
-        Path root = paths.projectSemanticLuceneIndex(projectId);
-        Path indexPath = indexPath(projectId);
-        PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
-        try {
-            rebuildDirectory(indexPath, provenance, documents);
-            cleanupStaleRecoveryGenerations(root, indexPath);
-        } catch (CorruptIndexException | IndexFormatTooOldException | IndexFormatTooNewException | EOFException failure) {
-            // CREATE preserves healthy commit generations, but cannot read a
-            // corrupt commit. Publish recovery elsewhere without deleting files
-            // still mapped by independent readers (especially on Windows).
-            Path recovery = root.resolve(RECOVERY_GENERATION_PREFIX + UUID.randomUUID());
-            PrivateStoragePolicy.ensurePrivateDirectory(paths, recovery);
-            rebuildDirectory(recovery, provenance, documents);
-            publishRecovery(root, recovery);
-            cleanupStaleRecoveryGenerations(root, recovery);
-        }
-    }
-
-    private void rebuildDirectory(
-            Path indexPath,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents) throws IOException {
-        try (Directory directory = FSDirectory.open(indexPath)) {
-            IndexWriterConfig configuration = new IndexWriterConfig()
-                    .setOpenMode(IndexWriterConfig.OpenMode.CREATE)
-                    .setCommitOnClose(false);
-            try (IndexWriter writer = new IndexWriter(directory, configuration)) {
-                for (SemanticVectorDocument document : documents) {
-                    writer.addDocument(toLuceneDocument(document));
-                }
-                applyProvenance(writer, provenance);
-                writer.commit();
-            }
-        }
-    }
-
-    @Override
-    public void applyChanges(
-            UUID projectId,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        applyChangesInternal(projectId, null, documents, removedRelativePaths);
-    }
-
-    @Override
-    public void applyChanges(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        applyChangesInternal(
-                projectId,
-                Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT),
-                documents,
-                removedRelativePaths);
-    }
-
-    private void applyChangesInternal(
-            UUID projectId,
-            SemanticIndexProvenance provenance,
-            List<SemanticVectorDocument> documents,
-            Set<String> removedRelativePaths) throws IOException {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(documents, DOCUMENTS_ARGUMENT);
-        Objects.requireNonNull(removedRelativePaths, "removedRelativePaths");
-        Path indexPath = indexPath(projectId);
-        PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
-        try (Directory directory = FSDirectory.open(indexPath)) {
-            IndexWriterConfig configuration = new IndexWriterConfig()
-                    .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND);
-            try (IndexWriter writer = new IndexWriter(directory, configuration)) {
-                for (String removedPath : removedRelativePaths) {
-                    if (removedPath != null && !removedPath.isBlank()) {
-                        writer.deleteDocuments(new Term(PATH_FIELD, removedPath));
-                    }
-                }
-                for (SemanticVectorDocument document : documents) {
-                    writer.deleteDocuments(new Term(PATH_FIELD, document.relativePath()));
-                    writer.addDocument(toLuceneDocument(document));
-                }
-                applyProvenance(writer, provenance);
-            }
-        }
-    }
-
     /**
      * Un seul writer pour toute l'indexation (DATA-0074, design D4) : les lots sont accumulés sans
      * commit, la provenance et le contenu deviennent visibles au commit unique, et un échec annule
@@ -390,6 +286,44 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
                 throw failure;
             }
         }
+
+        private void publishRecovery(Path indexRoot, Path recoveryGeneration) throws IOException {
+            Path temporaryPointer = indexRoot.resolve("current-generation-" + UUID.randomUUID() + ".tmp");
+            PrivateStoragePolicy.ensurePrivateFile(paths, temporaryPointer);
+            try {
+                Files.writeString(temporaryPointer, recoveryGeneration.getFileName().toString(), StandardCharsets.UTF_8,
+                        StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
+                Files.move(temporaryPointer, indexRoot.resolve("current-generation"),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporaryPointer);
+            }
+        }
+
+        private void cleanupStaleRecoveryGenerations(Path indexRoot, Path activeGeneration) {
+            FileTime cutoff = FileTime.from(Instant.now().minus(RECOVERY_GENERATION_RETENTION));
+            try {
+                cleanupRecoveryGenerations(indexRoot, activeGeneration, cutoff);
+            } catch (IOException cleanupFailure) {
+                LOGGER.log(
+                        System.Logger.Level.DEBUG,
+                        "Impossible de nettoyer immédiatement les anciennes générations Lucene sémantiques",
+                        cleanupFailure);
+            }
+        }
+
+        private Document toLuceneDocument(SemanticVectorDocument semanticDocument) {
+            Objects.requireNonNull(semanticDocument, "semanticDocument");
+            float[] vector = semanticDocument.vector();
+            validateVector(vector);
+
+            Document document = new Document();
+            document.add(new StringField(PATH_FIELD, semanticDocument.relativePath(), Field.Store.YES));
+            document.add(new StringField(CATEGORY_FIELD, semanticDocument.category().name(), Field.Store.YES));
+            document.add(new StoredField(EXCERPT_FIELD, semanticDocument.excerpt()));
+            document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
+            return document;
+        }
     }
 
     @Override
@@ -463,31 +397,6 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
         return selected;
     }
 
-    private void publishRecovery(Path root, Path recovery) throws IOException {
-        Path temporaryPointer = root.resolve("current-generation-" + UUID.randomUUID() + ".tmp");
-        PrivateStoragePolicy.ensurePrivateFile(paths, temporaryPointer);
-        try {
-            Files.writeString(temporaryPointer, recovery.getFileName().toString(), StandardCharsets.UTF_8,
-                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS);
-            Files.move(temporaryPointer, root.resolve("current-generation"),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporaryPointer);
-        }
-    }
-
-    private void cleanupStaleRecoveryGenerations(Path root, Path activeGeneration) {
-        FileTime cutoff = FileTime.from(Instant.now().minus(RECOVERY_GENERATION_RETENTION));
-        try {
-            cleanupRecoveryGenerations(root, activeGeneration, cutoff);
-        } catch (IOException cleanupFailure) {
-            LOGGER.log(
-                    System.Logger.Level.DEBUG,
-                    "Impossible de nettoyer immédiatement les anciennes générations Lucene sémantiques",
-                    cleanupFailure);
-        }
-    }
-
     static void cleanupRecoveryGenerations(Path root, Path activeGeneration, FileTime cutoff) throws IOException {
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(activeGeneration, "activeGeneration");
@@ -538,22 +447,7 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
     }
 
     private static void applyProvenance(IndexWriter writer, SemanticIndexProvenance provenance) {
-        if (provenance != null) {
-            writer.setLiveCommitData(provenance.asCommitData().entrySet());
-        }
-    }
-
-    private Document toLuceneDocument(SemanticVectorDocument semanticDocument) {
-        Objects.requireNonNull(semanticDocument, "semanticDocument");
-        float[] vector = semanticDocument.vector();
-        validateVector(vector);
-
-        Document document = new Document();
-        document.add(new StringField(PATH_FIELD, semanticDocument.relativePath(), Field.Store.YES));
-        document.add(new StringField(CATEGORY_FIELD, semanticDocument.category().name(), Field.Store.YES));
-        document.add(new StoredField(EXCERPT_FIELD, semanticDocument.excerpt()));
-        document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
-        return document;
+        writer.setLiveCommitData(provenance.asCommitData().entrySet());
     }
 
     private void validateVector(float[] vector) {

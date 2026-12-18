@@ -1,5 +1,6 @@
 package com.nexus.index;
 
+import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
@@ -138,7 +139,7 @@ class ProjectIndexingServiceTest {
         assertEquals(1, luceneDocumentCount(paths, project));
 
         // Simule un document SKILL laissé dans Lucene par une ancienne version.
-        searchIndex.applyChanges(
+        SearchIndexWrites.applyChanges(searchIndex, 
                 project.id(),
                 List.of(new SearchDocument(
                         ".agents/skills/testing/SKILL.md",

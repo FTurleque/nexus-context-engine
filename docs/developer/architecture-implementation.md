@@ -266,6 +266,7 @@ canonique et Lucene reconstructible. Ce découpage ne remplace aucun ADR accept�
 | `context-source-sans-context` | `com.nexus.context.source` et ses sous-packages n'importent aucun type du package `com.nexus.context` (`context.model` reste permis) |
 | `ranking-sans-search` | `com.nexus.ranking` et `ranking.graph` n'importent aucun type du package `com.nexus.search` (`search.candidate` reste permis) |
 | `search-semantic-sans-ollama` | `com.nexus.search.semantic` n'importe rien de `com.nexus.search.semantic.ollama` |
+| `matrice-dependances:<package>` | tout package de production ne référence que les packages que la matrice de [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) lui autorise ; `matrice-package-non-classe` échoue pour un package absent de la matrice |
 | `getenv-composition-root` | aucun `System.getenv` (simple, pleinement qualifié ou importé en statique) hors de `com.nexus.application.NexusApplicationFactory` ([ARCH-0086](../architecture/adr/ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md)) |
 
 Un message d'échec a la forme `[règle] classe -> nom importé`. La baseline de cycles liste une arête `source -> cible` par ligne, triée ; elle est vide : une arête de cycle nouvelle échoue, et une entrée qui ne forme plus de cycle échoue aussi. Lancement ciblé :
@@ -350,7 +351,9 @@ flowchart TD
     app["application"]
     idxsvc["index.service"]
     idx["index"]
+    lock["index.lock"]
     scan["index.scan"]
+    rules["scan.rules"]
     srch["search"]
     cand["search.candidate"]
     rank["ranking"]
@@ -363,10 +366,14 @@ flowchart TD
     app --> idxsvc
     app --> oll
     app --> sem
+    app --> lock
     idxsvc --> idx
+    idxsvc --> lock
     idxsvc --> scan
     idxsvc --> srch
+    lock --> idx
     scan --> idx
+    scan --> rules
     sem --> idx
     sem --> srch
     srch --> idx
@@ -381,6 +388,7 @@ flowchart TD
     ctx --> ctxs
     ctxs --> ctxm
     ctxs --> cand
+    ctxs --> rules
 ```
 
 Une flèche va du package dépendant vers le package dont il dépend. `index.service` est le seul package d'orchestration de l'indexation ; `index`, `search.candidate` et `context.model` ne dépendent d'aucun package orchestrateur. La vue ne montre que les arêtes que l'ADR nomme ; le graphe complet est vérifié par `cycles-baseline`. Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`.
@@ -403,21 +411,44 @@ flowchart TD
 
 Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doublon échoue par un test distinct (`cycleBaselineIsSorted`). Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`, `core-package-boundaries › Le test d'architecture fait partie de la suite par défaut`.
 
+### Matrice complète des dépendances (`audit-1116-s5-frontieres-coeur-api-index`)
+
+Le changement `audit-1116-s5-frontieres-coeur-api-index` ajoute à `core-package-boundaries` huit exigences (spec en attente de fusion dans `openspec/specs/`) ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (Proposed, complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
+
+Les tests sont `CoreArchitectureTest` (matrice, égalité avec le tableau de l'ADR, fixture négative par entrée et contrôle de complétude, adaptateurs référencés par la seule composition, points d'entrée), `ExclusionPolicyConsistencyTest`, `DisabledSemanticSearchIndexTest` et `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` ; `ExternalTaskRunner` est package-privé dans `index.service`, et `ProjectIndexLockManagerTest` et `IndexingCapacityGateTest` ont suivi leur type.
+
+Vue organigramme (non UML) — quelles familles de packages le test autorise-t-il à se référencer (cible) ?
+
+```mermaid
+flowchart TD
+    cli["cli (point d'entrée)"] --> app["application (composition)"]
+    app --> adapters["adaptateurs techniques : persistence.sqlite, search.lucene, search.semantic.lucene, search.semantic.ollama, index.jdt, index.scip, index.minos"]
+    app --> metier["métier : index.service, search, context, exposure, ranking"]
+    metier --> modeles["modèles et ports : index, index.lock, index.scan, search.candidate, context.model, search.semantic"]
+    metier --> rules["scan.rules (politique d'exclusion)"]
+    modeles --> socle["socle : config, paths, project, token, security, persistence"]
+    rules --> socle
+    adapters --> modeles
+    adapters -.->|arête nommée| lucene["search.semantic.lucene → search.lucene"]
+```
+
+Aucune flèche ne remonte : ni `application` ni `cli` ne sont référencés par un autre package, et seules quatre arêtes nommées (`context ─► index`, `index.jdt ─► index.scan`, `index.minos ─► index.scan`, `search.semantic.lucene ─► search.lucene`) sortent du schéma en couches (décidées dans ARCH-0092, sans déplacement de type).
+
 ### Écarts et limites
 
 - [Écart] Le scénario « Nouveau cycle » demande que le test « nomme les packages du cycle ». Le message nomme l'arête (`com.nexus.b -> com.nexus.a`), pas le cycle complet (`CoreArchitectureTest#newCycleEdgeFailsTheBaselineAndNamesThePackages`).
-- [Écart] Le scénario « Contrôle des imports » (aucun `import com.nexus.context` dans `security`) n'a aucune règle ni test : le relevé a été fait à la main au HEAD. La première moitié de l'exigence (politique d'exposition hors de `security`) n'a pas non plus de garde automatisée. `test non écrit`.
+- [Écart] Le scénario « Contrôle des imports » (aucun `import com.nexus.context` dans `security`) est désormais couvert par la matrice complète : `security` ne peut référencer que `config` et `paths` (`CoreArchitectureTest#productionCodeRespectsTheDependencyMatrix`). La première moitié de l'exigence (politique d'exposition hors de `security`) n'a pas de garde dédiée.
 - [Écart] Le scénario « Build standard » (le test s'exécute et passe par `./mvnw -B -ntp -pl core test`) n'est pas démontré par un test : c'est le comportement de la suite par défaut, prouvé par le run CI du reactor (`NEXUS CI`, job « Linux reactor Maven build », `./mvnw -B clean install`, `.github/workflows/ci.yml:105-108`). Rien n'a été exécuté pour cette documentation.
 - [Écart] Le design du sprint 7 range `ResultLimitPolicy` et `SearchDocument` dans un même package feuille. Impossible : `SearchDocument` dépend de `CodeSymbol` et `FileCategory` (`index`), que `index` ne peut pas importer en retour. `SearchDocument` est donc dans `index` et `ResultLimitPolicy` dans `config`.
 - [Écart] Le design du sprint 7 laissait le package du port sémantique « à fixer » ; le port `SemanticIndexing` est dans `index`, avec `SearchDocument` qu'il manipule.
 - [Écart] La baseline n'a pas été supprimée : le fichier reste, vide, et la règle `cycles-baseline` l'applique ; la spec du changement dit « sans baseline de cycles tolérés ». Ajouter une ligne contredit [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) et se voit dans le diff.
 - Limite : l'extraction des noms qualifiés est textuelle. Elle retient tout jeton qui commence par un préfixe surveillé et le rattache au plus long package connu ; elle ne résout pas les types ni les membres.
 - Limite : la baseline est une égalité d'ensembles, pas un plafond. Ajouter une arête dans une composante qui contient déjà ses deux extrémités échoue aussi.
-- Limite : les règles de sens couvrent quatre sens ; les autres dépendances hors cycles (par exemple `exposure` vers `context`) ne sont pas contrôlées.
+- Limite : la matrice contrôle les packages (une arête autorisée vaut pour tous les types du package), pas les types ; quatre arêtes sont autorisées nommément, `context ─► index`, `index.jdt ─► index.scan`, `index.minos ─► index.scan` et `search.semantic.lucene ─► search.lucene` (voir ARCH-0092 ; `CoreDependencyMatrix.NAMED_EDGES`). `CoreDependencyMatrix` et le tableau de l'ADR doivent rester égaux (test dédié) ; un nouveau package se range dans la matrice avant d'être référencé.
 
 ### Propositions et questions ouvertes
 
-- [Question] Faut-il une règle automatisée pour la dernière exigence (`security` sans `context`, politique d'exposition hors de `security`) ?
+- [Question] Faut-il une garde dédiée pour la politique d'exposition hors de `security` ? (`security` sans `context` est couvert par la matrice.)
 - [Question] Faut-il supprimer le fichier de baseline et la règle `cycles-baseline` au profit d'une règle d'acyclicité sans baseline, comme l'énonce la spec du sprint 7 ?
 
 ## OpenSpec user-facing-error-language

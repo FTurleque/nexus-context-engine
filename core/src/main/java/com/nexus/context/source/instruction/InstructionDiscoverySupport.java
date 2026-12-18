@@ -4,7 +4,7 @@ import com.nexus.paths.RepositoryPath;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimits;
-import com.nexus.index.scan.ProjectIgnoreMatcher;
+import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.security.ProjectPathGuard;
 
