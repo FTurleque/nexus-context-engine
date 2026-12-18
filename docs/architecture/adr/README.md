@@ -77,10 +77,10 @@ Oui si la décision est **durable et structurante** et tranche entre des options
 | [DATA-0088](DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | 2026-11-09 | Proposed |
 | [GEN-0089](GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | 2026-11-12 | Accepted |
 | [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | 2026-11-12 | Accepted |
-| [BE-0091](BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) | Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps | 2026-12-17 | Proposed |
-| [ARCH-0092](ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) | Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée | 2026-12-17 | Proposed |
-| [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | 2026-12-17 | Proposed |
-| [SEC-0094](SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | 2026-12-18 | Proposed |
+| [BE-0091](BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) | Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps | 2026-12-17 | Accepted |
+| [ARCH-0092](ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) | Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée | 2026-12-17 | Accepted |
+| [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | 2026-12-17 | Accepted |
+| [SEC-0094](SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | 2026-12-18 | Accepted |
 
 ## Archive
 
