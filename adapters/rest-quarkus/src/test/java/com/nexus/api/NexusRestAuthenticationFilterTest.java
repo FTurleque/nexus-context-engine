@@ -6,7 +6,6 @@ import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,10 +58,9 @@ class NexusRestAuthenticationFilterTest {
                 Response response = aborted.get();
                 assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), response.getStatus());
                 assertEquals(MediaType.APPLICATION_JSON_TYPE, response.getMediaType());
-                @SuppressWarnings("unchecked")
-                Map<String, String> body = (Map<String, String>) response.getEntity();
-                assertEquals("UNAUTHORIZED", body.get("error"));
-                assertEquals("Bearer token NEXUS manquant ou invalide", body.get("message"));
+                ApiModels.ErrorResponse body = (ApiModels.ErrorResponse) response.getEntity();
+                assertEquals("UNAUTHORIZED", body.error());
+                assertEquals("Bearer token NEXUS manquant ou invalide", body.message());
             }
         } finally {
             restoreProperty(previous);

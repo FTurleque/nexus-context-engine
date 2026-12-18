@@ -10,7 +10,6 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 
 import java.io.IOException;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -39,9 +38,9 @@ public class NexusRestAuthenticationFilter implements ContainerRequestFilter {
 
         requestContext.abortWith(Response.status(Response.Status.UNAUTHORIZED)
                 .type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(Map.of(
-                        "error", "UNAUTHORIZED",
-                        "message", "Bearer token NEXUS manquant ou invalide"))
+                .entity(new ApiModels.ErrorResponse(
+                        "UNAUTHORIZED",
+                        "Bearer token NEXUS manquant ou invalide"))
                 .build());
     }
 }

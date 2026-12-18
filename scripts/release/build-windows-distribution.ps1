@@ -198,7 +198,10 @@ function New-PortableZip {
     }
 }
 
-$modules = @('java.se', 'jdk.crypto.ec', 'jdk.unsupported')
+# The REST adapter is a Quarkus fast-jar that jdeps does not resolve through quarkus-run.jar: its
+# runtime modules are listed here and proven by the REST smoke below. jdk.zipfs serves the jar:
+# file system Quarkus opens at boot, jdk.management serves the GC metrics.
+$modules = @('java.se', 'jdk.crypto.ec', 'jdk.management', 'jdk.unsupported', 'jdk.zipfs')
 foreach ($artifact in @($cliJar, $mcpJar, $assistantJar)) { $modules += Get-JdepsModules $artifact }
 $modules = @($modules | Sort-Object -Unique)
 $moduleList = $modules -join ','
@@ -386,11 +389,95 @@ finally {
 }
 
 $runtimeModules = @(& (Join-Path $distribution 'app\runtime\bin\java.exe') '--list-modules' 2>&1 | ForEach-Object { $_.ToString().Trim() })
-foreach ($requiredModule in @('java.base', 'java.sql', 'java.net.http', 'jdk.unsupported')) {
+foreach ($requiredModule in @('java.base', 'java.sql', 'java.net.http', 'jdk.management', 'jdk.unsupported', 'jdk.zipfs')) {
     if (-not ($runtimeModules | Where-Object { $_ -match "^$([regex]::Escape($requiredModule))@" })) {
         throw "Packaged runtime is missing required module $requiredModule"
     }
 }
+
+# The REST adapter must boot on the jlinked runtime that ships with the distribution, not on the
+# build JDK: a missing module only shows at Quarkus startup. Same command line as nexus-rest.cmd,
+# on two free loopback ports, with an isolated NEXUS_HOME.
+function Get-FreeLoopbackPort {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        return ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+    }
+    finally { $listener.Stop() }
+}
+
+function Invoke-NexusRestRuntimeSmoke([string]$DistributionRoot, [string]$WorkRoot) {
+    $restPort = Get-FreeLoopbackPort
+    $managementPort = Get-FreeLoopbackPort
+    while ($managementPort -eq $restPort) { $managementPort = Get-FreeLoopbackPort }
+    $restHome = Join-Path $WorkRoot 'home'
+    $stdout = Join-Path $WorkRoot 'rest.out.log'
+    $stderr = Join-Path $WorkRoot 'rest.err.log'
+    Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $restHome | Out-Null
+
+    $saved = @{}
+    foreach ($name in @('NEXUS_HOME', 'NEXUS_REST_TRUST_LOCAL', 'NEXUS_REST_API_TOKEN')) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    $process = $null
+    try {
+        $env:NEXUS_HOME = $restHome
+        $env:NEXUS_REST_TRUST_LOCAL = 'true'
+        Remove-Item Env:NEXUS_REST_API_TOKEN -ErrorAction SilentlyContinue
+        $arguments = @(
+            '--enable-native-access=ALL-UNNAMED',
+            '-Dquarkus.http.host=127.0.0.1',
+            "-Dquarkus.http.port=$restPort",
+            "-Dquarkus.management.port=$managementPort",
+            '-jar', (Join-Path $DistributionRoot 'rest\quarkus-run.jar')
+        )
+        $process = Start-Process -FilePath (Join-Path $DistributionRoot 'app\runtime\bin\java.exe') `
+            -ArgumentList $arguments -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+
+        $live = "http://127.0.0.1:$managementPort/q/health/live"
+        $ready = $false
+        for ($attempt = 0; $attempt -lt 120 -and -not $ready; $attempt++) {
+            if ($process.HasExited) { break }
+            try {
+                $ready = (Invoke-WebRequest -Uri $live -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200
+            }
+            catch { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not $ready) {
+            $log = (Get-Content -LiteralPath $stdout, $stderr -Tail 40 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+            $state = if ($process.HasExited) { $process.ExitCode } else { 'running' }
+            throw "Packaged REST adapter did not become live on the jlinked runtime (exit: $state).$([Environment]::NewLine)$log"
+        }
+
+        $projects = Invoke-WebRequest -Uri "http://127.0.0.1:$restPort/api/v1/projects" -UseBasicParsing -TimeoutSec 10
+        if ($projects.StatusCode -ne 200) { throw "Packaged REST adapter answered $($projects.StatusCode) on /api/v1/projects." }
+
+        $metricsResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$managementPort/q/metrics" -UseBasicParsing -TimeoutSec 10
+        # The OpenMetrics content type makes Content a byte array: read the raw stream as text.
+        $metrics = [IO.StreamReader]::new($metricsResponse.RawContentStream, [Text.Encoding]::UTF8).ReadToEnd()
+        if ($metrics -notmatch '(?m)^jvm_gc_') {
+            throw 'Packaged REST adapter exposes no jvm_gc_* metric: the jlinked runtime lacks jdk.management.'
+        }
+
+        $log = (Get-Content -LiteralPath $stdout, $stderr -Raw -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+        foreach ($forbidden in @('jar scheme', 'ProviderNotFoundException')) {
+            if ($log.Contains($forbidden)) { throw "Packaged REST adapter logged '$forbidden' on the jlinked runtime." }
+        }
+    }
+    finally {
+        if ($process -and -not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            [void]$process.WaitForExit(5000)
+        }
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+        Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Invoke-NexusRestRuntimeSmoke -DistributionRoot $distribution -WorkRoot (Join-Path $OutputRoot '.distribution-rest-smoke')
 
 New-PortableZip -SourceDirectory $distribution -DestinationPath $zip -RootEntryName $distributionName
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

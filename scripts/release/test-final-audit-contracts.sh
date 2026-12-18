@@ -554,4 +554,22 @@ latest_mark_line="$(grep -nF -- 'gh release edit "$TAG" --latest >' "$publish_sc
   || fail 'publish-github-release-assets.sh must mark latest only after the immutable read'
 # --- Fin Sprint 15 : release-latest-apres-immuable ---
 
+# --- Runtime jlinké et REST Windows ---
+# The jlinked runtime must carry the modules the Quarkus fast-jar needs (jdeps never reads it), and
+# the distribution build must boot rest/quarkus-run.jar on that runtime before the ZIP is produced.
+dist_script=scripts/release/build-windows-distribution.ps1
+grep -Fq -- "\$modules = @('java.se', 'jdk.crypto.ec', 'jdk.management', 'jdk.unsupported', 'jdk.zipfs')" "$dist_script" \
+  || fail "$dist_script must root jdk.management and jdk.zipfs in the jlinked runtime"
+smoke_line="$(grep -nF -- 'Invoke-NexusRestRuntimeSmoke -DistributionRoot' "$dist_script" | head -n 1 | cut -d: -f1)"
+zip_line="$(grep -nF -- 'New-PortableZip -SourceDirectory' "$dist_script" | head -n 1 | cut -d: -f1)"
+[[ -n "$smoke_line" && -n "$zip_line" ]] \
+  || fail "$dist_script must run the REST runtime smoke and build the portable ZIP"
+(( smoke_line < zip_line )) \
+  || fail "$dist_script must boot the REST adapter on the jlinked runtime before building the ZIP"
+for needle in '/q/health/live' '/api/v1/projects' 'jvm_gc_'; do
+  grep -Fq -- "$needle" "$dist_script" \
+    || fail "$dist_script REST runtime smoke must check $needle"
+done
+# --- Fin Runtime jlinké et REST Windows ---
+
 echo 'final-audit-contracts=PASS'
