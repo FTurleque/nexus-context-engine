@@ -3,6 +3,7 @@ package com.nexus.search.semantic.ollama;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.search.semantic.EmbeddingProvider;
+import com.nexus.search.semantic.EmbeddingProviderTimeoutException;
 import com.nexus.search.semantic.EmbeddingProviderUnavailableException;
 
 import java.io.IOException;
@@ -30,7 +31,7 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     public static final URI DEFAULT_BASE_URI = URI.create("http://localhost:11434");
     public static final String DEFAULT_MODEL = "qwen3-embedding:0.6b";
     public static final int DEFAULT_DIMENSIONS = 1024;
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(60);
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(120);
     /**
      * 32 entrées × 1024 dimensions représentent au plus 32 768 floats par lot.
      * Un plafond de 1 MiB laisse plus de deux fois l'espace nécessaire à leur
@@ -171,6 +172,11 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
         return "ollama/" + model;
     }
 
+    /** Délai maximal d'un appel au serveur Ollama. */
+    public Duration timeout() {
+        return timeout;
+    }
+
     @Override
     public int dimensions() {
         return dimensions;
@@ -306,8 +312,8 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
         return List.copyOf(vectors);
     }
 
-    private static EmbeddingProviderUnavailableException timeoutFailure(Throwable cause, Duration callTimeout) {
-        return new EmbeddingProviderUnavailableException(
+    private static EmbeddingProviderTimeoutException timeoutFailure(Throwable cause, Duration callTimeout) {
+        return new EmbeddingProviderTimeoutException(
                 "Ollama /api/embed indisponible : délai dépassé après " + callTimeout.toMillis() + " ms", cause);
     }
 

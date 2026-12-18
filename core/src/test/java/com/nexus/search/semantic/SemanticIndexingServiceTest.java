@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -257,6 +258,316 @@ class SemanticIndexingServiceTest {
         assertFalse(index.rebuilt.getFirst().excerpt().contains("short-secret"));
         assertTrue(index.rebuilt.getFirst().excerpt().contains("visible"));
     }
+
+    // --- AUD-PRF-02 : reprise bornée d'une indisponibilité transitoire --------------------------------
+
+    @Test
+    void retriesAnUnavailableProviderWithGrowingDelaysThenIndexesTheSameBatch() throws Exception {
+        var index = new CapturingSemanticIndex(3);
+        var provider = new ScriptedProvider(
+                new EmbeddingProviderUnavailableException("HTTP 503"),
+                new EmbeddingProviderUnavailableException("HTTP 503"),
+                null);
+        var pauses = new ArrayList<java.time.Duration>();
+        var service = retryingService(provider, index, pauses::add);
+
+        rebuild(service, UUID.randomUUID(), List.of(document("fixture.md", "contenu stable")));
+
+        assertEquals(3, provider.calls.size());
+        assertEquals(provider.calls.getFirst(), provider.calls.get(2), "le même lot est renvoyé à l'identique");
+        assertEquals(List.of(java.time.Duration.ofSeconds(2), java.time.Duration.ofSeconds(4)), pauses);
+        assertEquals(1, index.rebuilt.size());
+    }
+
+    @Test
+    void persistentUnavailabilityStopsAtTheMaximumAttemptsAndKeepsEveryCause() {
+        var index = new CapturingSemanticIndex(3);
+        var provider = new ScriptedProvider(
+                new EmbeddingProviderUnavailableException("premier échec"),
+                new EmbeddingProviderUnavailableException("deuxième échec"),
+                new EmbeddingProviderUnavailableException("dernier échec"),
+                null);
+        var pauses = new ArrayList<java.time.Duration>();
+        var service = retryingService(provider, index, pauses::add);
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        assertEquals("dernier échec", failure.getMessage());
+        assertEquals(List.of("premier échec", "deuxième échec"),
+                java.util.Arrays.stream(failure.getSuppressed()).map(Throwable::getMessage).toList());
+        assertEquals(3, provider.calls.size(), "exactement le nombre maximal d'appels, le quatrième résultat n'est jamais lu");
+        assertEquals(2, pauses.size());
+        assertTrue(index.rebuilt.isEmpty());
+    }
+
+    @Test
+    void theSameExceptionInstanceRethrownOnEveryCallIsNotSuppressedIntoItself() {
+        var shared = new EmbeddingProviderUnavailableException("même instance");
+        var provider = new ScriptedProvider(shared, shared, shared, null);
+        var service = retryingService(provider, new CapturingSemanticIndex(3), ignored -> { });
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        org.junit.jupiter.api.Assertions.assertSame(shared, failure);
+        assertEquals(3, provider.calls.size());
+        assertEquals(0, failure.getSuppressed().length);
+    }
+
+    @Test
+    void aTimeoutIsNeverRetriedButStillDegradesAsAnUnavailableProvider() {
+        var timeout = new EmbeddingProviderTimeoutException("délai dépassé", null);
+        var provider = new ScriptedProvider(timeout, null);
+        var pauses = new ArrayList<java.time.Duration>();
+        var service = retryingService(provider, new CapturingSemanticIndex(3), pauses::add);
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(EmbeddingProviderUnavailableException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        org.junit.jupiter.api.Assertions.assertSame(timeout, failure);
+        assertEquals(1, provider.calls.size());
+        assertTrue(pauses.isEmpty());
+    }
+
+    @Test
+    void aContractErrorIsNeverRetried() {
+        var provider = new ScriptedProvider(new java.io.IOException("HTTP 400 : requête refusée"), null);
+        var pauses = new ArrayList<java.time.Duration>();
+        var service = retryingService(provider, new CapturingSemanticIndex(3), pauses::add);
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        assertEquals("HTTP 400 : requête refusée", failure.getMessage());
+        assertEquals(1, provider.calls.size());
+        assertTrue(pauses.isEmpty());
+    }
+
+    @Test
+    void aRuntimeFailureIsNeverRetried() {
+        var provider = new ScriptedProvider(new IllegalStateException("bug du modèle"), null);
+        var service = retryingService(provider, new CapturingSemanticIndex(3), delay -> { });
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+        assertEquals(1, provider.calls.size());
+    }
+
+    @Test
+    void anInterruptionDuringTheWaitStopsWithoutAnotherCallAndKeepsTheInterruptFlag() {
+        var provider = new ScriptedProvider(new EmbeddingProviderUnavailableException("HTTP 503"), null);
+        var service = retryingService(provider, new CapturingSemanticIndex(3), delay -> {
+            throw new InterruptedException("interruption injectée");
+        });
+
+        try {
+            var failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
+                    () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+            assertEquals(1, provider.calls.size(), "aucun nouvel appel après l'interruption");
+            assertTrue(Thread.currentThread().isInterrupted(), "le fil reste marqué interrompu");
+            assertTrue(failure.getCause() instanceof InterruptedException);
+            assertEquals("HTTP 503", failure.getSuppressed()[0].getMessage());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void anAlreadyInterruptedThreadDoesNotCallTheProviderAgainWithTheDefaultPause() {
+        var provider = new ScriptedProvider(new EmbeddingProviderUnavailableException("HTTP 503"), null);
+        var service = new SemanticIndexingService(provider, new CapturingSemanticIndex(3));
+
+        Thread.currentThread().interrupt();
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.InterruptedIOException.class,
+                    () -> rebuild(service, PROJECT_ID, SINGLE_DOCUMENT));
+
+            assertEquals(1, provider.calls.size());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    private static SemanticIndexingService retryingService(
+            EmbeddingProvider provider, SemanticSearchIndex index, EmbeddingRetryPolicy.Pause pause) {
+        return new SemanticIndexingService(provider, index, SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS,
+                SemanticIndexingService.DEFAULT_BATCH_SIZE, EmbeddingRetryPolicy.DEFAULT, pause);
+    }
+
+    /** Fournisseur dont chaque appel de lot suit le scénario : une exception à lever, ou {@code null} pour réussir. */
+    private static final class ScriptedProvider implements EmbeddingProvider {
+        private final java.util.ArrayDeque<Exception> script = new java.util.ArrayDeque<>();
+        private final List<List<String>> calls = new ArrayList<>();
+
+        private ScriptedProvider(Exception... outcomes) {
+            for (Exception outcome : outcomes) {
+                script.add(outcome == null ? new SuccessMarker() : outcome);
+            }
+        }
+
+        @Override
+        public String modelId() {
+            return "local/scripted";
+        }
+
+        @Override
+        public int dimensions() {
+            return 3;
+        }
+
+        @Override
+        public float[] embed(String text) {
+            return new float[] {1, 0, 0};
+        }
+
+        @Override
+        public List<float[]> embedAll(List<String> texts) throws java.io.IOException {
+            calls.add(List.copyOf(texts));
+            Exception outcome = script.isEmpty() ? new SuccessMarker() : script.poll();
+            if (outcome instanceof java.io.IOException failure) {
+                throw failure;
+            }
+            if (outcome instanceof RuntimeException failure) {
+                throw failure;
+            }
+            return texts.stream().map(this::embed).toList();
+        }
+    }
+
+    private static final class SuccessMarker extends Exception {
+        private static final long serialVersionUID = 1L;
+    }
+
+    // --- AUD-PRF-05 : extrait borné ------------------------------------------------------------------
+
+    private static final Pattern REFERENCE_WHITESPACE = Pattern.compile("\\s+");
+
+    /** Normalisation du contenu entier d'avant AUD-PRF-05 : la sortie à reproduire exactement. */
+    private static String referenceExcerpt(String path, String content) {
+        String normalized = REFERENCE_WHITESPACE.matcher(content).replaceAll(" ").trim();
+        if (normalized.isEmpty()) {
+            return path;
+        }
+        int end = Math.min(SemanticIndexingService.DEFAULT_EXCERPT_CHARS, normalized.length());
+        if (end > 0 && end < normalized.length()
+                && Character.isHighSurrogate(normalized.charAt(end - 1))
+                && Character.isLowSurrogate(normalized.charAt(end))) {
+            end--;
+        }
+        return normalized.substring(0, end);
+    }
+
+    private static void assertSameExcerpt(String content) {
+        assertEquals(referenceExcerpt("doc/path.md", content), SemanticIndexingService.excerpt("doc/path.md", content),
+                () -> "contenu : " + content.chars().limit(40).boxed().toList() + " (" + content.length() + " chars)");
+    }
+
+    @Test
+    void excerptEqualsTheFullNormalizationOnWhitespaceAndControlCharacterCases() {
+        List<String> contents = List.of(
+                "", " ", "\t\r\n \u000B\f", "\u0001\u0002", "\u0001 \u0001\u0002 ",
+                "abc", "  \t\r\n  abc def\r\n\r\n", "\u0001\u0002  abc \u0001 \u0001 def\u0001 \u0002",
+                "a \u0001 b", "a\u0001\u0001  \u0001b", "x\u000By\fz\u2003w", "\u2003abc\u2003", "abc\u0000");
+        for (String content : contents) {
+            assertSameExcerpt(content);
+        }
+    }
+
+    @Test
+    void excerptEqualsTheFullNormalizationAroundTheBoundAndASurrogatePair() {
+        int bound = SemanticIndexingService.DEFAULT_EXCERPT_CHARS;
+        List<String> heads = List.of("", "  \t\n", "\u0001\u0001 ");
+        List<String> tails = List.of(
+                "", " ", "   \n", "\u0001", " \u0001 ", " b", "\u0001b", "\n\n\n b ", "b  ", "\uD83D\uDE00x",
+                "\uD83D\uDE00", " \uD83D\uDE00", "\u0001\u0001 \u0001");
+        for (String head : heads) {
+            for (int visible = bound - 4; visible <= bound + 3; visible++) {
+                for (String tail : tails) {
+                    assertSameExcerpt(head + "a".repeat(visible) + tail);
+                    // Paire de substitution à cheval sur la 320e position.
+                    assertSameExcerpt(head + "a".repeat(visible) + "\uD83D\uDE00" + tail);
+                    // Suite de blancs à cheval sur la 320e position, puis du texte.
+                    assertSameExcerpt(head + "a".repeat(visible) + " \t \n" + tail + "z");
+                }
+            }
+        }
+        // Blancs répétés dans le préfixe : chaque suite compte pour une espace.
+        assertSameExcerpt(("ab \n\t  ").repeat(200));
+        assertSameExcerpt(("ab\u0001 \u0001").repeat(200));
+    }
+
+    @Test
+    void blankExcerptFallsBackToTheRelativePath() {
+        assertEquals("doc/path.md", SemanticIndexingService.excerpt("doc/path.md", "  \t\r\n\f  "));
+        assertEquals("doc/path.md", SemanticIndexingService.excerpt("doc/path.md", ""));
+        assertEquals("doc/path.md", SemanticIndexingService.excerpt("doc/path.md", "\u0001 \u0002"));
+    }
+
+    @Test
+    void excerptOfAnEightMebibyteContentStopsReadingAfterTheFirstThousandCharacters() {
+        int size = 8 * 1024 * 1024;
+        StringBuilder content = new StringBuilder(size);
+        while (content.length() < size) {
+            content.append("mot  \tsuivant\n");
+        }
+        content.setLength(size);
+        String text = content.toString();
+        AccessCountingSequence instrumented = new AccessCountingSequence(text);
+
+        String excerpt = SemanticIndexingService.excerpt("big.md", instrumented);
+
+        assertEquals(referenceExcerpt("big.md", text), excerpt);
+        assertEquals(SemanticIndexingService.DEFAULT_EXCERPT_CHARS, excerpt.length());
+        assertTrue(instrumented.highestIndexRead < 1_000,
+                "lecture arrêtée avant 1 000 caractères, dernier index lu : " + instrumented.highestIndexRead);
+    }
+
+    @Test
+    void excerptOfALongTrailingBlankRunReadsToTheEndButKeepsTheSameResult() {
+        String content = "début" + " ".repeat(200_000);
+        AccessCountingSequence instrumented = new AccessCountingSequence(content);
+
+        assertEquals("début", SemanticIndexingService.excerpt("x.md", instrumented));
+        assertEquals(content.length() - 1, instrumented.highestIndexRead);
+    }
+
+    /** Séquence qui retient le plus grand index lu ; le contenu reste celui de la chaîne fournie. */
+    private static final class AccessCountingSequence implements CharSequence {
+        private final String content;
+        private int highestIndexRead = -1;
+
+        private AccessCountingSequence(String content) {
+            this.content = content;
+        }
+
+        @Override
+        public int length() {
+            return content.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            highestIndexRead = Math.max(highestIndexRead, index);
+            return content.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            throw new UnsupportedOperationException("L'extrait ne copie pas le contenu");
+        }
+
+        @Override
+        public String toString() {
+            throw new UnsupportedOperationException("L'extrait ne copie pas le contenu");
+        }
+    }
+
+    private static final UUID PROJECT_ID = UUID.randomUUID();
+    private static final List<SearchDocument> SINGLE_DOCUMENT = List.of(document("fixture.md", "contenu"));
 
     @Test
     void exposesNoPublicWriteMethodAbsentFromItsPort() {

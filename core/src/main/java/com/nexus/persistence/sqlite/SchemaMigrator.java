@@ -40,7 +40,8 @@ final class SchemaMigrator {
             new Migration(20, "db/migration/V020__invalidate_composite_name_indexes.sql"),
             new Migration(21, "db/migration/V021__invalidate_private_key_marker_indexes.sql"),
             new Migration(22, "db/migration/V022__invalidate_end_begin_same_line_indexes.sql"),
-            new Migration(23, "db/migration/V023__invalidate_assignment_form_indexes.sql"));
+            new Migration(23, "db/migration/V023__invalidate_assignment_form_indexes.sql"),
+            new Migration(24, "db/migration/V024__index_symbols_by_lower_name.sql"));
 
     private SchemaMigrator() {
     }

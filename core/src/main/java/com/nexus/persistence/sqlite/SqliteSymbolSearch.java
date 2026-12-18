@@ -32,6 +32,12 @@ import static com.nexus.persistence.sqlite.SqliteIndexRows.*;
  * AUD-PRF-29). Les termes d'une requête sont interrogés en lot : le nombre de requêtes
  * SQL ne dépend pas du nombre de termes, chaque terme étant borné par son propre {@code LIMIT} dans une
  * requête composée.</p>
+ *
+ * <p>Une requête de moins de trois points de code ne cherche que l'égalité puis le préfixe du nom en
+ * minuscules (AUD-PRF-01, V024) : par intervalle de {@code idx_symbols_lower_name} (projet qui tient au
+ * moins la moitié des fichiers) ou de {@code idx_symbols_file_lower_name} (projet minoritaire), ou, quand
+ * les candidats dépassent {@link SqliteIndexSql#FUZZY_SMALL_CANDIDATE_THRESHOLD}, par le parcours ordonné de
+ * {@code idx_symbols_qualified_name} qui s'arrête à la limite. Aucune sous-chaîne n'est cherchée.</p>
  */
 final class SqliteSymbolSearch {
     /** Marge sur les 8 termes de SymbolSearchStrategy plus la requête entière. */
@@ -96,13 +102,13 @@ final class SqliteSymbolSearch {
             LinkedHashSet<String> normalizedQueries,
             int limit) throws SQLException {
         List<String> trigramQueries = normalizedQueries.stream().filter(SqliteIndexSql::usesTrigramIndex).toList();
-        List<String> likeQueries = normalizedQueries.stream().filter(query -> !usesTrigramIndex(query)).toList();
+        List<String> shortQueries = normalizedQueries.stream().filter(query -> !usesTrigramIndex(query)).toList();
         Map<String, List<IndexedSymbol>> trigramRows = trigramQueries.isEmpty()
                 ? Map.of() : searchSymbolsWithTrigram(connection, projectId, trigramQueries, limit);
         Map<String, List<IndexedSymbol>> fuzzyRows = trigramQueries.isEmpty()
                 ? Map.of() : searchFuzzySymbols(connection, projectId, trigramQueries, limit);
-        Map<String, List<IndexedSymbol>> likeRows = likeQueries.isEmpty()
-                ? Map.of() : searchSymbolsWithLike(connection, projectId, likeQueries, limit);
+        Map<String, List<IndexedSymbol>> shortRows = shortQueries.isEmpty()
+                ? Map.of() : searchSymbolsByNamePrefix(connection, projectId, shortQueries, limit);
         List<IndexedSymbol> result = new ArrayList<>();
         for (String normalized : normalizedQueries) {
             if (usesTrigramIndex(normalized)) {
@@ -112,7 +118,8 @@ final class SqliteSymbolSearch {
                         fuzzyRows.getOrDefault(normalized, List.of()),
                         limit));
             } else {
-                result.addAll(likeRows.getOrDefault(normalized, List.of()));
+                result.addAll(mergeSymbolCandidates(
+                        normalized, shortRows.getOrDefault(normalized, List.of()), List.of(), limit));
             }
         }
         return List.copyOf(result);
@@ -219,32 +226,60 @@ final class SqliteSymbolSearch {
                    (SELECT COUNT(*) FROM indexed_files) AS total_files
             """;
 
-    /**
-     * Requêtes de moins de trois points de code. Paramètres : terme, projet, contains, contains,
-     * premier caractère, longueur, normalisé, normalisé, préfixe, limite.
-     */
-    static final String LIKE_ARM_SQL = """
+    private static final String UNION_ALL = " UNION ALL ";
+    private static final String TERM_INDEX_COLUMN = "term_index";
+
+    /** Index scopé par fichier du nom en minuscules (V024), pour un projet minoritaire dans la base. */
+    static final String FILE_SCOPED_LOWER_NAME_INDEX = "idx_symbols_file_lower_name";
+    /** Index global du nom en minuscules (V024), pour un projet qui tient au moins la moitié de la base. */
+    static final String GLOBAL_LOWER_NAME_INDEX = "idx_symbols_lower_name";
+    /** Parcours ordonné qui s'arrête dès que la limite est atteinte, quand les candidats sont nombreux. */
+    private static final String ORDERED_INDEX = "idx_symbols_qualified_name";
+
+    private static final String NAME_EQUALS = "LOWER(s.name) = ?";
+    /** Préfixe strict : l'égalité a son propre bras, qui passe avant. */
+    private static final String NAME_STRICT_PREFIX = "LOWER(s.name) > ? AND LOWER(s.name) < ?";
+
+    private static final String SHORT_BATCH_TEMPLATE = """
             SELECT * FROM (
                 SELECT ? AS term_index, %s
-                FROM symbols s
+                FROM symbols s INDEXED BY %s
                 JOIN indexed_files f ON f.id = s.file_id
                 WHERE f.project_id = ?
-                  AND (
-                      LOWER(s.name) LIKE ? ESCAPE '\\'
-                      OR LOWER(s.qualified_name) LIKE ? ESCAPE '\\'
-                      OR (SUBSTR(LOWER(s.name), 1, 1) = ?
-                          AND ABS(LENGTH(s.name) - ?) <= 3)
-                  )
-                ORDER BY
-                    CASE
-                        WHEN LOWER(s.name) = ? THEN 0
-                        WHEN LOWER(s.qualified_name) = ? THEN 1
-                        WHEN LOWER(s.name) LIKE ? ESCAPE '\\' THEN 2
-                        ELSE 3
-                    END,
-                    s.qualified_name, f.relative_path, s.start_line, s.source_provider
+                  AND %s
+                ORDER BY s.qualified_name, f.relative_path, s.start_line, s.source_provider
                 LIMIT ?)
-            """.formatted(SYMBOL_COLUMNS);
+            """;
+
+    private static final String SHORT_COUNT_TEMPLATE = """
+            SELECT ? AS term_index, COUNT(*) AS candidate_count FROM (
+                SELECT 1
+                FROM symbols s INDEXED BY %s
+                JOIN indexed_files f ON f.id = s.file_id
+                WHERE f.project_id = ?
+                  AND %s
+                LIMIT ?)
+            """;
+
+    /**
+     * Bras d'une requête de moins de trois points de code : les symboles dont le nom en minuscules est égal
+     * ({@code range} faux) ou strictement préfixé ({@code range} vrai) par la requête, par l'index de nom
+     * {@code nameIndex}. Paramètres : bras, projet, borne (égalité) ou bornes basse et haute exclusives
+     * (préfixe), limite.
+     */
+    static String shortBatchSql(String nameIndex, boolean range) {
+        return SHORT_BATCH_TEMPLATE.formatted(SYMBOL_COLUMNS, nameIndex, range ? NAME_STRICT_PREFIX : NAME_EQUALS);
+    }
+
+    /** Parcours de {@code idx_symbols_qualified_name} filtré par nom ; mêmes paramètres que {@link #shortBatchSql}. */
+    static String shortOrderedSql(boolean range) {
+        return shortBatchSql(ORDERED_INDEX, range);
+    }
+
+    /** Nombre de candidats du bras, plafonné ; mêmes paramètres que {@link #shortBatchSql}. */
+    static String shortCountSql(String nameIndex, boolean range) {
+        return SHORT_COUNT_TEMPLATE.formatted(nameIndex, range ? NAME_STRICT_PREFIX : NAME_EQUALS);
+    }
 
     /** Plein texte trigram : au plus {@code limit} symboles par requête, requêtes d'au moins trois points de code. */
     static Map<String, List<IndexedSymbol>> searchSymbolsWithTrigram(
@@ -289,11 +324,11 @@ final class SqliteSymbolSearch {
         }
         Map<Integer, Long> counts = new HashMap<>();
         try (PreparedStatement statement = connection.prepareStatement(
-                String.join(" UNION ALL ", Collections.nCopies(countParameters.size(), countArm)))) {
+                String.join(UNION_ALL, Collections.nCopies(countParameters.size(), countArm)))) {
             bind(statement, countParameters);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
-                    counts.put(resultSet.getInt("term_index"), resultSet.getLong("candidate_count"));
+                    counts.put(resultSet.getInt(TERM_INDEX_COLUMN), resultSet.getLong("candidate_count"));
                 }
             }
         }
@@ -329,20 +364,90 @@ final class SqliteSymbolSearch {
         }
     }
 
-    /** Requêtes de moins de trois points de code : repli LIKE historique. */
-    static Map<String, List<IndexedSymbol>> searchSymbolsWithLike(
+    /**
+     * Requêtes de moins de trois points de code : égalité du nom en minuscules, puis préfixe strict, chacun
+     * dans un bras. Comme le préfiltre approché, un comptage plafonné par bras choisit entre le parcours de
+     * l'index de nom, trié ensuite, et le parcours ordonné qui s'arrête à la limite : le coût d'une requête
+     * large (préfixe de presque tous les symboles) ne dépend plus du nombre de symboles. Aucune recherche par
+     * sous-chaîne : un nom qui contient la requête sans la commencer n'est pas candidat.
+     */
+    static Map<String, List<IndexedSymbol>> searchSymbolsByNamePrefix(
             Connection connection, UUID projectId, List<String> queries, int limit) throws SQLException {
+        String nameIndex = usesGlobalFuzzyPrefilter(connection, projectId)
+                ? GLOBAL_LOWER_NAME_INDEX : FILE_SCOPED_LOWER_NAME_INDEX;
+        List<String> armQueries = new ArrayList<>();
+        List<Boolean> armRanges = new ArrayList<>();
+        List<Object[]> armBounds = new ArrayList<>();
+        for (String normalized : queries) {
+            armQueries.add(normalized);
+            armRanges.add(false);
+            armBounds.add(new Object[] {normalized});
+            String upperBound = prefixUpperBound(normalized);
+            if (upperBound != null) {
+                armQueries.add(normalized);
+                armRanges.add(true);
+                armBounds.add(new Object[] {normalized, upperBound});
+            }
+        }
+        List<String> countArms = new ArrayList<>();
+        List<Object[]> countParameters = new ArrayList<>();
+        for (int arm = 0; arm < armQueries.size(); arm++) {
+            countArms.add(shortCountSql(nameIndex, armRanges.get(arm)));
+            countParameters.add(armParameters(arm, projectId, armBounds.get(arm), FUZZY_SMALL_CANDIDATE_THRESHOLD + 1L));
+        }
+        Map<Integer, Long> counts = new HashMap<>();
+        try (PreparedStatement statement = connection.prepareStatement(String.join(UNION_ALL, countArms))) {
+            bind(statement, countParameters);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    counts.put(resultSet.getInt(TERM_INDEX_COLUMN), resultSet.getLong("candidate_count"));
+                }
+            }
+        }
         List<String> arms = new ArrayList<>();
         List<Object[]> parameters = new ArrayList<>();
-        for (int index = 0; index < queries.size(); index++) {
-            String normalized = queries.get(index);
-            String contains = "%" + escapeLike(normalized) + "%";
-            arms.add(LIKE_ARM_SQL);
-            parameters.add(new Object[] {index, projectId.toString(), contains, contains,
-                    firstCodePoint(normalized), normalized.codePointCount(0, normalized.length()),
-                    normalized, normalized, escapeLike(normalized) + "%", limit});
+        for (int arm = 0; arm < armQueries.size(); arm++) {
+            long count = counts.getOrDefault(arm, 0L);
+            if (count == 0L) {
+                continue;
+            }
+            arms.add(count <= FUZZY_SMALL_CANDIDATE_THRESHOLD
+                    ? shortBatchSql(nameIndex, armRanges.get(arm)) : shortOrderedSql(armRanges.get(arm)));
+            parameters.add(armParameters(arm, projectId, armBounds.get(arm), limit));
         }
-        return runArms(connection, arms, parameters, queries);
+        return arms.isEmpty() ? Map.of() : runArms(connection, arms, parameters, armQueries);
+    }
+
+    private static Object[] armParameters(int arm, UUID projectId, Object[] bounds, long limit) {
+        Object[] row = new Object[bounds.length + 3];
+        row[0] = arm;
+        row[1] = projectId.toString();
+        System.arraycopy(bounds, 0, row, 2, bounds.length);
+        row[row.length - 1] = limit;
+        return row;
+    }
+
+    /**
+     * Plus petite chaîne qui dépasse toutes celles qui commencent par {@code prefix} : le dernier point de
+     * code est incrémenté (l'ordre binaire UTF-8 de SQLite suit l'ordre des points de code), en sautant les
+     * substituts et en retirant un dernier point de code déjà maximal. Rend {@code null} si tous les points de
+     * code valent U+10FFFF : le bras de préfixe est alors omis, l'égalité reste cherchée.
+     */
+    static String prefixUpperBound(String prefix) {
+        int[] codePoints = prefix.codePoints().toArray();
+        int length = codePoints.length;
+        while (length > 0 && codePoints[length - 1] == Character.MAX_CODE_POINT) {
+            length--;
+        }
+        if (length == 0) {
+            return null;
+        }
+        int next = codePoints[length - 1] + 1;
+        if (next == Character.MIN_SURROGATE) {
+            next = Character.MAX_SURROGATE + 1;
+        }
+        codePoints[length - 1] = next;
+        return new String(codePoints, 0, length);
     }
 
     private static Map<String, List<IndexedSymbol>> runArms(
@@ -351,11 +456,11 @@ final class SqliteSymbolSearch {
             List<Object[]> parameters,
             List<String> queries) throws SQLException {
         Map<String, List<IndexedSymbol>> byQuery = new HashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(String.join(" UNION ALL ", arms))) {
+        try (PreparedStatement statement = connection.prepareStatement(String.join(UNION_ALL, arms))) {
             bind(statement, parameters);
             try (ResultSet resultSet = statement.executeQuery()) {
                 while (resultSet.next()) {
-                    String query = queries.get(resultSet.getInt("term_index"));
+                    String query = queries.get(resultSet.getInt(TERM_INDEX_COLUMN));
                     byQuery.computeIfAbsent(query, ignored -> new ArrayList<>()).add(readSymbol(resultSet));
                 }
             }

@@ -201,7 +201,7 @@ Un chemin absolu situé sous la racine est refusé par `resolve(Path)` mais acce
 - [Écart] La qualification dédiée `filesystem-semantics-qualification.yml` se déclenche sur `ProjectPathGuard.java` (`:12,28`) mais n'exécute pas `ProjectPathGuardTest` (liste `-Dtest` limitée à trois classes) ; la page existante demande de relancer « la matrice Linux/Windows » pour un changement de `ProjectPathGuard`. `ProjectPathGuardTest` ne passe que par le reactor complet.
 - Limite : sur un poste sans droit de création de lien symbolique (cas fréquent sous Windows sans mode développeur), les scénarios « Symlink final », « Symlink intermédiaire » et « Signalement d'un symlink final » sont interrompus (`TestAbortedException`), pas échoués. Seule la variable `CI` (ou la propriété `nexus.test.symlinks.required`) les rend obligatoires.
 - Limite : le scénario « Runner sans symlinks en CI » est prouvé sur la primitive `SymbolicLinks` avec un créateur de lien simulé (`SymbolicLinksTest#unavailableLinkFailsWhenSupportIsRequired`), pas sur un vrai runner sans liens symboliques.
-- Limite : le comportement face aux jonctions Windows, aux points de montage et aux liens physiques n'est testé par aucun test de `ProjectPathGuardTest` ; la page existante n'en promet pas la détection.
+- Limite : le comportement face aux jonctions Windows, aux points de montage et aux liens physiques n'est testé par aucun test de `ProjectPathGuardTest` ; la page existante n'en promet pas la détection. Le repli de lecture de `SafeFileIO` est, lui, testé contre une jonction substituée (section « OpenSpec safe-file-reads » ci-dessous) : ce test ne répond pas à la question sur la branche « chemin réel hors racine » de `ProjectPathGuard`, qui reste ouverte.
 
 ### Propositions et questions ouvertes
 
@@ -209,3 +209,44 @@ Un chemin absolu situé sous la racine est refusé par `resolve(Path)` mais acce
 - [Question] L'exigence « refuse un chemin absolu » doit-elle viser aussi `requireRegularFile`, `requireDirectory` et `containsSymbolicLink`, ou seulement `resolve` ? Le texte actuel est plus large que le comportement.
 - [Proposition] Un test de la branche « chemin réel hors racine » (jonction ou point de montage sur Windows, système de fichiers qui le permet sur Linux) fermerait le deuxième écart.
 - [Proposition] Ajouter `ProjectPathGuardTest` à la liste `-Dtest` de `filesystem-semantics-qualification.yml`, ou corriger la phrase de la page existante, aligne la qualification sur son déclencheur.
+
+## OpenSpec safe-file-reads
+
+Spec : [`openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/safe-file-reads/spec.md`](../../openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/safe-file-reads/spec.md) (capacité ajoutée par le changement `audit-1116-s4-robustesse-requete-indexation`, pas encore synchronisée dans `openspec/specs/`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+
+### Comportement existant vérifié
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Là où l'ouverture sans suivre les liens n'est pas disponible, `SafeFileIO.openReadNoFollow` retombe sur un repli : instantané de l'identité de chaque composant du chemin (chemin réel sans suivre les liens, chemin réel qui suit les liens, clé de fichier, type, attribut point d'analyse), ouverture, puis revalidation de l'instantané avant toute lecture. Un écart ferme le canal et lève `IOException`. | `core/src/main/java/com/nexus/security/SafeFileIO.java` (`captureFallbackPathSnapshot`, `revalidateFallbackPathSnapshot`, `ComponentIdentity`) |
+| [Existant vérifié] | Un répertoire remplacé par une jonction Windows (`mklink /J`) vers un répertoire extérieur entre l'instantané et la revalidation est refusé : canal fermé, aucun octet extérieur rendu. Un échec de `mklink` fait échouer le test, il ne l'ignore pas. | `core/src/test/java/com/nexus/security/SafeFileIOTest#junctionSubstitutedForADirectoryDuringFallbackOpeningClosesChannelBeforeReading`, `#junctionSubstitutedForAnAncestorOfAnAlreadyJunctionedPathIsAlsoRefused` (Windows seulement) |
+| [Existant vérifié] | Une jonction ancêtre déjà présente et inchangée pendant la lecture n'est pas refusée : le fichier reste lisible. | `SafeFileIOTest#aJunctionAncestorPresentBeforeAndUnchangedDuringTheReadStaysReadable` (Windows seulement) |
+| [Existant vérifié] | Un fichier ordinaire se lit par le repli forcé. | `SafeFileIOTest#forcedCompatibilityFallbackReadsOrdinaryFile` |
+
+### Vues
+
+Vue organigramme de composants (non UML, lecture C4 simplifiée) — Comment le repli de lecture détecte-t-il une jonction substituée ? (AUD-SEC-07)
+
+```mermaid
+flowchart TD
+    A[chemin à lire] --> B[instantané de chaque composant : chemin réel, chemin réel suivant les liens, clé de fichier, type, point d'analyse]
+    B --> C[ouverture du canal]
+    C --> D[revalidation de chaque composant]
+    D --> E{identité inchangée ?}
+    E -- non --> F[fermeture du canal, IOException, aucune lecture]
+    E -- oui --> G[lecture du fichier]
+```
+
+Exigence : `safe-file-reads › Le repli de lecture refuse une jonction substituée avant toute lecture`.
+
+### Écarts et limites
+
+- [Écart] Une jonction posée puis retirée entre l'instantané et la revalidation (substitution ABA), ou une substitution qui rend les mêmes valeurs d'identité, n'est pas détectée : le repli reste un contrôle au mieux, pas une sandbox. La limite acceptée de « Ancêtres/hard-links mutés activement » vaut toujours.
+- [Écart] Une jonction ancêtre déjà présente au moment de l'instantané n'est pas refusée : l'instantané part de la racine du système de fichiers et un projet placé sous un dossier redirigé doit rester lisible.
+- Limite : le test de jonction ne s'exécute que sous Windows ; sur un autre système, `@EnabledOnOs(WINDOWS)` l'ignore. Il reste à relever, sur un run `filesystem-semantics-qualification.yml` de la PR, qu'il s'exécute sur `windows-latest` sans être ignoré (tâche 5.3 du changement, non faite ici).
+- Limite : un point de montage ou un lien physique n'a pas de test dédié ; sous Windows la clé de fichier est nulle, donc un lien physique substitué au fichier final n'est pas détecté par le repli (comportement antérieur, non modifié).
+- Limite : le repli ne connaît pas la racine du repository. Une jonction posée sous le repository après le contrôle de `ProjectPathGuard` mais avant l'instantané est tenue pour préexistante et lue. Pistes : passer la racine de confiance à `SafeFileIO`, ou refuser tout composant sous cette racine dont le chemin réel qui suit les liens diffère du chemin réel sans suivre les liens. Relevé par l'audit de sécurité de ce changement ; non traité ici (nouveau paramètre d'API pour plusieurs appelants).
+
+### Propositions et questions ouvertes
+
+- [Question] Faut-il passer la racine de confiance à `SafeFileIO` pour refuser aussi une jonction posée sous le repository avant l'instantané (limite ci-dessus) ? À instruire dans un constat de suivi.

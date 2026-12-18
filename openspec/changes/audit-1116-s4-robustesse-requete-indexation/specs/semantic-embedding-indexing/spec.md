@@ -27,7 +27,7 @@ L'extrait d'un document vectorisé SHALL être identique au préfixe de 320 cara
 - **AND** le calcul n'a pas lu le contenu au-delà de ses 1 000 premiers caractères
 
 ### Requirement: Une indisponibilité transitoire du fournisseur est reprise un nombre borné de fois
-Pendant l'indexation, quand l'appel d'embedding d'un lot échoue par indisponibilité transitoire du fournisseur (HTTP 429 ou 5xx, délai dépassé, connexion impossible), l'appel SHALL être repris après une attente croissante et plafonnée, au plus un nombre fixe de fois. Si une reprise réussit, l'indexation SHALL se poursuivre comme sans échec.
+Pendant l'indexation, quand l'appel d'embedding d'un lot échoue par indisponibilité transitoire du fournisseur (HTTP 429 ou 5xx, connexion impossible), l'appel SHALL être repris après une attente croissante et plafonnée, au plus un nombre fixe de fois. Si une reprise réussit, l'indexation SHALL se poursuivre comme sans échec.
 
 #### Scenario: 503 puis 200
 - **GIVEN** un projet et un fournisseur d'embeddings dont le premier appel d'un lot répond HTTP 503 et le suivant HTTP 200 avec des vecteurs valides
@@ -40,6 +40,12 @@ Pendant l'indexation, quand l'appel d'embedding d'un lot échoue par indisponibi
 - **WHEN** le projet est indexé avec recherche sémantique active
 - **THEN** l'indexation échoue par l'indisponibilité du fournisseur après le nombre maximal de reprises, et le projet est `FAILED`
 - **AND** aucun index dérivé n'est committé et la génération canonique est inchangée
+
+#### Scenario: Délai dépassé
+- **GIVEN** un fournisseur d'embeddings qui ne répond pas dans le délai configuré
+- **WHEN** le projet est indexé avec recherche sémantique active
+- **THEN** l'appel n'est pas repris : le fournisseur n'a reçu qu'un appel et le projet est `FAILED`
+- **AND** la recherche traite toujours ce délai dépassé comme une indisponibilité du fournisseur
 
 #### Scenario: Interruption pendant l'attente
 - **GIVEN** un fournisseur d'embeddings qui répond HTTP 503, et le fil d'indexation interrompu pendant l'attente avant une reprise

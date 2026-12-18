@@ -8,6 +8,8 @@ import com.nexus.index.scan.ProjectScanLimits;
 import com.nexus.index.scip.ScipIndexLimits;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.project.FederationDeadlinePolicy;
+import com.nexus.search.semantic.EmbeddingProvider;
+import com.nexus.search.semantic.ollama.OllamaEmbeddingProvider;
 import com.nexus.security.ProjectFileLimits;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,6 +89,28 @@ class NexusConfigurationTest {
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
                 () -> NexusApplicationFactory.semanticSearchConfiguration(Map.of("NEXUS_SEMANTIC_PROVIDER", "other")));
         assertTrue(failure.getMessage().startsWith("NEXUS_SEMANTIC_PROVIDER"));
+    }
+
+    @Test
+    void ollamaTimeoutDefaultsToTheRealQualificationValueWhenTheVariableIsAbsent() {
+        Map<String, String> variables = Map.of("NEXUS_SEMANTIC_PROVIDER", "ollama");
+
+        assertEquals(Duration.ofSeconds(120), ollamaTimeout(variables));
+        assertEquals(OllamaEmbeddingProvider.DEFAULT_TIMEOUT, ollamaTimeout(variables));
+    }
+
+    @Test
+    void ollamaTimeoutFollowsTheVariableWhenItIsProvided() {
+        assertEquals(Duration.ofSeconds(30), ollamaTimeout(Map.of(
+                "NEXUS_SEMANTIC_PROVIDER", "ollama", "NEXUS_OLLAMA_TIMEOUT_SECONDS", "30")));
+        assertEquals(Duration.ofSeconds(600), ollamaTimeout(Map.of(
+                "NEXUS_SEMANTIC_PROVIDER", "ollama", "NEXUS_OLLAMA_TIMEOUT_SECONDS", "600")));
+    }
+
+    private static Duration ollamaTimeout(Map<String, String> variables) {
+        EmbeddingProvider provider = NexusApplicationFactory.semanticSearchConfiguration(variables)
+                .embeddingProvider().orElseThrow();
+        return ((OllamaEmbeddingProvider) provider).timeout();
     }
 
     private NexusPaths paths() {

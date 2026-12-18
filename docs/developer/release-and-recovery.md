@@ -434,6 +434,31 @@ reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en cl
 revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
 avant la mise à niveau.
 
+## Mise à niveau V024 — index du nom en minuscules
+
+`V024__index_symbols_by_lower_name.sql` ajoute deux index sur `symbols` pour la recherche de
+symboles d'une requête de moins de trois points de code (`AUD-PRF-01`) :
+`idx_symbols_lower_name` sur `LOWER(name)` et `idx_symbols_file_lower_name` sur
+`(file_id, LOWER(name))`. Ces requêtes ne cherchent plus de sous-chaîne : l'égalité puis le
+préfixe du nom en minuscules sont servis par l'un de ces index, choisi selon la part du projet
+dans la base, comme pour le préfiltre approché (V015, V017). La migration est une évolution de
+schéma, pas une invalidation : aucune génération n'est incrémentée, aucun projet ne repasse
+`NOT_INDEXED` et aucun dérivé n'est reconstruit. V001 à V023 et leurs empreintes restent
+inchangées. `SchemaMigratorLowerNameIndexUpgradeTest` migre une base V023 et vérifie les deux
+index, la conservation des projets, des générations et des symboles, et la migration unique.
+
+Coût : le premier démarrage crée les deux index, en un temps proportionnel au nombre de symboles
+(non mesuré isolément : voir [Mesure de la recherche courte](scale-regression-benchmark.md#recherche-courte-symbolshort)) ;
+la base grossit d'environ 7 % (989 Mo contre 923 Mo à 1 million de symboles), et chaque écriture de
+symbole maintient deux index de plus : le peuplement d'un projet de 1 million de symboles passe de
+31,8 s à 38,4 s (+21 %), 11 % à 100 000 symboles ([coût de peuplement](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024)).
+
+Retour arrière : V024 ne change aucune donnée et un binaire antérieur ignore les migrations
+qu'il ne connaît pas (`SchemaMigrator.migrate` ne contrôle pas une version de schéma
+supérieure) ; il ouvre donc la base. Les deux index restent, sans effet sur ses requêtes, et
+alourdissent ses écritures de symboles. Pour les retirer, restaurer la sauvegarde de
+`NEXUS_HOME` prise avant la mise à niveau.
+
 ## OpenSpec installer-client-configuration
 
 Spec : [`openspec/specs/installer-client-configuration/spec.md`](../../openspec/specs/installer-client-configuration/spec.md) ; les exigences sur l'accent circonflexe, les messages en installation silencieuse, le chargement de la configuration par les lanceurs natifs et les connecteurs MCP natifs sont dans le changement archivé [`2026-12-16-sprint-15-installateur-caret`](../../openspec/changes/archive/2026-12-16-sprint-15-installateur-caret/specs/installer-client-configuration/spec.md), celles sur l'avis de Docker Desktop en installation silencieuse et sur le contrôle de toutes les boîtes du gabarit dans le changement archivé [`2026-11-15-sprint-16-installateur-msgbox-docker`](../../openspec/changes/archive/2026-11-15-sprint-16-installateur-msgbox-docker/specs/installer-client-configuration/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md). Le comportement vu de l'utilisateur est décrit dans [Installation Windows](../user/windows-installation.md) (« Écran 4 — Configuration runtime », « Écran 8 — Configuration Docker », « Écran 9 — Clients IA », « Fichiers générés » et « Désinstallation »).

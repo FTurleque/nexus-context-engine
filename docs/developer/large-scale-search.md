@@ -66,7 +66,7 @@ voir [réglages des connexions SQLite](sqlite-write-contention.md#réglages-des-
 Les recherches symbole/relation filtrent côté repository avant matérialisation. La recherche de symboles est scopée au projet ciblé (AUD-PRF-09) :
 
 - le préfiltre approché choisit son index selon la part du projet dans la base (AUD-PRF-29). Pour un projet qui possède moins de la moitié des fichiers indexés, il part des fichiers du projet (`UNIQUE (project_id, relative_path)`) puis sonde `idx_symbols_file_fuzzy_prefilter` (V015, première colonne `file_id`) : son plan ne contient aucun parcours de la table ou d'un index des symboles et ne change pas quand la base passe de 25 à 100 projets (`SqliteSymbolSearchScopingTest`). Pour un projet qui en possède au moins la moitié, dont un projet seul dans sa base, il parcourt l'intervalle (premier caractère, longueur) de l'index global `idx_symbols_fuzzy_prefilter` (V017) puis vérifie le projet par la clé du fichier : sonder chacun de ses fichiers coûterait plus. Une requête de deux comptages de fichiers (`PROJECT_FILE_SHARE_SQL`) fait ce choix une fois par recherche. Sur un projet seul de 100 000 fichiers, l'index scopé comptait 2,3 fois et récupérait 5,6 fois plus lentement que l'index global ; mesure et décision dans [le relevé du 2026-11-10](../project/history/recherche-approchee-projet-seul-2026-11-10.md), scénario `singleProjectFuzzy` du [benchmark d'échelle](scale-regression-benchmark.md#recherche-approchée-dun-projet-seul) ;
-- les termes d'une requête (jusqu'à 8, plus la requête entière) sont interrogés en lot par `IndexRepository.searchSymbols(projectId, queries, limit)` : au plus une requête SQL par famille (plein texte trigram, préfiltre approché, LIKE des termes de moins de trois points de code) quel que soit le nombre de termes. La requête est composée (`UNION ALL`) : chaque terme porte son propre `LIMIT`, donc SQLite s'arrête tôt par terme, et le préfiltre approché choisit par terme, d'après un comptage plafonné à 10 000, le parcours de l'index retenu ci-dessus ou le parcours ordonné de `idx_symbols_qualified_name`. Une fenêtre `ROW_NUMBER` sur tous les candidats a été écartée : à 100 000 symboles dans un projet, elle portait le p95 de la recherche exacte de 40 à 532 ms. Le résultat est identique aux requêtes par terme d'avant V015 ;
+- les termes d'une requête (jusqu'à 8, plus la requête entière) sont interrogés en lot par `IndexRepository.searchSymbols(projectId, queries, limit)` : au plus une requête SQL par famille (plein texte trigram, préfiltre approché, égalité et préfixe du nom pour une requête entière de moins de trois points de code) quel que soit le nombre de termes. `SymbolSearchStrategy` n'envoie plus au lot un terme de moins de trois points de code ; la requête entière part toujours, même courte, et les termes courts comptent toujours dans le score (AUD-PRF-01). La requête est composée (`UNION ALL`) : chaque terme porte son propre `LIMIT`, donc SQLite s'arrête tôt par terme, et le préfiltre approché choisit par terme, d'après un comptage plafonné à 10 000, le parcours de l'index retenu ci-dessus ou le parcours ordonné de `idx_symbols_qualified_name`. Une fenêtre `ROW_NUMBER` sur tous les candidats a été écartée : à 100 000 symboles dans un projet, elle portait le p95 de la recherche exacte de 40 à 532 ms. Le résultat est identique aux requêtes par terme d'avant V015 ;
 - l'index plein texte `symbol_search_fts` est contentless, sans colonne de projet : sa correspondance reste globale et le filtre de projet s'applique par les jointures sur la clé primaire. Une restriction par `rowid IN (symboles du projet)` a été mesurée le 2026-11-07 sur 60 projets et 240 000 symboles : 0,67 à 1,0 s contre 3 à 87 ms pour la correspondance globale, donc non retenue.
 
 V005 impose également :
@@ -196,7 +196,12 @@ Cette section décrit le périmètre de travail de la recherche de symboles SQLi
 | [Existant vérifié] | Le benchmark d'échelle mesure la recherche approchée d'un projet seul (`singleProjectFuzzy` : 100 000 fichiers en `full`, 20 000 en `ci`) avec l'index scopé et sur le schéma d'avant V015. | `core/src/test/java/com/nexus/benchmark/ScaleRegressionBenchmarkTest.java` ; [relevé du 2026-11-10](../project/history/recherche-approchee-projet-seul-2026-11-10.md) |
 | [Existant vérifié] | Le plan `EXPLAIN QUERY PLAN` du préfiltre approché utilise l'index scopé et ne contient aucun parcours complet des symboles sur une base de 25 et de 100 projets. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#fuzzyPrefilterPlanUsesTheFileScopedIndexWithoutAnyFullSymbolScanAt25And100Projects` |
 | [Existant vérifié] | Les termes sont interrogés en lot par une requête composée dont chaque bras porte son `LIMIT` ; le nombre de requêtes SQL ne dépend pas du nombre de termes, et la borne de lot est `MAX_QUERIES_PER_BATCH` (16). | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#numberOfSqlStatementsDoesNotGrowWithTheNumberOfTerms`, `#rejectsMoreQueriesThanTheBatchBoundAndAcceptsExactlyTheBound` |
-| [Existant vérifié] | Les symboles rendus par le lot et leur ordre sont identiques à ceux des requêtes par terme d'avant `V015`. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#batchedResultsAreIdenticalToThePerTermQueriesOfBeforeV015` |
+| [Existant vérifié] | Les symboles rendus par le lot et leur ordre sont identiques à ceux des requêtes par terme d'avant `V015`, pour les requêtes d'au moins trois points de code. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#batchedResultsAreIdenticalToThePerTermQueriesOfBeforeV015` |
+| [Existant vérifié] | `SymbolSearchStrategy` n'ajoute pas au lot un terme de moins de trois points de code (`MIN_STORE_TERM_CODE_POINTS`) mais envoie toujours la requête entière en tête ; un terme court compte toujours dans le score. | `core/src/test/java/com/nexus/search/SymbolSearchStrategyShortTermTest` |
+| [Existant vérifié] | Une requête entière de moins de trois points de code ne cherche que l'égalité puis le préfixe strict du nom en minuscules (`LIKE` retiré) : le caractère `%` ou `_` y est littéral, `getId` n'est plus rendu pour `id`, le rendu est `Id` puis `idle`, et un projet voisin n'est pas touché. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryReturnsTheEqualityThenThePrefixAndNoSubstring`, `#shortQueryTreatsLikeWildcardsAsLiteralCharacters`, `#shortQueryDoesNotReturnTheSymbolsOfANeighbourProject`, `#prefixUpperBoundIsTheSmallestStringAboveEveryStringWithThePrefix` |
+| [Existant vérifié] | Le plan `EXPLAIN QUERY PLAN` du bras court contraint `LOWER(name)` par `idx_symbols_lower_name` (projet qui possède au moins la moitié des fichiers) ou `idx_symbols_file_lower_name` (sinon), sans parcours des symboles contraint seulement par `file_id` ; le bras ordonné suit `idx_symbols_qualified_name` sans tri temporaire. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryPlansConstrainTheLowerCaseNameByAnIndexWithoutAnyFullSymbolScan`, `#shortQueryOrderedArmWalksTheQualifiedNameIndexAndFiltersTheLowerCaseName` |
+| [Existant vérifié] | Au-delà de 10 000 candidats par bras (comptage plafonné à 10 001), la requête courte passe au parcours ordonné de `idx_symbols_qualified_name`, qui s'arrête à la limite ; l'ordre est celui du bras trié. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryBeyondTheCandidateThresholdKeepsTheOrderAndStopsAtTheLimit` |
+| [Existant vérifié] | La migration `V024` crée `idx_symbols_lower_name` et `idx_symbols_file_lower_name` sans invalider aucun dérivé ; le benchmark d'échelle mesure `symbolShort` à chaque palier sous un budget. | `core/src/test/java/com/nexus/persistence/sqlite/SchemaMigratorLowerNameIndexUpgradeTest` ; `core/src/test/java/com/nexus/benchmark/ScaleRegressionBenchmarkTest.java` ; [scale-regression-benchmark.md](scale-regression-benchmark.md#recherche-courte-symbolshort) |
 
 ### Vues
 
@@ -214,12 +219,38 @@ flowchart LR
     K --> R
 ```
 
-Exigences : `symbol-search-scoping › La recherche de symboles est scopée projet avant le tri`, `symbol-search-scoping › Les termes d'une requête sont interrogés en lot`, `symbol-search-scoping › La recherche approchée d'un projet seul est mesurée`.
+Vue organigramme de composants (non UML, lecture C4 simplifiée) — Comment une requête courte est-elle servie sans chercher de sous-chaîne ? (AUD-PRF-01)
+
+```mermaid
+flowchart LR
+    S["Requête et termes de SymbolSearchStrategy"] --> T{"Terme de moins de 3 points de code ?"}
+    T -- oui --> N["Non envoyé au lot, compte dans le score"]
+    T -- non --> B["Envoyé au lot"]
+    S --> W["Requête entière, toujours envoyée"]
+    W --> C{"Moins de 3 points de code ?"}
+    C -- non --> F["Plein texte trigram et préfiltre approché"]
+    C -- oui --> E["Bras égalité : LOWER(name) = ?"]
+    C -- oui --> X["Bras préfixe : LOWER(name) > ? et < borne haute"]
+    E --> H{"Projet : au moins la moitié des fichiers ?"}
+    X --> H
+    H -- oui --> G["idx_symbols_lower_name"]
+    H -- non --> I["idx_symbols_file_lower_name (file_id, LOWER(name))"]
+    G --> K["Plus de 10 000 candidats : parcours ordonné de idx_symbols_qualified_name, arrêt à la limite"]
+    I --> K
+    K --> R["Fusion triée : rang, nom qualifié, chemin, ligne, fournisseur"]
+```
+
+Exigences : `symbol-search-scoping › La recherche de symboles est scopée projet avant le tri`, `symbol-search-scoping › Les termes d'une requête sont interrogés en lot`, `symbol-search-scoping › La recherche approchée d'un projet seul est mesurée`, `symbol-search-scoping › Les termes courts d'une requête ne déclenchent pas de recherche par sous-chaîne`, `symbol-search-scoping › Une requête entière courte ne cherche que l'égalité et le préfixe du nom`, `symbol-search-scoping › La recherche courte est mesurée sous budget`.
 
 ### Écarts et limites
 
 - Limite : la mesure de latence à 100 000 symboles relève du benchmark de scale (`docs/developer/scale-regression-benchmark.md`), pas de ces tests.
 - Limite : le seuil de la moitié des fichiers vient du cas mesuré (projet seul) ; une base partagée par deux gros projets de taille voisine n'a pas été mesurée.
+- [Écart] Les résultats d'une requête courte changent, c'est le comportement demandé par l'audit : une sous-chaîne au milieu du nom (`getId` pour `id`) ou du nom qualifié n'est plus trouvée par la recherche de symboles. Le scénario « Résultats inchangés » du lot (identité avec les requêtes par terme d'avant `V015`) ne vaut donc plus que pour les requêtes d'au moins trois points de code ; l'oracle de `SqliteSymbolSearchScopingTest` applique « égalité puis préfixe » aux requêtes plus courtes.
+- Limite : la recherche d'usages (`find_usages`) d'un symbole de un ou deux caractères garde son propre chemin (`SqliteRelationQueries`) ; elle n'est pas modifiée par ce changement.
+- Limite : `LOWER()` de SQLite ne met en minuscules que l'ASCII ; un nom à majuscule non ASCII (`Éa`) n'est pas trouvé par la requête `éa`, comme avec l'ancien bras `LIKE`.
+- Limite : une requête courte dont tous les points de code valent U+10FFFF n'a pas de borne haute de préfixe : seule l'égalité est cherchée, sans les noms qui commencent par cette séquence (`SqliteSymbolSearchScopingTest#shortQueryWithNonBmpAndReplacementCharactersReturnsTheEqualityAndThePrefixWithoutError`). Les points de code hors plan de base et U+FFFD donnent la borne attendue.
+- Limite : les budgets `Short` de 500k et 1M ne sont pas mesurés (extrapolation depuis 100k, sans mesure à plusieurs projets). Au-delà de 10 000 candidats, le bras ordonné parcourt l'index global `idx_symbols_qualified_name` puis filtre par projet : le coût d'une requête courte d'un projet minoritaire n'y est pas borné par sa taille, et l'indépendance vis-à-vis des autres projets n'est démontrée que pour un projet seul et pour le bras trié sous le seuil. Le surcoût de peuplement des deux index est mesuré (+4 % à 10k, +21 % à 1M) et le facteur relatif de peuplement du palier 1M passe de 1,20 à 1,35 ([arbitrage](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024)) ; l'index global seul coûterait +4 % mais ferait dépendre la requête courte d'un projet minoritaire des autres projets, y compris sous le seuil de candidats. La création des deux index de `V024` coûte environ 7 % de taille de base et 21 % de durée de peuplement à 1 million de symboles.
 
 ### Propositions et questions ouvertes
 

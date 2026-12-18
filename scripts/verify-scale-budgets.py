@@ -41,11 +41,14 @@ def verify_reports(directory: Path, require_base: bool = False):
     if population_comparable:
         assert set(baseline_sqlite) == set(sqlite), 'Comparable population requires every base tier'
 
+    # 'short' : requête de moins de trois points de code (AUD-PRF-01), égalité et préfixe du nom par index.
+    # Le coût est borné par le seuil de comptage des candidats, pas par le nombre de symboles : le budget
+    # ne croît que de la marge de lecture (source : docs/developer/scale-regression-benchmark.md).
     sqlite_budgets = {
-        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'relation': 25},
-        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'relation': 100},
-        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'relation': 400},
-        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'relation': 800},
+        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'short': 30,  'relation': 25},
+        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'short': 60,  'relation': 100},
+        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'short': 120, 'relation': 400},
+        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'short': 150, 'relation': 800},
     }
     population_safety_ceiling = {
         10_000: 1_400,
@@ -65,6 +68,15 @@ def verify_reports(directory: Path, require_base: bool = False):
     }
     population_hard_ceiling = {
         1_000_000: 48_906,
+    }
+    # Facteur relatif de peuplement par rapport à la base de la PR, 1,20 sauf mention. À 1M, les deux
+    # index du nom en minuscules de V024 (AUD-PRF-01) coûtent à eux seuls environ 21 % de peuplement
+    # (médianes de trois mesures locales : 38,4 s contre 31,8 s, 40 773 ms contre 33 278 ms en CI) ;
+    # 1,35 vaut ce coût mesuré plus une marge d'environ 0,12. Sources : docs/developer/scale-regression-benchmark.md.
+    # Relâchement à revoir : la base de comparaison contiendra V024 après la fusion, 1,35 reste donc
+    # appliqué à toute régression future ; revenir à 1,20 à la première base mesurée avec V024.
+    population_relative_factor = {
+        1_000_000: 1.35,
     }
     population_jitter_ms = {
         10_000: 200,
@@ -96,6 +108,8 @@ def verify_reports(directory: Path, require_base: bool = False):
         assert tier['symbolExact']['p95Ms'] <= budget['exact'], (symbols, 'exact', tier['symbolExact']['p95Ms'])
         assert tier['symbolContains']['p95Ms'] <= budget['contains'], (symbols, 'contains', tier['symbolContains']['p95Ms'])
         assert tier['symbolMissingWorstCase']['p95Ms'] <= budget['miss'], (symbols, 'miss', tier['symbolMissingWorstCase']['p95Ms'])
+        assert 'symbolShort' in tier, (symbols, 'short-missing')
+        assert tier['symbolShort']['p95Ms'] <= budget['short'], (symbols, 'short', tier['symbolShort']['p95Ms'])
         assert tier['relationContains']['p95Ms'] <= budget['relation'], (symbols, 'relation', tier['relationContains']['p95Ms'])
         assert tier['targeted100Files']['p95Ms'] <= 30, (symbols, 'targeted-files', tier['targeted100Files']['p95Ms'])
 
@@ -112,7 +126,7 @@ def verify_reports(directory: Path, require_base: bool = False):
         if population_comparable and symbols in baseline_sqlite:
             baseline_population = baseline_sqlite[symbols]['populationMs']
             relative_ceiling = max(
-                int(baseline_population * 1.20),
+                int(baseline_population * population_relative_factor.get(symbols, 1.20)),
                 baseline_population + population_jitter_ms[symbols])
             assert population <= relative_ceiling, (
                 symbols,
