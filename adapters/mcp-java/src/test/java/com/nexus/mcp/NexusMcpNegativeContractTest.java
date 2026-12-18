@@ -102,6 +102,29 @@ class NexusMcpNegativeContractTest {
             var result = call(new NexusMcpTools(app, brokenMapper), "list_projects", Map.of());
             assertPublicError(result);
             assertFalse(json.writeValueAsString(result).contains("Build Secret"));
+            assertTrue(body(result).has("correlationId"));
+        }
+    }
+
+    @Test void internalErrorResponseHidesPathClassNameAndStackBehindAnOpaqueIdentifier() throws Exception {
+        try (var app = NexusApplication.create(new NexusPaths(temporary.resolve("opaque-home")))) {
+            var failing = new ObjectMapper() {
+                private boolean first = true;
+                @Override public String writeValueAsString(Object value) throws com.fasterxml.jackson.core.JsonProcessingException {
+                    if (first) {
+                        first = false;
+                        throw new IllegalStateException("C:\\private\\workspace\\secret.txt");
+                    }
+                    return super.writeValueAsString(value);
+                }
+            };
+            var result = call(new NexusMcpTools(app, failing), "list_projects", Map.of());
+            assertPublicError(result);
+            String payload = json.writeValueAsString(result);
+            for (String forbidden : List.of("secret.txt", "private", "IllegalStateException", "stackTrace")) {
+                assertFalse(payload.contains(forbidden), forbidden + " dans " + payload);
+            }
+            assertTrue(body(result).has("correlationId"));
         }
     }
 
@@ -121,5 +144,9 @@ class NexusMcpNegativeContractTest {
         assertFalse(body.path("message").asText().isBlank());
         assertFalse(body.has("results"));
         assertFalse(json.writeValueAsString(result).contains("stackTrace"));
+        if (body.has("correlationId")) {
+            String correlationId = body.path("correlationId").asText();
+            assertEquals(correlationId, UUID.fromString(correlationId).toString());
+        }
     }
 }

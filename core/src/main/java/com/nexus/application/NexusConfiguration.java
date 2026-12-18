@@ -1,5 +1,6 @@
 package com.nexus.application;
 
+import com.nexus.config.LogLevelConfiguration;
 import com.nexus.config.NexusPaths;
 import com.nexus.config.SecurityPolicy;
 import com.nexus.context.ContextMaterializationLimits;
@@ -64,6 +65,16 @@ public record NexusConfiguration(
      */
     public static NexusPaths pathsFromEnvironment() {
         return NexusPaths.fromEnvironment(NexusApplicationFactory.processEnvironment());
+    }
+
+    /**
+     * Règle le niveau des journaux d'après {@code NEXUS_LOG_LEVEL} dans l'environnement du processus, pour
+     * les points d'entrée CLI et MCP (voir {@link LogLevelConfiguration}).
+     *
+     * @return l'avertissement à écrire sur stderr si la valeur est inconnue, vide sinon
+     */
+    public static Optional<String> applyLogLevelFromEnvironment() {
+        return LogLevelConfiguration.apply(NexusApplicationFactory.processEnvironment());
     }
 
     /** Installe les parts de configuration qui valent pour tout le processus. */

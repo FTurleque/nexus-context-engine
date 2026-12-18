@@ -76,6 +76,29 @@ Quand la sonde de disponibilité conclut qu'un index dérivé d'un projet `READY
 - **THEN** l'instantané est marqué dégradé, comme avant ce changement
 - **AND** un enregistrement de journal de niveau avertissement contient l'identifiant du projet et l'exception
 
+#### Scenario: Panne qui dure sous une sonde périodique
+- **GIVEN** une panne de lecture de l'index dérivé qui persiste pendant plusieurs appels de la sonde
+- **WHEN** la disponibilité est calculée à chaque appel
+- **THEN** un seul enregistrement d'avertissement est écrit, à l'apparition de la panne
+- **AND** le rétablissement écrit un enregistrement d'information, et une nouvelle panne un nouvel avertissement
+
+### Requirement: Le journal ne reprend ni ligne forgée ni message sans borne
+Les exceptions écrites par la journalisation des erreurs internes et de la disponibilité SHALL l'être sous une forme assainie : contrôles, séparateurs de ligne Unicode et contrôles bidirectionnels remplacés, message borné à 512 points de code, pile et causes (profondeur bornée) conservées. Le contenu du message SHALL NOT être expurgé.
+
+#### Scenario: Chemin fourni par un client avec un saut de ligne
+- **GIVEN** une exception dont le message reprend une valeur du client contenant un saut de ligne suivi d'une fausse ligne de journal
+- **WHEN** l'erreur interne est journalisée
+- **THEN** aucune ligne du journal n'est produite par la valeur du client
+
+#### Scenario: Message de la taille de la borne
+- **GIVEN** des messages de 512 points de code, de 513 points de code et d'un mégaoctet
+- **WHEN** ils sont journalisés
+- **THEN** le premier est écrit en entier, les autres tronqués avec une marque, sans dépasser la borne
+
+#### Scenario: Racine de projet inexistante
+- **WHEN** un client crée un projet REST dont la racine n'existe pas
+- **THEN** la réponse est une 400 qui ne reprend pas le chemin et aucune erreur interne n'est journalisée
+
 #### Scenario: Sonde REST en échec
 - **GIVEN** un calcul de disponibilité qui lève une `RuntimeException`
 - **WHEN** la sonde de disponibilité REST est appelée
@@ -117,6 +140,11 @@ La CLI et le serveur MCP SHALL lire au démarrage la variable d'environnement `N
 #### Scenario: Variable absente
 - **WHEN** la CLI démarre sans `NEXUS_LOG_LEVEL`
 - **THEN** aucun enregistrement de niveau debug n'est émis
+
+#### Scenario: Fonctionnement nominal du serveur MCP sans variable
+- **GIVEN** `NEXUS_LOG_LEVEL` absente
+- **WHEN** le serveur MCP traite `initialize` puis un appel d'outil
+- **THEN** ni stdout ni stderr ne portent de ligne de journal de niveau information, dont celles du SDK MCP
 
 ### Requirement: Les journaux de la CLI et du serveur MCP ne s'écrivent pas sur stdout
 Les enregistrements de journal de la CLI et du serveur MCP, à tout niveau, SHALL être écrits sur stderr et SHALL NOT être écrits sur stdout, réservé aux données de la CLI et au framing JSON-RPC du serveur MCP.

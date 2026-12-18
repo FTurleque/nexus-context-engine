@@ -34,10 +34,16 @@ public final class NexusCli {
             "project", "index", "minos-import", "search", "search-federated",
             CONTEXT_COMMAND, FEDERATED_CONTEXT_COMMAND, "inspect");
 
+    private static final System.Logger LOGGER = System.getLogger(NexusCli.class.getName());
+
     private NexusCli() {
     }
 
     public static void main(String[] args) {
+        // Première instruction : NEXUS_LOG_LEVEL règle les journaux, qui restent sur stderr (stdout = données).
+        // Un niveau inconnu est signalé par le journal lui-même, au niveau par défaut (WARNING), donc sur stderr.
+        NexusConfiguration.applyLogLevelFromEnvironment()
+                .ifPresent(warning -> LOGGER.log(System.Logger.Level.WARNING, warning));
         int exitCode = execute(args, System.in, System.out, System.err);
         if (exitCode != EXIT_SUCCESS) {
             System.exit(exitCode);
