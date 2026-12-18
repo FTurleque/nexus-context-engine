@@ -131,9 +131,9 @@ Un backup/restauration doit conserver les protections adaptées au système cibl
 
 Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamais restaurer uniquement un index Lucene en ignorant SQLite.
 
-## Recovery sémantique / `content-v10`
+## Recovery sémantique / `content-v11`
 
-Le profil de contenu sémantique courant est `content-v10`, lié à la politique de redaction `secret-redaction-v11`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
+Le profil de contenu sémantique courant est `content-v11`, lié à la politique de redaction `secret-redaction-v12`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
@@ -405,6 +405,34 @@ Retour arrière : V022 ne change pas le schéma ; un binaire antérieur ouvre la
 et reconstruit ses dérivés sous sa propre politique, qui laisse ces blocs en clair.
 Pour revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de
 `NEXUS_HOME` prise avant la mise à niveau.
+
+## Mise à niveau V023 — formes d'affectation
+
+`V023__invalidate_assignment_form_indexes.sql` accompagne la politique
+`secret-redaction-v12` et le profil sémantique `content-v11`. La politique v11 laissait en
+clair des valeurs que la v12 masque : clé placée en tête d'une chaîne citée
+(`"POSTGRES_PASSWORD=…"`), clé camelCase (`dbPassword`), indice cité
+(`config["password"] =`), second argument de `put`, `setProperty` et `setenv`, littéral SQL
+(`IDENTIFIED BY`, `PASSWORD`), valeur triple-quotée, concaténée ou parenthésée, mot de passe
+d'URL de moins de 3 caractères ou qui contient `@`, clés `AccountKey` et `SharedAccessKey`,
+jetons `hf_`, `SG.` et `ya29.`, chemin d'un webhook Slack et lignes privées d'une clé PuTTY.
+Les termes lexicaux et les embeddings existants peuvent donc contenir ces valeurs en clair.
+Comme V022, la migration incrémente la génération de chaque projet, le passe à
+`NOT_INDEXED` et efface `last_indexed_at` ; le registre et les faits canoniques sont
+conservés. La prochaine indexation reconstruit les dérivés lexicaux, et le profil
+`content-v11` impose la reconstruction des vecteurs sémantiques. V001 à V022 et leurs
+empreintes restent inchangées. `SchemaMigratorAssignmentFormUpgradeTest` migre une base
+V022 dont l'index Lucene contient en clair la valeur d'une affectation de chaîne citée et
+vérifie la génération, le statut, le registre, la reconstruction et la migration unique.
+
+Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation de chaque
+projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
+`NOT_INDEXED` n'est ni cherchable ni utilisable en contexte avant cette reconstruction.
+
+Retour arrière : V023 ne change pas le schéma ; un binaire antérieur ouvre la base et
+reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en clair. Pour
+revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
+avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration
 

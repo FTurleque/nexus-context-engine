@@ -111,6 +111,16 @@ Dans une URL `scheme://utilisateur:motdepasse@hôte`, la redaction SHALL remplac
 - **WHEN** chacun est redigé
 - **THEN** les textes rendus valent `https://u:[REDACTED]@host/`
 
+#### Scenario: JSON minifié
+- **GIVEN** le contenu `{"db":"https://u:pw@host","mail":"a@b.com"}`
+- **WHEN** il est redigé
+- **THEN** le texte rendu vaut `{"db":"https://u:[REDACTED]@host","mail":"a@b.com"}` : le mot de passe de la première passe s'arrête au premier guillemet, apostrophe, accent grave ou chevron et ne traverse pas le `@` suivant
+
+#### Scenario: Forme de la v11 conservée
+- **GIVEN** un mot de passe d'URL d'au moins 3 caractères qui contient `?` ou `#` (`https://u:ab?cd@host/`)
+- **WHEN** il est redigé
+- **THEN** la valeur n'apparaît plus dans le texte rendu : une seconde passe applique la forme de la v11 (`URI_CREDENTIAL_LEGACY`) à ce que la première laisse
+
 #### Scenario: @ dans le chemin
 - **GIVEN** le contenu `https://u:FAKEpw@host/path@v2`
 - **WHEN** il est redigé
@@ -132,18 +142,69 @@ Un jeton `hf_`, un jeton `SG.` suivi de 22 caractères, d'un `.` et de 43 caract
 - **WHEN** chacun est redigé
 - **THEN** le jeton est remplacé par `[REDACTED]`
 
+#### Scenario: Jeton ya29. contenant des points
+- **GIVEN** un jeton factice `ya29.c.<40 caractères>.<10 caractères>` : le point fait partie du corps d'un jeton `ya29.`
+- **WHEN** il est redigé
+- **THEN** le jeton entier est remplacé par `[REDACTED]`, sans suffixe visible après le premier point
+
 #### Scenario: Corps trop long
 - **GIVEN** un contenu portant `hf_` ou `ya29.` suivi de 256 caractères de corps
 - **WHEN** il est redigé
 - **THEN** la redaction est refusée et le message d'erreur ne contient aucune partie du jeton
 
 ### Requirement: L'URL d'un webhook Slack est masquée
-Dans une URL `https://hooks.slack.com/services/…`, la redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/services/`, jusqu'au premier blanc, quote ou fin de ligne. Le schéma et l'hôte restent visibles.
+Dans une URL `https://hooks.slack.com/services/…`, la redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/services/` (barres obliques éventuellement échappées en JSON), pour les caractères alphanumériques, `_`, `-`, `/` et `\`, jusqu'à 4 096 caractères ; un chemin plus long SHALL faire refuser le contenu, sans publier de suffixe. Le schéma et l'hôte restent visibles.
 
 #### Scenario: Webhook dans du code
 - **GIVEN** le contenu `url = "https://hooks.slack.com/services/TFAKE0001/BFAKE0001/FAKEhookSecret0001"` placé dans un fichier JavaScript
 - **WHEN** il est redigé
 - **THEN** `FAKEhookSecret0001` n'apparaît pas dans le texte rendu et `https://hooks.slack.com/services/` reste visible
+
+#### Scenario: Chemin borné
+- **GIVEN** un chemin de webhook de 4 096 caractères, puis de 4 097 caractères
+- **WHEN** chacun est redigé
+- **THEN** le premier est remplacé par `[REDACTED]` et le second fait refuser la redaction (`OversizedSecretException`)
+
+#### Scenario: Barres obliques échappées
+- **GIVEN** une URL JSON `https:\/\/hooks.slack.com\/services\/T0\/B0\/FAKEslackesc`
+- **WHEN** elle est redigée
+- **THEN** `FAKEslackesc` n'apparaît pas dans le texte rendu
+
+### Requirement: Le mot de passe d'un PasswordAuthentication, PGPASSWORD et DB_PASS sont redigés
+Le mot de passe littéral de `new PasswordAuthentication(utilisateur, "…")` SHALL être remplacé par `[REDACTED]`, quel que soit le premier argument. Les composants `pgpassword` et `pass` SHALL être sensibles (`PGPASSWORD=`, `DB_PASS=`). Une forme dont la borne est dépassée SHALL faire refuser le contenu plutôt que laisser la valeur en clair.
+
+#### Scenario: PasswordAuthentication
+- **GIVEN** `new PasswordAuthentication("user", "FAKEpa".toCharArray())` et `new PasswordAuthentication(getUser(), "FAKEpa".toCharArray())`
+- **WHEN** chacun est redigé
+- **THEN** le mot de passe factice n'apparaît pas dans le texte rendu et les arguments non secrets restent visibles
+
+#### Scenario: Variables PGPASSWORD et DB_PASS
+- **GIVEN** `PGPASSWORD=FAKEpg` et `DB_PASS=FAKEpass`
+- **WHEN** chacun est redigé
+- **THEN** les valeurs factices n'apparaissent pas dans le texte rendu
+
+#### Scenario: Premier argument ou blancs hors borne
+- **GIVEN** un premier argument de 4 097 caractères avant le mot de passe, ou 33 blancs avant la valeur d'un `put("password", …)`
+- **WHEN** chacun est redigé
+- **THEN** la redaction est refusée (`OversizedSecretException`) ; à 4 000 caractères ou 32 blancs, le mot de passe est redigé
+
+#### Scenario: Blancs entre le séparateur et la valeur
+- **GIVEN** `"password":`, `config["password"] =`, `ALTER USER app IDENTIFIED BY` et `CREATE USER app PASSWORD`, chacun suivi de 32 puis de 33 blancs et d'une valeur citée
+- **WHEN** chacun est redigé
+- **THEN** à 32 blancs la valeur est redigée ; à 33 la redaction est refusée (`OversizedSecretException`)
+
+#### Scenario: Valeur vide et valeur non citée
+- **GIVEN** `password:` suivi de 40 blancs en fin de ligne, `password =` suivi de 40 blancs et d'un commentaire `#`, `"password:` suivi de 40 blancs et d'une quote qui referme la chaîne, `password:` suivi de 33 blancs et d'une valeur non citée, et `password` suivi de 40 blancs puis de `=#x`
+- **WHEN** chacun est redigé
+- **THEN** les trois premiers contenus sont rendus tels quels, sans refus ni marqueur (la valeur est vide), et une seconde redaction rend le même texte ; les deux derniers sont refusés (`OversizedSecretException`) : une valeur non citée derrière trop de blancs, et un `#` collé au séparateur, qui n'est pas un commentaire faute de blanc avant lui
+
+### Requirement: Les familles ajoutées en v12 ne coupent pas une valeur masquée en entier
+Les passes des familles `ya29.`, `SG.`, `hf_` et du chemin de webhook Slack SHALL s'appliquer après les passes de la v11 (jetons, `Bearer`, option, XML, affectations, URL) : une valeur que la v11 masquait en entier ne SHALL pas être coupée par le `[REDACTED]` d'une famille ajoutée, et nulle valeur masquée sous la v11 ne SHALL devenir visible.
+
+#### Scenario: Famille ajoutée dans une valeur masquée par la v11
+- **GIVEN** `password = a hf_<24 caractères> b` et `Authorization: Bearer hf_<24 caractères>-suite`
+- **WHEN** chacun est redigé
+- **THEN** aucune partie de la valeur n'apparaît dans le texte rendu
 
 ### Requirement: Les lignes privées d'une clé PuTTY sont masquées
 Dans un contenu qui porte une ligne `PuTTY-User-Key-File-`, les lignes comprises entre une ligne `Private-Lines:` et la ligne `Private-MAC:` suivante SHALL être remplacées par `[REDACTED]`, ligne `Private-MAC:` comprise, en conservant chaque séparateur de lignes. Sans ligne `Private-MAC:`, le masquage va jusqu'à la fin du contenu. Les lignes publiques restent visibles.

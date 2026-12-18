@@ -63,7 +63,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
-| core | `PACKAGE` | `com.nexus.security` | 90 % | 84 % |
+| core | `PACKAGE` | `com.nexus.security` | 90 % | 85 % |
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 87 % | 78 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 82 % | 67 % |
 | core | `PACKAGE` | `com.nexus.context` | 91 % | 78 % |
@@ -99,12 +99,12 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean install`, tous les `jacoco.csv` lus). **Mesure partielle** : aucun relevé Linux n'existe pour ce commit. Les colonnes Linux reprennent le relevé Linux de l'artefact `nexus-ci-evidence` du commit `f8a27f89` pour les cibles dont le code et les dénominateurs n'ont pas changé depuis (`com.nexus.index.jdt`, `com.nexus.index.minos`, `com.nexus.index.scip`, `assistant-clients`), et la valeur Windows pour toutes les autres, faute de mieux. Les cibles recopiées sont : `core` `BUNDLE`, `com.nexus.security` (dont le dénominateur est passé de 700 à 792 lignes depuis `f8a27f89`), `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, les trois règles `CLASS` du core, et tout `rest-quarkus` et `mcp-java`. Le relevé Linux de ce commit remplace ces cellules dès que le job `Linux reactor Maven build` a produit l'artefact `nexus-ci-evidence-<sha>` ; le contrôle `coverage_floors.py --platform linux` du job signale alors toute cellule éloignée de plus de 3 points.
+Mesure Windows du reactor complet au commit `fa0913ef` (`./mvnw -B -ntp clean install`, tous les `jacoco.csv` lus). **Mesure partielle** : aucun relevé Linux n'existe pour ce commit. Les colonnes Linux reprennent le relevé Linux de l'artefact `nexus-ci-evidence` du commit `f8a27f89` pour les cibles dont le code et les dénominateurs n'ont pas changé depuis (`com.nexus.index.jdt`, `com.nexus.index.minos`, `com.nexus.index.scip`, `assistant-clients`), et la valeur Windows pour toutes les autres, faute de mieux. Les cibles recopiées sont : `core` `BUNDLE`, `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, les trois règles `CLASS` du core, et tout `rest-quarkus` et `mcp-java`. Le relevé Linux de ce commit remplace ces cellules dès que le job `Linux reactor Maven build` a produit l'artefact `nexus-ci-evidence-<sha>` ; le contrôle `coverage_floors.py --platform linux` du job signale alors toute cellule éloignée de plus de 3 points. La ligne `com.nexus.security` fait exception : elle est remesurée avec la politique `secret-redaction-v12` (PR 428), Linux dans l'artefact `nexus-ci-evidence-624f4e8d` (dénominateurs 1 032 lignes et 977 branches) et Windows sur `./mvnw -B -ntp clean install` après la fusion de `main` (1 040 lignes et 997 branches) ; les deux colonnes sont donc à des dénominateurs légèrement différents, que le relevé Linux du commit de fusion aligne.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
 | `core` | `BUNDLE` | — | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) | 9 942 / 11 357 (87,54 %) | 3 587 / 4 884 (73,44 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 731 / 792 (92,30 %) | 540 / 622 (86,82 %) | 731 / 792 (92,30 %) | 540 / 622 (86,82 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 955 / 1 032 (92,54 %) | 855 / 977 (87,51 %) | 974 / 1 040 (93,65 %) | 869 / 997 (87,16 %) |
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) | 1 274 / 1 421 (89,66 %) | 389 / 482 (80,71 %) |
 | `core` | `PACKAGE` | `com.nexus.search.lucene` | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) | 422 / 502 (84,06 %) | 111 / 159 (69,81 %) |
 | `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) | 940 / 1 007 (93,35 %) | 241 / 298 (80,87 %) |
