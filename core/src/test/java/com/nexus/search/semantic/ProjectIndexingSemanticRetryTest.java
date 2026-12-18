@@ -42,6 +42,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 
@@ -67,9 +69,12 @@ class ProjectIndexingSemanticRetryTest {
     Path temporaryDirectory;
 
     private HttpServer server;
+    /** Retient les réponses du code {@link #TIMEOUT_STATUS} jusqu'à la fin du test. */
+    private final CountDownLatch releaseSilentResponses = new CountDownLatch(1);
 
     @AfterEach
     void stopServer() {
+        releaseSilentResponses.countDown();
         if (server != null) {
             server.stop(0);
         }
@@ -210,7 +215,7 @@ class ProjectIndexingSemanticRetryTest {
         return URI.create("http://" + host + ":" + address.getPort());
     }
 
-    private static void respond(HttpExchange exchange, AtomicInteger requests, IntFunction<Integer> script)
+    private void respond(HttpExchange exchange, AtomicInteger requests, IntFunction<Integer> script)
             throws IOException {
         try (exchange) {
             JsonNode request = MAPPER.readTree(exchange.getRequestBody());
@@ -218,7 +223,7 @@ class ProjectIndexingSemanticRetryTest {
             int status = script.apply(requests.incrementAndGet());
             if (status == TIMEOUT_STATUS) {
                 // Silence plus long que le délai du fournisseur : l'appel échoue sur le délai.
-                sleepQuietly(2_000);
+                awaitRelease();
                 status = 503;
             }
             String body;
@@ -247,9 +252,10 @@ class ProjectIndexingSemanticRetryTest {
         }
     }
 
-    private static void sleepQuietly(long millis) {
+    private void awaitRelease() {
         try {
-            Thread.sleep(millis);
+            // Borne de sécurité : le délai du fournisseur (300 ms) expire bien avant ; @AfterEach libère le verrou.
+            releaseSilentResponses.await(30, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
