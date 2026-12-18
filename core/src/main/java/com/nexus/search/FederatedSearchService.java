@@ -5,6 +5,7 @@ import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.FederationDeadline;
 import com.nexus.project.FederationDeadlinePolicy;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectReadiness;
 import com.nexus.ranking.RankedCandidate;
 
 import java.io.IOException;
@@ -70,7 +71,7 @@ public final class FederatedSearchService {
         List<ProjectDescriptor> scope = FederatedScopePolicy.normalizeProjects(projects);
         String normalizedQuery = QueryPolicy.normalize(query);
         int validatedLimit = ResultLimitPolicy.validate(limit);
-        scope.forEach(com.nexus.project.ProjectReadiness::requireReady);
+        scope.forEach(ProjectReadiness::requireReady);
 
         int localLimit = localRetrievalLimit(validatedLimit);
         List<OrderedFederatedHit> candidates = new ArrayList<>();

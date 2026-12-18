@@ -17,13 +17,13 @@ class NexusMcpErrorSanitizationTest {
     void preservesActionableValidationMessages() {
         assertEquals(
                 "limit doit être inférieur ou égal à 500",
-                NexusMcpTools.safeMessage(new IllegalArgumentException(
+                NexusMcpTools.publicErrorMessage(new IllegalArgumentException(
                         "limit doit être inférieur ou égal à 500")));
     }
 
     @Test
     void hidesInternalIoDetailsFromClient() {
-        String message = NexusMcpTools.safeMessage(new IOException(
+        String message = NexusMcpTools.publicErrorMessage(new IOException(
                 "sqlite failure at /home/user/.nexus/index.db token=secret"));
 
         assertEquals("Erreur interne NEXUS", message);
@@ -33,7 +33,7 @@ class NexusMcpErrorSanitizationTest {
 
     @Test
     void hidesInternalStateDetailsFromClient() {
-        String message = NexusMcpTools.safeMessage(new IllegalStateException(
+        String message = NexusMcpTools.publicErrorMessage(new IllegalStateException(
                 "project demo is not READY because internal provider x failed"));
 
         assertEquals("Opération NEXUS indisponible dans l'état courant", message);
@@ -46,7 +46,7 @@ class NexusMcpErrorSanitizationTest {
         Exception notReady = new ProjectNotReadyException(projectId, IndexStatus.NOT_INDEXED);
 
         assertEquals("project_not_ready", NexusMcpTools.errorCode(notReady));
-        String message = NexusMcpTools.safeMessage(notReady);
+        String message = NexusMcpTools.publicErrorMessage(notReady);
         assertEquals("Le projet n'est pas prêt pour cette opération", message);
         assertFalse(message.contains(projectId.toString()));
         assertFalse(message.contains("NOT_INDEXED"));
@@ -58,7 +58,7 @@ class NexusMcpErrorSanitizationTest {
         Exception busy = new ProjectIndexBusyException(projectId);
 
         assertEquals("project_index_busy", NexusMcpTools.errorCode(busy));
-        String message = NexusMcpTools.safeMessage(busy);
+        String message = NexusMcpTools.publicErrorMessage(busy);
         assertEquals("Une mutation d'index est déjà en cours pour ce projet", message);
         assertFalse(message.contains(projectId.toString()));
     }
@@ -71,7 +71,7 @@ class NexusMcpErrorSanitizationTest {
                 projectId, "Une indexation est déjà en cours pour le projet " + projectId);
 
         assertEquals("project_index_busy", NexusMcpTools.errorCode(refusal));
-        String message = NexusMcpTools.safeMessage(refusal);
+        String message = NexusMcpTools.publicErrorMessage(refusal);
         assertEquals("Une mutation d'index est déjà en cours pour ce projet", message);
         assertFalse(message.contains(projectId.toString()));
     }
@@ -86,6 +86,6 @@ class NexusMcpErrorSanitizationTest {
         assertEquals("nexus_tool_error", NexusMcpTools.errorCode(imitationNotReady));
         assertEquals("nexus_tool_error", NexusMcpTools.errorCode(new IllegalArgumentException("x")));
         assertEquals("nexus_tool_error", NexusMcpTools.errorCode(new IOException("x")));
-        assertEquals("Opération NEXUS indisponible dans l'état courant", NexusMcpTools.safeMessage(imitation));
+        assertEquals("Opération NEXUS indisponible dans l'état courant", NexusMcpTools.publicErrorMessage(imitation));
     }
 }

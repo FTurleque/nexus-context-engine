@@ -44,6 +44,16 @@ public final class PublicDiagnosticPolicy {
         return new PublicDiagnosticPolicy(List.of());
     }
 
+    /**
+     * Message d'une exception pour un diagnostic interne : son message, ou le nom simple de sa
+     * classe quand il est nul ou blanc. Ne filtre rien : la valeur ne doit atteindre une sortie
+     * publique qu'après {@link #text(String)} ou une projection publique.
+     */
+    public static String causeMessage(Throwable cause) {
+        String message = cause.getMessage();
+        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
+    }
+
     public String text(String value) {
         if (value == null) return null;
         if (value.length() > MAX_TEXT) throw new IllegalStateException("Diagnostic public trop volumineux");

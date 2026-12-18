@@ -7,6 +7,7 @@ import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.config.ResultLimitPolicy;
+import com.nexus.security.PublicDiagnosticPolicy;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -64,7 +65,7 @@ public final class NexusCli {
             renderer.renderError(exception.getMessage(), EXIT_USAGE_ERROR);
             return EXIT_USAGE_ERROR;
         } catch (Exception exception) {
-            renderer.renderError(safeMessage(exception), EXIT_RUNTIME_ERROR);
+            renderer.renderError(PublicDiagnosticPolicy.causeMessage(exception), EXIT_RUNTIME_ERROR);
             return EXIT_RUNTIME_ERROR;
         }
     }
@@ -326,11 +327,6 @@ public final class NexusCli {
         return Arrays.stream(rawArgs)
                 .filter(argument -> !"--json".equals(argument))
                 .toArray(String[]::new);
-    }
-
-    private static String safeMessage(Exception exception) {
-        String message = exception.getMessage();
-        return message == null || message.isBlank() ? exception.getClass().getSimpleName() : message;
     }
 
     private static String version() {

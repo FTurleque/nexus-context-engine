@@ -23,6 +23,7 @@ import com.nexus.project.ProjectRepository;
 import com.nexus.search.SearchIndex;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -169,7 +170,7 @@ public final class ProjectIndexingService {
      * Lit un payload d'export UTF-8 sous la borne de transport de l'adaptateur
      * (128 MiB pour MINOS, ARCH-0080), sans fermer le flux.
      */
-    public String readExternalCodeIntelligencePayload(java.io.InputStream input) throws IOException {
+    public String readExternalCodeIntelligencePayload(InputStream input) throws IOException {
         return payloadImporter.readBoundedPayload(input);
     }
 

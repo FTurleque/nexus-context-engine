@@ -11,6 +11,7 @@ import com.nexus.index.SymbolRelation;
 import com.nexus.index.lock.ProjectIndexBusyException;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectNotReadyException;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.config.ResultLimitPolicy;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -19,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 import static com.nexus.mcp.McpToolArguments.*;
 import static com.nexus.mcp.McpToolSchemas.*;
@@ -81,9 +81,9 @@ final class NexusMcpTools {
                 "Recherche dans un projet READY avec le moteur hybride NEXUS." + SEARCH_EXCERPT_WARNING,
                 objectSchema(
                         Map.of(
-                                "project", stringProperty("UUID ou nom unique du projet NEXUS"),
+                                "project", projectProperty(),
                                 "query", stringProperty("Requête de recherche"),
-                                "limit", integerProperty("Nombre maximal de résultats, 10 par défaut", ResultLimitPolicy.MAX_RESULT_LIMIT),
+                                "limit", limitProperty("Nombre maximal de résultats, 10 par défaut"),
                                 "explain", booleanProperty("Inclure les explications de ranking")),
                         List.of("project", "query")),
                 arguments -> {
@@ -105,11 +105,9 @@ final class NexusMcpTools {
                         + SEARCH_EXCERPT_WARNING,
                 objectSchema(
                         Map.of(
-                                "projects", arrayOfStringsProperty(
-                                        "UUID ou noms uniques des projets NEXUS",
-                                        MAX_PROJECT_SELECTORS),
+                                "projects", projectsProperty(),
                                 "query", stringProperty("Requête de recherche"),
-                                "limit", integerProperty("Top-K global, 10 par défaut", ResultLimitPolicy.MAX_RESULT_LIMIT),
+                                "limit", limitProperty("Top-K global, 10 par défaut"),
                                 "explain", booleanProperty("Inclure les explications de ranking")),
                         List.of("projects", "query")),
                 arguments -> {
@@ -131,9 +129,9 @@ final class NexusMcpTools {
                 "Recherche bornée de symboles indexés par nom ou nom qualifié dans un projet READY.",
                 objectSchema(
                         Map.of(
-                                "project", stringProperty("UUID ou nom unique du projet NEXUS"),
+                                "project", projectProperty(),
                                 "query", stringProperty("Nom ou fragment de nom du symbole"),
-                                "limit", integerProperty("Nombre maximal de symboles, 10 par défaut", ResultLimitPolicy.MAX_RESULT_LIMIT)),
+                                "limit", limitProperty("Nombre maximal de symboles, 10 par défaut")),
                         List.of("project", "query")),
                 arguments -> {
                     ProjectDescriptor project = projects.resolveProject(arguments);
@@ -151,9 +149,9 @@ final class NexusMcpTools {
                 "Retourne les relations structurelles bornées portant sur le symbole demandé dans un projet READY.",
                 objectSchema(
                         Map.of(
-                                "project", stringProperty("UUID ou nom unique du projet NEXUS"),
+                                "project", projectProperty(),
                                 "symbol", stringProperty("Nom ou nom qualifié du symbole"),
-                                "limit", integerProperty("Nombre maximal de relations, " + DEFAULT_LIMIT + " par défaut", ResultLimitPolicy.MAX_RESULT_LIMIT)),
+                                "limit", limitProperty("Nombre maximal de relations, " + DEFAULT_LIMIT + " par défaut")),
                         List.of("project", "symbol")),
                 arguments -> {
                     ProjectDescriptor project = projects.resolveProject(arguments);
@@ -169,18 +167,11 @@ final class NexusMcpTools {
         String name = forceExplain ? "explain_context" : "build_context";
         return tool(
                 name,
-                forceExplain
-                        ? "Construit un ContextBundle projet-local et retourne les explications de sélection/exclusion." + REPOSITORY_CONTENT_WARNING
-                        : "Construit un ContextBundle NEXUS projet-local sous budget strict." + REPOSITORY_CONTENT_WARNING,
+                contextDescription(forceExplain,
+                        "Construit un ContextBundle projet-local et retourne les explications de sélection/exclusion.",
+                        "Construit un ContextBundle NEXUS projet-local sous budget strict."),
                 objectSchema(
-                        Map.of(
-                                "project", stringProperty("UUID ou nom unique du projet NEXUS"),
-                                "query", stringProperty("Tâche ou demande de contexte"),
-                                "tokenBudget", integerProperty("Budget maximal, 2000 par défaut", ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
-                                REQUESTED_SOURCES_ARGUMENT, arrayOfStringsProperty(
-                                        "Sources optionnelles NEXUS",
-                                        MAX_REQUESTED_SOURCES),
-                                "constraints", objectProperty("Contraintes clé/valeur optionnelles")),
+                        contextProperties("project", projectProperty(), "Budget maximal, 2000 par défaut"),
                         List.of("project", "query")),
                 arguments -> {
                     ProjectDescriptor project = projects.resolveProject(arguments);
@@ -202,20 +193,12 @@ final class NexusMcpTools {
         String name = forceExplain ? "explain_context_across_projects" : "build_context_across_projects";
         return tool(
                 name,
-                forceExplain
-                        ? "Construit un contexte fédéré avec budget global, provenance projet, équité et explications." + REPOSITORY_CONTENT_WARNING
-                        : "Construit un contexte fédéré avec budget global, provenance projet et sources natives isolées par projet." + REPOSITORY_CONTENT_WARNING,
+                contextDescription(forceExplain,
+                        "Construit un contexte fédéré avec budget global, provenance projet, équité et explications.",
+                        "Construit un contexte fédéré avec budget global, provenance projet et sources natives"
+                                + " isolées par projet."),
                 objectSchema(
-                        Map.of(
-                                "projects", arrayOfStringsProperty(
-                                        "UUID ou noms uniques des projets NEXUS",
-                                        MAX_PROJECT_SELECTORS),
-                                "query", stringProperty("Tâche ou demande de contexte"),
-                                "tokenBudget", integerProperty("Budget global maximal, 2000 par défaut", ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
-                                REQUESTED_SOURCES_ARGUMENT, arrayOfStringsProperty(
-                                        "Sources optionnelles NEXUS",
-                                        MAX_REQUESTED_SOURCES),
-                                "constraints", objectProperty("Contraintes clé/valeur optionnelles")),
+                        contextProperties("projects", projectsProperty(), "Budget global maximal, 2000 par défaut"),
                         List.of("projects", "query")),
                 arguments -> {
                     List<ProjectDescriptor> projects = this.projects.resolveProjects(arguments);
@@ -231,6 +214,33 @@ final class NexusMcpTools {
                     return PublicOutputProjection.federatedContext(operation.projects(), operation.query(),
                             operation.explain(), operation.durationMs(), operation.bundle());
                 });
+    }
+
+    private static Map<String, Object> projectProperty() {
+        return stringProperty("UUID ou nom unique du projet NEXUS");
+    }
+
+    private static Map<String, Object> projectsProperty() {
+        return arrayOfStringsProperty("UUID ou noms uniques des projets NEXUS", MAX_PROJECT_SELECTORS);
+    }
+
+    private static Map<String, Object> limitProperty(String description) {
+        return integerProperty(description, ResultLimitPolicy.MAX_RESULT_LIMIT);
+    }
+
+    /** Propriétés communes des outils de contexte ; seuls la portée et la description du budget varient. */
+    private static Map<String, Object> contextProperties(
+            String scopeName, Map<String, Object> scope, String tokenBudgetDescription) {
+        return Map.of(
+                scopeName, scope,
+                "query", stringProperty("Tâche ou demande de contexte"),
+                "tokenBudget", integerProperty(tokenBudgetDescription, ContextBudgetPolicy.MAX_CONTEXT_TOKEN_BUDGET),
+                REQUESTED_SOURCES_ARGUMENT, arrayOfStringsProperty("Sources optionnelles NEXUS", MAX_REQUESTED_SOURCES),
+                "constraints", objectProperty("Contraintes clé/valeur optionnelles"));
+    }
+
+    private static String contextDescription(boolean explained, String explainedText, String plainText) {
+        return (explained ? explainedText : plainText) + REPOSITORY_CONTENT_WARNING;
     }
 
     private McpServerFeatures.SyncToolSpecification tool(
@@ -261,14 +271,14 @@ final class NexusMcpTools {
      * Résultat public d'une exception d'outil. Une erreur d'argument est une erreur d'utilisation : rendue
      * telle quelle, sans trace. Toute autre exception est journalisée côté serveur (pile comprise,
      * {@code WARNING} pour un état indisponible, {@code ERROR} sinon) et l'identifiant de corrélation est
-     * renvoyé au client ; le message public reste celui de {@link #safeMessage(Exception)}. Un projet non
+     * renvoyé au client ; le message public reste celui de {@link #publicErrorMessage(Exception)}. Un projet non
      * prêt et une mutation d'index en cours sont des conflits attendus : code distinct, ni trace ni
      * identifiant de corrélation.
      */
     private static Map<String, Object> toolError(Exception exception) {
         Map<String, Object> error = new LinkedHashMap<>();
         error.put("error", errorCode(exception));
-        error.put("message", safeMessage(exception));
+        error.put("message", publicErrorMessage(exception));
         if (!(exception instanceof IllegalArgumentException) && !isProjectStateConflict(exception)) {
             System.Logger.Level level = exception instanceof IllegalStateException
                     ? System.Logger.Level.WARNING
@@ -317,24 +327,26 @@ final class NexusMcpTools {
         return "nexus_tool_error";
     }
 
-    static String safeMessage(Exception exception) {
+    /**
+     * Message public d'une exception d'outil, choisi par le type de l'erreur et jamais par son texte,
+     * hors erreur d'argument dont le message passe par {@link PublicDiagnosticPolicy#text(String)}.
+     */
+    static String publicErrorMessage(Exception exception) {
         Objects.requireNonNull(exception, "exception");
-        if (exception instanceof IllegalArgumentException) {
-            String message = exception.getMessage();
-            return message == null || message.isBlank()
-                    ? "Requête MCP NEXUS invalide"
-                    : com.nexus.security.PublicDiagnosticPolicy.internal().text(message);
-        }
-        if (exception instanceof ProjectNotReadyException) {
-            return "Le projet n'est pas prêt pour cette opération";
-        }
-        if (exception instanceof ProjectIndexBusyException) {
-            return "Une mutation d'index est déjà en cours pour ce projet";
-        }
-        if (exception instanceof IllegalStateException) {
-            return "Opération NEXUS indisponible dans l'état courant";
-        }
-        return "Erreur interne NEXUS";
+        return switch (exception) {
+            case IllegalArgumentException invalid -> invalidRequestMessage(invalid);
+            case ProjectNotReadyException notReady -> "Le projet n'est pas prêt pour cette opération";
+            case ProjectIndexBusyException busy -> "Une mutation d'index est déjà en cours pour ce projet";
+            case IllegalStateException unavailable -> "Opération NEXUS indisponible dans l'état courant";
+            default -> "Erreur interne NEXUS";
+        };
+    }
+
+    private static String invalidRequestMessage(IllegalArgumentException exception) {
+        String message = exception.getMessage();
+        return message == null || message.isBlank()
+                ? "Requête MCP NEXUS invalide"
+                : PublicDiagnosticPolicy.internal().text(message);
     }
 
     @FunctionalInterface

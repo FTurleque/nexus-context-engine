@@ -1,6 +1,7 @@
 package com.nexus.security;
 
 import com.sun.jna.platform.win32.Advapi32Util;
+import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -26,7 +27,7 @@ final class WindowsStoragePrincipals {
                 try {
                     return FileSystems.getDefault().getUserPrincipalLookupService()
                             .lookupPrincipalByName(account).getName();
-                } catch (java.io.IOException failure) {
+                } catch (IOException failure) {
                     throw new IllegalStateException("Principal Windows non résolu : " + sid, failure);
                 }
             });

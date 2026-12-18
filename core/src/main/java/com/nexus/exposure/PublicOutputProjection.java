@@ -2,7 +2,10 @@ package com.nexus.exposure;
 
 import com.nexus.context.ContextBundle;
 import com.nexus.context.FederatedContextBundle;
+import com.nexus.context.model.ContextItem;
 import com.nexus.index.CodeSymbol;
+import com.nexus.index.IndexStatistics;
+import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.SymbolRelation;
 import com.nexus.project.ProjectDescriptor;
@@ -12,7 +15,9 @@ import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.PublicProjectPathPolicy;
 import com.nexus.security.SensitiveContentRedactor;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 
@@ -51,7 +56,7 @@ public final class PublicOutputProjection {
      */
     public static List<PublicOutput.Project> projectList(List<ProjectDescriptor> projects) {
         return projects.stream()
-                .sorted(java.util.Comparator.comparing(ProjectDescriptor::name, String.CASE_INSENSITIVE_ORDER)
+                .sorted(Comparator.comparing(ProjectDescriptor::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(project -> project.id().toString()))
                 .map(PublicOutputProjection::project)
                 .toList();
@@ -172,10 +177,10 @@ public final class PublicOutputProjection {
     public static PublicOutput.SymbolSearch symbolSearch(
             ProjectDescriptor project,
             String query,
-            List<com.nexus.index.IndexedSymbol> symbols) {
+            List<IndexedSymbol> symbols) {
         return new PublicOutput.SymbolSearch(project(project), query, symbols.stream()
                 .map(indexed -> new PublicOutput.IndexedSymbol(
-                        PublicProjectPathPolicy.expose(project.rootPath(), java.nio.file.Path.of(indexed.relativePath())),
+                        PublicProjectPathPolicy.expose(project.rootPath(), Path.of(indexed.relativePath())),
                         symbol(indexed.symbol())))
                 .toList());
     }
@@ -195,7 +200,7 @@ public final class PublicOutputProjection {
                 relation.sourceProvider());
     }
 
-    public static PublicOutput.IndexStatistics statistics(com.nexus.index.IndexStatistics statistics) {
+    public static PublicOutput.IndexStatistics statistics(IndexStatistics statistics) {
         return new PublicOutput.IndexStatistics(statistics.files(), statistics.symbols(), statistics.relations());
     }
 
@@ -211,7 +216,7 @@ public final class PublicOutputProjection {
                 statistics(report.statistics())));
     }
 
-    private static PublicOutput.ContextItem contextItem(ProjectDescriptor project, com.nexus.context.model.ContextItem item) {
+    private static PublicOutput.ContextItem contextItem(ProjectDescriptor project, ContextItem item) {
         return new PublicOutput.ContextItem(
                 item.type().name(),
                 PublicProjectPathPolicy.expose(project.rootPath(), item.path()),

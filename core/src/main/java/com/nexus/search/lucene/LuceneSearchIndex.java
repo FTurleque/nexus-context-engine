@@ -1,5 +1,6 @@
 package com.nexus.search.lucene;
 
+import com.nexus.security.Closeables;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
@@ -111,19 +112,11 @@ public final class LuceneSearchIndex implements SearchIndex {
             try {
                 session.clear();
             } catch (IOException | RuntimeException exception) {
-                closeQuietly(session, exception);
+                Closeables.closeSuppressing(exception, session);
                 throw exception;
             }
         }
         return session;
-    }
-
-    private static void closeQuietly(SearchIndexSession session, Exception failure) {
-        try {
-            session.close();
-        } catch (IOException | RuntimeException closeFailure) {
-            failure.addSuppressed(closeFailure);
-        }
     }
 
     @Override

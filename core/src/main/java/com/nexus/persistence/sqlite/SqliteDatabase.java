@@ -1,11 +1,17 @@
 package com.nexus.persistence.sqlite;
 
+import com.nexus.index.IndexRepository;
+import com.nexus.persistence.PersistenceException;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
 import org.sqlite.SQLiteConnection;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -54,19 +60,16 @@ public final class SqliteDatabase {
         if (reads == null) return newConnection();
         if (reads.connection == null) {
             reads.connection = newConnection();
-            reads.borrowed = (Connection) java.lang.reflect.Proxy.newProxyInstance(
-                    Connection.class.getClassLoader(), new Class<?>[]{Connection.class}, (proxy, method, args) -> {
-                        if (Thread.currentThread() != reads.owner) throw new SQLException("Session SQLite utilisée hors thread propriétaire");
-                        if (method.getName().equals("close")) return null;
-                        try { return method.invoke(reads.connection, args); }
-                        catch (java.lang.reflect.InvocationTargetException failure) { throw failure.getCause(); }
-                    });
+            reads.borrowed = (Connection) Proxy.newProxyInstance(
+                    Connection.class.getClassLoader(),
+                    new Class<?>[]{Connection.class},
+                    new ThreadBoundConnectionHandler(reads));
         }
         return reads.borrowed;
     }
 
     /** Réutilise le schéma chargé pendant la requête, sans transaction ni cache de résultats. */
-    com.nexus.index.IndexRepository.ReadSession openReadSession() {
+    IndexRepository.ReadSession openReadSession() {
         ReadConnections current = readConnections.get();
         if (current == null) {
             current = new ReadConnections();
@@ -74,7 +77,7 @@ public final class SqliteDatabase {
         }
         ReadConnections reads = current;
         reads.depth++;
-        return new com.nexus.index.IndexRepository.ReadSession() {
+        return new IndexRepository.ReadSession() {
             private boolean closed;
             @Override public void close() {
                 if (Thread.currentThread() != reads.owner) throw new IllegalStateException("Session SQLite fermée hors thread propriétaire");
@@ -84,11 +87,38 @@ public final class SqliteDatabase {
                     readConnections.remove();
                     if (reads.connection != null) {
                         try { reads.connection.close(); }
-                        catch (SQLException failure) { throw new com.nexus.persistence.PersistenceException("Fermeture session SQLite impossible", failure); }
+                        catch (SQLException failure) { throw new PersistenceException("Fermeture session SQLite impossible", failure); }
                     }
                 }
             }
         };
+    }
+
+    /**
+     * Connexion de lecture partagée par une session : utilisable par le seul thread propriétaire, et
+     * {@code close} sans effet, car la session ferme la connexion réelle.
+     */
+    private static final class ThreadBoundConnectionHandler implements InvocationHandler {
+        private final ReadConnections reads;
+
+        ThreadBoundConnectionHandler(ReadConnections reads) {
+            this.reads = reads;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            if (Thread.currentThread() != reads.owner) {
+                throw new SQLException("Session SQLite utilisée hors thread propriétaire");
+            }
+            if (method.getName().equals("close")) {
+                return null;
+            }
+            try {
+                return method.invoke(reads.connection, args);
+            } catch (InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }
     }
 
     private static final class ReadConnections {

@@ -1,5 +1,6 @@
 package com.nexus.context.source;
 
+import com.nexus.security.PublicCounterSnapshot;
 import java.util.Map;
 import java.util.Objects;
 
@@ -11,7 +12,7 @@ public record ContextDiscoveryLimits(
         int maxVisitedEntries,
         int maxCandidateResources,
         long maxCumulativeBytes,
-        long maxElapsedMillis) implements com.nexus.security.PublicCounterSnapshot {
+        long maxElapsedMillis) implements PublicCounterSnapshot {
 
     public static final String ENV_MAX_VISITED_ENTRIES = "NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES";
     public static final String ENV_MAX_CANDIDATES = "NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES";

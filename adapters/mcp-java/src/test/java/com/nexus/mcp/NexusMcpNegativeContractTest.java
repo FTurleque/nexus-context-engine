@@ -54,12 +54,12 @@ class NexusMcpNegativeContractTest {
     @Test void internalAndProviderErrorsAreGenericEvenWhenTheCauseContainsSensitivePaths() {
         for (Exception failure : List.of(new java.io.IOException("/tmp/Build Secret/cache"),
                 new IllegalStateException("C:\\Users\\Alice Smith\\secret"))) {
-            String message = NexusMcpTools.safeMessage(failure);
+            String message = NexusMcpTools.publicErrorMessage(failure);
             assertFalse(message.contains("Build Secret"));
             assertFalse(message.contains("Alice Smith"));
             assertFalse(message.contains("cache"));
         }
-        assertEquals("[INTERNAL_PATH]", NexusMcpTools.safeMessage(new IllegalArgumentException("invalid: /tmp/Build Secret/cache")));
+        assertEquals("[INTERNAL_PATH]", NexusMcpTools.publicErrorMessage(new IllegalArgumentException("invalid: /tmp/Build Secret/cache")));
     }
 
 

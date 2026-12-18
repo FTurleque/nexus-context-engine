@@ -1,6 +1,7 @@
 package com.nexus.context;
 
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.security.PublicDiagnosticPolicy;
 
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public record FederatedContextBundle(
         Objects.requireNonNull(unservedProjects, "unservedProjects");
         items = List.copyOf(items);
         unservedProjects = List.copyOf(unservedProjects);
-        var diagnostics = new com.nexus.security.PublicDiagnosticPolicy(
+        var diagnostics = new PublicDiagnosticPolicy(
                 items.stream().map(item -> item.project().rootPath()).distinct().toList());
         excluded = diagnostics.texts(excluded);
         metadata = diagnostics.metadata(metadata);

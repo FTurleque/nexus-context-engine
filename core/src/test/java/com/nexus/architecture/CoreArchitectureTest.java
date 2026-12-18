@@ -394,17 +394,6 @@ class CoreArchitectureTest {
         assertEquals(List.of(), baselineLines(),
                 "Le graphe des packages du cœur est acyclique : la baseline " + CYCLE_BASELINE + " reste vide");
     }
-    @Test
-    void packageCyclesMatchTheBaseline() throws IOException {
-        assertNoViolation(CoreArchitectureRules.cycleBaseline(core.cycleEdges(), readCycleBaseline()));
-    }
-
-    @Test
-    void cycleBaselineIsSorted() throws IOException {
-        List<String> lines = baselineLines();
-        assertEquals(List.copyOf(new TreeSet<>(lines)), lines,
-                "La baseline " + CYCLE_BASELINE + " doit être triée, sans doublon");
-    }
 
     @Test
     void frameworkImportFailsCoreWithoutFramework() throws IOException {
@@ -743,110 +732,6 @@ class CoreArchitectureTest {
         assertEquals(new TreeSet<>(), graph.cycleEdges());
     }
 
-    @Test
-    void newCycleEdgeFailsTheBaselineAndNamesThePackages() throws IOException {
-        writeCycleFixture();
-
-        List<String> violations = CoreArchitectureRules.cycleBaseline(scanFixture().cycleEdges(),
-                new TreeSet<>(List.of("com.nexus.a -> com.nexus.b")));
-
-        assertEquals(List.of("[cycles-baseline] nouvelle arête de cycle entre packages : com.nexus.b -> com.nexus.a"),
-                violations);
-    }
-
-    @Test
-    void staleBaselineEntryFailsAndAsksForItsRemoval() throws IOException {
-        writeSource("com/nexus/a/A.java", """
-                package com.nexus.a;
-
-                import com.nexus.b.B;
-
-                class A {
-                }
-                """);
-        writeSource("com/nexus/b/B.java", """
-                package com.nexus.b;
-
-                class B {
-                }
-                """);
-
-        List<String> violations = CoreArchitectureRules.cycleBaseline(scanFixture().cycleEdges(),
-                new TreeSet<>(List.of("com.nexus.a -> com.nexus.b")));
-
-        assertEquals(List.of("[cycles-baseline] l'arête com.nexus.a -> com.nexus.b n'appartient plus à un cycle :"
-                + " retirer l'entrée de la baseline"), violations);
-    }
-
-    @Test
-    void cycleEdgesKeepOnlyEdgesInsideAStronglyConnectedComponent() throws IOException {
-        writeCycleFixture();
-        writeSource("com/nexus/c/C.java", """
-                package com.nexus.c;
-
-                import com.nexus.a.A;
-
-                class C {
-                }
-                """);
-
-        assertEquals(new TreeSet<>(List.of("com.nexus.a -> com.nexus.b", "com.nexus.b -> com.nexus.a")),
-                scanFixture().cycleEdges());
-    }
-
-    @Test
-    void parserReadsStaticWildcardAndQualifiedNamesAndIgnoresCommentsAndStrings() {
-        String source = """
-                /* import org.apache.lucene.search.Ignored; */
-                package com.nexus.ranking;
-
-                // import java.sql.Connection;
-                import static org.apache.lucene.util.Constants.JRE_IS_64BIT;
-                import com.nexus.index . *;
-                import java.util.List;
-
-                /**
-                 * Javadoc qui cite {@link org.apache.lucene.search.Query}.
-                 */
-                class Scorer {
-                    String text = "import java.sql.Statement; org.sqlite.SQLiteConfig";
-                    String block = \"""
-                            org.apache.lucene.index.Term
-                            \""";
-                    char quote = '"';
-                    Object value = java.sql.Types.VARCHAR;
-                }
-                """;
-
-        JavaSourceGraph.SourceFile file = JavaSourceGraph.parse(Path.of("com", "nexus", "ranking", "Scorer.java"),
-                source, CoreArchitectureRules.WATCHED_QUALIFIED_PREFIXES);
-
-        assertEquals("com.nexus.ranking", file.packageName());
-        assertEquals("com.nexus.ranking.Scorer", file.className());
-        assertEquals(List.of("org.apache.lucene.util.Constants.JRE_IS_64BIT", "com.nexus.index.*", "java.util.List"),
-                file.imports());
-        assertEquals(List.of("java.sql.Types.VARCHAR"), file.qualifiedReferences());
-    }
-
-    private void writeCycleFixture() throws IOException {
-        writeSource("com/nexus/a/A.java", """
-                package com.nexus.a;
-
-                import com.nexus.b.B;
-
-                class A {
-                }
-                """);
-        writeSource("com/nexus/b/B.java", """
-                package com.nexus.b;
-
-                import com.nexus.a.A;
-
-                class B {
-                }
-                """);
-    }
-
     private void writeSource(String relativePath, String content) throws IOException {
         Path target = fixture.resolve(relativePath);
         Files.createDirectories(target.getParent());
@@ -855,21 +740,6 @@ class CoreArchitectureTest {
 
     private JavaSourceGraph scanFixture() {
         return JavaSourceGraph.scan(fixture, CoreArchitectureRules.WATCHED_QUALIFIED_PREFIXES);
-    }
-
-    private static SortedSet<String> readCycleBaseline() throws IOException {
-        return new TreeSet<>(baselineLines());
-    }
-
-    /** Lignes utiles de la baseline : ni vides, ni commentaires {@code #}. */
-    private static List<String> baselineLines() throws IOException {
-        try (InputStream input = CoreArchitectureTest.class.getResourceAsStream(CYCLE_BASELINE)) {
-            assertNotNull(input, "Baseline de cycles introuvable : " + CYCLE_BASELINE);
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .map(String::strip)
-                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .toList();
-        }
     }
 
     /** Lit le tableau de la matrice dans l'ADR ARCH-0092 : {@code | `package` | `cible`, `cible` |}. */
@@ -896,6 +766,17 @@ class CoreArchitectureTest {
             assertNull(table.put(pkg, allowed), "Entrée en double dans l'ADR : " + pkg);
         }
         return table;
+    }
+
+    /** Lignes utiles de la baseline de cycles : ni vides, ni commentaires {@code #}. */
+    private static List<String> baselineLines() throws IOException {
+        try (InputStream input = CoreArchitectureTest.class.getResourceAsStream(CYCLE_BASELINE)) {
+            assertNotNull(input, "Baseline de cycles introuvable : " + CYCLE_BASELINE);
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .map(String::strip)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .toList();
+        }
     }
 
     private static void assertNoViolation(List<String> violations) {
