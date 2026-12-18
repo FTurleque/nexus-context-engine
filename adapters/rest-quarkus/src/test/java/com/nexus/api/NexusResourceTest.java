@@ -190,6 +190,24 @@ class NexusResourceTest {
         assertNoLeak(oversized);
     }
 
+    /**
+     * Contrat de lecture des corps JSON, sous Jackson 3 : un champ inconnu et un JSON tronqué sont
+     * refusés en 400 ; un jeton résiduel après l'objet est ignoré
+     * ({@code quarkus.jackson.fail-on-trailing-tokens=false}).
+     */
+    @Test
+    void jsonRequestBodiesRejectUnknownFieldsAndTruncatedJsonButIgnoreTrailingTokens() {
+        given().contentType(ContentType.JSON).body("{\"query\":\"OrderService\",\"unknownField\":1}")
+                .when().post("/api/v1/projects/{projectId}/search", projectId)
+                .then().statusCode(400);
+        given().contentType(ContentType.JSON).body("{\"query\":")
+                .when().post("/api/v1/projects/{projectId}/search", projectId)
+                .then().statusCode(400);
+        given().contentType(ContentType.JSON).body("{\"query\":\"OrderService\"} {}")
+                .when().post("/api/v1/projects/{projectId}/search", projectId)
+                .then().statusCode(200).body("query", equalTo("OrderService"));
+    }
+
     @Test
     void explainSearchForcesExplanation() {
         String body = given()

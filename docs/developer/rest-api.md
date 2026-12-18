@@ -85,6 +85,15 @@ Une valeur hors limite est rejetée en `400 bad_request` avant l'exécution de l
 
 Le champ `constraints` existe encore dans les DTO pour compatibilité de contrat, mais aucune sémantique de contrainte n'est actuellement implémentée. Une map non vide est donc **refusée explicitement en 400** ; elle n'est jamais ignorée silencieusement.
 
+## Lecture et écriture JSON (Jackson 3)
+
+Quarkus 4 sérialise avec Jackson 3 (`tools.jackson`), alors que le cœur, la CLI et le serveur MCP restent sur Jackson 2 ; seules les annotations (`com.fasterxml.jackson.annotation`) sont communes.
+
+- Un champ inconnu (`quarkus.jackson.fail-on-unknown-properties=true`), un type invalide et un JSON tronqué sont refusés en `400`. En production le corps de ce `400` est vide ; en mode dev ou test, Quarkus y renvoie un objet JSON (`objectName`, `attributeName`, `line`, `column`, `value`) dont les clés sont triées par ordre alphabétique. Ces corps ne passent pas par `ErrorResponse`.
+- Un jeton résiduel après l'objet JSON (`{"query":"x"} {}`) est ignoré (`quarkus.jackson.fail-on-trailing-tokens=false`) : le contrat des clients existants l'accepte, et seul le premier document est lu. Risque résiduel : un proxy ou un WAF qui validerait le dernier document, ou le corps entier, peut voir une requête différente de celle que NEXUS interprète. Pour durcir, retirer la propriété : le défaut de Jackson 3 répond alors `400`.
+- L'ordre des clés est celui des composantes des records de `PublicOutput`.
+- Les réponses nominales annoncent `Content-Type: application/json` sans paramètre `charset` ; l'encodage est UTF-8.
+
 ## Fédération
 
 Les requêtes fédérées acceptent au maximum **100 projets uniques**. La cardinalité canonique est validée avant la résolution/readiness ; une requête contenant 101 UUID uniques échoue donc avec l'erreur de portée avant tout `PROJECT_NOT_FOUND` qui résulterait d'une résolution ultérieure.

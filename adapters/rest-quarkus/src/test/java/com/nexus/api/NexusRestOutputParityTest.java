@@ -1,6 +1,6 @@
 package com.nexus.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputSchema;
 import io.quarkus.test.junit.QuarkusTest;
@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NexusRestOutputParityTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new tools.jackson.databind.json.JsonMapper();
     private static final String QUERY = "OrderService process order";
 
     @TempDir

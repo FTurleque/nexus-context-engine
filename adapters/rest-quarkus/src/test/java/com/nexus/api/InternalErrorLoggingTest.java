@@ -1,7 +1,7 @@
 package com.nexus.api;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +28,9 @@ class InternalErrorLoggingTest {
 
     private static final String TRACE_LOGGER = "com.nexus.application.InternalFailureTrace";
     private static final String PRIVATE_PATH = "C:\\private\\workspace\\secret.txt";
-    private static final ObjectMapper JSON = new ObjectMapper();
+    // Jackson 3 ne lève plus sur un bean vide : FAIL_ON_EMPTY_BEANS évite une assertion d'absence vide.
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder()
+            .enable(tools.jackson.databind.SerializationFeature.FAIL_ON_EMPTY_BEANS).build();
 
     @Test
     void ioExceptionIsLoggedAtErrorLevelWithItsCorrelationId() {
