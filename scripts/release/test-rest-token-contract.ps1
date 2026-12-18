@@ -63,7 +63,7 @@ finally {
 # Distribution : sur un échantillon, l'unicité et le format doivent tenir.
 $sample = 1..200 | ForEach-Object { New-NexusRestToken }
 Assert (($sample | Sort-Object -Unique).Count -eq 200) "200 générations toutes uniques"
-Assert (($sample | Where-Object { $_ -cnotmatch '^[0-9a-f]{64}$' }).Count -eq 0) "200 générations toutes conformes"
+Assert (@($sample | Where-Object { $_ -cnotmatch '^[0-9a-f]{64}$' }).Count -eq 0) "200 générations toutes conformes"
 
 if ($failures.Count -gt 0) {
     Write-Host ''
