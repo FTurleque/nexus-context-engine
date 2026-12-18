@@ -1613,10 +1613,32 @@ class SensitiveContentRedactorTest {
 
     @Test
     void trailingBlanksAfterAnEmptyValueDoNotRefuseTheContent() {
-        String empty = SensitiveContentRedactor.redact("password:" + " ".repeat(40));
-        assertTrue(empty.endsWith("[REDACTED]"), empty);
-        String commented = SensitiveContentRedactor.redact("password =" + " ".repeat(40) + "# comment");
-        assertTrue(commented.contains("# comment"), commented);
+        String blanks = " ".repeat(40);
+        // Valeur vide derrière plus de 32 blancs : ni refus ni marqueur (la sortie est inchangée, donc
+        // stable à une seconde passe : un marqueur ajouté serait lu comme une valeur au second passage).
+        for (String input : List.of("password:" + blanks, "password =" + blanks + "# comment",
+                "password:" + blanks + "\nnext = 1", "\"password:" + blanks + "\"",
+                "x = \"Authorization: " + blanks + "\" + header")) {
+            String once = SensitiveContentRedactor.redact(input);
+            assertEquals(input, once);
+            assertEquals(once, SensitiveContentRedactor.redact(once), input);
+        }
+        // Valeur vide derrière au plus 32 blancs : masquée comme avant, et stable à la seconde passe.
+        String within = SensitiveContentRedactor.redact("password:" + " ".repeat(32));
+        assertTrue(within.endsWith("[REDACTED]"), within);
+        assertEquals(within, SensitiveContentRedactor.redact(within));
+    }
+
+    @Test
+    void aHashGluedToTheSeparatorIsAValueNotACommentAfterManyBlanks() {
+        String blanks = " ".repeat(40);
+        for (String input : List.of("password" + blanks + "=#FAKE1", "password" + blanks + ":#FAKE1",
+                "password =" + blanks + "x#FAKE1")) {
+            assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(input), input);
+        }
+        // Précédé d'un blanc, le # ouvre un commentaire : la valeur est vide.
+        String commented = "password" + blanks + "= #FAKE1";
+        assertEquals(commented, SensitiveContentRedactor.redact(commented));
     }
 
     private static String puttyKey(String newline, boolean withMac) {
@@ -1775,6 +1797,8 @@ class SensitiveContentRedactorTest {
                 "AccountKey=FAKEkey0==;EndpointSuffix=core.windows.net", "SharedAccessKey=FAKEsak0=",
                 "h" + "f_" + syntheticAlphanumeric(34), "S" + "G." + syntheticAlphanumeric(22) + "." + syntheticAlphanumeric(43),
                 "ya" + "29." + syntheticAlphanumeric(40), "url = \"" + slack + "\"",
+                "password:" + " ".repeat(40), "password =" + " ".repeat(40) + "# comment",
+                "\"password:" + " ".repeat(40) + "\"", "password:" + " ".repeat(32), "password:" + " ".repeat(33) + "\nnext",
                 puttyKey("\n", true), puttyKey("\r\n", false), puttyKey("\r", true));
     }
 

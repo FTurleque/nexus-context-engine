@@ -237,17 +237,27 @@ final class SecretAssignmentScanner {
             next = Math.max(cursor + 1, afterKey);
             int value = valueStart(cursor, quoted, begin, end);
             if (value < 0) return -1;
-            if (blankOverflow && !emptyValueAt(value)) {
+            if (blankOverflow) {
                 // Une forme reconnue séparée de sa clé par plus de MAX_BLANKS blancs : refuser le contenu
-                // plutôt que laisser la valeur en clair.
-                throw new OversizedSecretException();
+                // plutôt que laisser la valeur en clair, sauf si la valeur est vide. Une valeur vide
+                // derrière trop de blancs n'est pas masquée : la sortie reste inchangée, donc stable à
+                // une seconde passe (un marqueur ajouté serait lu comme une valeur au second passage).
+                if (!emptyValueAt(quoted, begin, value)) throw new OversizedSecretException();
+                next = value;
+                return -1;
             }
             return acceptValue(quoted, begin, value);
         }
 
-        /** Vrai quand la valeur est vide : fin du texte, fin de ligne ou commentaire {@code #} (blancs de fin de ligne). */
-        private boolean emptyValueAt(int value) {
-            return value >= text.length() || newline(text.charAt(value)) || text.charAt(value) == '#';
+        /**
+         * Vrai quand la valeur est vide : fin du texte, fin de ligne, commentaire {@code #} précédé d'un
+         * blanc (comme {@code endsScalar}) ou quote qui referme la chaîne englobant la clé.
+         */
+        private boolean emptyValueAt(boolean quoted, int begin, int value) {
+            if (value >= text.length() || newline(text.charAt(value))) return true;
+            char c = text.charAt(value);
+            if (c == '#') return value > 0 && horizontal(text.charAt(value - 1));
+            return !quoted && begin == reexamined && c == reexaminedQuote;
         }
 
         /** Vrai quand {@code cursor} peut commencer une clé : quote ou caractère de clé, hors milieu d'identifiant. */

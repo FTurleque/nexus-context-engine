@@ -194,9 +194,9 @@ Le mot de passe littéral de `new PasswordAuthentication(utilisateur, "…")` SH
 - **THEN** à 32 blancs la valeur est redigée ; à 33 la redaction est refusée (`OversizedSecretException`)
 
 #### Scenario: Valeur vide et valeur non citée
-- **GIVEN** `password:` suivi de 40 blancs en fin de ligne, `password =` suivi de 40 blancs et d'un commentaire `#`, et `password:` suivi de 33 blancs et d'une valeur non citée
+- **GIVEN** `password:` suivi de 40 blancs en fin de ligne, `password =` suivi de 40 blancs et d'un commentaire `#`, `"password:` suivi de 40 blancs et d'une quote qui referme la chaîne, `password:` suivi de 33 blancs et d'une valeur non citée, et `password` suivi de 40 blancs puis de `=#x`
 - **WHEN** chacun est redigé
-- **THEN** les deux premiers contenus sont redigés sans refus (la valeur est vide) et le troisième est refusé (`OversizedSecretException`)
+- **THEN** les trois premiers contenus sont rendus tels quels, sans refus ni marqueur (la valeur est vide), et une seconde redaction rend le même texte ; les deux derniers sont refusés (`OversizedSecretException`) : une valeur non citée derrière trop de blancs, et un `#` collé au séparateur, qui n'est pas un commentaire faute de blanc avant lui
 
 ### Requirement: Les familles ajoutées en v12 ne coupent pas une valeur masquée en entier
 Les passes des familles `ya29.`, `SG.`, `hf_` et du chemin de webhook Slack SHALL s'appliquer après les passes de la v11 (jetons, `Bearer`, option, XML, affectations, URL) : une valeur que la v11 masquait en entier ne SHALL pas être coupée par le `[REDACTED]` d'une famille ajoutée, et nulle valeur masquée sous la v11 ne SHALL devenir visible.
