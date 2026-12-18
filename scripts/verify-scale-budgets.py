@@ -41,11 +41,14 @@ def verify_reports(directory: Path, require_base: bool = False):
     if population_comparable:
         assert set(baseline_sqlite) == set(sqlite), 'Comparable population requires every base tier'
 
+    # 'short' : requête de moins de trois points de code (AUD-PRF-01), égalité et préfixe du nom par index.
+    # Le coût est borné par le seuil de comptage des candidats, pas par le nombre de symboles : le budget
+    # ne croît que de la marge de lecture (source : docs/developer/scale-regression-benchmark.md).
     sqlite_budgets = {
-        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'relation': 25},
-        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'relation': 100},
-        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'relation': 400},
-        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'relation': 800},
+        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'short': 30,  'relation': 25},
+        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'short': 60,  'relation': 100},
+        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'short': 120, 'relation': 400},
+        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'short': 150, 'relation': 800},
     }
     population_safety_ceiling = {
         10_000: 1_400,
@@ -96,6 +99,8 @@ def verify_reports(directory: Path, require_base: bool = False):
         assert tier['symbolExact']['p95Ms'] <= budget['exact'], (symbols, 'exact', tier['symbolExact']['p95Ms'])
         assert tier['symbolContains']['p95Ms'] <= budget['contains'], (symbols, 'contains', tier['symbolContains']['p95Ms'])
         assert tier['symbolMissingWorstCase']['p95Ms'] <= budget['miss'], (symbols, 'miss', tier['symbolMissingWorstCase']['p95Ms'])
+        assert 'symbolShort' in tier, (symbols, 'short-missing')
+        assert tier['symbolShort']['p95Ms'] <= budget['short'], (symbols, 'short', tier['symbolShort']['p95Ms'])
         assert tier['relationContains']['p95Ms'] <= budget['relation'], (symbols, 'relation', tier['relationContains']['p95Ms'])
         assert tier['targeted100Files']['p95Ms'] <= 30, (symbols, 'targeted-files', tier['targeted100Files']['p95Ms'])
 

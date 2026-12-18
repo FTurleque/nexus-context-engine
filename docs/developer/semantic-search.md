@@ -27,7 +27,7 @@ NEXUS_OLLAMA_BASE_URL                   http://localhost:11434 par défaut
 NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA      false par défaut
 NEXUS_OLLAMA_EMBEDDING_MODEL            qwen3-embedding:0.6b par défaut
 NEXUS_OLLAMA_EMBEDDING_DIMENSIONS       1024 par défaut
-NEXUS_OLLAMA_TIMEOUT_SECONDS            60 par défaut
+NEXUS_OLLAMA_TIMEOUT_SECONDS            120 par défaut
 ```
 
 L'activation programmable reste disponible avec `SemanticSearchConfiguration.enabled(...)` pour les tests/intégrations spécialisées.
@@ -105,6 +105,8 @@ En recherche :
 Le retry Ollama est automatique à la requête suivante : aucun circuit ouvert persistant n'est conservé. Une instance de provider qui reçoit temporairement HTTP 503 ou dépasse son timeout peut donc reprendre sans redémarrer NEXUS dès que le service répond à nouveau.
 
 L'**indexation**, elle, reste fail-closed. Si la construction des embeddings ou de l'index dérivé échoue, le projet passe `FAILED` et n'est pas publié `READY`. Cette règle protège la cohérence canonique ; la dégradation sémantique ne s'applique qu'à la lecture d'un projet déjà READY.
+
+Pendant l'indexation, une indisponibilité transitoire (`EmbeddingProviderUnavailableException` : délai dépassé, connexion impossible, HTTP 429 ou 5xx) est reprise : l'appel `embedAll` d'un lot est tenté trois fois au plus, après des attentes de 2 s puis 4 s (facteur 2, plafond 10 s), interruptibles. Chaque reprise journalise un avertissement `code=embedding_provider_unavailable` sans texte de document. Si la dernière tentative échoue, le projet passe `FAILED` comme avant, avec toutes les causes conservées. Une erreur de contrat (JSON invalide, dimension incorrecte, valeur non finie, HTTP 400) reste bloquante et n'est jamais reprise : un seul appel, projet `FAILED`.
 
 ### Procédure normale pour un index sémantique corrompu
 
@@ -365,3 +367,50 @@ Exigences : `semantic-search-qualification › Une PR exécute un corpus réduit
 - **[Proposition]** Remplacer dans la spec « l'ADR qui complète ADR-0014 » par un renvoi à BE-0090.
 - **[Question]** Un `workflow_dispatch` avec `corpus=pr` doit-il être borné à 45 minutes comme une PR ? Aujourd'hui l'expression de `timeout-minutes` ne dépend que de `github.event_name` (`.github/workflows/semantic-search-qualification.yml:66`).
 - **[Question]** Faut-il un critère mesurable pour « sous-ensemble représentatif » (part de tokens, de fichiers ou de requêtes) plutôt que la seule inclusion des chemins pertinents ?
+
+## OpenSpec semantic-embedding-indexing
+
+Spec : [`openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/semantic-embedding-indexing/spec.md`](../../openspec/changes/audit-1116-s4-robustesse-requete-indexation/specs/semantic-embedding-indexing/spec.md) (capacité ajoutée par le changement `audit-1116-s4-robustesse-requete-indexation`, pas encore synchronisée dans `openspec/specs/`) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
+
+### Comportement existant vérifié
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | L'extrait sémantique d'un document est celui de la normalisation complète (blancs en tête retirés, suites de blancs réduites à une espace, blancs de fin retirés, 320 caractères au plus sans couper une paire de substituts), calculé par un balayage unique qui lit au plus 321 caractères du tampon puis s'arrête au premier caractère supérieur à U+0020 : un contenu de 8 Mio est lu sur moins de 1 000 caractères. Un contenu blanc donne le chemin relatif. | `core/src/test/java/com/nexus/search/semantic/SemanticIndexingServiceTest#excerptEqualsTheFullNormalizationOnWhitespaceAndControlCharacterCases`, `#excerptEqualsTheFullNormalizationAroundTheBoundAndASurrogatePair`, `#blankExcerptFallsBackToTheRelativePath`, `#excerptOfAnEightMebibyteContentStopsReadingAfterTheFirstThousandCharacters`, `#excerptOfALongTrailingBlankRunReadsToTheEndButKeepsTheSameResult` |
+| [Existant vérifié] | Une indisponibilité transitoire est reprise : trois appels au plus pour un lot, attentes 2 s puis 4 s (`EmbeddingRetryPolicy`), un projet `READY` quand le deuxième appel aboutit, `FAILED` avec la génération inchangée quand les trois échouent, les causes précédentes conservées en `suppressed`. | `core/src/test/java/com/nexus/search/semantic/ProjectIndexingSemanticRetryTest#a503ThenA200IndexesTheProjectToReadyWithTwoCallsForTheBatch`, `#persistent503StopsAtTheMaximumCallsAndLeavesTheProjectFailedWithTheGenerationUnchanged` ; `core/src/test/java/com/nexus/search/semantic/EmbeddingRetryPolicyTest` ; `SemanticIndexingServiceTest#retriesAnUnavailableProviderWithGrowingDelaysThenIndexesTheSameBatch`, `#persistentUnavailabilityStopsAtTheMaximumAttemptsAndKeepsEveryCause` |
+| [Existant vérifié] | L'interruption pendant l'attente arrête la reprise sans nouvel appel, conserve l'indicateur d'interruption et lève `InterruptedIOException`. | `SemanticIndexingServiceTest#anInterruptionDuringTheWaitStopsWithoutAnotherCallAndKeepsTheInterruptFlag`, `#anAlreadyInterruptedThreadDoesNotCallTheProviderAgainWithTheDefaultPause` |
+| [Existant vérifié] | Une dimension incorrecte, un HTTP 400 et un échec d'exécution ne sont jamais repris : un seul appel, projet `FAILED`. | `ProjectIndexingSemanticRetryTest#aWrongDimensionIsAContractErrorWithASingleCallAndAFailedProject`, `#anHttp400IsNotRetriedAndLeavesTheProjectFailed` ; `SemanticIndexingServiceTest#aContractErrorIsNeverRetried`, `#aRuntimeFailureIsNeverRetried` |
+| [Existant vérifié] | Le délai Ollama par défaut est de 120 s, valeur de la qualification réelle (`.github/workflows/semantic-search-qualification.yml`) ; `NEXUS_OLLAMA_TIMEOUT_SECONDS` le remplace dans ses bornes. Le contrat documentaire relit `DEFAULT_TIMEOUT` et exige la même valeur dans la page, avec son auto-test. | `core/src/test/java/com/nexus/application/NexusConfigurationTest#ollamaTimeoutDefaultsToTheRealQualificationValueWhenTheVariableIsAbsent`, `#ollamaTimeoutFollowsTheVariableWhenItIsProvided` ; `scripts/release/test-operational-doc-contracts.sh` (bloc `ollama-timeout-contract`) |
+
+### Vues
+
+Vue séquence — Comment l'indexation reprend-elle une indisponibilité transitoire du fournisseur d'embeddings ? (AUD-PRF-02)
+
+```mermaid
+sequenceDiagram
+    participant I as ProjectIndexingService
+    participant S as SemanticIndexingService
+    participant P as OllamaEmbeddingProvider
+    I->>S: vectorize(lot)
+    S->>P: embedAll(lot) tentative 1
+    P-->>S: EmbeddingProviderUnavailableException (HTTP 503)
+    Note over S: avertissement code=embedding_provider_unavailable, attente 2 s interruptible
+    S->>P: embedAll(lot) tentative 2
+    P-->>S: vecteurs valides
+    S-->>I: lot indexé, projet READY
+    Note over S,P: Trois échecs de suite : dernière exception levée avec les précédentes en suppressed, projet FAILED. Erreur de contrat : un seul appel, jamais repris.
+```
+
+Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise qu'un préfixe borné`, `› Une indisponibilité transitoire du fournisseur est reprise un nombre borné de fois`, `› Une erreur de contrat du fournisseur n'est pas reprise`, `› Le délai Ollama par défaut est celui de la qualification réelle`.
+
+### Écarts et limites
+
+- [Écart] Le délai par défaut de 120 s est celui du fournisseur : il vaut pour l'indexation et pour le vecteur de requête hors fédération. Aucun paramètre propre à l'indexation n'a été ajouté.
+- [Écart] Le délai du fournisseur est lu par `OllamaEmbeddingProvider.timeout()`, accesseur public, et non par un accès de package : le test de configuration est dans le paquet `com.nexus.application`.
+- [Écart] `ProjectIndexingSemanticRetryTest` est dans le paquet `com.nexus.search.semantic` et non `com.nexus.index` : le constructeur de reprise du service est de package.
+- Limite : les trois tentatives, l'attente initiale de 2 s, le facteur 2 et le plafond de 10 s n'ont pas de source mesurée ; ce sont les valeurs de l'exemple de l'audit, retenues par défaut. Le pire temps d'attente ajouté à un lot est de 6 s, hors durée des appels eux-mêmes ; avec un délai de 120 s par appel, un lot peut donc tenir le verrou d'indexation du projet jusqu'à 366 s (3 × 120 s + 6 s) avant l'échec, contre 60 s avant ce changement.
+- Limite : la reprise est par lot, sans état conservé d'un lot à l'autre ; un fournisseur indisponible plus de 6 s fait toujours passer le projet `FAILED`, et le passage suivant reconstruit tout.
+
+### Propositions et questions ouvertes
+
+- Questions : aucune.

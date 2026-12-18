@@ -30,7 +30,7 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     public static final URI DEFAULT_BASE_URI = URI.create("http://localhost:11434");
     public static final String DEFAULT_MODEL = "qwen3-embedding:0.6b";
     public static final int DEFAULT_DIMENSIONS = 1024;
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(60);
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(120);
     /**
      * 32 entrées × 1024 dimensions représentent au plus 32 768 floats par lot.
      * Un plafond de 1 MiB laisse plus de deux fois l'espace nécessaire à leur
@@ -169,6 +169,11 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     @Override
     public String modelId() {
         return "ollama/" + model;
+    }
+
+    /** Délai maximal d'un appel au serveur Ollama. */
+    public Duration timeout() {
+        return timeout;
     }
 
     @Override

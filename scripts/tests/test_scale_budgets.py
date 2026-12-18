@@ -23,7 +23,8 @@ class ScaleBudgetsTest(unittest.TestCase):
         tier = {
             'populationMs': 289, 'populationSamplesMs': [280, 289, 290], 'databaseBytes': 1_000,
             **{name: {'p95Ms': 1} for name in (
-                'symbolExact', 'symbolContains', 'symbolMissingWorstCase', 'relationContains', 'targeted100Files')},
+                'symbolExact', 'symbolContains', 'symbolMissingWorstCase', 'symbolShort', 'relationContains',
+                'targeted100Files')},
         }
         self.report = {
             'profile': 'full', 'protocol': {'version': 5}, 'populationWarmupSamplesMs': [990, 350],
@@ -88,6 +89,19 @@ class ScaleBudgetsTest(unittest.TestCase):
     def test_reported_search_regression_still_fails(self):
         self.report['portfolio']['tiers'][1]['search']['p95Ms'] = 168.577
         with self.assertRaisesRegex(AssertionError, '25.*search.*168.577.*160'):
+            self.verify()
+
+    def test_short_query_over_budget_names_the_tier_the_measure_and_its_value(self):
+        self.verify()
+        self.report['sqliteTiers'][1]['symbolShort']['p95Ms'] = 60.5
+        with self.assertRaisesRegex(AssertionError, r'100000.*short.*60\.5'):
+            self.verify()
+        self.report['sqliteTiers'][1]['symbolShort']['p95Ms'] = 60
+        self.verify()
+
+    def test_short_query_without_measure_fails(self):
+        del self.report['sqliteTiers'][2]['symbolShort']
+        with self.assertRaisesRegex(AssertionError, '500000.*short-missing'):
             self.verify()
 
     def test_full_profile_total_duration_budget(self):

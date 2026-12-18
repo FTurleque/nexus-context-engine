@@ -194,6 +194,198 @@ class SqliteSymbolSearchScopingTest {
                 () -> search.searchSymbols(projects.getFirst(), List.of("  "), LIMIT));
     }
 
+    // --- AUD-PRF-01 : requête entière de moins de trois points de code --------------------------------
+
+    @Test
+    void shortQueryReturnsTheEqualityThenThePrefixAndNoSubstring() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-results")));
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        try (Connection connection = database.openConnection()) {
+            UUID target = insertProjectWithNames(connection, 0, List.of("Widget", "idle", "getId", "Id"));
+
+            // Égalité avant préfixe, quel que soit l'ordre alphabétique des noms qualifiés.
+            assertEquals(List.of("Id", "idle"), names(repository.searchSymbols(target, "id", LIMIT)));
+            assertEquals(List.of("Id", "idle"), names(repository.searchSymbols(target, "ID", LIMIT)));
+            assertEquals(List.of("Widget"), names(repository.searchSymbols(target, "w", LIMIT)));
+            assertEquals(List.of(), names(repository.searchSymbols(target, "d", LIMIT)));
+            // Le même résultat par lot, avec un terme assez long pour l'index trigramme.
+            assertEquals(List.of("Id", "idle", "Widget"),
+                    names(repository.searchSymbols(target, List.of("id", "widget"), LIMIT)));
+        }
+    }
+
+    @Test
+    void shortQueryTreatsLikeWildcardsAsLiteralCharacters() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-wildcards")));
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        try (Connection connection = database.openConnection()) {
+            UUID target = insertProjectWithNames(connection, 0, List.of("_a", "xa", "%b", "xb", "ab"));
+
+            assertEquals(List.of("_a"), names(repository.searchSymbols(target, "_", LIMIT)));
+            assertEquals(List.of("%b"), names(repository.searchSymbols(target, "%", LIMIT)));
+            assertEquals(List.of("xa", "xb"), names(repository.searchSymbols(target, "x", LIMIT)));
+        }
+    }
+
+    @Test
+    void shortQueryDoesNotReturnTheSymbolsOfANeighbourProject() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-neighbour")));
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        try (Connection connection = database.openConnection()) {
+            UUID first = insertProjectWithNames(connection, 0, List.of("Widget", "Id"));
+            UUID second = insertProjectWithNames(connection, 1, List.of("idle"));
+
+            assertEquals(List.of("Id"), names(repository.searchSymbols(first, "id", LIMIT)));
+            assertEquals(List.of("idle"), names(repository.searchSymbols(second, "id", LIMIT)));
+        }
+    }
+
+    @Test
+    void shortQueryBeyondTheCandidateThresholdKeepsTheOrderAndStopsAtTheLimit() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-many")));
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        try (Connection connection = database.openConnection()) {
+            List<String> many = new ArrayList<>();
+            int count = (int) SqliteIndexSql.FUZZY_SMALL_CANDIDATE_THRESHOLD + 25;
+            for (int index = 0; index < count; index++) {
+                many.add(String.format(Locale.ROOT, "Be%06d", index));
+            }
+            many.add("be");
+            many.add("Bad");
+            UUID target = insertProjectWithNames(connection, 0, many);
+
+            // L'égalité d'abord, puis les préfixes par nom qualifié croissant ; « Bad » ne commence pas par « be ».
+            List<String> expected = new ArrayList<>(List.of("be"));
+            for (int index = 0; index < LIMIT - 1; index++) {
+                expected.add(String.format(Locale.ROOT, "Be%06d", index));
+            }
+            assertEquals(expected, names(repository.searchSymbols(target, "be", LIMIT)));
+            assertEquals(expected, names(referenceSearch(connection, target, "be")));
+        }
+    }
+
+    @Test
+    void shortQueryPlansConstrainTheLowerCaseNameByAnIndexWithoutAnyFullSymbolScan() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-plan")));
+        List<UUID> projects = new ArrayList<>();
+        try (Connection connection = database.openConnection()) {
+            populate(connection, projects, 25);
+            UUID minority = projects.get(7);
+            assertFalse(SqliteSymbolSearch.usesGlobalFuzzyPrefilter(connection, minority));
+            assertShortArmsUseTheNameIndex(connection, minority, SqliteSymbolSearch.FILE_SCOPED_LOWER_NAME_INDEX,
+                    "SEARCH s USING INDEX idx_symbols_file_lower_name (file_id=? AND <expr>=?)",
+                    "SEARCH s USING INDEX idx_symbols_file_lower_name (file_id=? AND <expr>>? AND <expr><?)");
+        }
+        SqliteDatabase single = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-plan-single")));
+        List<UUID> alone = new ArrayList<>();
+        try (Connection connection = single.openConnection()) {
+            populate(connection, alone, 1);
+            assertTrue(SqliteSymbolSearch.usesGlobalFuzzyPrefilter(connection, alone.getFirst()));
+            assertShortArmsUseTheNameIndex(connection, alone.getFirst(), SqliteSymbolSearch.GLOBAL_LOWER_NAME_INDEX,
+                    "SEARCH s USING INDEX idx_symbols_lower_name (<expr>=?)",
+                    "SEARCH s USING INDEX idx_symbols_lower_name (<expr>>? AND <expr><?)");
+        }
+    }
+
+    @Test
+    void shortQueryOrderedArmWalksTheQualifiedNameIndexAndFiltersTheLowerCaseName() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(temporaryDirectory.resolve("short-ordered")));
+        List<UUID> projects = new ArrayList<>();
+        try (Connection connection = database.openConnection()) {
+            populate(connection, projects, 1);
+            for (boolean range : new boolean[] {false, true}) {
+                List<String> plan = shortPlan(connection, SqliteSymbolSearch.shortOrderedSql(range),
+                        projects.getFirst(), range);
+                assertTrue(plan.stream().anyMatch(detail -> detail.contains("idx_symbols_qualified_name")),
+                        () -> "parcours ordonné attendu : " + plan);
+                assertTrue(plan.stream().noneMatch(detail -> detail.contains("USE TEMP B-TREE FOR ORDER BY")),
+                        () -> "aucun tri temporaire attendu : " + plan);
+            }
+        }
+    }
+
+    @Test
+    void prefixUpperBoundIsTheSmallestStringAboveEveryStringWithThePrefix() {
+        assertEquals("ie", SqliteSymbolSearch.prefixUpperBound("id"));
+        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a"));
+        assertEquals("\uE000", SqliteSymbolSearch.prefixUpperBound("\uD7FF"));
+        assertEquals("a\uFFFE", SqliteSymbolSearch.prefixUpperBound("a\uFFFD"));
+        // Un dernier point de code maximal est retiré, le précédent est incrémenté.
+        assertEquals("b", SqliteSymbolSearch.prefixUpperBound("a\uDBFF\uDFFF"));
+        assertEquals(null, SqliteSymbolSearch.prefixUpperBound("\uDBFF\uDFFF"));
+    }
+
+    private void assertShortArmsUseTheNameIndex(
+            Connection connection, UUID projectId, String nameIndex, String equalityScan, String rangeScan)
+            throws SQLException {
+        for (boolean range : new boolean[] {false, true}) {
+            for (String sql : List.of(SqliteSymbolSearch.shortBatchSql(nameIndex, range),
+                    SqliteSymbolSearch.shortCountSql(nameIndex, range))) {
+                List<String> plan = shortPlan(connection, sql, projectId, range);
+                String expectedScan = range ? rangeScan : equalityScan;
+                assertTrue(plan.stream().anyMatch(detail -> detail.replace("COVERING ", "").contains(expectedScan)),
+                        () -> "index du nom en minuscules attendu : " + plan);
+                assertTrue(plan.stream().noneMatch(SqliteSymbolSearchScopingTest::scansSymbols),
+                        () -> "parcours complet des symboles : " + plan);
+            }
+        }
+    }
+
+    /** Plan d'un bras court ; paramètres : bras, projet, borne(s), limite. */
+    private static List<String> shortPlan(Connection connection, String sql, UUID projectId, boolean range)
+            throws SQLException {
+        List<String> details = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement("EXPLAIN QUERY PLAN " + sql)) {
+            int position = 1;
+            statement.setInt(position++, 0);
+            statement.setString(position++, projectId.toString());
+            statement.setString(position++, "id");
+            if (range) {
+                statement.setString(position++, "ie");
+            }
+            statement.setInt(position, LIMIT);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    details.add(resultSet.getString("detail"));
+                }
+            }
+        }
+        return details;
+    }
+
+    private static List<String> names(List<IndexedSymbol> symbols) {
+        return symbols.stream().map(symbol -> symbol.symbol().name()).toList();
+    }
+
+    /** Projet de 3 fichiers dont le premier porte les {@code names} ; noms qualifiés dans l'ordre des noms. */
+    private UUID insertProjectWithNames(Connection connection, int index, List<String> names) throws SQLException {
+        connection.setAutoCommit(false);
+        try {
+            UUID projectId = UUID.randomUUID();
+            try (PreparedStatement project = connection.prepareStatement("""
+                    INSERT INTO projects(id, name, root_path, source_type, last_indexed_at, index_status)
+                    VALUES (?, ?, ?, 'LOCAL', ?, 'READY')
+                    """)) {
+                project.setString(1, projectId.toString());
+                project.setString(2, "named-" + index);
+                project.setString(3, temporaryDirectory.resolve("named-root-" + index).toString());
+                project.setString(4, Instant.EPOCH.toString());
+                project.executeUpdate();
+            }
+            long fileId = insertFile(connection, projectId, "src/Named.java");
+            for (String name : names) {
+                insertSymbol(connection, fileId, name, "named.p" + index + "." + name);
+            }
+            connection.commit();
+            return projectId;
+        } catch (SQLException | RuntimeException failure) {
+            connection.rollback();
+            throw failure;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
     // --- Oracle : requêtes par terme d'avant AUD-PRF-09, sans INDEXED BY ----------------------------
 
     private static List<IndexedSymbol> referenceSearch(Connection connection, UUID projectId, String normalized)
@@ -201,32 +393,23 @@ class SqliteSymbolSearchScopingTest {
         String contains = "%" + SqliteIndexSql.escapeLike(normalized) + "%";
         String prefix = SqliteIndexSql.escapeLike(normalized) + "%";
         if (!SqliteIndexSql.usesTrigramIndex(normalized)) {
+            // AUD-PRF-01 : égalité puis préfixe du nom en minuscules, aucune sous-chaîne.
             try (PreparedStatement statement = connection.prepareStatement("""
                     SELECT f.relative_path, s.kind, s.name, s.qualified_name,
                            s.signature, s.start_line, s.end_line, s.source_provider
                     FROM symbols s
                     JOIN indexed_files f ON f.id = s.file_id
                     WHERE f.project_id = ?
-                      AND (LOWER(s.name) LIKE ? ESCAPE '\\'
-                           OR LOWER(s.qualified_name) LIKE ? ESCAPE '\\'
-                           OR (SUBSTR(LOWER(s.name), 1, 1) = ? AND ABS(LENGTH(s.name) - ?) <= 3))
-                    ORDER BY CASE
-                                 WHEN LOWER(s.name) = ? THEN 0
-                                 WHEN LOWER(s.qualified_name) = ? THEN 1
-                                 WHEN LOWER(s.name) LIKE ? ESCAPE '\\' THEN 2
-                                 ELSE 3 END,
+                      AND (LOWER(s.name) = ? OR LOWER(s.name) LIKE ? ESCAPE '\\')
+                    ORDER BY CASE WHEN LOWER(s.name) = ? THEN 0 ELSE 1 END,
                              s.qualified_name, f.relative_path, s.start_line, s.source_provider
                     LIMIT ?
                     """)) {
                 statement.setString(1, projectId.toString());
-                statement.setString(2, contains);
-                statement.setString(3, contains);
-                statement.setString(4, SqliteIndexSql.firstCodePoint(normalized));
-                statement.setInt(5, normalized.codePointCount(0, normalized.length()));
-                statement.setString(6, normalized);
-                statement.setString(7, normalized);
-                statement.setString(8, prefix);
-                statement.setInt(9, LIMIT);
+                statement.setString(2, normalized);
+                statement.setString(3, prefix);
+                statement.setString(4, normalized);
+                statement.setInt(5, LIMIT);
                 return SqliteIndexRows.readSymbols(statement);
             }
         }

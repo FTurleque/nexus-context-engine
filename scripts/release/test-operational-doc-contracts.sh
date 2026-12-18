@@ -79,7 +79,7 @@ for path in (
     "core/src/main/resources/db/migration/V020__invalidate_composite_name_indexes.sql",
     "core/src/main/resources/db/migration/V021__invalidate_private_key_marker_indexes.sql",
     "core/src/main/resources/db/migration/V022__invalidate_end_begin_same_line_indexes.sql",
-    "core/src/main/resources/db/migration/V023__invalidate_assignment_form_indexes.sql",
+    "core/src/main/resources/db/migration/V023__invalidate_assignment_form_indexes.sql", "core/src/main/resources/db/migration/V024__index_symbols_by_lower_name.sql",
     "core/src/test/java/com/nexus/application/NexusApplicationSemanticConfigurationTest.java",
 ):
     if not (root / path).is_file():
@@ -90,7 +90,7 @@ for stale in ("<sourceDirectory>", "<testSourceDirectory>", "../src/main", "../s
         raise SystemExit(f"core layout drift: core/pom.xml still contains {stale!r}")
 
 migrations = sorted((root / "core/src/main/resources/db/migration").glob("V*.sql"))
-if not migrations or migrations[-1].name != "V023__invalidate_assignment_form_indexes.sql":
+if not migrations or migrations[-1].name != "V024__index_symbols_by_lower_name.sql":
     raise SystemExit(f"schema contract drift: latest migration is {migrations[-1].name if migrations else 'none'}")
 require("docs/developer/release-and-recovery.md", "V005__enforce_symbol_range_constraints.sql")
 require("docs/developer/release-and-recovery.md", "V006__invalidate_unredacted_lexical_indexes.sql")
@@ -1426,3 +1426,56 @@ PY
 # The unit tests of the benchmark threshold script run on every change of NEXUS CI and of
 # .claude/scripts/contracts.sh, not only in the two dedicated benchmark workflows.
 python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'
+
+# AUD-PRF-02: the documented default of NEXUS_OLLAMA_TIMEOUT_SECONDS is the one the provider applies.
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+root = Path.cwd()
+PROVIDER = "core/src/main/java/com/nexus/search/semantic/ollama/OllamaEmbeddingProvider.java"
+PAGE = "docs/developer/semantic-search.md"
+
+
+def drift(source: str, page: str):
+    code = re.findall(r"DEFAULT_TIMEOUT\s*=\s*Duration\.ofSeconds\((\d+)\)", source)
+    if len(code) != 1:
+        return f"ollama timeout contract drift: {PROVIDER} must declare one DEFAULT_TIMEOUT in seconds"
+    documented = re.findall(r"^NEXUS_OLLAMA_TIMEOUT_SECONDS\s+(\d+) par défaut", page, re.MULTILINE)
+    if documented != code:
+        return (
+            f"ollama timeout contract drift: {PAGE} states the default of NEXUS_OLLAMA_TIMEOUT_SECONDS as "
+            f"{documented or 'missing'}, {PROVIDER} applies {code[0]}"
+        )
+    return None
+
+
+provider_source = (root / PROVIDER).read_text(encoding="utf-8")
+semantic_page = (root / PAGE).read_text(encoding="utf-8")
+problem = drift(provider_source, semantic_page)
+if problem:
+    raise SystemExit(problem)
+# Self-tests: a divergent page value and a divergent code value are both rejected.
+for label, changed_source, changed_page in (
+    ("page value", provider_source, semantic_page.replace("TIMEOUT_SECONDS            120 par défaut", "TIMEOUT_SECONDS            60 par défaut", 1)),
+    ("code value", re.sub(r"DEFAULT_TIMEOUT = Duration\.ofSeconds\(\d+\)", "DEFAULT_TIMEOUT = Duration.ofSeconds(90)", provider_source, 1), semantic_page),
+):
+    if (changed_source, changed_page) == (provider_source, semantic_page):
+        raise SystemExit(f"ollama timeout contract self-test: {label} fixture not found")
+    rejected = drift(changed_source, changed_page)
+    if not rejected or "ollama timeout contract drift" not in rejected:
+        raise SystemExit(f"ollama timeout contract self-test: a divergent {label} was not rejected ({rejected!r})")
+print("ollama-timeout-contract=PASS")
+PY
+
+# AUD-PRF-01: the migration of the lower-case name indexes (V024) is documented with its recovery.
+python3 - <<'PY'
+from pathlib import Path
+
+root = Path.cwd()
+recovery = (root / "docs/developer/release-and-recovery.md").read_text(encoding="utf-8")
+for needle in ("V024__index_symbols_by_lower_name.sql", "idx_symbols_lower_name", "idx_symbols_file_lower_name"):
+    if needle not in recovery:
+        raise SystemExit(f"documentation contract drift: docs/developer/release-and-recovery.md must contain {needle!r}")
+print("lower-name-index-contract=PASS")
+PY

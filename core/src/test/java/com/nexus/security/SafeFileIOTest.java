@@ -3,6 +3,8 @@ package com.nexus.security;
 import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -105,6 +107,117 @@ class SafeFileIOTest {
             assertEquals(0, channel.position(), "No outside content has been read");
         }
         assertEquals("safe", SafeFileIO.readStringNoFollow(candidate));
+    }
+
+    // --- AUD-SEC-07 : jonction Windows dans le repli non atomique ----------------------------------------
+    // Une jonction n'est pas un lien symbolique pour Files.isSymbolicLink ; la revalidation compare donc
+    // l'attribut point d'analyse et le chemin réel qui suit les liens. Un échec de mklink fait échouer le test.
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void junctionSubstitutedForADirectoryDuringFallbackOpeningClosesChannelBeforeReading() throws Exception {
+        Path directory = Files.createDirectory(temporaryDirectory.resolve("selected-junction"));
+        Path candidate = Files.writeString(directory.resolve("data"), "safe");
+        Path outside = Files.createDirectory(temporaryDirectory.resolve("outside-junction"));
+        Files.writeString(outside.resolve("data"), "outside");
+        SeekableByteChannel[] opened = new SeekableByteChannel[1];
+
+        IOException refusal = assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(
+                candidate, false, true, path -> {
+                    Files.move(directory, temporaryDirectory.resolve("saved-junction"));
+                    createJunction(directory, outside);
+                    opened[0] = open(path);
+                    return opened[0];
+                }));
+
+        assertTrue(opened[0] != null && !opened[0].isOpen(), "le canal ouvert à travers la jonction est fermé");
+        assertTrue(refusal.getMessage() != null && !refusal.getMessage().isBlank());
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void junctionSubstitutedForANestedDirectoryBehindAnExistingJunctionIsAlsoRefused() throws Exception {
+        Path real = Files.createDirectory(temporaryDirectory.resolve("real-parent"));
+        Path directory = Files.createDirectory(real.resolve("selected"));
+        Path outside = Files.createDirectory(temporaryDirectory.resolve("outside-nested"));
+        Files.writeString(directory.resolve("data"), "safe");
+        Files.writeString(outside.resolve("data"), "outside");
+        Path entry = temporaryDirectory.resolve("entry");
+        createJunction(entry, real);
+        Path candidate = entry.resolve("selected").resolve("data");
+        SeekableByteChannel[] opened = new SeekableByteChannel[1];
+
+        assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(candidate, false, true, path -> {
+            Files.move(directory, real.resolve("saved-selected"));
+            createJunction(directory, outside);
+            opened[0] = open(path);
+            return opened[0];
+        }));
+
+        assertTrue(opened[0] != null && !opened[0].isOpen());
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aPreexistingJunctionRetargetedDuringFallbackOpeningIsRefusedByTheFollowedRealPath() throws Exception {
+        // Même nom, même attribut point d'analyse : seul le chemin réel qui suit les liens change.
+        Path real = Files.createDirectory(temporaryDirectory.resolve("retarget-real"));
+        Files.writeString(real.resolve("data"), "safe");
+        Path outside = Files.createDirectory(temporaryDirectory.resolve("retarget-outside"));
+        Files.writeString(outside.resolve("data"), "outside");
+        Path entry = temporaryDirectory.resolve("retarget-entry");
+        createJunction(entry, real);
+        SeekableByteChannel[] opened = new SeekableByteChannel[1];
+
+        IOException refusal = assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(
+                entry.resolve("data"), false, true, path -> {
+                    Files.delete(entry);
+                    createJunction(entry, outside);
+                    opened[0] = open(path);
+                    return opened[0];
+                }));
+
+        assertTrue(opened[0] != null && !opened[0].isOpen(), "le canal ouvert vers la nouvelle cible est fermé");
+        assertTrue(refusal.getMessage().contains("résolu"), refusal.getMessage());
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aJunctionAncestorPresentBeforeAndUnchangedDuringTheReadStaysReadable() throws Exception {
+        Path real = Files.createDirectory(temporaryDirectory.resolve("real-ancestor"));
+        Files.writeString(real.resolve("data"), "safe");
+        Path junction = temporaryDirectory.resolve("junction-ancestor");
+        createJunction(junction, real);
+
+        try (var channel = SafeFileIO.openReadNoFollow(
+                junction.resolve("data"), false, true, SafeFileIOTest::open)) {
+            ByteBuffer bytes = ByteBuffer.allocate(4);
+            assertEquals(4, channel.read(bytes));
+            assertEquals("safe", new String(bytes.array(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    /** Crée une jonction Windows ({@code mklink /J}, sans droit d'administrateur) ; un échec échoue le test. */
+    private static void createJunction(Path link, Path target) throws IOException {
+        Process process = new ProcessBuilder(
+                "cmd", "/c", "mklink", "/J", link.toAbsolutePath().toString(), target.toAbsolutePath().toString())
+                .redirectErrorStream(true)
+                .start();
+        String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        int exit;
+        try {
+            if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new AssertionError("mklink /J n'a pas rendu la main en 30 s : " + link);
+            }
+            exit = process.exitValue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Création de la jonction interrompue : " + link, interrupted);
+        }
+        if (exit != 0) {
+            throw new AssertionError("mklink /J a échoué (code " + exit + ") : " + output);
+        }
     }
 
     private static SeekableByteChannel open(Path path) throws IOException {

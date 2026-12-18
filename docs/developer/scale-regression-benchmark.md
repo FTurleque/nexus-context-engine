@@ -133,12 +133,27 @@ Le gate est exécutable localement avec `python scripts/verify-scale-budgets.py 
 
 ### Budgets SQLite p95
 
-| Palier | Exact | Contains | Miss | Relation |
-|---:|---:|---:|---:|---:|
-| 10k | 50 ms | 30 ms | 30 ms | 25 ms |
-| 100k | 250 ms | 150 ms | 150 ms | 100 ms |
-| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms |
-| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms |
+| Palier | Exact | Contains | Miss | Relation | Short |
+|---:|---:|---:|---:|---:|---:|
+| 10k | 50 ms | 30 ms | 30 ms | 25 ms | 30 ms |
+| 100k | 250 ms | 150 ms | 150 ms | 100 ms | 60 ms |
+| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms | 120 ms |
+| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms | 150 ms |
+
+#### Recherche courte (`symbolShort`)
+
+`symbolShort` mesure `SqliteSymbolSearch.searchSymbols` pour la requête `be`, préfixe de presque tous les symboles `BenchSymbol%08d` : c'est le cas le plus coûteux du bras court (égalité puis préfixe du nom en minuscules, index V024). Avant V024 ce bras cherchait une sous-chaîne (`LIKE '%be%'`) et parcourait tous les symboles du projet, à un coût linéaire.
+
+Source des budgets `Short` (mesure locale du 2026-12-18, sqlite-jdbc, profil `ci`, `-Dnexus.scale.benchmark.sqliteOnly=true`, p95 de la requête `be`) :
+
+| Palier | Avant V024 (LIKE) | Après V024 |
+|---:|---:|---:|
+| 10k | 12,4 ms | 7,8 ms (7,6 à 8,8 sur trois lancements) |
+| 100k | 106,8 ms | 7,5 ms (7,0 à 9,4 sur trois lancements) |
+
+Les budgets 10k et 100k valent environ quatre fois la mesure après V024 (30 et 60 ms), de même ordre que le rapport entre budget et mesure des autres requêtes. Les budgets 500k et 1M (120 et 150 ms) ne sont pas mesurés : ils extrapolent un coût indépendant de la taille de la base, parce que le bras trié lit au plus 10 001 candidats avant de passer au parcours ordonné qui s'arrête à la limite. Ils sont à relire au premier run complet du benchmark.
+
+Coût des deux index de V024 relevé dans les mêmes lancements : la base grossit d'environ 7 % à 100 000 symboles (91,9 à 98,4 Mo) et le peuplement de 20 à 25 % (2,4 s à 2,9 ou 3,0 s, bruit d'environ 15 %), à surveiller contre le plafond relatif de population de la PR.
 
 Autres plafonds SQLite :
 
@@ -207,7 +222,7 @@ Spec : [`openspec/specs/scale-benchmark-gate/spec.md`](../../openspec/specs/scal
 - **[Existant vérifié]** Le déclencheur `pull_request` de `.github/workflows/scale-benchmark.yml:11-13` ne filtre aucun chemin. L'étape `Detect scale-sensitive changes` (`:49-106`) compare le diff de la PR à `WATCHED_PATHS` (`:59`) et écrit `measure=false` avec la notice « Aucun chemin surveillé n'est touché » (`:103-106`) ; les étapes de mesure sont conditionnées par `measure == 'true'` (`:110` à `:220`).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh:466-485` fait échouer les contrats si le filtre push de `main-push-scale-benchmark.yml` diverge de `WATCHED_PATHS` ou si le déclencheur `pull_request` retrouve un filtre `paths` ; l'auto-test `:441-462` vérifie que les trois dérives sont détectées, dont un chemin ajouté à `WATCHED_PATHS` seul.
 - **[Existant vérifié]** Le ruleset `Protect main` (20503835) liste `Hermetic scale benchmark` dans sa règle `required_status_checks` (lecture `gh api repos/FTurleque/nexus-context-engine/rulesets/20503835` du 2026-11-12).
-- **[Existant vérifié]** `scripts/verify-scale-budgets.py:66-68` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:105-111` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
+- **[Existant vérifié]** `scripts/verify-scale-budgets.py:69-71` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:110-116` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
 - **[Existant vérifié]** `scripts/tests/test_scale_budgets.py` refuse le ralentissement uniforme 20 000 / 52 000 ms sur le rapport général (`test_uniform_slowdown_fails_on_million_symbol_hard_ceiling`) et sur la courbe dédiée répétée (`test_uniform_slowdown_on_repeated_curve_fails_on_million_symbol_hard_ceiling`), vérifie la borne incluse (`test_million_symbol_hard_ceiling_is_inclusive`) et son application avec une base comparable (`test_million_symbol_hard_ceiling_also_bounds_comparable_base_runs`) ; il admet le run de release v0.2.0 (`test_slow_runner_million_symbol_population_follows_same_report_scaling`, 16 810 / 40 755 ms) et refuse la croissance plus que proportionnelle (`test_super_linear_million_symbol_slowdown_still_fails`, plafond 43 706 ms).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh` (fonction `check_population_hard_ceiling`) relit la valeur de `population_hard_ceiling` dans le script, exige que cette page l'énonce une seule fois comme plafond absolu de 1M et la reprenne dans la formule, et refuse toute affirmation que les plafonds de population sont inchangés ; son auto-test vérifie la détection d'une valeur changée dans la page, d'une valeur changée dans le script et de l'affirmation rétablie.
 

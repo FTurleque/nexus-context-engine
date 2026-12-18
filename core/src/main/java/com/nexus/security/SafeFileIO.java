@@ -37,8 +37,17 @@ import java.util.Set;
  * composants sont vérifiés immédiatement avant l'ouverture, leur chemin réel et
  * leur identité filesystem sont capturés, puis revalidés après l'ouverture. Une
  * substitution concurrente visible pendant cette fenêtre ferme donc le channel
- * et échoue avant toute lecture. Ce fallback de compatibilité reste best-effort :
- * une substitution ABA restaurée avant revalidation peut échapper au contrôle.
+ * et échoue avant toute lecture. Une jonction Windows n'est pas un lien symbolique
+ * pour {@link Files#isSymbolicLink(Path)} et {@code toRealPath(NOFOLLOW_LINKS)} ne la
+ * résout pas : l'identité de chaque composant porte donc aussi son chemin réel qui suit
+ * les liens et son attribut « point d'analyse » ({@link BasicFileAttributes#isOther()}),
+ * comparés à la revalidation (AUD-SEC-07). Une jonction déjà présente et inchangée reste
+ * lisible : l'instantané part de la racine du système de fichiers et refuser toute jonction
+ * ancêtre casserait la lecture d'un projet placé sous un dossier redirigé. Ce fallback de
+ * compatibilité reste best-effort : une substitution ABA restaurée avant revalidation,
+ * y compris une jonction posée puis retirée avant revalidation, peut échapper au contrôle,
+ * de même qu'un lien physique (la clé de fichier est nulle sous Windows) et une jonction posée
+ * sous le repository avant l'instantané, que ce contrôle tient pour préexistante.
  * Le mode strict refuse ce fallback avant toute ouverture du fichier ; il exige
  * le support effectif de SecureDirectoryStream, sans dépendance native ajoutée.</p>
  *
@@ -203,9 +212,11 @@ public final class SafeFileIO {
             identities.add(new ComponentIdentity(
                     current,
                     current.toRealPath(LinkOption.NOFOLLOW_LINKS),
+                    current.toRealPath(),
                     attributes.fileKey(),
                     attributes.isDirectory(),
-                    attributes.isRegularFile()));
+                    attributes.isRegularFile(),
+                    attributes.isOther()));
         }
         return new FallbackPathSnapshot(absolute, List.copyOf(identities));
     }
@@ -227,9 +238,17 @@ public final class SafeFileIO {
                 throw new IOException("Type de composant modifié pendant l'ouverture : " + path);
             }
 
+            if (identity.reparsePoint() != attributes.isOther()) {
+                throw new IOException("Point d'analyse (jonction) modifié pendant l'ouverture : " + path);
+            }
+
             Path realPath = path.toRealPath(LinkOption.NOFOLLOW_LINKS);
             if (!identity.realPath().equals(realPath)) {
                 throw new IOException("Chemin réel modifié pendant l'ouverture : " + path);
+            }
+
+            if (!identity.followedRealPath().equals(path.toRealPath())) {
+                throw new IOException("Chemin réel résolu modifié pendant l'ouverture : " + path);
             }
 
             Object previousFileKey = identity.fileKey();
@@ -257,12 +276,19 @@ public final class SafeFileIO {
         }
     }
 
+    /**
+     * Identité d'un composant à l'instantané. {@code realPath} ne suit pas les liens ;
+     * {@code followedRealPath} les suit, donc une jonction substituée à un répertoire le change ;
+     * {@code reparsePoint} est {@link BasicFileAttributes#isOther()} (jonction, point d'analyse).
+     */
     private record ComponentIdentity(
             Path path,
             Path realPath,
+            Path followedRealPath,
             Object fileKey,
             boolean directory,
-            boolean regularFile) {
+            boolean regularFile,
+            boolean reparsePoint) {
     }
 
     private static final class BoundedInputStream extends FilterInputStream {

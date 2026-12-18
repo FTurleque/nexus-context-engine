@@ -66,6 +66,8 @@ class ScaleRegressionBenchmarkTest {
 
     private static final int BATCH_SIZE = 5_000;
     private static final int SYMBOLS_PER_FILE = 100;
+    /** Requête de moins de trois points de code, préfixe de presque tous les symboles {@code BenchSymbol%08d}. */
+    private static final String SHORT_QUERY = "be";
     private static final int QUERY_WARMUPS = 2;
     private static final int QUERY_SAMPLES = 20;
     private static final int POPULATION_WARMUPS = 2;
@@ -252,6 +254,8 @@ class ScaleRegressionBenchmarkTest {
         Measurement exact = measure(() -> repository.searchSymbols(measuredProjectId, "BenchSymbol00000010", SEARCH_LIMIT));
         Measurement contains = measure(() -> repository.searchSymbols(measuredProjectId, "ScaleNeedle", SEARCH_LIMIT));
         Measurement missing = measure(() -> repository.searchSymbols(measuredProjectId, "DefinitelyAbsentScaleToken", SEARCH_LIMIT));
+        // AUD-PRF-01 : requête de moins de trois points de code, préfixe de presque tous les symboles générés.
+        Measurement shortQuery = measure(() -> repository.searchSymbols(measuredProjectId, SHORT_QUERY, SEARCH_LIMIT));
         Measurement relations = measure(() -> repository.searchRelations(measuredProjectId, "TargetNeedle", SEARCH_LIMIT));
 
         int fileCount = Math.max(1, (symbolCount + SYMBOLS_PER_FILE - 1) / SYMBOLS_PER_FILE);
@@ -261,6 +265,7 @@ class ScaleRegressionBenchmarkTest {
         Measurement targetedFiles = measure(() -> repository.findFiles(measuredProjectId, targetedPaths));
 
         assertFalse(repository.searchSymbols(projectId, "ScaleNeedle", SEARCH_LIMIT).isEmpty());
+        assertFalse(repository.searchSymbols(projectId, SHORT_QUERY, SEARCH_LIMIT).isEmpty());
         assertFalse(repository.searchRelations(projectId, "TargetNeedle", SEARCH_LIMIT).isEmpty());
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -274,6 +279,7 @@ class ScaleRegressionBenchmarkTest {
         result.put("symbolExact", exact.asMap());
         result.put("symbolContains", contains.asMap());
         result.put("symbolMissingWorstCase", missing.asMap());
+        result.put("symbolShort", shortQuery.asMap());
         result.put("relationContains", relations.asMap());
         result.put("targeted100Files", targetedFiles.asMap());
         return result;
