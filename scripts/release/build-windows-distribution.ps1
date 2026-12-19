@@ -198,7 +198,10 @@ function New-PortableZip {
     }
 }
 
-$modules = @('java.se', 'jdk.crypto.ec', 'jdk.unsupported')
+# The REST adapter is a Quarkus fast-jar that jdeps does not resolve through quarkus-run.jar: its
+# runtime modules are listed here and proven by the REST smoke below. jdk.zipfs serves the jar:
+# file system Quarkus opens at boot, jdk.management serves the GC metrics.
+$modules = @('java.se', 'jdk.crypto.ec', 'jdk.management', 'jdk.unsupported', 'jdk.zipfs')
 foreach ($artifact in @($cliJar, $mcpJar, $assistantJar)) { $modules += Get-JdepsModules $artifact }
 $modules = @($modules | Sort-Object -Unique)
 $moduleList = $modules -join ','
@@ -386,11 +389,163 @@ finally {
 }
 
 $runtimeModules = @(& (Join-Path $distribution 'app\runtime\bin\java.exe') '--list-modules' 2>&1 | ForEach-Object { $_.ToString().Trim() })
-foreach ($requiredModule in @('java.base', 'java.sql', 'java.net.http', 'jdk.unsupported')) {
+foreach ($requiredModule in @('java.base', 'java.sql', 'java.net.http', 'jdk.management', 'jdk.unsupported', 'jdk.zipfs')) {
     if (-not ($runtimeModules | Where-Object { $_ -match "^$([regex]::Escape($requiredModule))@" })) {
         throw "Packaged runtime is missing required module $requiredModule"
     }
 }
+
+# The REST adapter must boot on the jlinked runtime that ships with the distribution, not on the
+# build JDK: a missing module only shows at Quarkus startup. The smoke starts rest\quarkus-run.jar
+# on app\runtime with the arguments of nexus-rest.cmd plus an explicit management port and an
+# isolated temporary directory, on free loopback ports and with an isolated NEXUS_HOME. It proves
+# startup, /api/v1/projects, the GC metrics, and the indexing and lexical search of a toy project;
+# it does not qualify semantic search or the other surfaces, and it leaves the distribution unchanged.
+function Get-FreeLoopbackPort {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        return ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+    }
+    finally { $listener.Stop() }
+}
+
+# Start-Process joins -ArgumentList items with spaces and no quoting (Windows PowerShell 5.1).
+function ConvertTo-NexusProcessArgument([string]$Value) {
+    if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
+    return $Value
+}
+
+function Get-NexusTreeInventory([string]$Root) {
+    $rootPath = [IO.Path]::GetFullPath($Root).TrimEnd([char[]]@('\', '/'))
+    return @(Get-ChildItem -LiteralPath $rootPath -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $relative = $_.FullName.Substring($rootPath.Length).TrimStart([char[]]@('\', '/'))
+        '{0}|{1}|{2}' -f $relative, $_.Length, (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    })
+}
+
+function Invoke-NexusRestRuntimeSmoke([string]$DistributionRoot, [string]$WorkRoot) {
+    $inventoryBefore = Get-NexusTreeInventory $DistributionRoot
+    $restPort = Get-FreeLoopbackPort
+    $managementPort = Get-FreeLoopbackPort
+    while ($managementPort -eq $restPort) { $managementPort = Get-FreeLoopbackPort }
+    $restHome = Join-Path $WorkRoot 'home'
+    $tempDirectory = Join-Path $WorkRoot 'tmp'
+    $toyRoot = Join-Path $WorkRoot 'toy'
+    $stdout = Join-Path $WorkRoot 'rest.out.log'
+    $stderr = Join-Path $WorkRoot 'rest.err.log'
+    Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $restHome, $tempDirectory, $toyRoot | Out-Null
+    [IO.File]::WriteAllText((Join-Path $toyRoot 'JlinkSmokeMarker.java'),
+        "public class JlinkSmokeMarker {`r`n    public int answer() { return 42; }`r`n}`r`n", [Text.Encoding]::ASCII)
+
+    # The REST security posture is read from these variables: none of the caller's values may leak in.
+    $environmentNames = @(
+        'NEXUS_HOME', 'NEXUS_REST_TRUST_LOCAL', 'NEXUS_REST_API_TOKEN', 'NEXUS_REST_HARDEN_LOCAL',
+        'NEXUS_REST_EXPOSURE_MODE', 'NEXUS_REST_ALLOWED_PROJECT_ROOTS', 'NEXUS_RUNTIME',
+        'NEXUS_DOCKER_HOST_FORWARD_ADDRESS')
+    $saved = @{}
+    foreach ($name in $environmentNames) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    $process = $null
+    try {
+        foreach ($name in $environmentNames) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
+        $env:NEXUS_HOME = $restHome
+        $env:NEXUS_REST_TRUST_LOCAL = 'true'
+        $arguments = @(
+            '--enable-native-access=ALL-UNNAMED',
+            '-XX:-UsePerfData',
+            "-Djava.io.tmpdir=$tempDirectory",
+            '-Dquarkus.http.host=127.0.0.1',
+            "-Dquarkus.http.port=$restPort",
+            "-Dquarkus.management.port=$managementPort",
+            '-jar', (Join-Path $DistributionRoot 'rest\quarkus-run.jar')
+        )
+        $argumentLine = ($arguments | ForEach-Object { ConvertTo-NexusProcessArgument $_ }) -join ' '
+        $process = Start-Process -FilePath (Join-Path $DistributionRoot 'app\runtime\bin\java.exe') `
+            -ArgumentList $argumentLine -WorkingDirectory $WorkRoot -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        # Windows PowerShell 5.1 only exposes ExitCode once the process handle has been read.
+        $null = $process.Handle
+
+        $live = "http://127.0.0.1:$managementPort/q/health/live"
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $ready = $false
+        while (-not $ready -and -not $process.HasExited -and $clock.Elapsed.TotalSeconds -lt 120) {
+            try { $ready = (Invoke-WebRequest -Uri $live -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 }
+            catch { $ready = $false }
+            if (-not $ready) { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not $ready) {
+            $tail = (Get-Content -LiteralPath $stdout, $stderr -Tail 40 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+            $state = if ($process.HasExited) { "exit $($process.ExitCode)" } else { 'still running' }
+            throw ("Packaged REST adapter was not live on the jlinked runtime after {0:N0} s ({1}).{2}{3}" -f
+                $clock.Elapsed.TotalSeconds, $state, [Environment]::NewLine, $tail)
+        }
+
+        $base = "http://127.0.0.1:$restPort"
+        $projects = Invoke-WebRequest -Uri "$base/api/v1/projects" -UseBasicParsing -TimeoutSec 10
+        if ($projects.StatusCode -ne 200) { throw "Packaged REST adapter answered $($projects.StatusCode) on /api/v1/projects." }
+
+        $metricsResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$managementPort/q/metrics" -UseBasicParsing -TimeoutSec 10
+        # The OpenMetrics content type makes Content a byte array: read the raw stream as text.
+        $metrics = [IO.StreamReader]::new($metricsResponse.RawContentStream, [Text.Encoding]::UTF8).ReadToEnd()
+        if ($metrics -notmatch '(?m)^jvm_gc_') {
+            throw 'Packaged REST adapter exposes no jvm_gc_* metric: the jlinked runtime lacks jdk.management.'
+        }
+
+        $createBody = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -InputObject @{ rootPath = $toyRoot; name = 'jlink-smoke' }))
+        $created = Invoke-RestMethod -Method Post -Uri "$base/api/v1/projects" -ContentType 'application/json' `
+            -Body $createBody -TimeoutSec 30
+        $indexed = Invoke-RestMethod -Method Post -Uri "$base/api/v1/projects/$($created.id)/index" -TimeoutSec 120
+        if ($indexed.project.indexStatus -ne 'READY' -or $indexed.report.statistics.files -lt 1) {
+            throw 'Packaged REST adapter did not index the toy project on the jlinked runtime.'
+        }
+        $searchBody = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress -InputObject @{ query = 'JlinkSmokeMarker'; limit = 5 }))
+        $searchUri = "$base/api/v1/projects/$($created.id)/search"
+        $found = Invoke-RestMethod -Method Post -Uri $searchUri -ContentType 'application/json' -Body $searchBody -TimeoutSec 30
+        if (@($found.results).Count -lt 1) {
+            throw 'Packaged REST adapter found nothing for the toy project on the jlinked runtime.'
+        }
+
+        if ($process.HasExited) { throw "Packaged REST adapter exited with code $($process.ExitCode) during the smoke." }
+        $log = (Get-Content -LiteralPath $stdout, $stderr -Raw -ErrorAction SilentlyContinue) -join [Environment]::NewLine
+        if (-not $log.Contains("Listening on: http://127.0.0.1:$restPort")) {
+            throw "Packaged REST adapter never reported listening on 127.0.0.1:${restPort}: another process may own that port."
+        }
+        foreach ($forbidden in @('jar scheme', 'ProviderNotFoundException', 'Address already in use', 'BindException')) {
+            if ($log.Contains($forbidden)) { throw "Packaged REST adapter logged '$forbidden' on the jlinked runtime." }
+        }
+    }
+    finally {
+        if ($process -and -not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            if (-not $process.WaitForExit(5000)) {
+                Write-Warning "Packaged REST adapter (pid $($process.Id)) is still running after Stop-Process: stopping it again."
+                Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+                if (-not $process.WaitForExit(5000)) {
+                    Write-Warning "Packaged REST adapter (pid $($process.Id)) could not be stopped."
+                }
+            }
+        }
+        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+        for ($attempt = 0; $attempt -lt 10 -and (Test-Path -LiteralPath $WorkRoot); $attempt++) {
+            Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $WorkRoot) { Start-Sleep -Milliseconds 500 }
+        }
+    }
+
+    if (Test-Path -LiteralPath $WorkRoot) { throw "The REST smoke work directory could not be removed: $WorkRoot" }
+    $inventoryAfter = Get-NexusTreeInventory $DistributionRoot
+    $changed = @(Compare-Object -ReferenceObject $inventoryBefore -DifferenceObject $inventoryAfter)
+    if ($changed.Count -gt 0) {
+        $sample = @($changed | Select-Object -First 5 | ForEach-Object { $_.InputObject }) -join '; '
+        throw "The REST smoke changed the distribution: $sample"
+    }
+}
+
+Invoke-NexusRestRuntimeSmoke -DistributionRoot $distribution -WorkRoot (Join-Path $OutputRoot '.distribution-rest-smoke')
 
 New-PortableZip -SourceDirectory $distribution -DestinationPath $zip -RootEntryName $distributionName
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

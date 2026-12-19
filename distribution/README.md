@@ -36,7 +36,7 @@ Il correspond au classpath non modulaire actuel et supprime le warning de native
 
 ## Windows natif
 
-Le payload x64 embarque un runtime Java `jpackage`. Aucun Java système n'est requis après installation. Le launcher `nexus.exe` et les launchers Java secondaires partagent le contrat native-access ci-dessus.
+Le payload x64 embarque un runtime Java `jpackage`. Ce runtime est qualifié, avant la publication, par un démarrage de `rest\quarkus-run.jar` (REST Quarkus) sur lui. Aucun Java système n'est requis après installation. Le launcher `nexus.exe` et les launchers Java secondaires partagent le contrat native-access ci-dessus.
 
 Surfaces :
 

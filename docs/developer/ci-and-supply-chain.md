@@ -300,7 +300,7 @@ Cette section porte la conception et l'existant vérifié des quatre exigences d
 
 ### Sortie précédente d'une construction Windows (`audit-1116-s7-hygiene-code-scripts-installateur`)
 
-`build-windows-distribution.ps1` (`:215-216`) et `build-windows-installer.ps1` (`:114`) appellent `Remove-NexusBuildOutput` (`scripts/lib/NexusScript.psm1:263`) au lieu de `Remove-Item -ErrorAction SilentlyContinue` : la suppression garde `SilentlyContinue` pour qu'un chemin absent ne soit pas une erreur, puis un `Test-Path -LiteralPath` lève `Previous build output could not be removed: <chemin>` si un chemin subsiste, avant tout dossier recréé, ZIP, `.sha256` ou appel d'ISCC. Les filtres `paths` de `windows-installer.yml` et `main-push-windows-installer.yml` couvrent `scripts/lib/**`.
+`build-windows-distribution.ps1` (`:218-219`) et `build-windows-installer.ps1` (`:114`) appellent `Remove-NexusBuildOutput` (`scripts/lib/NexusScript.psm1:263`) au lieu de `Remove-Item -ErrorAction SilentlyContinue` : la suppression garde `SilentlyContinue` pour qu'un chemin absent ne soit pas une erreur, puis un `Test-Path -LiteralPath` lève `Previous build output could not be removed: <chemin>` si un chemin subsiste, avant tout dossier recréé, ZIP, `.sha256` ou appel d'ISCC. Les filtres `paths` de `windows-installer.yml` et `main-push-windows-installer.yml` couvrent `scripts/lib/**`.
 
 ```mermaid
 flowchart TD

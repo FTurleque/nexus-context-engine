@@ -13,7 +13,6 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -76,9 +75,7 @@ public class NexusRestLoopbackTransportFilter implements ContainerRequestFilter 
         }
         requestContext.abortWith(Response.status(Response.Status.FORBIDDEN)
                 .type(MediaType.APPLICATION_JSON_TYPE)
-                .entity(Map.of(
-                        "error", FORBIDDEN_ERROR,
-                        "message", FORBIDDEN_MESSAGE))
+                .entity(new ApiModels.ErrorResponse(FORBIDDEN_ERROR, FORBIDDEN_MESSAGE))
                 .build());
     }
 
