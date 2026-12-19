@@ -12,7 +12,7 @@
 ## Objectifs / Hors objectifs
 
 **Objectifs :**
-- La suite REST passe pour toute graine de `ClassOrderer$Random` et `MethodOrderer$Random` (`adapter-contract-tests › Un test REST ne laisse aucun état de processus et ne dépend d'aucun état laissé`).
+- La suite REST passe sur chaque graine du balayage défini ci-dessous, en `ClassOrderer$Random` et `MethodOrderer$Random` (`adapter-contract-tests › Un test REST ne laisse aucun état de processus et ne dépend d'aucun état laissé`). **Balayage défini** : graines 1 à 20, 99 et 424242 pour le module REST ; graines 1 à 10, 99 et 424242 pour le module MCP. Une graine qui échoue hors du balayage est publiée par le job et se rejoue ; elle ouvre un correctif, pas une dérogation.
 - Deux runs à graine égale exécutent les classes dans le même ordre (`adapter-contract-tests › L'ordre aléatoire rejoué à graine égale est identique d'un runner à l'autre`).
 
 **Hors objectifs :**
@@ -53,6 +53,7 @@ Non applicable : les tests restent séquentiels (aucun parallélisme JUnit confi
 
 - [Exigence] Aucun test ne relâche `NexusRestExposureGuard` ni un contrôle de transport pour passer en désordre : seule la restauration d'état change.
 - [Existant vérifié] Le job `random-order` garde `permissions: contents read`, `persist-credentials: false` et la graine par `env:`.
+- [Décision] Les rapports Surefire sont publiés sur un dépôt public : le job n'en conserve que `TEST-*.xml` et `*.txt` (7 jours) des deux modules, pas les autres fichiers de `surefire-reports`. Ces rapports contiennent les propriétés système de la JVM forkée et `system-out` / `system-err` : un journal de test ne doit jamais contenir d'en-tête `Authorization`, de jeton ni de secret de CI (les jetons de test sont des valeurs synthétiques, voir `NexusRestLoopbackTransportTokenTest`).
 
 ## Erreurs et reprise
 
@@ -60,7 +61,7 @@ Non applicable : aucun diagnostic public ne change. Un échec du job se rejoue a
 
 ## Observabilité
 
-- [Décision] Le journal du job publie la graine et la commande de rejeu avant la construction et avant chaque module testé, et les rapports Surefire des deux modules sont conservés 30 jours.
+- [Décision] Le journal du job publie la graine et la commande de rejeu avant la construction et avant chaque module testé, et les rapports Surefire des deux modules sont conservés 7 jours.
 
 ## Performance et mesure
 

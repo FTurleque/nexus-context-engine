@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Un test REST ne laisse aucun état de processus et ne dépend d'aucun état laissé
-Chaque test du module REST SHALL restaurer à la fin les propriétés système et l'état statique de processus qu'il modifie, et SHALL passer quel que soit le nombre ou la nature des classes exécutées avant lui, y compris les classes qui ne démarrent pas l'application.
+Chaque test du module REST SHALL restaurer à la fin les propriétés système et l'état statique de processus qu'il modifie, et la suite SHALL passer sans échec sur chaque graine du balayage défini dans le design, quelle que soit la classe exécutée avant, y compris une classe qui ne démarre pas l'application.
 
 #### Scenario: Propriété absente avant le test
 - **GIVEN** une propriété système absente avant un test qui la pose plusieurs fois avec des valeurs différentes
@@ -16,11 +16,16 @@ Chaque test du module REST SHALL restaurer à la fin les propriétés système e
 - **WHEN** elle s'exécute avant la première classe qui démarre l'application REST
 - **THEN** toutes les classes qui démarrent l'application passent
 
-#### Scenario: Ordre aléatoire de classes et de méthodes
-- **GIVEN** toute graine d'ordre aléatoire des classes et des méthodes du module REST
-- **WHEN** la suite complète s'exécute
+#### Scenario: Balayage de graines
+- **GIVEN** chaque graine du balayage défini dans le design, en ordre aléatoire de classes et de méthodes
+- **WHEN** la suite complète du module REST s'exécute
 - **THEN** aucun test n'échoue pour une cause d'ordre
-- **AND** aucun test n'est désactivé ni ne voit une assertion ou un seuil de couverture abaissé
+- **AND** aucun test n'est désactivé et aucune assertion ni aucun seuil de couverture n'est abaissé
+
+#### Scenario: Échec sur une autre graine
+- **GIVEN** une graine hors du balayage pour laquelle un test échoue
+- **WHEN** le job d'ordre aléatoire s'exécute avec cette graine
+- **THEN** le job échoue et son journal publie la graine pour le rejeu
 
 ### Requirement: L'ordre aléatoire rejoué à graine égale est identique d'un runner à l'autre
 Le job d'ordre aléatoire SHALL fixer l'ordre de découverte des classes avant de les mélanger avec la graine, de sorte que, à graine égale, la suite des classes exécutées ne dépende ni du système de fichiers ni du runner.

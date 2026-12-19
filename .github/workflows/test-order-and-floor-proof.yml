@@ -90,11 +90,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nexus-random-order-reports-${{ github.run_id }}
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: warn
           path: |
-            adapters/mcp-java/target/surefire-reports
-            adapters/rest-quarkus/target/surefire-reports
+            adapters/mcp-java/target/surefire-reports/TEST-*.xml
+            adapters/mcp-java/target/surefire-reports/*.txt
+            adapters/rest-quarkus/target/surefire-reports/TEST-*.xml
+            adapters/rest-quarkus/target/surefire-reports/*.txt
 
   class-floor-proof:
     name: Class coverage rule fails the build

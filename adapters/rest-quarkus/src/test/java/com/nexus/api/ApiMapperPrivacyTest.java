@@ -46,6 +46,9 @@ class ApiMapperPrivacyTest {
     void completeRestPayloadsHideRootsAfterIndexedFilesDisappear() throws Exception {
         // Le classloader de test Quarkus ne charge pas toujours automatiquement
         // le driver JDBC transitif lors de la construction directe du core.
+        // Ce chargement explicite reste valide : le pilote est enregistré par le chargeur applicatif,
+        // et `quarkus.class-loading.parent-first-artifacts` (application.properties de test) donne la
+        // même classe de pilote au QuarkusClassLoader, quel que soit l'ordre d'exécution des classes.
         Class.forName("org.sqlite.JDBC");
         try (var app = com.nexus.application.NexusApplication.create(
                 new com.nexus.config.NexusPaths(temporary.resolve("home")))) {

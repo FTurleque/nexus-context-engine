@@ -43,6 +43,9 @@ class NexusApiApplicationServiceRequestedSourcesTest {
 
     @BeforeEach
     void indexAProjectWithCodeAndInstructions() throws Exception {
+        // Ce chargement explicite reste valide : le pilote est enregistré par le chargeur applicatif,
+        // et `quarkus.class-loading.parent-first-artifacts` (application.properties de test) donne la
+        // même classe de pilote au QuarkusClassLoader, quel que soit l'ordre d'exécution des classes.
         Class.forName("org.sqlite.JDBC");
         application = NexusApplication.createLongLived(
                 new NexusPaths(temporaryDirectory.resolve("home")), SemanticSearchConfiguration.disabled());

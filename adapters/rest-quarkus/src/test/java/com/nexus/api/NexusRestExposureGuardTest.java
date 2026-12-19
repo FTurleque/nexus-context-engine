@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -318,6 +320,46 @@ class NexusRestExposureGuardTest {
         NexusRestExposureGuard guard = new NexusRestExposureGuard();
         guard.host = host;
         guard.validateExposure();
+    }
+
+    // Non-régression de l'assistant de restauration : une propriété absente à l'origine doit être de
+    // nouveau absente après plusieurs poses, sinon la valeur posée fuit vers les classes suivantes et la
+    // suite ne dépend plus que de l'ordre (voir openspec/changes/rest-suite-independante-de-l-ordre).
+    @Test
+    void anAbsentPropertySetSeveralTimesIsAbsentAgainOnceRestored() {
+        String name = "nexus.test.remember-probe-absent";
+        System.clearProperty(name);
+        try {
+            rememberAndSet(name, "first");
+            rememberAndSet(name, "second");
+            rememberAndClear(name);
+            rememberAndSet(name, "third");
+            assertEquals("third", System.getProperty(name));
+
+            restoreProperties();
+
+            assertNull(System.getProperty(name));
+        } finally {
+            System.clearProperty(name);
+        }
+    }
+
+    @Test
+    void aPresentPropertySetSeveralTimesGetsItsOriginalValueBackOnceRestored() {
+        String name = "nexus.test.remember-probe-present";
+        System.setProperty(name, "original");
+        try {
+            rememberAndSet(name, "first");
+            rememberAndSet(name, "second");
+            rememberAndClear(name);
+            assertNull(System.getProperty(name));
+
+            restoreProperties();
+
+            assertEquals("original", System.getProperty(name));
+        } finally {
+            System.clearProperty(name);
+        }
     }
 
     private void validateWildcardRestHost() {
