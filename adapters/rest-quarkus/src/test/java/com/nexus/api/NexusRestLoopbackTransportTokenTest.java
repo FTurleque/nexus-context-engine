@@ -6,7 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Scénarios de {@code rest-transport-hardening} sur le listener loopback en mode jeton.
@@ -106,5 +110,40 @@ class NexusRestLoopbackTransportTokenTest {
                 .get("/api/v1/projects")
                 .then()
                 .statusCode(200);
+    }
+    @Test
+    void unauthorizedBodyKeepsTheErrorThenMessageContractWithoutCorrelationId() {
+        String body = given()
+                .when()
+                .get("/api/v1/projects")
+                .then()
+                .statusCode(401)
+                .contentType("application/json")
+                .body("error", equalTo("UNAUTHORIZED"))
+                .body(not(containsString("correlationId")))
+                .extract()
+                .asString();
+
+        assertEquals("{\"error\":\"UNAUTHORIZED\",\"message\":\"Bearer token NEXUS manquant ou invalide\"}", body);
+    }
+
+    @Test
+    void forbiddenBodyKeepsTheErrorThenMessageContractWithoutCorrelationId() {
+        String body = given()
+                .header("Authorization", BEARER)
+                .header("Host", NexusRestLoopbackTransportTrustLocalTest.FOREIGN_HOST)
+                .when()
+                .get("/api/v1/projects")
+                .then()
+                .statusCode(403)
+                .contentType("application/json")
+                .body("error", equalTo(NexusRestLoopbackTransportFilter.FORBIDDEN_ERROR))
+                .body("message", equalTo(NexusRestLoopbackTransportFilter.FORBIDDEN_MESSAGE))
+                .body(not(containsString("correlationId")))
+                .extract()
+                .asString();
+
+        assertTrue(body.startsWith("{\"error\":\"FORBIDDEN\",\"message\":\""), body);
+        assertTrue(body.endsWith("\"}"), body);
     }
 }

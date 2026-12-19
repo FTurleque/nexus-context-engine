@@ -566,7 +566,9 @@ zip_line="$(grep -nF -- 'New-PortableZip -SourceDirectory' "$dist_script" | head
   || fail "$dist_script must run the REST runtime smoke and build the portable ZIP"
 (( smoke_line < zip_line )) \
   || fail "$dist_script must boot the REST adapter on the jlinked runtime before building the ZIP"
-for needle in '/q/health/live' '/api/v1/projects' 'jvm_gc_'; do
+for needle in '/q/health/live' '/api/v1/projects' 'jvm_gc_' '/search' '-Dquarkus.http.host=127.0.0.1' \
+    "SetEnvironmentVariable(\$name, \$null, 'Process')" 'NEXUS_REST_API_TOKEN' 'NEXUS_REST_TRUST_LOCAL' \
+    'Listening on: http://127.0.0.1:' 'Address already in use' 'ConvertTo-NexusProcessArgument'; do
   grep -Fq -- "$needle" "$dist_script" \
     || fail "$dist_script REST runtime smoke must check $needle"
 done
