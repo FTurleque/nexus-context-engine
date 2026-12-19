@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -320,6 +322,46 @@ class NexusRestExposureGuardTest {
         guard.validateExposure();
     }
 
+    // Non-régression de l'assistant de restauration : une propriété absente à l'origine doit être de
+    // nouveau absente après plusieurs poses, sinon la valeur posée fuit vers les classes suivantes et la
+    // suite ne dépend plus que de l'ordre (voir openspec/changes/rest-suite-independante-de-l-ordre).
+    @Test
+    void anAbsentPropertySetSeveralTimesIsAbsentAgainOnceRestored() {
+        String name = "nexus.test.remember-probe-absent";
+        System.clearProperty(name);
+        try {
+            rememberAndSet(name, "first");
+            rememberAndSet(name, "second");
+            rememberAndClear(name);
+            rememberAndSet(name, "third");
+            assertEquals("third", System.getProperty(name));
+
+            restoreProperties();
+
+            assertNull(System.getProperty(name));
+        } finally {
+            System.clearProperty(name);
+        }
+    }
+
+    @Test
+    void aPresentPropertySetSeveralTimesGetsItsOriginalValueBackOnceRestored() {
+        String name = "nexus.test.remember-probe-present";
+        System.setProperty(name, "original");
+        try {
+            rememberAndSet(name, "first");
+            rememberAndSet(name, "second");
+            rememberAndClear(name);
+            assertNull(System.getProperty(name));
+
+            restoreProperties();
+
+            assertEquals("original", System.getProperty(name));
+        } finally {
+            System.clearProperty(name);
+        }
+    }
+
     private void validateWildcardRestHost() {
         NexusRestExposureGuard guard = new NexusRestExposureGuard();
         guard.host = "0.0.0.0";
@@ -327,12 +369,24 @@ class NexusRestExposureGuardTest {
     }
 
     private void rememberAndSet(String name, String value) {
-        previousProperties.putIfAbsent(name, System.getProperty(name));
+        remember(name);
         System.setProperty(name, value);
     }
 
     private void rememberAndClear(String name) {
-        previousProperties.putIfAbsent(name, System.getProperty(name));
+        remember(name);
         System.clearProperty(name);
+    }
+
+    /**
+     * Retient la valeur d'origine une seule fois. {@code putIfAbsent} ne convient pas : une valeur
+     * d'origine absente est stockée comme {@code null}, que {@code putIfAbsent} traite comme une clé
+     * libre et écrase au deuxième appel par la valeur déjà posée par le test, qui fuit alors vers les
+     * classes suivantes.
+     */
+    private void remember(String name) {
+        if (!previousProperties.containsKey(name)) {
+            previousProperties.put(name, System.getProperty(name));
+        }
     }
 }

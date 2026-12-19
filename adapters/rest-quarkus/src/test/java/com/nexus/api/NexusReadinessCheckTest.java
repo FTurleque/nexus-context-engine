@@ -27,6 +27,9 @@ class NexusReadinessCheckTest {
     @Test
     void failingReadinessReportsDownAndLogsTheException() throws Exception {
         // Le chargeur de classes des tests de ce module ne découvre pas le pilote JDBC transitif.
+        // Ce chargement explicite reste valide : le pilote est enregistré par le chargeur applicatif,
+        // et `quarkus.class-loading.parent-first-artifacts` (application.properties de test) donne la
+        // même classe de pilote au QuarkusClassLoader, quel que soit l'ordre d'exécution des classes.
         Class.forName("org.sqlite.JDBC");
         RuntimeException failure = new IllegalStateException("Lecture impossible : C:\\private\\nexus.db");
         try (NexusApplication application = NexusApplication.createLongLived(
@@ -58,6 +61,9 @@ class NexusReadinessCheckTest {
 
     @Test
     void theRecoveryIsLoggedOnceAndANewFailureIsLoggedAgain() throws Exception {
+        // Ce chargement explicite reste valide : le pilote est enregistré par le chargeur applicatif,
+        // et `quarkus.class-loading.parent-first-artifacts` (application.properties de test) donne la
+        // même classe de pilote au QuarkusClassLoader, quel que soit l'ordre d'exécution des classes.
         Class.forName("org.sqlite.JDBC");
         java.util.concurrent.atomic.AtomicReference<RuntimeException> failure =
                 new java.util.concurrent.atomic.AtomicReference<>(new IllegalStateException("panne"));

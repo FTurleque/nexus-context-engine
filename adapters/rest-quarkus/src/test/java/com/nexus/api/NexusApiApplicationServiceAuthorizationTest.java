@@ -33,6 +33,9 @@ class NexusApiApplicationServiceAuthorizationTest {
         // The REST adapter's Quarkus test class loader does not service-load the
         // transitive SQLite JDBC driver for this direct core-fixture construction.
         // Load it explicitly without changing the adapter's production dependency graph.
+        // Ce chargement explicite reste valide : le pilote est enregistré par le chargeur applicatif,
+        // et `quarkus.class-loading.parent-first-artifacts` (application.properties de test) donne la
+        // même classe de pilote au QuarkusClassLoader, quel que soit l'ordre d'exécution des classes.
         Class.forName("org.sqlite.JDBC");
 
         String previousRoots = System.getProperty(NexusRestProjectRootPolicy.ROOTS_PROPERTY);

@@ -65,8 +65,22 @@ Le gate documentaire contrôle notamment :
 
 `.github/workflows/test-order-and-floor-proof.yml` porte deux jobs hors des checks obligatoires de `main` (liste de `.claude/rules/ci-and-scripts.md`), car leur coût (build complet du reactor ou du module REST) ne se justifie pas à chaque PR :
 
-- `random-order` (`:38`, planification du lundi 04:23 UTC et `workflow_dispatch`, jamais sur `pull_request`) exécute les tests de `adapters/mcp-java` dans un ordre aléatoire de classes (`ClassOrderer$Random`) et de méthodes (`MethodOrderer$Random`). La graine vient de l'input `seed` ou, à défaut, de l'identifiant du run ; elle passe par `env:`, est validée (`^[0-9]{1,18}$`), imprimée dans le log avec la commande de rejeu (`gh workflow run test-order-and-floor-proof.yml -f seed=<graine>`) et les rapports Surefire sont conservés 30 jours (`nexus-random-order-reports-<run_id>`). Le POM parent et le `core` sont installés sans leurs tests (`-pl core -am install -DskipTests`, `:72` ; le POM parent doit y figurer, sinon Maven ne résout pas les dépendances transitives du `core` pour le module) : seul le module MCP est rejoué dans le désordre, JaCoCo est coupé (`-Djacoco.skip=true`). Le module REST en est **exclu** : sa suite a des dépendances d'ordre préexistantes (voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-adapter-contract-tests)), à isoler dans un change séparé avant de l'ajouter ;
-- `class-floor-proof` (`:94`, planification, `workflow_dispatch` et `pull_request` sur le workflow, `scripts/release/prove-class-floor-regression.sh`, `pom.xml` et `adapters/rest-quarkus/pom.xml`) rejoue la preuve qu'une règle JaCoCo `CLASS` fait échouer le build : voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-coverage-gates).
+- `random-order` (`:41`, planification du lundi 04:23 UTC et `workflow_dispatch`, jamais sur `pull_request`) exécute les tests de `adapters/mcp-java` et de `adapters/rest-quarkus` dans un ordre aléatoire de classes (`ClassOrderer$Random`) et de méthodes (`MethodOrderer$Random`).
+  - Graine : l'input `seed` ou, à défaut, l'identifiant du run ; elle passe par `env:`, est validée (`^[0-9]{1,18}$`) et est imprimée dans le log avec la commande de rejeu (`gh workflow run test-order-and-floor-proof.yml -f seed=<graine>`).
+  - Rapports : seuls `TEST-*.xml` et `*.txt` de `surefire-reports` des deux modules sont conservés, 7 jours (`nexus-random-order-reports-<run_id>`) ; le dépôt est public, et ces rapports portent les propriétés système de la JVM forkée et `system-out` / `system-err` : un journal de test ne contient jamais d'en-tête `Authorization`, de jeton ni de secret de CI.
+  - Rejouabilité : `-Dsurefire.runOrder=alphabetical` (`:77-86`) fixe la liste de classes que `ClassOrderer$Random` mélange. Sans lui Surefire la découvre dans l'ordre du système de fichiers du runner, et deux runs à graine égale exécutent des classes dans un ordre différent (constaté sur MCP, runs 50360550557 et 50361021387).
+  - Préparation : le POM parent et le `core` sont installés sans leurs tests (`-pl core -am install -DskipTests`, `:75` ; le POM parent doit y figurer, sinon Maven ne résout pas les dépendances transitives du `core` pour les modules) ; JaCoCo est coupé (`-Djacoco.skip=true`).
+  - Module REST : l'ordre par défaut n'y révèle rien, car Quarkus y exécute les `@QuarkusTest` avant les autres classes ; `-Dsurefire.runOrder=alphabetical` ou `reversealphabetical` n'y change pas l'ordre des classes. Voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-adapter-contract-tests) pour l'indépendance de la suite REST vis-à-vis de l'ordre.
+  - Rejeu local d'un échec :
+
+    ```bash
+    ./mvnw -B -ntp -pl adapters/mcp-java,adapters/rest-quarkus verify -Djacoco.skip=true -Dsurefire.runOrder=alphabetical \
+      '-Djunit.jupiter.testclass.order.default=org.junit.jupiter.api.ClassOrderer$Random' \
+      '-Djunit.jupiter.testmethod.order.default=org.junit.jupiter.api.MethodOrderer$Random' \
+      -Djunit.jupiter.execution.order.random.seed=<graine>
+    ```
+
+- `class-floor-proof` (`:101`, planification, `workflow_dispatch` et `pull_request` sur le workflow, `scripts/release/prove-class-floor-regression.sh`, `pom.xml` et `adapters/rest-quarkus/pom.xml`) rejoue la preuve qu'une règle JaCoCo `CLASS` fait échouer le build : voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-coverage-gates).
 
 Le workflow respecte l'hygiène ci-dessus : actions épinglées par SHA, `timeout-minutes`, `ubuntu-24.04`, `persist-credentials: false`, input hors de `run:`.
 
