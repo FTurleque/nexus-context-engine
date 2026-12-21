@@ -46,7 +46,7 @@
         <jgit.version>7.8.1.202611041320-r</jgit.version>
         <jackson.version>2.23.0</jackson.version>
         <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : version du BOM Quarkus 4.0.2, reprise ici comme plancher. -->
-        <jackson3.version>3.1.9</jackson3.version>
+        <jackson3.version>3.3.1</jackson3.version>
         <micrometer.version>1.18.0</micrometer.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
         <!-- Fournisseur SLF4J vers java.util.logging (cible par défaut de System.Logger) du JAR CLI et du JAR MCP ;
