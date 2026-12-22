@@ -4,64 +4,80 @@
  "perimetre": "core + 3 adaptateurs + packaging, CI, scripts",
  "notes": {
   "Architecture": {
-   "note": 94,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
     "Moyenne": 0,
-    "Faible": 6,
-    "Info": 5
-   }
+    "Faible": 0,
+    "Info": 0
+   },
+   "ouverts": []
   },
   "Qualité": {
-   "note": 84,
+   "note": 99,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
-    "Moyenne": 2,
-    "Faible": 8,
-    "Info": 4
-   }
+    "Moyenne": 0,
+    "Faible": 1,
+    "Info": 0
+   },
+   "ouverts": [
+    "AUD-QUA-07"
+   ]
   },
   "Sécurité": {
-   "note": 81,
+   "note": 97,
    "compte": {
     "Critique": 0,
-    "Élevée": 1,
-    "Moyenne": 1,
-    "Faible": 5,
-    "Info": 7
-   }
+    "Élevée": 0,
+    "Moyenne": 0,
+    "Faible": 3,
+    "Info": 0
+   },
+   "ouverts": [
+    "AUD-SEC-15",
+    "AUD-SEC-16",
+    "AUD-SEC-17"
+   ]
   },
   "Tests": {
-   "note": 93,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
-    "Moyenne": 1,
-    "Faible": 3,
-    "Info": 9
-   }
+    "Moyenne": 0,
+    "Faible": 0,
+    "Info": 0
+   },
+   "ouverts": []
   },
   "Performance": {
-   "note": 89,
+   "note": 99,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
-    "Moyenne": 2,
-    "Faible": 3,
-    "Info": 4
-   }
+    "Moyenne": 0,
+    "Faible": 1,
+    "Info": 0
+   },
+   "ouverts": [
+    "AUD-PRF-03"
+   ]
   },
   "Dépendances": {
-   "note": 91,
+   "note": 99,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
-    "Moyenne": 1,
-    "Faible": 5,
-    "Info": 6
-   }
+    "Moyenne": 0,
+    "Faible": 1,
+    "Info": 0
+   },
+   "ouverts": [
+    "AUD-DEP-13"
+   ]
   }
  },
  "constats": [
@@ -84,7 +100,15 @@
     "AUD-SEC-02",
     "AUD-PRF-01"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 428 / 49d44595 (+ 8bca2de7, 624f4e8d, 1e6d0f9b, e4fe4ca6, 06d61929) : Scan.examine reprend à cursor + 1 quand la quote n'entoure pas la clé (reexamined) et scalarEnd s'arrête à la quote englobante ; POLICY_VERSION v12, content-v11, V023.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Preuve d'origine absente : git show 7ec5c5dc:…/SecretAssignmentScanner.java:63-67 (cursor = Math.max(cursor + 1, end)) remplacé par core/src/main/java/com/nexus/security/SecretAssignmentScanner.java:228-235 (reexamined, next = cursor + 1) et :286-297 (acceptValue, enclosing). harnais /tmp/s34/probe/Probe.java (java -cp /home/claude/audit/build2/core/target/classes, valeurs FAKE…) sur /tmp/s34/probe/orig.txt : les six formes de l'audit sont masquées (\"password=[REDACTED];user=sa\", -e \"POSTGRES_PASSWORD=[REDACTED]\", - \"POSTGRES_PASSWORD=[REDACTED]\", \"Authorization: [REDACTED]\", \"secret: [REDACTED]\", [\"TOKEN=[REDACTED]\"]) ; variantes apostrophes, casse, blancs autour du = et préfixes f\"/u'/R\" masquées (/tmp/s34/probe/b2.txt). Tests actifs : build Windows fd790670, TEST-com.nexus.security.SensitiveContentRedactorTest.xml 298 tests/0 échec/0 ignoré, SecretRedactionProbeTest 71/0/0 (probeHasSixtyNineCasesIncludingTheNineteenAuditFormats, SecretRedactionProbeTest.java:127-128). POLICY_VERSION = secret-redaction-v12 (SensitiveContentRedactor.java:21), CONTENT_PROFILE_VERSION = 11 (SemanticIndexingService.java:28). Migration : V023__invalidate_assignment_form_indexes.sql enregistrée (SchemaMigrator.java:43), SchemaMigratorAssignmentFormUpgradeTest 2/0/0 (base V022 réelle + Lucene v11 contenant la valeur de la forme SEC-01, NOT_INDEXED, génération +1, valeur absente après réindexation, checksum de 64 caractères). Linéarité : /tmp/s34/probe/Lin.java sur classes réelles, 29 formes forgées à 1, 2 et 4 Mio, temps proportionnels (ex. quoteOpenKey 264/347/668 ms, uriAt 364/560/1151 ms), aucun cas quadratique.",
+    "reserve": "La continuation d'une valeur ouverte en tête de chaîne n'est pas suivie : String cs = \"password=FAKEa\" + \"FAKEb\"; laisse \"FAKEb\" visible (voir AUD-SEC-15). Le mainteneur déclare trois régressions v11→v12 sur entrées malformées et des assemblages artificiels issus du fuzz (docs/developer/secret-redaction.md:359, tasks.md S3 10.5) : limites connues, non épinglées pour certaines.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-01",
@@ -104,7 +128,15 @@
    "bloque": [
     "AUD-QUA-06"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "S2 (ADR ARCH-0093, Accepted) : InternalFailureTrace (UUID aléatoire, System.Logger, LogText.sanitized) appelé par IOExceptionMapper, IllegalStateExceptionMapper (désormais 500 seul, conflits typés ailleurs) et NexusMcpTools#toolError / repli serialization_error ; ErrorResponse#correlationId (NON_NULL) ; readiness() et NexusReadinessCheck journalisent à l'apparition de la panne.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/application/InternalFailureTrace.java:40-47 ; adapters/rest-quarkus/src/main/java/com/nexus/api/IOExceptionMapper.java:17-24 ; IllegalStateExceptionMapper.java:24-31 ; ApiModels.java (ErrorResponse, @JsonInclude NON_NULL sur correlationId) ; adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:271-272, :286-296, :306-312 ; core/.../NexusApplication.java:311-320 (WARNING avec projet et exception) ; NexusReadinessCheck.java:47-51. Tests actifs, verts dans le build Windows fd790670 : InternalErrorLoggingTest 5 (assertions niveau SEVERE, correlationId dans le message, exception jointe), InternalErrorLoggingQuarkusTest 3, ExceptionMapperDisclosureTest 7, NexusReadinessCheckTest 2, NexusApplicationHardeningTest 8, NexusMcpToolErrorLoggingTest 5, NexusMcpNegativeContractTest 5.",
+    "reserve": "Le message d'exception journalisé n'est pas masqué (seules forge de ligne et longueur, LogText) : chemins locaux et jusqu'à 500 caractères d'un corps de fournisseur d'embeddings peuvent atteindre le journal, y compris un collecteur en Docker ; ARCH-0093:40 laisse la question non décidée. La doc se contredit : docs/developer/reproduce-and-debug.md:764 parle de « décision », :766 de « question ouverte du design ». readiness() s'arrête au premier projet en échec (allMatch court-circuité, NexusApplication.java:303-323) : seul ce projet est journalisé.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-02",
@@ -126,7 +158,15 @@
     "AUD-PRF-03",
     "AUD-QUA-07"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #430 : rebuild/applyChanges retirés de SearchIndex, SemanticSearchIndex et de leurs implémentations ; openSession abstraite ; DirectSearchIndexSession et DirectSemanticIndexSession supprimées ; 4 méthodes publiques de SemanticIndexingService supprimées ; tests réécrits via SearchIndexWrites/SemanticIndexWrites.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/search/SearchIndex.java (search, openSession abstraite, isPresent, close) ; SemanticSearchIndex.java (openSession(projectId, provenance, rebuild) abstraite, plus de défaut qui avale la provenance) ; `git ls-files | grep -E 'Direct(Search|Semantic)IndexSession'` vide ; `rg -n '\\.rebuild\\(|\\.applyChanges\\(' core/src/main adapters/*/src/main` → 6 lignes, toutes des appels de session (IndexPublication.java:44,49 ; PersistentLuceneSearchIndex.java:52 ; SemanticIndexingService.java:138 ; PersistentLuceneSemanticSearchIndex.java:77) ou ProjectIndexingService.rebuild (NexusApplication.java:180, hors périmètre). SemanticIndexingService : méthodes publiques = modelId, profileId, defaultProfileId, enabled, isCompatible, openSession + IndexingSession (SemanticIndexingService.java:94-147). Duplication : fenêtres de 8 lignes inter-fichiers du main 30 → 13 (/tmp/s5/dup.py sur 7ec5c5dc puis fd790670), 17 → 0 pour la paire LuceneSemanticSearchIndex/PersistentLuceneSemanticSearchIndex (580→474 et 176→117 lignes). Gardes : core/src/test/java/com/nexus/search/IndexPortsSurfaceTest.java (ensemble exact des méthodes des deux ports, openSession abstraite), SemanticIndexingServiceTest.java:588 exposesNoPublicWriteMethodAbsentFromItsPort, LuceneSemanticSearchIndexSessionTest.java:105 (provenance null). Surefire : IndexPortsSurfaceTest 2/2, SemanticIndexingServiceTest 23/23, LuceneSemanticSearchIndexSessionTest 4/4 verts.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-02",
@@ -149,7 +189,15 @@
    "bloque": [
     "AUD-SEC-05"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 428 / 49d44595 : camelCase de fin de clé (camelTransition), indice cité [\"clé\"] =, second argument de put/setProperty/setenv, PasswordAuthentication, littéral SQL après IDENTIFIED BY / PASSWORD, composants pgpassword et pass.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "SecretAssignmentScanner.java:310-323 (isSensitive, camelTransition), :336-353 (SQL, PasswordAuthentication), :360-373 (indice cité, appel), :381-398 (isSecretCall). harnais /tmp/s34/probe/Probe.java (java -cp /home/claude/audit/build2/core/target/classes, valeurs FAKE…) : les 16 formes LEAK de la preuve d'origine sont masquées (dbPassword, jwtSecret, keystorePassword, myApiKey, awsSecretAccessKey, os.environ[\"DB_PASSWORD\"], config[\"password\"], props.put, System.setProperty, PasswordAuthentication, IDENTIFIED BY '…', WITH PASSWORD '…', PGPASSWORD=, DB_PASS=) sauf password: | et password hunter2, épinglés KNOWN_LIMIT dans la sonde (secret-redaction.md:352). SensitiveContentRedactorTest 298/0/0 et SecretRedactionProbeTest 71/0/0 sur le build Windows.",
+    "reserve": "Formes voisines laissées en clair, déclarées (secret-redaction.md:352-355) : DBPassword, db2Password, password1, IDENTIFIED WITH <plugin> BY, IDENTIFIED BY \"…\", config[ \"password\" ], os.putenv, Map.of, setdefault, .header(…). Non déclarées et démontrées : SET PASSWORD FOR … = '…', put(CONSTANTE_PASSWORD, \"…\"), putIfAbsent, put sur deux lignes, mapOf(\"password\" to \"…\") (AUD-SEC-17). Clés camelCase suivies d'un segment (dbPasswordValue, apiKeyStr) en clair par conception (règle passwordHint).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-TST-13",
@@ -170,7 +218,15 @@
     "AUD-TST-14",
     "AUD-TST-04"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "Commit 05b38cca (S2) : ContextFragmentFactoryFileWindowsTest, 12 tests sur fichiers au-dessus du seuil plein (fenêtres, bornes, terme d'un caractère, fusion chevauchante/contiguë/séparée, plafond de 4 fenêtres, repli 40 lignes) ; règle PACKAGE com.nexus.context ajoutée.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java:45-170 (12 @Test, aucun @Disabled/@EnabledIf ; assertRange bornes exactes :213-215, plafond :139-149, repli :164-170). Build Windows fd790670, /home/claude/audit/build2/core/target/site/jacoco/jacoco.xml : queryRanges (l. 274) 13/13 lignes 8/8 branches, queryTerms (l. 294) 5/5 et 4/4, mergeRanges (l. 304) 15/15 et 6/6, ContextFragmentFactory 144/151 lignes, 43/46 branches ; journal : `Tests run: 12, Failures: 0 … ContextFragmentFactoryFileWindowsTest`. core/pom.xml:163 règle PACKAGE com.nexus.context.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-01",
@@ -190,7 +246,15 @@
     "AUD-SEC-01"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 431 / d895a6d4 : SymbolSearchStrategy n'envoie plus les termes de moins de 3 points de code ; requête entière courte servie par égalité et intervalle de préfixe sur LOWER(name) (V024, deux index) ; mesure symbolShort et budget short.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/search/SymbolSearchStrategy.java:35 et :79-87 (filtre MIN_STORE_TERM_CODE_POINTS = 3) ; core/src/main/java/com/nexus/persistence/sqlite/SqliteSymbolSearch.java:106-112, :234-282 (bras court INDEXED BY, NAME_STRICT_PREFIX :242) ; V024__index_symbols_by_lower_name.sql ; ScaleRegressionBenchmarkTest.java:73 et :247,:272 (symbolShort) ; scripts/verify-scale-budgets.py:48-51 et :111-112 (budget short, mesure absente refusée) appelé par .github/workflows/scale-benchmark.yml:233-235 ; scripts/tests/test_scale_budgets.py:94-104. Build Windows : SymbolSearchStrategyShortTermTest 5/0/0, SqliteSymbolSearchScopingTest 16/0/0, SchemaMigratorLowerNameIndexUpgradeTest 2/0/0.",
+    "reserve": "find_usages court garde LIKE '%x%' (SqliteRelationQueries.java:61-73, :95-96), déclaré (docs/developer/large-scale-search.md:250). Budgets short 500k et 1M extrapolés, non mesurés (tasks.md S4, Écart 2.7). Facteur de peuplement du palier 1M relâché de 1,20 à 1,35 à cause de V024 (verify-scale-budgets.py:75-79, scale-regression-benchmark.md:177 « à revoir »). Banc non rejoué ici (désactivé hors workflow, skipped=1 dans le build).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-02",
@@ -213,7 +277,15 @@
     "AUD-PRF-05"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 431 / d895a6d4 : reprise bornée d'embedAll (3 appels, 2 s puis 4 s, plafond 10 s, interruptible) sur EmbeddingProviderUnavailableException ; délai Ollama par défaut 120 s ; un délai dépassé (EmbeddingProviderTimeoutException) n'est pas repris.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "core/src/main/java/com/nexus/search/semantic/EmbeddingRetryPolicy.java (DEFAULT 3, 2 s, ×2, 10 s) ; SemanticIndexingService.java:256-278 (embedBatch : timeout relancé sans reprise, :261-262) ; OllamaEmbeddingProvider.java:34 (DEFAULT_TIMEOUT 120 s) ; docs/developer/semantic-search.md:30 et :109 ; contrat ollama-timeout-contract dans scripts/release/test-operational-doc-contracts.sh. Build Windows : ProjectIndexingSemanticRetryTest 5/0/0 (503 puis 200 → READY ; 503 persistant → FAILED ; dimension et HTTP 400 → un appel ; délai → un appel), EmbeddingRetryPolicyTest 3/0/0, NexusConfigurationTest 12/0/0 (:110-128).",
+    "reserve": "Le titre de l'audit cite le délai comme panne transitoire : un dépassement de 120 s fait toujours échouer l'indexation entière en un seul appel (décision de revue, semantic-search.md:109) ; après trois échecs, tout le travail reste perdu (réutilisation des vecteurs non faite, « à terme » dans l'action) ; pire cas de tenue du verrou 366 s par lot sans plafond cumulé (semantic-search.md:111).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-01",
@@ -232,7 +304,15 @@
    "sprint": 1,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #400 (d361fbe6) : quarkus.platform.version 3.40.1.1 → 3.40.1.2, puis PR #437 (3dde20bb, d67f3ec8, merge 4798a181 du 18/12) : montée majeure en 4.0.2 (Jackson 3 côté REST, six exclusions smallrye-common ajoutées à requireUpperBoundDeps).",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "pom.xml:60 `<quarkus.platform.version>4.0.2</quarkus.platform.version>` (7ec5c5dc:pom.xml:55 valait 3.40.1.1) ; `git log --oneline 7ec5c5dc..HEAD -- pom.xml` → d361fbe6 puis 3dde20bb/d67f3ec8. Exclusions relues : pom.xml:341-362 (jctools, jspecify, 6× io.smallrye.common:smallrye-common-*, demandeurs nommés, consigne de revue). Build Windows de fd790670 (/home/claude/audit/build2/nexus-audit-verify2.log) : BUILD SUCCESS, core 1512 tests, REST 127, MCP 66, assistant-clients 24, 0 échec. Aucun accès réseau à Maven Central ici : SBOM agrégé et présence/version de brotli4j sous 4.0.2 non relus (le relevé 1.24.0 du suivi porte sur 3.40.1.2).",
+    "reserve": "La correction d'origine (3.40.1.2) est dépassée par 4.0.2, elle-même affectée par deux CVE critiques corrigées dans 4.0.2.1 (publiée le 16/12, deux jours avant la fusion de la PR #437) : voir nouveau constat AUD-DEP-13. Version de brotli4j embarquée par 4.0.2 non vérifiée faute de SBOM dans ce conteneur.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-01",
@@ -255,7 +335,15 @@
     "AUD-ARC-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #430 : CoreDependencyMatrix (table fermée package → autorisés, 34 entrées + application), règle matrice-package-non-classe, fixtures négatives générées par entrée (DependencyMatrixFixtures), contrôle de complétude, égalité ADR ↔ matrice ; les 3 arêtes hors tableau sont autorisées nommément (context→index, search.semantic.lucene→search.lucene) ou supprimées (context.source.*→index.scan).",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Graphe recalculé par script indépendant (/tmp/s5/graph.py : imports, imports statiques, jokers et noms com.nexus.* qualifiés, commentaires/chaînes/blocs de texte retirés, rattachement au plus long package existant) sur core/src/main/java : 249 fichiers, 34 packages, 0 composante fortement connexe > 1 (aucun cycle entre packages). Comparaison (/tmp/s5/cmp.py) : graphe réel = CoreDependencyMatrix entrée par entrée, 0 violation, 0 package non classé ; seul `application` a 4 autorisations inutilisées (context.model, exposure, paths, scan.rules — il est « tous sauf cli ») ; tableau ARCH-0092:39-72 = matrice sur les 34 lignes. Test : core/src/test/java/com/nexus/architecture/CoreArchitectureTest.java:106-109 productionCodeRespectsTheDependencyMatrix, :111-114 matrixIsConsistentWithTheProductionSources, :116-130 adaptateurs techniques réservés à application + arêtes nommées, :132-147 seul cli → application et personne → cli, :158-161 égalité ADR, :163-182 une fixture par entrée qui doit produire exactement `[matrice-dependances:<pkg>] <pkg>.Fixture -> <cible>.Marker` (et rien d'autre), plus assertEquals(sourcePackages, matrix.keySet()), :184-192 complétude, :194-276 scénarios ciblés (context→persistence.sqlite, exposure→search.lucene qualifié sans import, package non classé, search→cli, index.service→application). Aucun @Disabled/@EnabledIf dans le dossier architecture ; surefire workingDirectory = racine (core/pom.xml:71) donc les chemins relatifs se résolvent. Surefire : CoreArchitectureTest 39 tests, 0 échec, 0 ignoré ; cas exécutés dont everyMatrixEntryFailsOnItsOwnNegativeFixtureAndOnNoOtherRule, matrixEntryWithoutNegativeFixtureFailsTheCompletenessCheck, adrTableMatchesTheDependencyMatrix, unclassifiedPackageFailsNamingItAsAbsentFromTheMatrix.",
+    "reserve": "(1) La matrice est la photographie exacte du graphe courant : elle empêche toute arête nouvelle mais n'arbitre aucune arête existante (ARCH-0092 « Consequences » le reconnaît) ; les deux arêtes signalées par l'audit sont légalisées nommément plutôt que corrigées. (2) Chaque fixture ne teste qu'une cible interdite par entrée (choisie par rotation), et le contrôle de complétude est structurel : les fixtures étant générées depuis la matrice, le test :184-192 éprouve l'aide sur un ensemble synthétique, pas une fixture réellement retirée. (3) Cycles entre espaces de premier niveau toujours présents (index↔search, search↔ranking via index.service→search, search→ranking et ranking→search.candidate) et déclarés hors décision (ARCH-0092:77).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-02",
@@ -278,7 +366,15 @@
     "AUD-ARC-01",
     "AUD-SEC-06"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #430 : ProjectIgnoreMatcher déplacé dans le package feuille com.nexus.scan.rules (n'importe que paths, security et JGit) ; context.source.instruction/skill et index.scan l'importent de là.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java:1-7 ; imports InstructionDiscoverySupport.java:7, InstructionReferenceResolver.java:7, LocalAgentSkillsProvider.java:5, ProjectScanner.java:9 → com.nexus.scan.rules ; `git grep -n index.scan -- core/src/main/java/com/nexus/context` vide. Graphe recalculé (/tmp/s5/graph.py) : context.source.instruction → {context.source, paths, project, scan.rules, search.candidate, security}, plus d'arête vers index.scan. Gardes : CoreArchitectureTest#contextSourcesDoNotReferenceTheIndexScanPackage (:149-156) + entrée matrice ; ExclusionPolicyConsistencyTest#scanAndDiscoveryExcludeTheSameFiles (core/src/test/java/com/nexus/context/source/instruction/ExclusionPolicyConsistencyTest.java:36). Surefire : ExclusionPolicyConsistencyTest 1/1, CoreArchitectureTest 39/39 verts.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-03",
@@ -297,7 +393,15 @@
    "sprint": 6,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 6 : RequestedSourcesPolicy.parse (cœur) remplace les deux conversions REST et MCP ; find_usages prend DEFAULT_LIMIT (politique commune, 10) ; l'absence de sources en CLI est déclarée par PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES et docs/developer/cli.md.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "core/src/main/java/com/nexus/search/candidate/RequestedSourcesPolicy.java:34-57 (blancs ignorés, borne MAX_REQUESTED_SOURCES :21, élément non textuel refusé) ; appelée par adapters/rest-quarkus/.../NexusApiApplicationService.java:102,115 et adapters/mcp-java/.../McpToolArguments.java:73 ; `git grep -n CandidateType.valueOf -- adapters/` : 0. NexusMcpTools.java:149 `positiveInteger(arguments, LIMIT_ARGUMENT, DEFAULT_LIMIT, …)` (plus de littéral 20). PublicOutputSchema.java:30-35 ; docs/developer/cli.md:27. Tests verts (build2) : RequestedSourcesPolicyTest 10, NexusApiApplicationServiceRequestedSourcesTest 7, NexusMcpRequestedSourcesTest 6 (dont findUsagesWithoutLimitUsesTheCommonDefaultLimit :128), CliOutputParityTest 10.",
+    "reserve": "Le critère de sortie S6 (requestedSources) est tenu, mais la première partie de l'action (« défauts appliqués par NexusApplication quand la valeur est absente ») n'est pas faite : les défauts restent redéclarés par chaque surface, toujours lus dans les politiques communes — NexusResource.java:32-33, FederatedResource.java:27-28, NexusMcpTools.java:52-53, NexusCli.java:241,262. Une nouvelle option de requête doit encore être ajoutée sur trois surfaces. Le proposal S6 l'écrit en « Existant vérifié » sans exigence associée.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-04",
@@ -320,7 +424,15 @@
     "AUD-ARC-01",
     "AUD-QUA-05"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #430 : ProjectIndexLockManager, IndexingCapacityGate (et ProjectIndexBusyException) dans com.nexus.index.lock ; ExternalTaskRunner package-private dans com.nexus.index.service.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "`ls core/src/main/java/com/nexus/index/lock` : IndexingCapacityGate, ProjectIndexBusyException, ProjectIndexLockManager ; core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java:34 `final class ExternalTaskRunner` (sans public). Placement consigné ARCH-0092:76. Gardes : core/src/test/java/com/nexus/index/IndexPackageContentTest.java:29-49 (Class.forName échoue pour les trois anciens noms, pas de FileChannel/new Thread/Executors dans index/, runner non public) + matrice (index → {paths, security}). Surefire : IndexPackageContentTest 3/3 verts.",
+    "reserve": "com.nexus.index garde encore de l'E/S fichier : FileHasher.java:3-14 (SafeFileIO, InputStream) et ExternalCodeIntelligencePayloadImporter (Files.*). Hors de l'action (verrous/exécuteur), mais IndexPackageContentTest ne vérifie que FileChannel et les threads, pas l'E/S en général.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-05",
@@ -339,7 +451,15 @@
    "sprint": 5,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #430 : SemanticSearchIndex.disabled() (DisabledSemanticSearchIndex) composé par NexusApplicationFactory ; NexusApplication n'a plus ni null ni booléen semanticSearchEnabled.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/search/semantic/SemanticSearchIndex.java (static disabled(), default enabled()) ; core/src/main/java/com/nexus/application/NexusApplicationFactory.java:235 `new SemanticComponents(SemanticIndexing.disabled(), SemanticSearchIndex.disabled(), Optional.empty())` ; NexusApplication.java:96 `Objects.requireNonNull(semanticSearchIndex, …)`, :334 `semanticSearchIndex.enabled()`, :341 close sans test de null ; `grep -n '!= null\\|== null' NexusApplication.java | grep -i semantic` vide. Tests : DisabledSemanticSearchIndexTest, NexusApplicationSemanticConfigurationTest (aucun @Disabled). Surefire : DisabledSemanticSearchIndexTest 4/4, NexusApplicationSemanticConfigurationTest 4/4 verts.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-12",
@@ -361,7 +481,15 @@
     "AUD-ARC-04",
     "AUD-ARC-01"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #430 (d3b8316a) : ADR ARCH-0092 « Compléter la matrice des sens… », lié à ARCH-0076 (Complète), indexé ; PR #439 (94ac6c13, commit 881ecffb) le passe de Proposed à Accepted.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "docs/architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md:10 « Statut : Accepted », :13 « Complète : ARCH-0076 », :39-72 matrice (34 lignes), placements :76 ; docs/architecture/adr/README.md:81 et docs/architecture/arc42/09-decisions.md:47 (Accepted) ; ARCH-0076 non modifié (`git log 7ec5c5dc..HEAD -- docs/architecture/adr/ARCH-0076*.md` vide). `git log -- docs/architecture/adr/ARCH-0092*` : 881ecffb « accepter … ARCH-0092 ». Garde : CoreArchitectureTest#adrTableMatchesTheDependencyMatrix (core/src/test/java/com/nexus/architecture/CoreArchitectureTest.java:158-161). Surefire (build Windows fd790670) : /home/claude/audit/build2/core/target/surefire-reports/TEST-com.nexus.architecture.CoreArchitectureTest.xml 39 tests, 0 échec, 0 ignoré.",
+    "reserve": "L'écart déclaré en tasks.md 1.2 (« ADR toujours Proposed ») est périmé à fd790670 : la case n'a pas été mise à jour après #439.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-03",
@@ -381,7 +509,15 @@
     "AUD-QUA-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 7 (PR #436, merge a918faa6) : discover, rank, importDocument et NexusApplicationFactory.create découpés ; CoreMethodLengthTest (+ JavaMemberReader) et la baseline décroissante core/src/test/resources/architecture/long-methods.txt (5 entrées) gardent la mesure.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Mesure indépendante par accolades (script /home/claude/audit/verif2/tools-s67/methlen.py, commentaires/chaînes/blocs de texte neutralisés, membres des types nommés, core + adapters main). Calibrage sur 7ec5c5dc : 9 méthodes > 79 lignes, identiques à la preuve de l'audit (create 116, discover 108, rank 95, scanWithDiagnostics 92, AiSkillsRegistryProvider.discover 85, importDocument 84, BudgetedContextSelector.select 83, ContextBuildMetadata.metadata 83, JdtLanguageServerCodeIntelligenceProvider.analyze 82). À fd790670, 1 848 méthodes, 5 ≥ 80 lignes : ProjectScanner.java:81 scanWithDiagnostics 92 ; AiSkillsRegistryProvider.java:36 discover 85 ; ContextBuildMetadata.java:35 metadata 83 ; BudgetedContextSelector.java:34 select 83 ; JdtLanguageServerCodeIntelligenceProvider.java:138 analyze 82. Aucune méthode d'adaptateur > 70. Ces 5 sont exactement core/src/test/resources/architecture/long-methods.txt:6-10. Règle : core/src/test/java/com/nexus/architecture/CoreMethodLengthTest.java:34 (MAX_LINES=80), :47 (nouvelle méthode longue), :53 (entrée périmée), :59 (cibles S7), :74 (baseline ne croît pas) ; 11 tests verts (build2), aucun @Disabled/@Tag ; exécutée en CI par `./mvnw -B clean install` du job Linux reactor (.github/workflows/ci.yml:143), sans exclusion surefire.",
+    "reserve": "5 méthodes de 82 à 92 lignes restent en baseline (dette figée, gardée contre l'aggravation). La règle ne couvre que core/src/main ; les adaptateurs n'ont aucune méthode longue aujourd'hui mais ne sont pas gardés. Écart déclaré exact : la règle vit dans CoreMethodLengthTest, pas CoreArchitectureTest.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-04",
@@ -402,7 +538,15 @@
     "AUD-SEC-06",
     "AUD-QUA-03"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 6 : PublicOutput.Context/FederatedContext portent des métadonnées typées (interfaces scellées Standard/Explained*, 49+1 et 22+1 composantes, sous-records) au lieu d'une SortedMap ; ContextMetadataProjection remplit les records ; PublicOutputSchema descend dans les variantes scellées.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "core/src/main/java/com/nexus/exposure/PublicOutput.java:142 (ContextMetadata), :162 (FederatedContextMetadata), :180-406 ; PublicOutputSchema.java:77-120 (walkComponent → variantOf sur getPermittedSubclasses) ; core/src/main/java/com/nexus/exposure/ContextMetadataProjection.java:41-74 (remplissage réflexif par nom de composante). Garde : ContextMetadataContractTest (5 tests verts, build2) compare l'ensemble des clés produites sur des contextes réels aux composantes des records (:50-89) ; tests de parité CLI/REST/MCP verts.",
+    "reserve": "Le producteur reste une Map<String,Object> à clés littérales : `grep -c 'put(\"' core/src/main/java/com/nexus/context/ContextBuildMetadata.java` = 45 ; ContextBuildMetadata#metadata garde 83 lignes. Un renommage de clé n'est donc toujours pas détecté à la compilation, seulement par ContextMetadataContractTest ; et ContextMetadataProjection.java:30-35,88-90 donne une valeur neutre (0, false, \"\") à une clé absente, ce qui masquerait une clé conditionnelle non produite sur la fixture du test. L'action (records ou constantes partagées) est remplie côté contrat public, pas côté producteur.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-05",
@@ -426,7 +570,15 @@
     "AUD-ARC-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 6 : ProjectFileLimits.configure, SecurityPolicy.configure et IndexingCapacityGate.acquireShared refusent une valeur différente de celle installée (IllegalStateException nommant la variable), acceptent la même ; resetForTests() ajouté et interdit en production par une règle d'architecture. Règle documentée dans architecture-implementation.md (pas d'ADR, décision Q2).",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "core/src/main/java/com/nexus/security/ProjectFileLimits.java:48-76 ; core/src/main/java/com/nexus/config/SecurityPolicy.java:46-104 ; core/src/main/java/com/nexus/index/lock/IndexingCapacityGate.java:37-94 (requireSameLimit avant acquire, aucun permis consommé). Règle : core/src/test/java/com/nexus/architecture/CoreArchitectureRules.java:178-202 et CoreArchitectureTest.java:97-103 (parcourt aussi adapters/*/src/main/java), cas négatif :279. Tests verts (build2) : ProjectFileLimitsTest 8 (:56), SecurityPolicyTest 8 (:89), IndexingCapacityGateTest 5 (:46), NexusRestExposureGuardTest 27, CoreArchitectureTest 39. Doc : docs/developer/architecture-implementation.md:518. Décision Q2 : openspec/changes/archive/2026-12-18-audit-1116-s6-contrats-adaptateurs-contexte/design.md:254 ; écart ARCH-0086 non réécrit : proposal.md:45.",
+    "reserve": "resetForTests() est public (ProjectFileLimits.java:79, SecurityPolicy.java:84) alors que le proposal S6 décidait un point d'entrée « non public hors de leur paquet » ; seule la règle de CoreArchitectureTest en empêche l'usage en production. La règle « une configuration par processus » est dans la doc développeur, pas dans un ADR (ARCH-0086 accepté ne se réécrit pas, aucun ADR complémentaire).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-06",
@@ -447,7 +599,15 @@
     "AUD-QUA-01"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "Sprint 6 (change audit-1116-s6, archivé le 18/12) : ProjectNotReadyException et ProjectIndexBusyException (sous-classes d'IllegalStateException) sont levées par le cœur et mappées par type en REST (deux mappers 409) et en MCP (codes project_not_ready / project_index_busy). IllegalStateExceptionMapper ne rend plus que 500.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java:20-33 (aucune constante ni lecture de message, 500 seul) ; ProjectNotReadyExceptionMapper.java:16-19, ProjectIndexBusyExceptionMapper.java:16-25 ; core/src/main/java/com/nexus/project/ProjectReadiness.java:12 et core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java:230-231 lèvent les types ; ProjectIndexingService.java:153,185 aussi ; MCP : adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:320-348 (choix du code par instanceof). `git grep -n \"getMessage()\" -- 'adapters/*/src/main/*'` : seuls IllegalArgumentExceptionMapper.java:29 et NexusMcpTools.java:354 (requête invalide, pas de classification). Tests actifs verts sur le build Windows fd790670 (/home/claude/audit/build2, surefire) : IllegalStateExceptionMapperTest 3/3 (dont deux cas qui imitent le texte d'un conflit → 500), ProjectNotReadyExceptionMapperTest 1, ProjectIndexBusyExceptionMapperTest 2, NexusProjectStateConflictIntegrationTest 2, NexusMcpErrorSanitizationTest 7, NexusMcpNegativeContractTest 5 (project_not_ready :31,:43), NexusMcpServerIntegrationTest 17 (:294).",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-07",
@@ -467,7 +627,15 @@
     "AUD-QUA-02"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Partiel",
+   "changement": "Sprint 7 (PR #436) : PublicDiagnosticPolicy.causeMessage et com.nexus.security.Closeables.closeSuppressing remplacent les safeMessage/closeQuietly ; proxy SQLite confié à la classe nommée ThreadBoundConnectionHandler ; FQN remplacés par des imports dans le cœur.",
+   "verification": {
+    "verdict": "désaccord",
+    "preuve": "`git grep -n 'safeMessage\\|closeQuietly' -- core/src/main ':(glob)adapters/*/src/main/**'` : 0. Closeables.java:22 utilisé par ProjectIndexLockManager.java:177,207,236, IndexDocumentPublisher.java:77, SqliteFileWriter.java:184, LuceneSearchIndex.java:115 ; PublicDiagnosticPolicy.java:54 utilisé par NexusCli.java:68 ; SqliteDatabase.java:63-66,101. Mais relevé des noms pleinement qualifiés hors import/commentaire/chaîne (script /home/claude/audit/verif2/tools-s67/fqn.py) : 11 FQN com.nexus/java subsistent dans les adaptateurs — NexusRestExposureGuard.java:29,59,92 (`com.nexus.config.SecurityPolicy.…`), NexusApiApplicationService.java:44,45,48,54 (`java.nio.file.*`), ApiMapper.java:22 (`java.util.List` ×2), McpProjectResolver.java:49 (`java.util.LinkedHashSet`) — aucun justifié par une collision. Le suivi S7 (tasks.md, preuve 2.3) affirme que la commande sur `core/src/main/java` et `adapters/*/src/main/java` « ne renvoie plus rien » : faux pour les adaptateurs ; un pathspec git `adapters/*/src/main/java` sans `:(glob)…/**` ne sélectionne aucun fichier (`git ls-files 'adapters/*/src/main/java' | wc -l` → 0), d'où le relevé vide. Deux de ces lignes viennent d'après l'audit (NexusApiApplicationService.java:45,54 : commit 64fc826e du 18/12).",
+    "reserve": "Écart déclaré exact : LocalGitContextSourceProvider.java:265-268 garde failureDescription (type + message brut), la matrice ARCH-0092:45 n'autorisant pas context.source.git → security ; il y a donc toujours deux formes de message de cause dans le main.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-08",
@@ -485,7 +653,15 @@
    "sprint": 5,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #430 : processLocalOnly retiré du main (fabrique de test core/src/test/java/com/nexus/index/lock/ProjectIndexLockManagers.java) ; RepositoryPath.fromPath et ProjectPathGuard.containsSymbolicLink rendus package-private.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "`rg -n -w processLocalOnly core/src/main adapters/*/src/main` vide ; core/src/main/java/com/nexus/paths/RepositoryPath.java:25 `static RepositoryPath fromPath` et core/src/main/java/com/nexus/security/ProjectPathGuard.java:91 `boolean containsSymbolicLink` (sans public). Gardes : IndexPackageContentTest.java:51-57, ProjectIndexingServiceCompositionTest.java:56. Balayage heuristique de toutes les méthodes publiques du main sans appelant main (/tmp/s5/testonly.py + rg de contrôle) : restent appelées par les seuls tests BoundedLuceneSearcherCache.java:148 `public int capacity()` (GitContextCacheQualificationBenchmarkTest seul), BoundedLuceneSearcherCache.java:139,144 openedReaderCount/cachedProjectCount (javadoc « Visible pour les tests ») relayées par PersistentLuceneReaderSupport.java:101,120 publiques puis PersistentLuceneSearchIndex.java:95-100 package-private sans appelant main, PublicOutputSchema.java:41 keys et :51 divergences (tests de parité core et adaptateurs), RedactedText.java:27 policyVersion() (RedactedTextTest seul ; nouveau, mais accesseur naturel de la marque). Surefire : IndexPackageContentTest 3/3, ProjectIndexingServiceCompositionTest 3/3 verts.",
+    "reserve": "Le critère CS4 (les trois méthodes nommées) est tenu. L'énoncé général du constat (« méthodes publiques de production appelées par les seuls tests ») ne l'est pas : capacity/openedReaderCount/cachedProjectCount et PublicOutputSchema.keys/divergences existaient déjà à 7ec5c5dc et restent publiques pour les seuls tests. Par ailleurs le mode verrou « processus seul » (`paths == null`, ProjectIndexLockManager.java:52,94,134) reste dans le code de production, atteignable par le constructeur package-private.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-09",
@@ -503,7 +679,15 @@
    "sprint": 7,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 7 (PR #436) : Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion déplacés dans scripts/lib/NexusScript.psm1 ; Set-StrictMode -Version Latest dans les 30 scripts actifs ; les 8 heredocs de test-operational-doc-contracts.sh extraits en modules scripts/release/*.py sur contract_checks.py, testés par scripts/tests/test_contract_*.py ; contrat script_hygiene_contracts.py.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "`git grep -n 'function Measure-Quality\\|function Get-JavaMajorVersion\\|function Get-JavaVersionText'` hors specs/tests : scripts/lib/NexusScript.psm1:161,211,250 seulement. 30 .ps1 actifs, 0 sans `Set-StrictMode -Version Latest` (boucle grep). scripts/release/test-operational-doc-contracts.sh : 1 269 → 189 lignes, 0 heredoc, :4 lance `python3 -m unittest discover -s scripts/tests -p 'test_contract*.py'`, :6-189 les modules dont script_hygiene_contracts.py (:189) ; lancé en CI par .github/workflows/ci.yml:125-126 ; Test-NexusScript.ps1 lancé par ci.yml:49,53.",
+    "reserve": "Hors critère de sortie et déclaré (design S7 :202, proposal :70,98) : test-final-audit-contracts.sh garde 3 heredocs Python, test-docker-dotenv-roundtrip.sh 4 et ghcr-immutable-preflight.sh 1 (comptes identiques à 7ec5c5dc) ; measure-iteration-17-real-semantic.ps1 et -diagnostic.ps1 toujours quasi identiques (156 lignes chacun, 20 lignes de diff). test-mcp-protocol.ps1 garde Set-StrictMode -Off en exception nommée.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-QUA-10",
@@ -521,7 +705,15 @@
    "sprint": 7,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 7 (PR #436) : Remove-NexusBuildOutput (NexusScript.psm1) supprime puis échoue en nommant le premier chemin restant ; appelé par les deux scripts de construction Windows ; scripts/lib/** ajouté aux filtres des workflows d'installateur.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "scripts/release/build-windows-distribution.ps1:218-219 (stage, appImages, distribution puis zip et checksum) ; scripts/release/build-windows-installer.ps1:114 (.iss, setup, checksum) ; fonction scripts/lib/NexusScript.psm1 Remove-NexusBuildOutput (Test-Path -LiteralPath puis throw). Tests scripts/tests/Test-NexusScript.ps1:258-290 (fichier ouvert en FileShare.None dans un dossier et seul), lancés par ci.yml:49,53 (pwsh et Windows PowerShell). Filtres : windows-installer.yml:22, main-push-windows-installer.yml:10.",
+    "reserve": "La fonction est testée avec un fichier verrouillé, pas les deux scripts de construction eux-mêmes (statut « partiel » déclaré par le mainteneur dans openspec-traceability, preuve 6.4 de tasks.md S7). Les autres Remove-Item … SilentlyContinue de build-windows-distribution.ps1 (:373,:388,:437,:534) portent sur des répertoires de smoke temporaires, hors constat.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-03",
@@ -541,7 +733,15 @@
     "AUD-PRF-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 428 / 49d44595 (+ 6616ef9f) : triple quote comme délimiteur (tripleEnd), chaîne de + \"littéral\" sur la ligne (concatenatedLiteral), valeur parenthésée jusqu'à la ) correspondante (redactParenthesized), refus au-delà de 4 096 caractères.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "SecretAssignmentScanner.java:85-113 (redactQuoted, concatenatedLiteral) et :122-133 (redactParenthesized). harnais /tmp/s34/probe/Probe.java (java -cp /home/claude/audit/build2/core/target/classes, valeurs FAKE…) : password = \"\"\"FAKE…\"\"\" → \"\"\"[REDACTED]\"\"\" ; password = \"abc\" + \"FAKEtail123\"; → \"[REDACTED]\"; ; auth=('user', 'FAKEpass') → auth=([REDACTED])). Tests verts (SensitiveContentRedactorTest 298/0/0).",
+    "reserve": "L'action demandait d'étendre le masquage « jusqu'à la fin de l'expression » ; l'implémentation ne suit que des littéraux contigus : password = \"FAKEd1\" + sep + \"FAKEd2\"; et une concaténation coupée en fin de ligne (+ puis \"FAKE\" à la ligne suivante) laissent la suite visible, ainsi que auth=HTTPBasicAuth('user', 'FAKE…') (la virgule termine le scalaire, SecretAssignmentScanner.java:615-617). Non déclaré dans secret-redaction.md (seuls PHP, implicite, triple quote + et multi-ligne triple quote le sont, :354) → AUD-SEC-15.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-04",
@@ -561,7 +761,15 @@
     "AUD-PRF-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 428 / 49d44595 : URI_CREDENTIAL ancré sur le dernier @ de l'autorité, minimum 1 caractère, passe URI_CREDENTIAL_LEGACY conservée, OVERSIZED_URI aligné.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "SensitiveContentRedactor.java:163-172 (URI_CREDENTIAL, URI_CREDENTIAL_LEGACY). harnais /tmp/s34/probe/Probe.java (java -cp /home/claude/audit/build2/core/target/classes, valeurs FAKE…) : https://admin:p@ssFAKE@db.example.com/ → https://admin:[REDACTED]@db.example.com/ ; https://u:ab@host/ → https://u:[REDACTED]@host/ ; amqp, redis avec utilisateur, postgresql, mysql %40, URL dans JSON/XML masqués. Coût : formes uriAt, uriNoAt, uriLongPw, uriLongNoAt linéaires de 1 à 4 Mio (Lin.java).",
+    "reserve": "Utilisateur vide non couvert : redis://:FAKE…@host:6379/0 et https://:FAKE…@host/ restent en clair (groupe utilisateur [^\\s/:@]{1,…}, SensitiveContentRedactor.java:164 et :171), forme usuelle des URL Redis ; non déclaré → AUD-SEC-16.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-05",
@@ -582,7 +790,15 @@
     "AUD-PRF-04"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 428 / 49d44595 : account_key et shared_access_key en composants, familles hf_, SG., ya29. et webhook Slack (après les passes v11, EARLY_TOKEN_COUNT = 9), lignes privées PuTTY masquées, .ppk exclu.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "SecretAssignmentScanner.java:32-36 (COMPONENT_WORDS), SensitiveContentRedactor.java:98-113 (STRUCTURED_TOKENS, EARLY_TOKEN_COUNT), :552 (PuTTY), core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java:88 (.ppk). harnais /tmp/s34/probe/Probe.java (java -cp /home/claude/audit/build2/core/target/classes, valeurs FAKE…) : AccountKey=, SharedAccessKey=, hf_…, SG.<22>.<43>, Slack services, ya29., ya29.c.…, bloc PuTTY (Private-Lines → Private-MAC) masqués. ProjectIgnoreMatcherSensitiveSuffixTest 2/0/0, SensitiveContentRedactorTest 298/0/0 (build Windows).",
+    "reserve": "Déclarées (secret-redaction.md:352-358) : hooks.slack.com/workflows/, en-tête PuTTY dans une autre casse, Private-Lines: non ancré, jeton à préfixe collé devant une clé (ya29.…token=x). hf_ de moins de 20 caractères non masqué (choix documenté).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-06",
@@ -603,7 +819,15 @@
     "AUD-ARC-02"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Sprint 6 + ADR SEC-0094 (Accepted, 18/12) : chaque PublicOutput.ContextItem porte origin=repository et trust=untrusted, posés par PublicOutputProjection pour les trois canaux ; description MCP des outils de contexte et de recherche complétée ; modèle de menace écrit dans SECURITY.md et current-limitations.md, gardé par un contrat.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "Émission réelle : core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:219-233 (seul constructeur de PublicOutput.ContextItem : `git grep -n 'new PublicOutput.ContextItem'` → 1 site), appelé par CLI core/src/main/java/com/nexus/cli/CliRenderer.java:178,197, REST adapters/rest-quarkus/.../ApiMapper.java:45,50, MCP NexusMcpTools.java:195,222. Schéma : PublicOutput.java:106-130 (composantes origin, trust non nulles) donc PublicOutputSchema.keys/divergences les exige. Valeurs assertées sur la sortie JSON réelle de chaque canal : CliOutputParityTest.java:209, NexusRestOutputParityTest.java:179, NexusMcpOutputParityTest.java:221, ContextContentProvenanceTest.java:84-125 (AGENTS.md sous vendor/, SKILL.md) — tous verts (build2). Descriptions : NexusMcpTools.java:43-51,89,113,251. SECURITY.md:62, docs/developer/current-limitations.md:135, contrat scripts/release/operational_doc_contracts.py:536.",
+    "reserve": "(1) Décision Q4 (design.md:255, SEC-0094:40, SECURITY.md:69) : pas de désactivation par projet des sources INSTRUCTION/SKILL, vendor/ et third_party/ toujours découverts — risque accepté et écrit. (2) Le rendu humain de la CLI (CliRenderer.java:183-186, printContextItem) n'affiche pas trust ; seule la sortie --json le porte. (3) Les résultats de recherche (RankedResult) ne portent ni origin ni trust ; seule la description MCP le signale (NexusMcpTools.java:45-51). (4) trust est une constante : il ne distingue pas une instruction racine d'une instruction vendorisée.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-07",
@@ -621,7 +845,75 @@
    "sprint": 4,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR 431 / d895a6d4 : l'identité de chaque composant du repli porte aussi toRealPath() (liens suivis) et isOther() (point d'analyse), comparés à la revalidation ; 4 tests Windows mklink /J.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/src/main/java/com/nexus/security/SafeFileIO.java:212-219 (capture followedRealPath, reparsePoint), :241-252 (comparaisons), Javadoc :40-50. core/src/test/java/com/nexus/security/SafeFileIOTest.java:116-186 (4 tests @EnabledOnOs(WINDOWS), échec si mklink échoue :213-231). Build Windows : TEST-com.nexus.security.SafeFileIOTest.xml 19 tests/0 échec/1 ignoré, l'ignoré étant fallbackSnapshotDetectsFileReplacementWhenFilesystemProvidesStableIdentity (les tests de jonction ont tourné). Workflow filesystem-semantics-qualification.yml déclenché sur SafeFileIO.java et SafeFileIOTest.java (:8-16).",
+    "reserve": "L'action proposait de refuser isOther() d'un répertoire ; le code compare seulement l'attribut avant/après (jonction ancêtre inchangée admise, choix écrit dans la Javadoc SafeFileIO.java:40-50). Résidu documenté : ABA (jonction posée puis retirée avant revalidation), lien physique (fileKey nul), jonction posée sous le repository avant l'instantané (docs/developer/filesystem-support.md).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
+  },
+  {
+   "id": "AUD-SEC-15",
+   "titre": "La suite d'une valeur sensible concaténée après un opérande non littéral, sur la ligne suivante ou derrière une virgule d'appel reste en clair",
+   "severite": "Faible",
+   "axes": [
+    "Sécurité"
+   ],
+   "preuve": "core/src/main/java/com/nexus/security/SecretAssignmentScanner.java:92-113 (concatenatedLiteral n'enchaîne que « + » immédiatement suivi d'un littéral cité sur la même ligne) et :615-617 (endsScalar : la virgule termine une valeur non citée). Harnais sur les classes du build Windows fd790670 (/tmp/s34/probe, redact et redactMarked) : `password = \"FAKEk1\" + sep + \"FAKEk2\";` → `\"[REDACTED]\" + sep + \"FAKEk2\"` ; `password = \"FAKEk3\" +` puis `\"FAKEk4\";` à la ligne suivante → second littéral visible ; `String cs = \"password=FAKEa\" + \"FAKEb\";` → `\"FAKEb\"` visible ; `auth=HTTPBasicAuth('user', 'FAKE…')` → `auth=[REDACTED], 'FAKE…')`. Aucune de ces formes n'est citée dans les limites de docs/developer/secret-redaction.md:352-359.",
+   "impact": "Fragment ou totalité d'un secret littéral publié dans Lucene, les embeddings et les sorties servies aux agents pour des écritures Java (concaténation coupée en fin de ligne) et Python (HTTPBasicAuth) courantes. Pas de régression par rapport à la v11.",
+   "effort": "S",
+   "action": "Prolonger le masquage d'une valeur concaténée jusqu'à la fin de l'expression (`;`, fin d'instruction ou de ligne non terminée par `+`), y compris un `+` en fin de ligne suivi d'un littéral à la ligne suivante, et appliquer la même chaîne à une valeur ouverte en tête de chaîne ; pour une valeur `Nom(…)` dont un argument ultérieur est un littéral, masquer jusqu'à la `)` correspondante comme pour `(`. Cas dans SecretRedactionProbeTest, bump v13 groupé.",
+   "axe": "Sécurité",
+   "sprint": 8,
+   "depends_on": [],
+   "bloque": [],
+   "statut": "Ouvert",
+   "lien_audit_precedent": "",
+   "releve": "2026-12-19",
+   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+  },
+  {
+   "id": "AUD-SEC-16",
+   "titre": "Le mot de passe d'une URL à utilisateur vide (redis://:mdp@hôte) n'est pas masqué",
+   "severite": "Faible",
+   "axes": [
+    "Sécurité"
+   ],
+   "preuve": "core/src/main/java/com/nexus/security/SensitiveContentRedactor.java:163-165 et :170-172 : URI_CREDENTIAL et URI_CREDENTIAL_LEGACY exigent `[^\\s/:@]{1,1024}+:` avant le mot de passe (utilisateur d'au moins un caractère). Harnais sur les classes du build Windows fd790670 : `redis://:FAKEe1@host:6379/0` et `https://:FAKEe1@host/` inchangés par redact et redactMarked, alors que `redis://default:FAKEe2@host:6379/0` est masqué. Aucun test ni limite documentée (rg « redis » dans docs/developer/secret-redaction.md : aucune occurrence).",
+   "impact": "La forme `redis://:motdepasse@hôte` est la forme documentée par les clients Redis (authentification sans ACL) et figure dans les fichiers de configuration et les README indexés : le mot de passe part en clair vers les agents et les embeddings.",
+   "effort": "S",
+   "action": "Admettre un utilisateur vide (`{0,1024}+`) dans URI_CREDENTIAL, URI_CREDENTIAL_LEGACY et OVERSIZED_URI, avec un cas `redis://:FAKE@host` dans la sonde et le test de borne ; bump de politique groupé.",
+   "axe": "Sécurité",
+   "sprint": 8,
+   "depends_on": [],
+   "bloque": [],
+   "statut": "Ouvert",
+   "lien_audit_precedent": "",
+   "releve": "2026-12-19",
+   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+  },
+  {
+   "id": "AUD-SEC-17",
+   "titre": "Formes SQL et d'appel voisines des formes corrigées laissées en clair sans être déclarées : SET PASSWORD FOR, put(CONSTANTE, …), putIfAbsent, mapOf(… to …), put sur deux lignes",
+   "severite": "Faible",
+   "axes": [
+    "Sécurité"
+   ],
+   "preuve": "core/src/main/java/com/nexus/security/SecretAssignmentScanner.java:342-351 (le littéral SQL doit suivre immédiatement `password` ou `identified by`) ; :360-373 et :381-398 (seul un premier argument cité de put, setProperty ou setenv, sur la même ligne). Harnais sur les classes du build Windows fd790670 : en clair `SET PASSWORD FOR 'u'@'%' = 'FAKE…';`, `ALTER ROLE app WITH PASSWORD E'FAKE…';`, `props.put(PASSWORD_KEY, \"FAKE…\");`, `props.put(Constants.DB_PASSWORD, \"FAKE…\");`, `props.putIfAbsent(\"password\", \"FAKE…\");`, `props.put(\"password\",` puis `\"FAKE…\");` à la ligne suivante, `mapOf(\"password\" to \"FAKE…\")`, `Map.entry(\"password\", \"FAKE…\")`. Aucune n'est citée dans les limites de secret-redaction.md:352-355 (qui citent IDENTIFIED WITH, IDENTIFIED BY \"…\", os.putenv, Map.of, setdefault, .header).",
+   "impact": "Mot de passe littéral publié pour une syntaxe MySQL courante et des idiomes Java/Kotlin proches de ceux que la v12 annonce couvrir ; la liste de limites laisse croire que ces formes sont traitées.",
+   "effort": "S",
+   "action": "Soit ajouter ces formes (SET PASSWORD … = '…', clé constante dont le nom est sensible en premier argument, putIfAbsent, `\"clé\" to \"…\"`, Map.entry, continuation de ligne après la virgule), soit les citer explicitement dans « Écarts et limites » de secret-redaction.md avec un cas KNOWN_LIMIT dans SecretRedactionProbeTest.",
+   "axe": "Sécurité",
+   "sprint": 8,
+   "depends_on": [],
+   "bloque": [],
+   "statut": "Ouvert",
+   "lien_audit_precedent": "",
+   "releve": "2026-12-19",
+   "changement": "Relevé à la vérification du 19/12 sur fd790670."
   },
   {
    "id": "AUD-TST-04",
@@ -642,7 +934,15 @@
     "AUD-TST-13"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "S2 (PR #429) puis PR #432 : règles PACKAGE lignes et branches pour com.nexus.persistence.sqlite, search.lucene, context, cli et application dans jacoco-check-core, lignes ajoutées aux deux tables.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "core/pom.xml:127 (sqlite 0.87/0.78), :145 (lucene 0.82/0.67), :163 (context 0.91/0.79), :181 (cli 0.74/0.55), :199 (application 0.88/0.66) ; tous conformes à la règle d'écart sur la plus basse mesure de adapter-coverage-gates.md:108-112. Mesures du build Windows fd790670 (jacoco.csv) : sqlite 90,31/82,34 %, lucene 85,41/69,13 %, context 93,35/81,21 %, cli 76,98/59,28 %, application 90,64/67,65 % : toutes au-dessus des planchers ; `coverage_floors.py --platform windows` → PASS ; BUILD SUCCESS avec jacoco-check-core.",
+    "reserve": "La preuve qu'une règle PACKAGE mord est une exécution locale unique (adapter-coverage-gates.md:202, :209), non rejouée par un job, contrairement à la règle CLASS. Marges faibles sur search.lucene (2,1 points de branches) et cli.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-TST-05",
@@ -660,7 +960,15 @@
    "sprint": 2,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "S2 : workflow test-order-and-floor-proof.yml (jobs random-order et class-floor-proof, script prove-class-floor-regression.sh) ; puis change archivé 2026-12-19-rest-suite-independante-de-l-ordre (PR #441) : deux dépendances d'ordre REST corrigées, module REST ajouté au job, `-Dsurefire.runOrder=alphabetical` pour rejouer à graine égale.",
+   "verification": {
+    "verdict": "désaccord",
+    "preuve": ".github/workflows/test-order-and-floor-proof.yml:16-17 (cron hebdomadaire), :18-23 (workflow_dispatch seed), :58-72 (graine publiée par env:), :82-86 `-pl adapters/mcp-java,adapters/rest-quarkus verify … -Dsurefire.runOrder=alphabetical … ClassOrderer$Random … MethodOrderer$Random … random.seed`, :101-119 class-floor-proof ; scripts/release/prove-class-floor-regression.sh présent. Le désaccord porte sur les écarts déclarés du suivi S2 (tasks.md 7.1 « module MCP seul », « ordre différent à graine égale ») : ils sont périmés à fd790670, le code inclut REST et fixe runOrder ; openspec/changes/archive/2026-12-19-rest-suite-independante-de-l-ordre/tasks.md 2.2-2.3 consigne deux workflow_dispatch à graine égale (runs 50407595266, 50407611417, puis 50422779341 sur main). Build Windows fd790670 : REST 127 tests, MCP 66, 0 échec (ordre par défaut).",
+    "reserve": "Écarts S2 levés par le change du 19/12, mais : premier run planifié avec REST jamais observé (écart 2.4 de ce change, prochain tir 21/12) ; job jamais lancé sur PR, donc une dépendance d'ordre n'est vue qu'au lundi suivant (adapter-coverage-gates.md:272) ; ni random-order ni class-floor-proof ne sont des checks requis. Rejouabilité à graine égale non reproduite ici (pas de Maven).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-TST-14",
@@ -682,7 +990,15 @@
    "bloque": [
     "AUD-TST-04"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "S2 puis PR #432 (S6) : table « Mesure de référence » réécrite au commit 132c826a avec colonnes Linux et Windows relevées dans les artefacts du run 50310204663, dénominateurs à jour ; plancher com.nexus.security remonté à 90/85.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "docs/developer/adapter-coverage-gates.md:102-124 (commit cité, deux plateformes, security 990/1 070 Linux et 1 001/1 070 Windows, BUNDLE 11 752) ; core/pom.xml:107 security LINE 0.90 BRANCH 0.85 (= partie entière de 92,52 / 87,04 moins 2). `coverage_floors.py --skip-reports` → PASS ; sur les jacoco.csv du build Windows de fd790670 : `coverage_floors.py --platform windows` → `coverage-floors=PASS (windows build)`.",
+    "reserve": "Le décalage table/code recommence déjà : à fd790670 le build Windows mesure security 1 024/1 093 lignes, BUNDLE 10 594/11 929, persistence.sqlite 1 323/1 465 (table : 1 070, 11 752, 1 421). Le contrôle ne borne que l'écart de pourcentage (±3 points), pas les dénominateurs. adapter-coverage-gates.md:126 dit encore que le plancher security « est dérivé de la seule mesure Windows et doit être revérifié sur le relevé Linux », phrase périmée depuis la remesure de la PR #432.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-03",
@@ -702,7 +1018,15 @@
     "AUD-QUA-02"
    ],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Partiel",
+   "changement": "PR #430 (commit 0234472f) : RedactedText (marque construite par le seul SensitiveContentRedactor.redactMarked), SearchDocument.redacted/safeContent ; les sessions lexicale et sémantique ne repassent plus dans le redacteur un contenu marqué à la version courante.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Comptage sur le chemin d'indexation à fd790670 : IndexDocumentPublisher.java:181,205-207 → 1 appel `redactMarked` par fichier, qui boucle `redact` jusqu'à stabilité, ≤ 3 passes (SensitiveContentRedactor.java:24,263-273) : 1 appel `redact` pour un contenu sans secret, 2 (parfois 3) pour un contenu masqué ; LuceneSearchIndex.java:253 et SemanticIndexingService.java:212 appellent `safeContent()`, qui rend le contenu tel quel si la marque est courante (SearchDocument.java:61-66) → 0 appel ; seul point de construction `SearchDocument.redacted(` en main : IndexDocumentPublisher.java:188 (`rg -n 'new SearchDocument\\(|SearchDocument\\.redacted\\('`). À 7ec5c5dc : 3 appels par fichier (éditeur IndexDocumentPublisher.java:214, LuceneSearchIndex, SemanticIndexingService.redactOnce). Tests : LuceneSearchIndexTest.java:71, SemanticIndexingServiceTest.java:51, ProjectIndexingBatchingTest.java:78, RedactedTextTest, SensitiveContentRedactorIdempotenceTest. Surefire : LuceneSearchIndexTest 11/11, SemanticIndexingServiceTest 23/23, ProjectIndexingBatchingTest 2/2, RedactedTextTest 7/7, SensitiveContentRedactorIdempotenceTest 143/143 verts.",
+    "reserve": "Le volet « le gain apparaît dans portfolio.totalFullIndexMs » de CS5 n'est pas tenu : le suivi (tasks.md 8.4, case non cochée) ne fournit qu'une mesure locale non concluante (médianes 21498 → 20770 ms, plages qui se recouvrent), aucun relevé daté dans docs/project/history/, verify-scale-budgets.py non rejoué. Pas de compteur d'appels au redacteur (écart déclaré 8.3, preuve structurelle seulement). redactMarked ne garantit pas un point fixe au-delà de 3 passes (déclaré).",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-04",
@@ -729,7 +1053,15 @@
     "AUD-SEC-04",
     "AUD-SEC-05"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #427 : scripts/verify-benchmark-thresholds.py (+19 tests unitaires), workflows redaction-throughput-benchmark.yml (PR sur core/.../security/**) et indexing-heap-benchmark.yml (hebdomadaire), planchers Lucene/Git appelés dans les étapes Linux et Windows, budget scanner ci ramené de 30 000 à 5 000 ms, deux bancs ajoutés au contrat AUD-TST-09.",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "redaction-throughput-benchmark.yml:4-12 (déclencheurs), :48-51 `-Dtest=RedactionThroughputBenchmarkTest -Dnexus.scale.benchmark.enabled=true`, :55-57 vérification `redaction`, aucun continue-on-error ; indexing-heap-benchmark.yml:4-5 cron '23 4 * * 1', :48 `-Dtest=IndexingHeapPeakBenchmarkTest`, :56 vérification `heap` ; lucene-lifecycle-benchmark.yml:185/:240, git-context-cache-qualification.yml:167/:222, scanner-corpus-benchmark.yml:112 ; scripts/verify-benchmark-thresholds.py:24-35 (seuils), :153-164 (rc 1 sur Failure, rc 2 sur banc inconnu, rapport absent → échec) ; scripts/release/test-final-audit-contracts.sh:242-243. `python3 -m unittest discover -s scripts/tests -p test_benchmark_thresholds.py` → 19 tests OK. Rejeu sur rapports synthétiques : 0,50 MiB/s → rc 1 ; 1,11 MiB/s (redactMs 900 ms pour 1 MiB) → rc 0 `benchmark-thresholds-redaction=PASS`.",
+    "reserve": "Écarts déclarés exacts : aucun job rouge réel (preuve rouge locale sur le script seulement) et run planifié du banc de heap jamais observé (prochain tir 21/12). En plus : les planchers sont lâches au regard des relevés CI cités par le suivi — redaction 1,0 MiB/s pour 3,45 et 5,45 MiB/s mesurés (une régression d'un facteur ~3 passe, rejoué ci-dessus), heap 48 MiB pour 17,8 MiB mesurés (facteur 2,7) ; seuils absolus, pas relatifs à la base de la PR comme l'action le proposait. Ces workflows ne sont pas des checks requis.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-05",
@@ -749,7 +1081,15 @@
    "bloque": [
     "AUD-PRF-02"
    ],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR 431 / d895a6d4 : excerpt en un balayage avec tampon de 321 caractères, arrêt au premier caractère non blanc une fois plein.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Preuve d'origine (git show 7ec5c5dc:…/SemanticIndexingService.java:28 et :278-279, WHITESPACE.matcher(redactedContent)) absente ; core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java:316-347 (tampon borné). Tests : SemanticIndexingServiceTest#excerptOfAnEightMebibyteContentStopsReadingAfterTheFirstThousandCharacters (:526), #excerptEqualsTheFullNormalization… (:485, :496), #excerptCollapsesExactlyTheCharactersTheRegexWhitespaceClassMatches (:226) ; build Windows 23/0/0.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-02",
@@ -768,7 +1108,15 @@
    "sprint": 1,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #427 (fusion 3dff32a7) : mvnw, mvnw.cmd, .mvn/**, config/tool-integrity.properties et les deux vérificateurs ajoutés aux filtres PR et push du gate Docker, 'src/**' retiré ; config/tool-integrity.properties ajouté aux deux workflows d'installateur ; sous-commande `paths` de workflow_hygiene.py.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": ".github/workflows/docker-distribution.yml:35-40 (pull_request) et :59-64 (push) listent les six entrées ; aucun 'src/**' ; windows-installer.yml:28-31 et main-push-windows-installer.yml:16-19. mvnw:7-9 lit exactement config/tool-integrity.properties, verify-pinned-checksum.sh et ToolArchiveVerifier.java. `python3 scripts/release/workflow_hygiene.py paths .github/workflows .github/actions` → rc 0 `workflow-hygiene-paths=PASS` ; contrôle lancé en CI par scripts/release/test-operational-doc-contracts.sh:13 (appelé par ci.yml:125-126), fixtures paths-missing-wrapper et paths-dead-pattern présentes.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-03",
@@ -787,7 +1135,15 @@
    "sprint": 1,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "PR #427 : persist-credentials: false sur tous les checkouts (dont release.yml:187, job publish), sous-commandes `credentials` et `contexts` (liste blanche) de workflow_hygiene.py, github.actor et sorties d'étape passés par env:.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "29 `uses: actions/checkout@` et 29 `persist-credentials: false` dans .github/workflows (grep -c), script de contrôle par bloc : aucun checkout sans la clé ; release.yml:185-187 (publish) et :308-309 (`GHCR_USER: ${{ github.actor }}` en env:, lu par \"$GHCR_USER\"). `workflow_hygiene.py credentials` et `contexts` → rc 0 ; fixtures credentials-missing.yml, credentials-no-with.yml, credentials-true.yml, contexts-step-output.yml rejouées dans un répertoire temporaire → rc 1 avec fichier:ligne et message. `grep -rn 'git push\\|git tag ' .github/workflows` → aucun résultat.",
+    "reserve": "Écart déclaré exact : release.yml (déclencheur unique push de tags v*.*.*, release.yml:3-5) n'a jamais tourné depuis le retrait du jeton ; le job publish n'est donc vérifié que par lecture et par le contrôle statique.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-04",
@@ -805,7 +1161,15 @@
    "sprint": 1,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "PR #427 : linux-reactor et build-sbom passent en ubuntu-24.04 et JDK '21.0.12+101.0.LTS' ; sous-commande `toolchain` de workflow_hygiene.py (égalité avec windows-gate).",
+   "verification": {
+    "verdict": "accord",
+    "preuve": ".github/workflows/ci.yml:82 `runs-on: ubuntu-24.04`, :114 `java-version: '21.0.12+101.0.LTS'` (identique à windows-gate ci.yml:37) ; osv-scanner.yml:36 et :50. `workflow_hygiene.py toolchain .github/workflows .github/actions` → rc 0 ; fixtures toolchain-floating-jdk, toolchain-latest-runner, toolchain-divergent-jdk → rc 1 avec workflow, job et ligne ; contrôle en CI via test-operational-doc-contracts.sh:13.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-05",
@@ -824,7 +1188,15 @@
    "sprint": 2,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé avec réserve",
+   "changement": "Commit f04c8a9e (S2) : fournisseur org.slf4j:slf4j-jdk14 2.0.18 (optional dans core, direct dans MCP ; REST garde slf4j-jboss-logmanager), LogLevelConfiguration et NEXUS_LOG_LEVEL lus dans la composition root, documentation utilisateur et développeur (QUARKUS_LOG_LEVEL, quarkus-logging-json décrit, non ajouté).",
+   "verification": {
+    "verdict": "accord partiel",
+    "preuve": "pom.xml:54 et :162-166 ; core/pom.xml:53-57 (optional) ; adapters/mcp-java/pom.xml:47-50 ; core/src/main/java/com/nexus/application/NexusConfiguration.java:77-78 ; NexusCli.java:46 et NexusMcpServer.java:34 (première instruction). Doc : docs/user/windows-installation.md:542-562, docker-installation.md:326-333, deployment-wizard-template.md:641, docs/developer/reproduce-and-debug.md:673. Build Windows fd790670 : LogLevelConfigurationTest 20 tests, NexusCliLogLevelProcessTest 3, NexusMcpServerLifecycleTest 3, 0 échec ; `grep -c 'No SLF4J providers' nexus-audit-verify2.log` → 0.",
+    "reserve": "Écart déclaré exact : slf4j-jdk14 au lieu du pont proposé (décision écrite dans reproduce-and-debug.md:762 et ARCH-0093). Le test CLI s'exécute sur le classpath de test, pas sur le JAR ombré (reproduce-and-debug.md:771). L'alignement slf4j.version 2.0.18 sur le slf4j-api résolu n'a pas été re-vérifié après la montée Quarkus 4.0.2 (dependency:tree impossible ici). Sans NEXUS_LOG_LEVEL, les journaux INFO des dépendances sont forcés en WARNING.",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-07",
@@ -843,7 +1215,36 @@
    "sprint": 7,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert"
+   "statut": "Fermé",
+   "changement": "Sprint 7 (PR #436) : URL versionnées et VerifyFileSha256 écrites dans le template via #define ; version, build et empreintes Docker Desktop/Ollama dans config/tool-integrity.properties seul, lues par Get-NexusToolIntegrityValue dans build-windows-installer.ps1 et test-windows-installer.ps1 ; harden-windows-installer-source.ps1 réduit (399 → 311 lignes, plus aucune empreinte).",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "packaging/windows/nexus-installer.iss.template:11-15 (#define à jetons), :479 URL Docker versionnée par build, :493 VerifyFileSha256, Ollama : release GitHub v{#NexusOllamaVersion} (~:1295) et :1309 VerifyFileSha256 ; config/tool-integrity.properties:12-16 ; scripts/release/build-windows-installer.ps1:162-166 et test-windows-installer.ps1:105-109 (Get-NexusToolIntegrityValue) ; `git grep -n '820438e75c\\|32cdcb1da4'` hors config/ : distribution/README.md:56-57 et archives OpenSpec seulement. Garde : scripts/release/test-tool-integrity-anchors.sh:228-266 (empreinte recopiée dans scripts/ ou packaging/ refusée, fixture négative copied.ps1, README doit citer la valeur du fichier d'intégrité), lancé par ci.yml:119-120.",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
+  },
+  {
+   "id": "AUD-DEP-13",
+   "titre": "La montée Quarkus 4 (PR #437) s'arrête à 4.0.2, version visée par deux CVE critiques corrigées dans 4.0.2.1 publiée deux jours avant la fusion",
+   "severite": "Faible",
+   "axes": [
+    "Dépendances",
+    "Sécurité"
+   ],
+   "preuve": "pom.xml:60 `<quarkus.platform.version>4.0.2</quarkus.platform.version>` ; merge 4798a181 de la PR #437 daté du 2026-12-18 22:44 (+01:00). https://quarkus.io/blog/quarkus-4-0-2-1-released/ (16/12/2026) : CVE-2026-121844 (Vert.x HTTP / Keycloak Authorization, contournement d'autorisation par normalisation de chemin, slashes encodés et paramètres matriciels) et CVE-2026-121840 (Vert.x HTTP, fusion erronée de politiques de chemin), toutes deux critiques, affectent 4.0.0 à 4.0.2. Non atteignable dans la configuration livrée : adapters/rest-quarkus/src/main/resources/application.properties:1-16 sans quarkus.http.auth.permission.*, pas d'extension Keycloak, authentification par jeton sur toutes les routes (NexusRestAuthenticationFilter.java:29-35, sans exemption par chemin).",
+   "impact": "Même schéma qu'AUD-DEP-01 : la plate-forme livrée embarque un correctif de sécurité manqué ; le risque naît dès qu'une politique d'autorisation par chemin est ajoutée (management, futur reverse proxy). La PR #437 a été relue et « durcie » (d67f3ec8) sans repérer la release d'urgence.",
+   "effort": "S",
+   "action": "Monter quarkus.platform.version en 4.0.2.1 (Dependabot ou skill nexus-dependency-bump), relire les exclusions smallrye-common de requireUpperBoundDeps (pom.xml:341-362) et vérifier le gate OSV du SBOM agrégé ; ajouter à la checklist de montée de plate-forme la consultation des releases d'urgence (suffixe .N) de la ligne visée.",
+   "axe": "Dépendances",
+   "sprint": 8,
+   "depends_on": [],
+   "bloque": [],
+   "statut": "Ouvert",
+   "lien_audit_precedent": "",
+   "releve": "2026-12-19",
+   "changement": "Relevé à la vérification du 19/12 sur fd790670."
   },
   {
    "id": "AUD-ARC-06",
@@ -862,7 +1263,14 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "verification": {
+    "verdict": "tient",
+    "preuve": "Recalcul par script : 34 packages, 0 cycle ; CoreArchitectureTest 39/0/0 sur le build Windows de fd790670",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-ARC-07",
@@ -1042,7 +1450,14 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "verification": {
+    "verdict": "tient",
+    "preuve": "adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestSecurity.java:208 MessageDigest.isEqual",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-SEC-10",
@@ -1132,7 +1547,14 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "verification": {
+    "verdict": "tient",
+    "preuve": "core/src/main/java/com/nexus/index/SourceLanguage.java:17-24 : toujours sept langages",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-TST-01",
@@ -1205,7 +1627,14 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "verification": {
+    "verdict": "tient",
+    "preuve": "Build Windows fd790670 : core 1 512 tests, 26 ignorés (inchangé)",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-TST-08",
@@ -1332,7 +1761,14 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "verification": {
+    "verdict": "tient",
+    "preuve": "Rejeu v12 : 29 entrées forgées de 1 à 4 Mio, croissance linéaire (0,7 à 1,2 s à 4 Mio)",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-PRF-08",
@@ -1423,7 +1859,15 @@
    "sprint": null,
    "depends_on": [],
    "bloque": [],
-   "statut": "Info"
+   "statut": "Info",
+   "changement": "Dépassé : Quarkus 4.0.2 adopté par la PR #437 (pom.xml:60) ; voir AUD-DEP-13.",
+   "verification": {
+    "verdict": "dépassé",
+    "preuve": "pom.xml:60 <quarkus.platform.version>4.0.2",
+    "reserve": "",
+    "date": "2026-12-19",
+    "commit": "fd790670"
+   }
   },
   {
    "id": "AUD-DEP-10",
@@ -1480,5 +1924,56 @@
    "bloque": [],
    "statut": "Info"
   }
- ]
-}
+ ],
+ "notes_historique": {
+  "2026-11-16": {
+   "Architecture": 94,
+   "Qualité": 84,
+   "Sécurité": 81,
+   "Tests": 93,
+   "Performance": 89,
+   "Dépendances": 91
+  },
+  "2026-12-19": {
+   "Architecture": 100,
+   "Qualité": 99,
+   "Sécurité": 97,
+   "Tests": 100,
+   "Performance": 99,
+   "Dépendances": 99
+  },
+  "2026-12-22": {
+   "Architecture": 100,
+   "Qualité": 99,
+   "Sécurité": 97,
+   "Tests": 100,
+   "Performance": 99,
+   "Dépendances": 99
+  }
+ },
+ "verifications": [
+  {
+   "date": "2026-12-19",
+   "commit": "fd790670",
+   "base": "origin/main",
+   "commits_depuis_audit": 182,
+   "build": "mvnw.cmd -B -ntp verify sur fd790670 (Windows) : BUILD SUCCESS 4 min 55 s ; core 1 512 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec ; couverture core 88,81 % lignes / 75,75 % branches"
+  },
+  {
+   "date": "2026-12-22",
+   "commit": "b74e284a",
+   "base": "origin/main",
+   "commits_depuis_verification_precedente": "4 merges (PR #453, #454, #458, #459)",
+   "build": "mvnw.cmd -B -ntp verify sur b74e284a (Windows) : BUILD SUCCESS 5 min 48 s ; core 1 512 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
+   "resultat": "Aucun fichier de src/main modifié ; montées de dépendances (sqlite-jdbc 3.55.0.0, Lucene 10.6.1, MCP SDK 2.2.1, Jackson 3.3.1, Micrometer 1.18.1, reactor-core 3.9.1 géré) et d'actions (CodeQL 4.39.7, OSV 2.8.0), gabarits d'ADR. Aucun statut ne change ; le sprint 8 reste ouvert (Quarkus toujours 4.0.2)."
+  }
+ ],
+ "verification": {
+  "date": "2026-12-22",
+  "commit": "b74e284a",
+  "base": "origin/main",
+  "commits_depuis_verification_precedente": "4 merges (PR #453, #454, #458, #459)",
+  "build": "mvnw.cmd -B -ntp verify sur b74e284a (Windows) : BUILD SUCCESS 5 min 48 s ; core 1 512 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
+  "resultat": "Aucun fichier de src/main modifié ; montées de dépendances (sqlite-jdbc 3.55.0.0, Lucene 10.6.1, MCP SDK 2.2.1, Jackson 3.3.1, Micrometer 1.18.1, reactor-core 3.9.1 géré) et d'actions (CodeQL 4.39.7, OSV 2.8.0), gabarits d'ADR. Aucun statut ne change ; le sprint 8 reste ouvert (Quarkus toujours 4.0.2)."
+ }
+}
