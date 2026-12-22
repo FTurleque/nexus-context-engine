@@ -61,6 +61,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Download and verify pinned MINOS distribution
         id: minos
         shell: pwsh
@@ -116,6 +119,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
 
       - name: Export tracked snapshot
         shell: bash

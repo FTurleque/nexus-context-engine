@@ -36,6 +36,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Qualify the threshold script
         shell: bash
         run: python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'

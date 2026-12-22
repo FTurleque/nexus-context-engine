@@ -573,7 +573,7 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 **Port `IndexRepository`** (exigence `Le port IndexRepository ne porte pas de comportement non exécuté`)
 
 - **[Existant vérifié]** `core/src/main/java/com/nexus/index/IndexRepository.java` (66 lignes) ne contient aucune méthode `default` : la recherche du mot-clé `default` y est vide. Le commit `239af54c` (« make every IndexRepository projection abstract ») a rendu abstraites les neuf méthodes `default` jadis en repli mémoire, `SqliteIndexRepository` les implémentant toutes, et a adapté le fake du test de projection du voisinage, `core/src/test/java/com/nexus/ranking/graph/GraphNeighborhoodProjectionTest.java` (`delegatesOnlyToBoundedNeighborhoodProjection`, `:23`).
-- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, `.github/workflows/ci.yml:168`) mais les règles de `jacoco:check` de `core` sont au niveau `BUNDLE` et `PACKAGE` (`core/pom.xml:68-152` ; aucune règle `CLASS` ni mention d'`IndexRepository`).
+- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, `.github/workflows/ci.yml:174`) mais les règles de `jacoco:check` de `core` sont au niveau `BUNDLE` et `PACKAGE` (`core/pom.xml:68-152` ; aucune règle `CLASS` ni mention d'`IndexRepository`).
 
 **Tests opt-in** (exigence `Chaque test opt-in a un lanceur automatisé`)
 
@@ -581,16 +581,16 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 
 | Test | Désactivé tant que | Lanceur (workflow, job) |
 |---|---|---|
-| `MinosRealIntegrationTest` | `nexus.minos.integration.replay` n'est pas `true` (`core/src/test/java/com/nexus/index/minos/MinosRealIntegrationTest.java:45`) | `measurement-tools.yml`, job `minos-replay` → `scripts/validate-minos-integration.ps1` (`.github/workflows/measurement-tools.yml:97`), qui passe `-Dtest=MinosRealIntegrationTest` et `-Dnexus.minos.integration.replay=true` (`scripts/validate-minos-integration.ps1:107-109`) |
-| `LargeScaleSearchBaselineTest` | aucun dépôt fourni par `nexus.baseline.projects` ou `nexus.baseline.input` (`core/src/test/java/com/nexus/search/LargeScaleSearchBaselineTest.java:49`) | `measurement-tools.yml`, job `index-baselines` (`:136`) |
+| `MinosRealIntegrationTest` | `nexus.minos.integration.replay` n'est pas `true` (`core/src/test/java/com/nexus/index/minos/MinosRealIntegrationTest.java:45`) | `measurement-tools.yml`, job `minos-replay` → `scripts/validate-minos-integration.ps1` (`.github/workflows/measurement-tools.yml:100`), qui passe `-Dtest=MinosRealIntegrationTest` et `-Dnexus.minos.integration.replay=true` (`scripts/validate-minos-integration.ps1:107-109`) |
+| `LargeScaleSearchBaselineTest` | aucun dépôt fourni par `nexus.baseline.projects` ou `nexus.baseline.input` (`core/src/test/java/com/nexus/search/LargeScaleSearchBaselineTest.java:49`) | `measurement-tools.yml`, job `index-baselines` (`:142`) |
 | `SmallDeltaIndexingBaselineTest` | `nexus.delta.source` vide (`core/src/test/java/com/nexus/index/SmallDeltaIndexingBaselineTest.java:44`) | idem |
-| `SemanticSearchBenchmarkTest` | `nexus.semantic.benchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/SemanticSearchBenchmarkTest.java:33`) | `semantic-search-qualification.yml`, job `semantic-diagnostics`, `if: github.event_name == 'workflow_dispatch' && inputs.diagnostics` (job `:247`, condition `:251`, commande `:283`) |
+| `SemanticSearchBenchmarkTest` | `nexus.semantic.benchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/SemanticSearchBenchmarkTest.java:33`) | `semantic-search-qualification.yml`, job `semantic-diagnostics`, `if: github.event_name == 'workflow_dispatch' && inputs.diagnostics` (job `:250`, condition `:254`, commande `:289`) |
 | `RealSemanticRetrievalDiagnosticTest` | `nexus.semantic.realDiagnostic.enabled` (`core/src/test/java/com/nexus/search/semantic/RealSemanticRetrievalDiagnosticTest.java:30`) | idem |
-| `RealSemanticSearchBenchmarkTest` | `nexus.semantic.realBenchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:33`) | `semantic-search-qualification.yml`, job `real-ollama` (`:109-110`) |
-| `ScaleRegressionBenchmarkTest`, `GraphScaleRegressionBenchmarkTest`, `FederatedContextBudgetScaleBenchmarkTest`, `NativeContextDiscoveryBudgetBenchmarkTest` | `nexus.scale.benchmark.enabled` (annotations dans `core/src/test/java/com/nexus/benchmark/`) | `scale-benchmark.yml` (`:137-139`, étape conditionnée par `steps.changes.outputs.measure == 'true'`, `:132`) et `runtime-flags-qualification.yml`, job `scale-comparison` (`:202-204`) |
-| `LuceneLifecycleQualificationBenchmarkTest` | `nexus.scale.benchmark.enabled` | `lucene-lifecycle-benchmark.yml` (`:105-107`) |
-| `ProjectScannerCorpusBudgetBenchmarkTest` | `nexus.scale.benchmark.enabled` | `scanner-corpus-benchmark.yml` (`:79-80`) |
-| `GitContextCacheQualificationBenchmarkTest` | `nexus.git.cache.benchmark.enabled` | `git-context-cache-qualification.yml` (`:92-94`) |
+| `RealSemanticSearchBenchmarkTest` | `nexus.semantic.realBenchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:33`) | `semantic-search-qualification.yml`, job `real-ollama` (`:112-113`) |
+| `ScaleRegressionBenchmarkTest`, `GraphScaleRegressionBenchmarkTest`, `FederatedContextBudgetScaleBenchmarkTest`, `NativeContextDiscoveryBudgetBenchmarkTest` | `nexus.scale.benchmark.enabled` (annotations dans `core/src/test/java/com/nexus/benchmark/`) | `scale-benchmark.yml` (`:141-143`, étape conditionnée par `steps.changes.outputs.measure == 'true'`, `:136`) et `runtime-flags-qualification.yml`, job `scale-comparison` (`:208-210`) |
+| `LuceneLifecycleQualificationBenchmarkTest` | `nexus.scale.benchmark.enabled` | `lucene-lifecycle-benchmark.yml` (`:108-110`) |
+| `ProjectScannerCorpusBudgetBenchmarkTest` | `nexus.scale.benchmark.enabled` | `scanner-corpus-benchmark.yml` (`:82-83`) |
+| `GitContextCacheQualificationBenchmarkTest` | `nexus.git.cache.benchmark.enabled` | `git-context-cache-qualification.yml` (`:95-97`) |
 | `RedactionThroughputBenchmarkTest` | `nexus.scale.benchmark.enabled` | `redaction-throughput-benchmark.yml`, job `benchmark`, sur PR qui touche `core/src/main/java/com/nexus/security/**` et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py redaction` |
 | `IndexingHeapPeakBenchmarkTest` | `nexus.scale.benchmark.enabled` | `indexing-heap-benchmark.yml`, job `benchmark`, chaque lundi et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py heap` |
 

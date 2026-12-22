@@ -13,7 +13,10 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
-    directory: /
+    # `/` ne couvre que .github/workflows ; les actions composites sont à lister.
+    directories:
+      - /
+      - /.github/actions/*
     target-branch: main
     schedule:
       interval: weekly

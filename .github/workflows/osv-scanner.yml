@@ -49,6 +49,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Resolve the Maven reactor and generate CycloneDX
         shell: bash
         run: |

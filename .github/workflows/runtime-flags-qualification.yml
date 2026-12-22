@@ -50,6 +50,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
       - name: Detect Vector API availability
         id: flags
         shell: bash
@@ -123,6 +125,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '24'
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
       - name: Detect Vector API availability
         id: flags
         shell: pwsh
@@ -183,6 +187,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
       - name: Run adopted-default/vector-enabled ABBA on one runner
         shell: bash
         run: |

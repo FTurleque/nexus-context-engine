@@ -49,6 +49,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Create isolated SMB loopback share
         shell: pwsh
         run: |

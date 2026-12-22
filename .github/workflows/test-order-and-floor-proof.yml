@@ -55,6 +55,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Choose and publish the order seed
         shell: bash
         env:
@@ -113,6 +116,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
+
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
 
       - name: Replay the class rule regression
         shell: bash

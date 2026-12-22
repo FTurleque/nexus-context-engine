@@ -1,0 +1,48 @@
+name: Verified Maven Wrapper cache
+description: >-
+  Restaure l'archive Maven du wrapper depuis le cache GitHub Actions, la vérifie contre
+  l'ancre SHA-512 de config/tool-integrity.properties, amorce le wrapper, puis enregistre
+  l'archive si elle n'était pas en cache. Seule l'archive ZIP est mise en cache : Maven est
+  toujours extrait de l'archive vérifiée. Java 21+ doit être installé avant cette action.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve pinned Maven version and SHA-512
+      id: pin
+      shell: bash
+      run: bash scripts/release/maven-wrapper-cache.sh resolve >> "$GITHUB_OUTPUT"
+
+    - name: Restore Maven archive
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper/dists/nexus/apache-maven-${{ steps.pin.outputs.version }}/apache-maven-${{ steps.pin.outputs.version }}-bin.zip
+        key: nexus-maven-wrapper-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha512 }}
+
+    - name: Verify restored Maven archive
+      shell: bash
+      env:
+        CACHE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+      run: bash scripts/release/maven-wrapper-cache.sh verify
+
+    - name: Bootstrap Maven Wrapper (Unix)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: sh ./mvnw --version
+
+    - name: Bootstrap Maven Wrapper (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        & .\mvnw.cmd --version
+        exit $LASTEXITCODE
+
+    # Enregistré ici et non en fin de job : l'archive vient d'être vérifiée par le wrapper, et
+    # un job qui échoue ensuite sert quand même les suivants.
+    - name: Save verified Maven archive
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.m2/wrapper/dists/nexus/apache-maven-${{ steps.pin.outputs.version }}/apache-maven-${{ steps.pin.outputs.version }}-bin.zip
+        key: nexus-maven-wrapper-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ steps.pin.outputs.sha512 }}
