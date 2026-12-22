@@ -309,4 +309,16 @@ for workflow in "$ROOT"/.github/workflows/*.yml; do
   fi
 done
 
+# Cached dependencies have no pinned anchor: the required checks of main and the distributed
+# builds resolve theirs from Maven Central, and so does every run on a release tag.
+DEPENDENCY_CACHE="$ROOT/.github/actions/maven-dependency-cache/action.yml"
+for workflow in ci codeql osv-scanner scale-benchmark windows-installer docker-distribution release; do
+  if grep -q 'maven-dependency-cache' "$ROOT/.github/workflows/${workflow}.yml"; then
+    echo "workflow must not use cached Maven dependencies: ${workflow}.yml" >&2
+    exit 1
+  fi
+done
+grep -B 2 'uses: actions/cache@' "$DEPENDENCY_CACHE" | grep -qF "if: \${{ !startsWith(github.ref, 'refs/tags/') }}"
+grep -qF 'rm -rf -- "$HOME/.m2/repository/io/github/fturleque"' "$DEPENDENCY_CACHE"
+
 printf 'Pinned tool integrity anchor tests passed\n'

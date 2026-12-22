@@ -82,6 +82,11 @@ jobs:
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
 
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
+
       - name: Configure benchmark Git identity
         shell: bash
         run: |

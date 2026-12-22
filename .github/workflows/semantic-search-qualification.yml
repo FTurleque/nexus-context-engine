@@ -101,6 +101,11 @@ jobs:
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
 
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
+
       - name: Start pinned Ollama runtime
         uses: ./.github/actions/ollama-embedding-runtime
         with:
@@ -280,6 +285,11 @@ jobs:
 
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
+
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
 
       - name: Start pinned Ollama runtime
         uses: ./.github/actions/ollama-embedding-runtime
