@@ -45,16 +45,18 @@
         <lucene.version>10.6.0</lucene.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
         <jackson.version>2.23.0</jackson.version>
-        <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : version du BOM Quarkus 4.0.2, reprise ici comme plancher. -->
-        <jackson3.version>3.1.9</jackson3.version>
-        <micrometer.version>1.18.0</micrometer.version>
+        <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : plancher du projet, au-dessus du BOM Quarkus 4.0.2 (3.1.9). -->
+        <jackson3.version>3.3.1</jackson3.version>
+        <micrometer.version>1.18.1</micrometer.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
         <!-- Fournisseur SLF4J vers java.util.logging (cible par défaut de System.Logger) du JAR CLI et du JAR MCP ;
              aligné sur le slf4j-api résolu (mvnw dependency:tree). -->
         <slf4j.version>2.0.18</slf4j.version>
         <jna.version>5.19.1</jna.version>
         <junit.version>6.1.3</junit.version>
-        <mcp.sdk.version>2.1.0</mcp.sdk.version>
+        <mcp.sdk.version>2.2.1</mcp.sdk.version>
+        <!-- Version demandée par mcp-core ; le BOM Quarkus 4.0.2 fixe 3.8.7. À revoir à chaque montée de mcp.sdk.version. -->
+        <reactor.version>3.9.0</reactor.version>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
         <quarkus.platform.version>4.0.2</quarkus.platform.version>
@@ -90,6 +92,11 @@
                 <groupId>net.java.dev.jna</groupId>
                 <artifactId>jna-platform</artifactId>
                 <version>${jna.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.projectreactor</groupId>
+                <artifactId>reactor-core</artifactId>
+                <version>${reactor.version}</version>
             </dependency>
             <!-- These project-level BOMs intentionally precede Quarkus so Maven
                  cannot silently downgrade the security baselines selected here. -->
