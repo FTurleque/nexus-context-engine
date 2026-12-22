@@ -22,5 +22,5 @@
 
 ## 4. Validation
 
-- [ ] 4.1 Valider l'ensemble ; vérifier : `./mvnw -B -ntp clean install`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, `archgate check`, débit de redaction conforme sur la PR
+- [x] 4.1 Valider l'ensemble ; vérifier : `./mvnw -B -ntp clean install`, `pwsh -NoProfile -File scripts/self-smoke.ps1`, `archgate check`, débit de redaction conforme sur la PR
 - [x] 4.2 Faire relire par l'agent `nexus-security-auditor` ; vérifier : aucun constat bloquant ouvert
