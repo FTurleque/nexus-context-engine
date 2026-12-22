@@ -45,7 +45,7 @@
         <lucene.version>10.6.1</lucene.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
         <jackson.version>2.23.0</jackson.version>
-        <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : plancher du projet, au-dessus du BOM Quarkus 4.0.2 (3.1.9). -->
+        <!-- Jackson 3 (tools.jackson) de quarkus-rest-jackson : plancher du projet, au-dessus du BOM Quarkus 4.0.2.1 (3.1.9). -->
         <jackson3.version>3.3.1</jackson3.version>
         <micrometer.version>1.18.1</micrometer.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
@@ -55,11 +55,11 @@
         <jna.version>5.19.1</jna.version>
         <junit.version>6.1.3</junit.version>
         <mcp.sdk.version>2.2.1</mcp.sdk.version>
-        <!-- mcp-core 2.2.1 demande au moins 3.9.0 ; le BOM Quarkus 4.0.2 fixe 3.8.7. À revoir à chaque montée de mcp.sdk.version. -->
+        <!-- mcp-core 2.2.1 demande au moins 3.9.0 ; le BOM Quarkus 4.0.2.1 fixe 3.8.7. À revoir à chaque montée de mcp.sdk.version. -->
         <reactor.version>3.9.1</reactor.version>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
-        <quarkus.platform.version>4.0.2</quarkus.platform.version>
+        <quarkus.platform.version>4.0.2.1</quarkus.platform.version>
 
         <maven.clean-plugin.version>3.5.0</maven.clean-plugin.version>
         <maven.resources-plugin.version>3.5.0</maven.resources-plugin.version>
@@ -350,7 +350,7 @@
                                          - org.jspecify:jspecify : 1.0.0 (BOM Quarkus), Micrometer demande 1.0.1
                                            (annotations de nullité seulement) ;
                                          - io.smallrye.common:smallrye-common-{constraint,cpu,annotation,classloader,
-                                           function,expression} : 2.20.0 (BOM Quarkus 4.0.2), alors que
+                                           function,expression} : 2.20.0 (BOM Quarkus 4.0.2.1), alors que
                                            jboss-threads 3.11.1 (constraint, cpu, annotation, function) et
                                            SmallRye Config 4.2.2 (classloader, expression, constraint, annotation)
                                            demandent 2.21.1 (chemins « version managed from 2.21.1 » de l'enforcer).
