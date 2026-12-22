@@ -36,9 +36,12 @@ docs/
     audits/            audit en cours <AAAA-MM-JJ>/, archive/<AAAA-MM-JJ>/
     history/           relevés figés d'itération, de benchmark et de qualification ; adr/ : ADR archivés
     rapport-supervisor/  dossier local du superviseur de code, non suivi
+  sprints/             suivi des campagnes FURY
+    campaigns/         manifestes <nom>.json
+    <sprint>/SUIVI.md  tableau généré, jamais édité à la main
 ```
 
-`docs/README.md` est le **seul** fichier à la racine de `docs/`, et `user/`, `developer/`, `architecture/`, `project/` les **seuls** dossiers de premier niveau suivis par Git. Un nouveau dossier de premier niveau, ou un nouveau sous-dossier de `project/`, est une décision de structure : la demander à l'utilisateur, ne pas la prendre en passant.
+`docs/README.md` est le **seul** fichier à la racine de `docs/`, et `user/`, `developer/`, `architecture/`, `project/`, `sprints/` les **seuls** dossiers de premier niveau suivis par Git. Un nouveau dossier de premier niveau, ou un nouveau sous-dossier de `project/`, est une décision de structure : la demander à l'utilisateur, ne pas la prendre en passant.
 
 ### Où ranger un nouveau fichier
 
@@ -54,6 +57,7 @@ Se poser la question du **lecteur**, pas du sujet :
 | connaître l'état livré et les travaux ouverts | `docs/project/governance/` |
 | lire un audit | `docs/project/audits/` |
 | lire un résultat d'itération, de benchmark ou de qualification daté | `docs/project/history/` |
+| suivre l'avancement d'une campagne de sprints FURY | `docs/sprints/` |
 
 Un même sujet a souvent **deux pages** : `user/` dit comment s'en servir, `developer/` comment c'est construit. Écrire deux pages plutôt qu'une page mixte.
 

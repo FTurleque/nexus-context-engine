@@ -121,11 +121,34 @@ class SecretRedactionProbeTest {
             audit("URL de webhook Slack", "url = \"%s\"",
                     synthetic("https://hooks.slack", ".com/services/", "TFAKE0001/BFAKE0001/FAKEprobehook0032")),
             audit("jeton Google ya29.", "bearer %s", synthetic("ya", "29.", "a0AfprobeFAKEabcdefghijklmnopqrstuvwxyz0123456789")),
-            audit("clé PuTTY Private-Lines", puttyBlock(), "FAKEputtyProbeBody0034"));
+            audit("clé PuTTY Private-Lines", puttyBlock(), "FAKEputtyProbeBody0034"),
+            // AUD-SEC-15 : suite d'une concaténation et arguments d'un appel (v13).
+            covered("littéral derrière un opérande", "password = \"abc\" + sep + \"%s\";", "FAKEprobechain0035"),
+            covered("littéral sur la ligne suivante", "password = \"abc\" +\n        \"%s\";", "FAKEprobechain0036"),
+            covered("+ en tête de la ligne suivante", "password = \"abc\"\n        + \"%s\";", "FAKEprobechain0037"),
+            covered("clé en tête de chaîne concaténée", "String cs = \"password=abc\" + \"%s\";", "FAKEprobechain0038"),
+            covered("appel HTTPBasicAuth", "auth=HTTPBasicAuth('user', '%s')", "FAKEprobecall0039"),
+            // AUD-SEC-16 : URL sans utilisateur (v13).
+            covered("URL Redis sans utilisateur", "redis://:%s@host:6379/0", "FAKEprobeurl0040"),
+            // AUD-SEC-17 : formes SQL et d'appel voisines (v13).
+            covered("SQL SET PASSWORD FOR", "SET PASSWORD FOR 'u'@'%' = '%s';", "FAKEprobesql0041"),
+            covered("SQL SET PASSWORD FOR dans une chaîne", "stmt.execute(\"SET PASSWORD FOR 'u'@'%' = '%s'\");", "FAKEprobesql0049"),
+            covered("SQL chaîne E''", "ALTER ROLE app WITH PASSWORD E'%s';", "FAKEprobesql0042"),
+            covered("put à clé constante", "props.put(PASSWORD_KEY, \"%s\");", "FAKEprobecall0043"),
+            covered("put à constante qualifiée", "props.put(Constants.DB_PASSWORD, \"%s\");", "FAKEprobecall0044"),
+            covered("putIfAbsent", "props.putIfAbsent(\"password\", \"%s\");", "FAKEprobecall0045"),
+            covered("Map.entry", "Map.entry(\"password\", \"%s\")", "FAKEprobecall0046"),
+            covered("infixe Kotlin to", "mapOf(\"password\" to \"%s\")", "FAKEprobecall0047"),
+            covered("put sur deux lignes", "props.put(\"password\",\n        \"%s\");", "FAKEprobecall0048"),
+            covered("diff, ligne supprimée", "-token = \"%s\"", "FAKEprobediff0050"),
+            covered("diff, ligne ajoutée", "-  \"password\": \"old\"\n+  \"password\": \"%s\"", "FAKEprobediff0051"),
+            intact("put à constante ordinaire", "props.put(TIMEOUT_KEY, \"30\");"),
+            intact("infixe to ordinaire", "mapOf(\"timeout\" to \"30\")"),
+            intact("concaténation ordinaire", "label = \"abc\" + sep +\n        \"def\";"));
 
     @Test
-    void probeHasSixtyNineCasesIncludingTheNineteenAuditFormats() {
-        assertEquals(69, PROBES.size());
+    void probeHasEightyNineCasesIncludingTheNineteenAuditFormats() {
+        assertEquals(89, PROBES.size());
         assertEquals(19, PROBES.stream().filter(Probe::auditFormat).count());
         // Trois limites connues : scalaire YAML de bloc, valeur sur la ligne suivante, clé séparée par un blanc.
         // Les formes PasswordAuthentication, PGPASSWORD et DB_PASS sont des règles : aucune limite en plus.

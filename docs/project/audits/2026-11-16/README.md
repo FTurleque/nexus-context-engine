@@ -4,6 +4,14 @@
 
 **Preuves d'exécution.** `mvnw.cmd -B -ntp verify` sur ta machine Windows, au même commit : BUILD SUCCESS en 3 min 51 s, 1 159 tests (core 997, REST 95, MCP 43, assistant 24), 0 échec, 26 ignorés. Couverture du core : 87,15 % des lignes et 72,82 % des branches. CoreArchitectureTest passe (31/0). Les fuites de redaction ont été rejouées sur les classes v11 compilées par ce build.
 
+## État au 22 décembre 2026
+
+Contrôle sur origin/main @ `b74e284a` ([etat-2026-12-22.md](etat-2026-12-22.md)) : 4 merges de dépendances et de documentation, aucun code de production modifié. Build vert (1 729 tests), aucun statut ne change, et le sprint 8 reste ouvert.
+
+## État au 19 décembre 2026
+
+Vérification sur origin/main @ `fd790670` ([etat-2026-12-19.md](etat-2026-12-19.md)). **36 des 38 constats actionnables d'origine sont fermés**, dont 26 avec réserve, et 2 restent partiels (AUD-PRF-03, AUD-QUA-07). La vérification ajoute 4 nouveaux constats Faibles, qui forment le sprint 8. Les notes recalculées (Architecture 100, Qualité 99, Sécurité 97, Tests 100, Performance 99, Dépendances 99) surestiment l'état réel, parce qu'elles comptent comme fermés les constats fermés avec réserve. Le reste de ce document est le relevé du 16/11, inchangé.
+
 ## Notes par axe
 
 Calcul : 100, moins 25 par Critique, 10 par Élevée, 4 par Moyenne et 1 par Faible ; les constats Info ne pèsent pas.
@@ -77,3 +85,5 @@ Charge totale : 17,75 à 60 jours. C'est une enveloppe, hors revue, CI et décis
 - [sprints.md](sprints.md) / [sprints-meta.json](sprints-meta.json) : l'ordre de correction
 - [plan-action.md](plan-action.md) : le plan en trois temps
 - [architecture.md](architecture.md) : le découpage observé
+- [etat-2026-12-19.md](etat-2026-12-19.md) : la vérification du 19 décembre
+- [etat-2026-12-22.md](etat-2026-12-22.md) : le contrôle du 22 décembre

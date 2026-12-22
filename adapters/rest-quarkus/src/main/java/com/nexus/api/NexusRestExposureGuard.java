@@ -1,5 +1,6 @@
 package com.nexus.api;
 
+import com.nexus.config.SecurityPolicy;
 import io.quarkus.runtime.Startup;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -26,7 +27,7 @@ public class NexusRestExposureGuard {
     void validateExposure() {
         // L'adaptateur REST est sa propre composition root Quarkus : il installe les postures
         // de sécurité du processus avant de les vérifier (ARCH-0086).
-        com.nexus.config.SecurityPolicy.configure(System.getenv());
+        SecurityPolicy.configure(System.getenv());
         validateManagementExposure();
         if (NexusRestSecurity.isLoopbackHost(host)) {
             validateLiteralLoopbackListener();
@@ -56,7 +57,7 @@ public class NexusRestExposureGuard {
         }
 
         NexusRestTransportPolicy.validateSecureNonLoopbackExposure(exposureMode);
-        com.nexus.config.SecurityPolicy.requireHardenedStorageAndTraversal();
+        SecurityPolicy.requireHardenedStorageAndTraversal();
     }
 
     private void validateManagementExposure() {
@@ -89,7 +90,7 @@ public class NexusRestExposureGuard {
             requireProjectRoots(
                     NexusRestSecurity.LOCAL_HARDENING_ENVIRONMENT_VARIABLE
                             + "=true exige une allowlist de projets via ");
-            com.nexus.config.SecurityPolicy.requireHardenedStorageAndTraversal();
+            SecurityPolicy.requireHardenedStorageAndTraversal();
             return;
         }
 

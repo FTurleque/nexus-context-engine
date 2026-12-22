@@ -120,5 +120,21 @@
    3.5,
    11
   ]
+ },
+ {
+  "numero": 8,
+  "titre": "Reliquats de la vérification du 19/12",
+  "pourquoi": "Constats relevés en vérifiant les sprints 1 à 7 : trois formes de redaction voisines des formes corrigées et la montée Quarkus 4 arrêtée avant le correctif d'urgence. Ils ne dépendent d'aucun autre constat ; les trois de redaction partagent un seul passage de politique (v13).",
+  "sortie": "Quarkus est en 4.0.2.1 ou plus et le gate OSV passe. La v13 masque redis://:x@hôte, la suite d'une concaténation après un opérande non littéral sur la même ligne, et SET PASSWORD FOR, put(CONSTANTE, …), putIfAbsent, mapOf(… to …) ; ou chacune de ces formes est listée dans les limites de secret-redaction.md et figée par SecretRedactionProbeTest.",
+  "constats": [
+   "AUD-DEP-13",
+   "AUD-SEC-16",
+   "AUD-SEC-15",
+   "AUD-SEC-17"
+  ],
+  "charge_jours": [
+   1.0,
+   4.0
+  ]
  }
-]
+]

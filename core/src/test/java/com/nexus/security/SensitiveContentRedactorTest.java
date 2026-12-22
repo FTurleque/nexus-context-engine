@@ -1950,4 +1950,227 @@ class SensitiveContentRedactorTest {
         }
         assertEquals(before.size() * tokens.size() * after.size(), compared);
     }
+
+    // secret-redaction-v13 (AUD-SEC-15 à AUD-SEC-17) : rendus exacts, séparateurs de lignes et bornes.
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n", "\r"})
+    void concatenationAcrossLinesIsMaskedAndKeepsItsLineSeparators(String newline) {
+        assertEquals("password = \"[REDACTED]\"" + newline + ";" + newline + "next",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" +" + newline + "    \"FAKEb\";" + newline + "next"));
+        assertEquals("password = \"[REDACTED]\"" + newline + newline + ";",
+                SensitiveContentRedactor.redact(
+                        "password = \"FAKEa\"" + newline + "    + sep" + newline + "    + \"FAKEb\";"));
+        assertEquals("props.put(\"password\"," + newline + "    \"[REDACTED]\");",
+                SensitiveContentRedactor.redact("props.put(\"password\"," + newline + "    \"FAKEc\");"));
+    }
+
+    @Test
+    void concatenationIsMaskedUpToItsLastLiteral() {
+        assertEquals("password = \"[REDACTED]\" + suffix;",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + sep() + \"FAKEb\" + suffix;"));
+        assertEquals("password = \"[REDACTED]\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + decode(\"FAKEb\", keys[0]);"));
+        assertEquals("String cs = \"password=[REDACTED]\";",
+                SensitiveContentRedactor.redact("String cs = \"password=FAKEa\" + \"FAKEb\";"));
+    }
+
+    @Test
+    void anOperatorOtherThanConcatenationDoesNotExtendTheValue() {
+        assertEquals("password = \"[REDACTED]\"; x += \"visible\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\"; x += \"visible\";"));
+        assertEquals("password = \"[REDACTED]\"\n+ other = \"visible\"",
+                SensitiveContentRedactor.redact("password = \"FAKEa\"\n+ other = \"visible\""));
+        assertEquals("password = \"[REDACTED]\" + suffix;",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + suffix;"));
+    }
+
+    @Test
+    void concatenationIsMaskedAtTheBoundAndRefusedJustAbove() {
+        String head = "password = \"a\" + b + \"";
+        // La valeur commence à la première quote et finit avant la dernière.
+        int fixed = "\"a\" + b + \"".length();
+        String atBound = head + "x".repeat(4096 - fixed) + "\";";
+        assertEquals("password = \"[REDACTED]\";", SensitiveContentRedactor.redact(atBound));
+        String above = head + "x".repeat(4097 - fixed) + "\";";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+    }
+
+    @Test
+    void callArgumentsAreMaskedToTheClosingParenthesis() {
+        assertEquals("requests.get(url, auth=[REDACTED])",
+                SensitiveContentRedactor.redact("requests.get(url, auth=HTTPBasicAuth('user', 'FAKEa'))"));
+        String nested = SensitiveContentRedactor.redact("auth=HTTPBasicAuth(user(\"a\"), 'FAKEb')\nvisible");
+        assertEquals("auth=[REDACTED]\nvisible", nested);
+        assertEquals("token = [REDACTED];",
+                SensitiveContentRedactor.redact("token = decode(\"a\", \"FAKEb\") + \"FAKEc\";"));
+        assertEquals("token = [REDACTED], b)", SensitiveContentRedactor.redact("token = read(a, b)"));
+    }
+
+    @Test
+    void uriPasswordWithoutUserIsMaskedAtItsBoundAndRefusedJustAbove() {
+        assertEquals("redis://:[REDACTED]@host:6379/0", SensitiveContentRedactor.redact("redis://:FAKEa@host:6379/0"));
+        assertEquals("https://:[REDACTED]@host/", SensitiveContentRedactor.redact("https://:FAKEa@host/"));
+        assertEquals("redis://:[REDACTED]@host", SensitiveContentRedactor.redact("redis://:" + "x".repeat(4096) + "@host"));
+        String above = "redis://:" + "x".repeat(4097) + "@host";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+        String port = "http://localhost:8080/a@b";
+        assertEquals(port, SensitiveContentRedactor.redact(port));
+    }
+
+    @Test
+    void sqlAccountPasswordIsMaskedAndTheAccountStaysVisible() {
+        assertEquals("SET PASSWORD FOR 'u'@'%' = '[REDACTED]';",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR 'u'@'%' = 'FAKEa';"));
+        assertEquals("set password for u = [REDACTED];",
+                SensitiveContentRedactor.redact("set password for u = PASSWORD('FAKEa');"));
+        assertEquals("ALTER ROLE app WITH PASSWORD E'[REDACTED]';",
+                SensitiveContentRedactor.redact("ALTER ROLE app WITH PASSWORD E'FAKEa';"));
+        String prose = "reset password for u = 'visible'";
+        assertEquals(prose, SensitiveContentRedactor.redact(prose));
+    }
+
+    @Test
+    void constantKeyIsSensitiveByItsLastSegmentOnly() {
+        assertEquals("props.put(Keys.API_KEY, \"[REDACTED]\");",
+                SensitiveContentRedactor.redact("props.put(Keys.API_KEY, \"FAKEa\");"));
+        for (String visible : new String[] {"props.put(Password.TIMEOUT, \"30\");", "log(PASSWORD_KEY, \"30\");",
+                "Other.entry(\"password\", \"30\")", "props.put(PASSWORD_KEY, value);"}) {
+            assertEquals(visible, SensitiveContentRedactor.redact(visible));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"'u'@'%'", "'u' @ 'fe80::a:1'", "u@localhost", "CURRENT_USER()", "`u`@`h`", "\"u\""})
+    void sqlAccountFormsKeepTheAccountAndMaskItsPassword(String account) {
+        assertEquals("SET PASSWORD FOR " + account + " = '[REDACTED]';",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR " + account + " = 'FAKEa';"));
+    }
+
+    @Test
+    void anAssignmentAfterSetPasswordForKeepsItsOwnMasking() {
+        assertEquals("SET PASSWORD FOR api_key: [REDACTED]",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR api_key: FAKEa = 'FAKEb'"));
+        assertEquals("SET PASSWORD FOR 'token=[REDACTED]' = 'x'",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR 'token=FAKEa' = 'x'"));
+    }
+
+    @Test
+    void aKeyGluedToAConcatenatedLiteralKeepsItsOwnMasking() {
+        assertEquals("password=\"[REDACTED]\"auth=\"[REDACTED]\"",
+                SensitiveContentRedactor.redact("password=\"FAKEa\"+\"FAKEb\"auth=\"FAKEc\""));
+        assertEquals("SET PASSWORD FOR u = \"password\"= [REDACTED]",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR u = \"password\"= FAKEa"));
+    }
+
+    @Test
+    void urlGluedToAConcatenatedLiteralKeepsItsSchemeAndItsMasking() {
+        assertEquals("auth=\"[REDACTED]\"https://u:[REDACTED]@h",
+                SensitiveContentRedactor.redact("auth=\"FAKEa\"+'FAKEb'https://u:FAKEc@h"));
+        assertEquals("auth=\"[REDACTED]\" + https://u:[REDACTED]@h",
+                SensitiveContentRedactor.redact("auth=\"FAKEa\" + https://u:FAKEc@h"));
+    }
+
+    @Test
+    void unclosedConcatenatedLiteralIsMaskedToTheEndOfItsLine() {
+        assertEquals("password = \"[REDACTED]\n\nvisible",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" +\n  \"FAKEopen\nvisible"));
+    }
+
+    @Test
+    void setPasswordForIsMaskedWhateverClosesItsHostString() {
+        assertEquals("stmt.execute(\"SET PASSWORD FOR 'u'@'%' = '[REDACTED]'\");",
+                SensitiveContentRedactor.redact("stmt.execute(\"SET PASSWORD FOR 'u'@'%' = 'FAKEa'\");"));
+        assertEquals("mysql -e \"SET PASSWORD FOR 'u'@'h' = '[REDACTED]'\"",
+                SensitiveContentRedactor.redact("mysql -e \"SET PASSWORD FOR 'u'@'h' = 'FAKEa'\""));
+        assertEquals("SET PASSWORD FOR u = E'[REDACTED]'",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR u = E'FAKEa'"));
+        assertEquals("SET PASSWORD FOR	u = '[REDACTED]'",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR	u = 'FAKEa'"));
+    }
+
+    @Test
+    void aLiteralThatIsItselfAKeyIsNotTakenForTheValue() {
+        assertEquals("props.put(PASSWORD, \"auth\": \"[REDACTED]\")",
+                SensitiveContentRedactor.redact("props.put(PASSWORD, \"auth\": \"FAKEa\")"));
+        assertEquals("Map.of(\"token\" to \"password\": \"[REDACTED]\")",
+                SensitiveContentRedactor.redact("Map.of(\"token\" to \"password\": \"FAKEa\")"));
+    }
+
+    @Test
+    void concatenationCoversCastsConstructorsAndMethodCalls() {
+        assertEquals("password = \"[REDACTED]\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + new String(\"FAKEb\");"));
+        assertEquals("password = \"[REDACTED]\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + (String) \"FAKEb\";"));
+        assertEquals("password = \"[REDACTED]\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\".trim() + \"FAKEb\";"));
+        assertEquals("password = \"[REDACTED]\".trim();",
+                SensitiveContentRedactor.redact("password = \"FAKEa\".trim();"));
+        assertEquals("password = \"[REDACTED]\";",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + foo (x) + \"FAKEb\";"));
+        assertEquals("password = ([REDACTED]);",
+                SensitiveContentRedactor.redact("password = (\"FAKEa,x\") + \"FAKEb\";"));
+        assertEquals("password = ([REDACTED])\n;",
+                SensitiveContentRedactor.redact("password = (\"FAKEa\")\n + \"FAKEb\";"));
+        assertEquals("password = [REDACTED]\n;",
+                SensitiveContentRedactor.redact("password = decode(\"FAKEa\") +\n \"FAKEb\";"));
+        assertEquals("password = [REDACTED];",
+                SensitiveContentRedactor.redact("password = (String) \"FAKEa,b\";"));
+    }
+
+    @Test
+    void authenticationCallsAreMaskedWhateverTheirNameForm() {
+        assertEquals("auth=[REDACTED]",
+                SensitiveContentRedactor.redact("auth=HTTPBasicAuth ('user', 'FAKEa')"));
+        assertEquals("auth=[REDACTED]",
+                SensitiveContentRedactor.redact("auth=await login(\"user\", \"FAKEa\")"));
+        assertEquals("auth=[REDACTED]",
+                SensitiveContentRedactor.redact("auth=new Foo<>(\"user\", \"FAKEa\")"));
+        assertEquals("auth=[REDACTED]",
+                SensitiveContentRedactor.redact("auth=http::Basic(\"user\", \"FAKEa\")"));
+        assertEquals("password = [REDACTED];",
+                SensitiveContentRedactor.redact("password = f(\"a\", \"b\") + g(\"c\", \"FAKEa\");"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n"})
+    void addedLineOfADiffIsNotAConcatenation(String newline) {
+        assertEquals("-  \"password\": \"[REDACTED]\"" + newline + "+  \"password\": \"[REDACTED]\"",
+                SensitiveContentRedactor.redact("-  \"password\": \"FAKEa\"" + newline + "+  \"password\": \"FAKEb\""));
+        assertEquals("-os.environ[\"DB_PASSWORD\"] = \"[REDACTED]\"" + newline
+                        + "+os.environ[\"DB_PASSWORD\"] = \"[REDACTED]\"",
+                SensitiveContentRedactor.redact("-os.environ[\"DB_PASSWORD\"] = \"FAKEa\"" + newline
+                        + "+os.environ[\"DB_PASSWORD\"] = \"FAKEb\""));
+        assertEquals("-token = [REDACTED]" + newline + "+\"token\": \"[REDACTED]\"",
+                SensitiveContentRedactor.redact("-token = f(\"FAKEa\")" + newline + "+\"token\": \"FAKEb\""));
+        String nested = SensitiveContentRedactor.redact(
+                " \"password\": \"FAKEa\"" + newline + "+ \"auth\": { \"x\": \"FAKEb\" }");
+        assertFalse(nested.contains("FAKE"), nested);
+        String comparison = SensitiveContentRedactor.redact(
+                "-x[\"password\"] = \"FAKEa\"" + newline + "+x[\"password\"] == \"FAKEb\"");
+        assertFalse(comparison.contains("FAKE"), comparison);
+    }
+
+    @Test
+    void ternaryBranchKeepsItsConcatenationMasked() {
+        assertEquals("password = \"[REDACTED]\" : other;",
+                SensitiveContentRedactor.redact("password = \"FAKEa\" + \"FAKEb\" : other;"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"'auth'@'%'", "auth@localhost", "'token-service'@'%'"})
+    void sqlAccountNamedLikeAKeyKeepsItsPasswordMasked(String account) {
+        assertEquals("SET PASSWORD FOR " + account + " = '[REDACTED]';",
+                SensitiveContentRedactor.redact("SET PASSWORD FOR " + account + " = 'FAKEa';"));
+    }
+
+    @Test
+    void removedLineOfADiffIsAnAssignmentNotAnOption() {
+        assertEquals("-token = \"[REDACTED]\"", SensitiveContentRedactor.redact("-token = \"FAKEa\""));
+        assertEquals("-db-token : [REDACTED]", SensitiveContentRedactor.redact("-db-token : FAKEa"));
+        assertEquals("--password = [REDACTED]", SensitiveContentRedactor.redact("--password = FAKEa"));
+        assertEquals("--password [REDACTED]", SensitiveContentRedactor.redact("--password =FAKEa"));
+        assertEquals("-token [REDACTED]", SensitiveContentRedactor.redact("-token FAKEa"));
+    }
 }

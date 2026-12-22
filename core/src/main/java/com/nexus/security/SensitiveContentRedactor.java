@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class SensitiveContentRedactor {
 
     /** Version persistée dans les index dérivés ; toute évolution impose leur reconstruction. */
-    public static final String POLICY_VERSION = "secret-redaction-v12";
+    public static final String POLICY_VERSION = "secret-redaction-v13";
 
     /** Passes au plus de {@link #redactMarked} : au moins les deux que chaque index dérivé recevait, plus une de marge. */
     private static final int MAX_MARKED_PASSES = 3;
@@ -53,8 +53,11 @@ public final class SensitiveContentRedactor {
      * qu'il se termine par une clé sensible précédée d'un {@code -}.
      */
     private static final String OPTION_NAME = "(?<![\\w-])--?+[a-z0-9_-]++(?<=-" + SENSITIVE_NAME + ")";
-    /** Début d'une valeur d'option non citée : ni tiret (option suivante), ni blanc, ni quote. */
-    private static final String UNQUOTED_OPTION_VALUE_START = "(?![-\\s\"'`])";
+    /**
+     * Début d'une valeur d'option non citée. Un séparateur isolé ({@code -token = "…"}, ligne supprimée
+     * d'un diff) annonce une affectation, que {@link SecretAssignmentScanner} masque.
+     */
+    private static final String UNQUOTED_OPTION_VALUE_START = "(?![-\\s\"'`]|[:=]{1,2}+>?+[ \\t])";
     /**
      * Nom d'élément XML qui se termine par une clé sensible placée en début de nom ou après
      * {@code .}, {@code -} ou {@code _} ({@code db.password}, {@code db-password}, {@code api_key}),
@@ -155,20 +158,20 @@ public final class SensitiveContentRedactor {
     private static final String JWT_PREFIX = "eyJ";
     private static final int MIN_JWT_SEGMENT_CHARS = 10;
     /**
-     * Mot de passe d'une URL : de 1 caractère jusqu'au dernier {@code @} de l'autorité, que terminent le
-     * premier {@code /}, {@code ?}, {@code #}, blanc, quote ou chevron (un JSON ou un XML minifié ne
-     * prolonge pas le mot de passe jusqu'à un autre {@code @}). Le quantificateur n'est pas possessif pour que le
-     * mot de passe puisse contenir des {@code @} ; sa borne de 4096 limite le retour arrière.
+     * Mot de passe d'une URL, dont l'utilisateur peut être vide ({@code redis://:…@}) : de 1 caractère jusqu'au dernier
+     * {@code @} de l'autorité, que terminent le premier {@code /}, {@code ?}, {@code #}, blanc, quote ou chevron (un JSON
+     * ou un XML minifié ne prolonge pas le mot de passe jusqu'à un autre {@code @}). Le quantificateur n'est pas
+     * possessif pour que le mot de passe puisse contenir des {@code @} ; sa borne de 4096 limite le retour arrière.
      */
     private static final Pattern URI_CREDENTIAL = Pattern.compile(
-            "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:)"
+            "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{0," + MAX_URI_USER_CHARS + "}+:)"
                     + "([^\\s/?#\"'`<>]{1," + MAX_SECRET_CHARS + "})(@)");
     /**
      * Forme {@code secret-redaction-v11} du mot de passe d'URL, conservée en second passage : un mot de
      * passe qui contient {@code ?} ou {@code #} reste masqué, comme avant.
      */
     private static final Pattern URI_CREDENTIAL_LEGACY = Pattern.compile(
-            "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:)"
+            "(?i)(\\b[a-z][a-z0-9+.-]{0,31}+://[^\\s/:@]{0," + MAX_URI_USER_CHARS + "}+:)"
                     + "([^\\s/@]{3," + MAX_SECRET_CHARS + "}+)(@)");
 
     /**
@@ -186,7 +189,7 @@ public final class SensitiveContentRedactor {
     private static final Pattern OVERSIZED_URI = Pattern.compile(
             "(?i)\\b[a-z][a-z0-9+.-]{0,31}+://(?:[A-Za-z0-9_-]{" + (MAX_URI_USER_CHARS + 1) + ",}+@"
                     + "|[^\\s/:@]{" + (MAX_URI_USER_CHARS + 1) + ",}+:[^\\s/@]++@"
-                    + "|[^\\s/:@]{1," + MAX_URI_USER_CHARS + "}+:(?:[^\\s/@]{" + (MAX_SECRET_CHARS + 1) + ",}+@"
+                    + "|[^\\s/:@]{0," + MAX_URI_USER_CHARS + "}+:(?:[^\\s/@]{" + (MAX_SECRET_CHARS + 1) + ",}+@"
                     + "|[^\\s/?#]{" + (MAX_SECRET_CHARS + 1) + ",}@))");
     /**
      * Jeton structuré plus long que sa borne : refusé, jamais tronqué ni publié en clair. Pour
@@ -251,7 +254,7 @@ public final class SensitiveContentRedactor {
      * point de construction d'un {@link RedactedText} : les index dérivés s'en servent pour ne pas
      * redire un contenu déjà redigé par l'indexation.
      *
-     * <p>La v12 n'est pas idempotente sur quelques formes (valeur entre parenthèses, jeton à préfixe
+     * <p>La politique n'est pas idempotente sur quelques formes (valeur entre parenthèses, jeton à préfixe
      * collé devant une clé) : une seconde passe masque ce que la première laisse. Avant la session
      * unique, l'éditeur redigeait une fois et chaque index dérivé redigeait de nouveau ce texte, soit
      * {@code redact²} par index et trois appels par fichier. Le texte marqué masque au moins autant :

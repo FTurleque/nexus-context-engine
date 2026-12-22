@@ -82,7 +82,7 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
         try (Connection connection = database.openConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM schema_migrations")) {
             assertTrue(count.next());
-            assertEquals(24, count.getInt(1));
+            assertEquals(25, count.getInt(1));
         }
     }
 
@@ -117,6 +117,11 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
                     + "VALUES (?, 'src/A.java', 'java', 8, 'hash', '2026-01-01T00:00:00Z', 2, 'SOURCE')")) {
                 file.setString(1, id.toString());
                 file.executeUpdate();
+            }
+            // V025 invalide les dérivés : la marquer appliquée isole l'effet propre de V024.
+            try (var applied = connection.prepareStatement("INSERT INTO schema_migrations VALUES (25, "
+                    + "'db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql', '2026-01-01T00:00:00Z')")) {
+                applied.executeUpdate();
             }
             insertSymbol(connection, "Id", "demo.Id", "class Id", 1, 2);
             insertSymbol(connection, "Idle", "demo.Idle", "class Idle", 3, 4);

@@ -11,7 +11,12 @@ argument-hint: "<dépendance> <version>"
 1. Modifier la propriété `<x.version>` du pom parent.
 2. Rechercher la version dans la doc courante : `git grep -n "<ancienne>" -- README.md docs ':!docs/project/audits' ':!docs/project/history'`.
 3. Quarkus / SDK MCP : la version est documentée dans `docs/developer/README.md`, `docs/developer/architecture-implementation.md`, `docs/developer/rest-api.md` et vérifiée par `scripts/release/test-operational-doc-contracts.sh`.
-4. `bash .claude/scripts/contracts.sh`, puis validation complète (skill `nexus-validate`).
+4. Quarkus : lire la liste des versions publiées, pas seulement `<latest>`, et prendre la version d'urgence la plus haute (suffixe `.N`, comme `4.0.2.1`) de la ligne visée. `<latest>` et Dependabot peuvent l'ignorer :
+   ```bash
+   curl -sf https://repo.maven.apache.org/maven2/io/quarkus/platform/quarkus-bom/maven-metadata.xml | grep '<version>'
+   ```
+   Lire son annonce sur <https://quarkus.io/blog/>, puis revoir les exclusions de `requireUpperBoundDeps` et les planchers gérés au-dessus du BOM (Jackson, `reactor-core`).
+5. `bash .claude/scripts/contracts.sh`, puis validation complète (skill `nexus-validate`).
 
 ## Plugin Maven
 

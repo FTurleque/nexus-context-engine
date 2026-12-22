@@ -4,6 +4,21 @@ Le plan en trois temps ([plan-action.md](plan-action.md)) classe par urgence. Ce
 
 L'ordre a été vérifié par script (`check_sprints.py`). Chaque constat actionnable est dans un seul sprint, aucun constat Info n'est affecté, aucun prérequis n'est dans un sprint postérieur, et le graphe n'a pas de cycle. Un test négatif, qui déplace AUD-PRF-04 au sprint 4, fait bien échouer le contrôle.
 
+## État au 19 décembre 2026
+
+Vérifié dans le code sur origin/main @ `fd790670` ; détail dans [etat-2026-12-19.md](etat-2026-12-19.md).
+
+| Sprint | Constats | Fermés | Avec réserve | Partiels | Ouverts |
+|---|---:|---:|---:|---:|---:|
+| S1 — Remettre la CI et les mesures d'aplomb | 5 | 2 | 3 | 0 | 0 |
+| S2 — Couverture à jour et erreurs serveur tracées | 6 | 1 | 5 | 0 | 0 |
+| S3 — Redaction v12 : formes d'affectation du code | 5 | 0 | 5 | 0 | 0 |
+| S4 — Robustesse des chemins de requête et d'indexation | 4 | 1 | 3 | 0 | 0 |
+| S5 — Frontières du cœur et API d'index unique | 8 | 4 | 3 | 1 | 0 |
+| S6 — Contrats des adaptateurs et du contexte servi | 5 | 1 | 4 | 0 | 0 |
+| S7 — Hygiène du code, des scripts et de l'installateur | 5 | 1 | 3 | 1 | 0 |
+| S8 — Reliquats de la vérification du 19/12 | 4 | 0 | 0 | 0 | 4 |
+
 ## Vue d'ensemble
 
 | Sprint | Titre | Constats | Composition | Charge |
@@ -155,6 +170,23 @@ Ce sont les constats qui débloquent le plus de travail en aval :
 | 3 | AUD-QUA-09 | Scripts : duplication résiduelle (Measure-Quality, scripts de mesure quasi identiques) et 1 150 lignes de Python dans des heredocs Bash | Faible | M |
 | 4 | AUD-QUA-10 | build-windows-distribution.ps1 ignore l'échec du nettoyage de la distribution précédente avant de la reconstruire | Faible | S |
 | 5 | AUD-DEP-07 | L'épinglage URL et SHA-256 de Docker Desktop et d'Ollama dans l'installateur passe par une réécriture textuelle du template, avec empreintes recopiées dans 3 fichiers | Faible | M |
+
+## S8 — Reliquats de la vérification du 19/12
+
+**Pourquoi ici.** Constats relevés en vérifiant les sprints 1 à 7 : trois formes de redaction voisines des formes corrigées et la montée Quarkus 4 arrêtée avant le correctif d'urgence. Ils ne dépendent d'aucun autre constat ; les trois de redaction partagent un seul passage de politique (v13).
+
+**Critère de sortie.** Quarkus est en 4.0.2.1 ou plus et le gate OSV passe. La v13 masque redis://:x@hôte, la suite d'une concaténation après un opérande non littéral sur la même ligne, et SET PASSWORD FOR, put(CONSTANTE, …), putIfAbsent, mapOf(… to …) ; ou chacune de ces formes est listée dans les limites de secret-redaction.md et figée par SecretRedactionProbeTest.
+
+**Ordre interne.** aucune contrainte ; AUD-SEC-15, 16 et 17 partagent un seul passage de politique (v13) et se livrent ensemble.
+
+**Prérequis des sprints antérieurs.** aucun : la v12 (S3) est livrée.
+
+| Ordre | ID | Constat | Sévérité | Effort |
+|---:|---|---|---|---|
+| 1 | AUD-DEP-13 | La montée Quarkus 4 (PR #437) s'arrête à 4.0.2, version visée par deux CVE critiques corrigées dans 4.0.2.1 publiée deux jours avant la fusion | Faible | S |
+| 2 | AUD-SEC-16 | Le mot de passe d'une URL à utilisateur vide (redis://:mdp@hôte) n'est pas masqué | Faible | S |
+| 3 | AUD-SEC-15 | La suite d'une valeur sensible concaténée après un opérande non littéral, sur la ligne suivante ou derrière une virgule d'appel reste en clair | Faible | S |
+| 4 | AUD-SEC-17 | Formes SQL et d'appel voisines des formes corrigées laissées en clair sans être déclarées : SET PASSWORD FOR, put(CONSTANTE, …), putIfAbsent, mapOf(… to …), put sur deux lignes | Faible | S |
 
 ## Constats Info, hors sprint
 

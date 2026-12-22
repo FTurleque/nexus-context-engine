@@ -64,7 +64,8 @@ class SchemaMigratorAssignmentFormUpgradeTest {
             assertEquals("assignment-form", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "AssignmentForm", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            assertEquals(LEGACY_GENERATION + 1, repository.generation(id));
+            // V023 puis V025 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 2, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 

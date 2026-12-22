@@ -62,3 +62,16 @@ Les chantiers structurels qui demandent une décision écrite ou touchent plusie
 | AUD-QUA-09 | Extraire les heredocs Python dans des modules scripts/release/*.py (comme workflow_hygiene.py) avec une bibliothèque require/forbid commune ; déplacer Measure-Quality et Get-JavaMajorVersion dans NexusScript.psm1 ; ajouter Set-StrictMode -Version Latest aux scripts actifs. | M | S7 | — |
 
 Divergence à connaître : AUD-SEC-01, seul constat Élevé, est classé Immédiat mais placé au sprint 3, après la mise en marche du banc de débit de redaction (AUD-PRF-04, sprint 1, effort S). Si l'urgence l'exige, corriger le saut de curseur seul, sans attendre ce banc. C'est une modification d'une ligne, mais elle demande quand même le passage de politique complet (v12, invalidation des dérivés). Le reste de la v12 attend le banc.
+
+## Reliquats du 19 décembre (sprint 8)
+
+Relevés en vérifiant les sprints 1 à 7. AUD-DEP-13 relève de l'immédiat : c'est un correctif d'urgence de la plate-forme, d'effort S.
+
+| ID | Action | Effort | Sprint |
+|---|---|---|---|
+| AUD-DEP-13 | Monter quarkus.platform.version en 4.0.2.1 (Dependabot ou skill nexus-dependency-bump), relire les exclusions smallrye-common de requireUpperBoundDeps (pom.xml:341-362) et vérifier le gate OSV du SBOM agrégé ; ajouter à la checklist de montée de plate-forme la consultation des releases d'urgence (suffixe .N) de la ligne visée. | S | S8 |
+| AUD-SEC-16 | Admettre un utilisateur vide (`{0,1024}+`) dans URI_CREDENTIAL, URI_CREDENTIAL_LEGACY et OVERSIZED_URI, avec un cas `redis://:FAKE@host` dans la sonde et le test de borne ; bump de politique groupé. | S | S8 |
+| AUD-SEC-15 | Prolonger le masquage d'une valeur concaténée jusqu'à la fin de l'expression (`;`, fin d'instruction ou de ligne non terminée par `+`), y compris un `+` en fin de ligne suivi d'un littéral à la ligne suivante, et appliquer la même chaîne à une valeur ouverte en tête de chaîne ; pour une valeur `Nom(…)` dont un argument ultérieur est un littéral, masquer jusqu'à la `)` correspondante comme pour `(`. Cas dans SecretRedactionProbeTest, bump v13 groupé. | S | S8 |
+| AUD-SEC-17 | Soit ajouter ces formes (SET PASSWORD … = '…', clé constante dont le nom est sensible en premier argument, putIfAbsent, `"clé" to "…"`, Map.entry, continuation de ligne après la virgule), soit les citer explicitement dans « Écarts et limites » de secret-redaction.md avec un cas KNOWN_LIMIT dans SecretRedactionProbeTest. | S | S8 |
+
+Restent aussi partiels : AUD-PRF-03 (gain dans `portfolio.totalFullIndexMs` non démontré) et AUD-QUA-07 (11 noms pleinement qualifiés dans les adaptateurs). Voir [etat-2026-12-19.md](etat-2026-12-19.md).

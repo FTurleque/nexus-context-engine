@@ -131,9 +131,9 @@ Un backup/restauration doit conserver les protections adaptées au système cibl
 
 Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamais restaurer uniquement un index Lucene en ignorant SQLite.
 
-## Recovery sémantique / `content-v11`
+## Recovery sémantique / `content-v12`
 
-Le profil de contenu sémantique courant est `content-v11`, lié à la politique de redaction `secret-redaction-v12`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
+Le profil de contenu sémantique courant est `content-v12`, lié à la politique de redaction `secret-redaction-v13`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
@@ -458,6 +458,33 @@ qu'il ne connaît pas (`SchemaMigrator.migrate` ne contrôle pas une version de 
 supérieure) ; il ouvre donc la base. Les deux index restent, sans effet sur ses requêtes, et
 alourdissent ses écritures de symboles. Pour les retirer, restaurer la sauvegarde de
 `NEXUS_HOME` prise avant la mise à niveau.
+
+## Mise à niveau V025 — concaténations et formes d'appel
+
+`V025__invalidate_concatenation_and_call_form_indexes.sql` accompagne la politique
+`secret-redaction-v13` et le profil sémantique `content-v12`. La politique v12 laissait en
+clair des valeurs que la v13 masque : littéral concaténé derrière un opérande non littéral ou
+sur la ligne suivante, arguments d'un appel (`auth=HTTPBasicAuth('user', '…')`), mot de passe
+d'une URL sans utilisateur (`redis://:…@hôte`), `SET PASSWORD FOR … = '…'`, chaîne
+PostgreSQL `E'…'`, clé constante (`put(PASSWORD_KEY, "…")`), `putIfAbsent`, `Map.entry`,
+infixe Kotlin `to` et second argument placé sur la ligne suivante. Les termes lexicaux et les
+embeddings existants peuvent donc contenir ces valeurs en clair. Comme V023, la migration
+incrémente la génération de chaque projet, le passe à `NOT_INDEXED` et efface
+`last_indexed_at` ; le registre et les faits canoniques sont conservés. La prochaine
+indexation reconstruit les dérivés lexicaux, et le profil `content-v12` impose la
+reconstruction des vecteurs sémantiques. V001 à V024 et leurs empreintes restent inchangées.
+`SchemaMigratorConcatenationFormUpgradeTest` migre une base V024 dont l'index Lucene contient
+en clair un littéral concaténé et vérifie la génération, le statut, le registre, la
+reconstruction et la migration unique.
+
+Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation de chaque
+projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
+`NOT_INDEXED` n'est ni cherchable ni utilisable en contexte avant cette reconstruction.
+
+Retour arrière : V025 ne change pas le schéma ; un binaire antérieur ouvre la base et
+reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en clair. Pour
+revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
+avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration
 
