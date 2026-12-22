@@ -303,7 +303,7 @@ Cette section porte la conception et l'existant vérifié des quatre exigences d
 ### Conception (build-reproducibility)
 
 - **Build reproductible.** Le pom racine fixe `project.build.outputTimestamp` (`pom.xml:36`) ; sa valeur est mise à jour avec la version à chaque release. La vérification compare les SHA-256 du JAR CLI et du ZIP de distribution entre deux `./mvnw -B -ntp clean verify -DskipTests` successifs : le ZIP est assemblé en phase `verify`, un `clean package` ne le produit pas. Hors périmètre : l'image Docker et l'installeur Inno Setup, dont les outils tiers écrivent des horodatages.
-- **Outillage épinglé.** `pluginManagement` épingle `maven-clean-plugin`, `maven-resources-plugin`, `maven-jar-plugin`, `maven-install-plugin`, `maven-deploy-plugin` et `maven-site-plugin` par propriétés, suivies par Dependabot. L'exécution `enforce-nexus-toolchain` de `maven-enforcer-plugin` ajoute `requirePluginVersions` (`pom.xml:332`) et `requireUpperBoundDeps` (`pom.xml:338`) et fixe `requireMavenVersion` à `[3.10.0,)` (`pom.xml:327-330`), plancher de la ligne Maven 3.10 du wrapper.
+- **Outillage épinglé.** `pluginManagement` épingle `maven-clean-plugin`, `maven-resources-plugin`, `maven-jar-plugin`, `maven-install-plugin`, `maven-deploy-plugin` et `maven-site-plugin` par propriétés, suivies par Dependabot. L'exécution `enforce-nexus-toolchain` de `maven-enforcer-plugin` ajoute `requirePluginVersions` (`pom.xml:339`) et `requireUpperBoundDeps` (`pom.xml:345`) et fixe `requireMavenVersion` à `[3.10.0,)` (`pom.xml:334-337`), plancher de la ligne Maven 3.10 du wrapper.
 - **Bornes supérieures.** `requireUpperBoundDeps` est préféré à `dependencyConvergence`, trop bruyant avec les BOM Quarkus. Les exclusions (`org.jctools:jctools-core`, `org.jspecify:jspecify` et six artefacts `io.smallrye.common:smallrye-common-*`) sont listées et justifiées dans le pom, qui porte aussi les versions en présence et l'action de revue ; à revoir à chaque montée de `quarkus.platform.version`. `jna` est géré à `5.19.1` (`pom.xml:55`) pour que le BOM Quarkus ne le ramène pas sous la version qu'exige `jna-platform`.
 
 ### Comportement existant vérifié (build-reproducibility)
@@ -578,9 +578,9 @@ Cette section porte la conception et l'existant vérifié du contrôle des licen
 
 ### Conception (license-compliance)
 
-- **Liste blanche.** L'exécution `aggregate-third-party-notices` de `license-maven-plugin` reçoit `includedLicenses` (`pom.xml:390-400`) et `failOnBlacklist=true` (`pom.xml:389`). La liste regroupe les licences permissives et faiblement réciproques compatibles avec la licence propriétaire du produit, établies à partir des notices du build. Toute nouvelle licence exige une modification revue du pom.
-- **Libellés normalisés.** `licenseMerges` (`pom.xml:402-414`) regroupe les variantes d'une même licence sous un libellé unique, placé en premier de chaque entrée ; chaque entrée de la liste blanche est le libellé normalisé d'un `licenseMerge`.
-- **Licence manquante.** `failOnMissing=true` (`pom.xml:385`) refuse une dépendance sans licence déclarée.
+- **Liste blanche.** L'exécution `aggregate-third-party-notices` de `license-maven-plugin` reçoit `includedLicenses` (`pom.xml:397-407`) et `failOnBlacklist=true` (`pom.xml:396`). La liste regroupe les licences permissives et faiblement réciproques compatibles avec la licence propriétaire du produit, établies à partir des notices du build. Toute nouvelle licence exige une modification revue du pom.
+- **Libellés normalisés.** `licenseMerges` (`pom.xml:409-421`) regroupe les variantes d'une même licence sous un libellé unique, placé en premier de chaque entrée ; chaque entrée de la liste blanche est le libellé normalisé d'un `licenseMerge`.
+- **Licence manquante.** `failOnMissing=true` (`pom.xml:392`) refuse une dépendance sans licence déclarée.
 
 ### Comportement existant vérifié (license-compliance)
 
@@ -591,7 +591,7 @@ Cette section porte la conception et l'existant vérifié du contrôle des licen
 ### Écarts et limites (license-compliance)
 
 - Aucun test ne fait échouer le build sur une licence hors liste ou sur une dépendance sans licence : les contrats lisent la configuration du pom, pas le comportement du plugin.
-- Aucun contrat ne vérifie `failOnMissing` ; sa présence est lue dans `pom.xml:385`.
+- Aucun contrat ne vérifie `failOnMissing` ; sa présence est lue dans `pom.xml:392`.
 
 ## OpenSpec powershell-script-tooling
 
