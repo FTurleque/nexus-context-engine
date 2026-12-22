@@ -12,6 +12,10 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -41,17 +45,17 @@ public class NexusApiApplicationService {
                 .toList();
     }
 
-    public ProjectDescriptor registerProject(java.nio.file.Path rootPath, String name) throws IOException {
-        java.nio.file.Path allowedRoot;
+    public ProjectDescriptor registerProject(Path rootPath, String name) throws IOException {
+        Path allowedRoot;
         try {
             allowedRoot = NexusRestProjectRootPolicy.requireAllowed(rootPath);
-        } catch (java.nio.file.NoSuchFileException | java.nio.file.NotDirectoryException missingRoot) {
+        } catch (NoSuchFileException | NotDirectoryException missingRoot) {
             // Une racine inexistante est une faute de saisie du client (400), pas une erreur interne : rien
             // n'est journalisé et le message ne reprend pas le chemin fourni. Le try ne couvre que la
             // validation : une NoSuchFileException venue de l'enregistrement reste une erreur interne.
             throw new IllegalArgumentException("Racine de projet introuvable ou invalide", missingRoot);
         }
-        if (!java.nio.file.Files.isDirectory(allowedRoot)) {
+        if (!Files.isDirectory(allowedRoot)) {
             // toRealPath() réussit sur un fichier ; le registre du cœur lèverait alors une IOException (500).
             throw new IllegalArgumentException("Racine de projet introuvable ou invalide");
         }

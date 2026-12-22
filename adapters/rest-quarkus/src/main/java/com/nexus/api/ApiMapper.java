@@ -6,6 +6,8 @@ import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.IndexStatistics;
 import com.nexus.project.ProjectDescriptor;
 
+import java.util.List;
+
 /**
  * Passe les opérations de {@link NexusApplication} à la projection publique du cœur ; REST
  * sérialise ses structures sans les recomposer.
@@ -19,7 +21,7 @@ final class ApiMapper {
         return PublicOutputProjection.project(project);
     }
 
-    static java.util.List<PublicOutput.Project> projectList(java.util.List<ProjectDescriptor> projects) {
+    static List<PublicOutput.Project> projectList(List<ProjectDescriptor> projects) {
         return PublicOutputProjection.projectList(projects);
     }
 

@@ -6,6 +6,7 @@ import com.nexus.project.ProjectDescriptor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,7 +47,7 @@ final class McpProjectResolver {
         FederatedScopePolicy.validateExplicitUuidSelectors(selectors);
 
         List<ProjectDescriptor> projects = new ArrayList<>();
-        Set<UUID> seen = new java.util.LinkedHashSet<>();
+        Set<UUID> seen = new LinkedHashSet<>();
         for (String selector : selectors) {
             ProjectDescriptor project = application.resolveProject(selector);
             if (seen.add(project.id())) {
