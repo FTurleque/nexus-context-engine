@@ -54,7 +54,7 @@ Une ancienne PR verte n'est jamais recopiée ici comme preuve de l'état courant
 
 ```text
 overview.md   synthèse courante de l'architecture
-adr/          décisions d'architecture (registre unique au format Archgate, index adr/README.md, GEN-0057)
+adr/          décisions d'architecture (registre unique au format Archgate, index adr/README.md, GEN-0095)
 arc42/        vues architecture
 quality/      scénarios qualité
 risks/        registre de risques

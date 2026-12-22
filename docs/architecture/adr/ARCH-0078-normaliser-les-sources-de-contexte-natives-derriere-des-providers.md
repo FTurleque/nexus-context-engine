@@ -7,176 +7,134 @@ rules: true
 
 # Découvrir et normaliser les sources de contexte natives des projets derrière des providers
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [ARCH-0011](archive/ARCH-0011-normaliser-les-sources-de-contexte.md), [ARCH-0012](archive/ARCH-0012-reutiliser-les-standards-instructions-et-agent-skills.md), [BE-0032](archive/BE-0032-preserver-et-normaliser-le-contexte-natif-des-projets.md)
-
 ## Context
 
-NEXUS sélectionne des informations de formes et d'origines différentes : code, symboles, tests, documentation, instructions, skills, profils d'agents, prompts et contexte Git. Beaucoup de repositories portent déjà une configuration destinée aux assistants, hétérogène et parfois imbriquée :
+Beaucoup de dépôts portent déjà un contexte destiné aux assistants : `AGENTS.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `CLAUDE.md`, `GEMINI.md`, fichiers `SKILL.md`. Dans un monorepo, plusieurs de ces fichiers coexistent à différents niveaux, certains déclarent un scope `applyTo` et d'autres référencent des documents par `@chemin`.
 
-```text
-AGENTS.md / AGENT.md
-.github/copilot-instructions.md
-.github/instructions/**/*.instructions.md
-CLAUDE.md / .claude/CLAUDE.md
-GEMINI.md
-.github/skills/**/SKILL.md, .claude/skills/**/SKILL.md, .agents/skills/**/SKILL.md
-```
+Traiter chaque convention dans le cœur le remplirait de conditions propres à Copilot, Claude ou Gemini, contre [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md). Concaténer tous les fichiers trouvés injecterait des instructions hors scope.
 
-Dans un monorepository, plusieurs `AGENTS.md` ou `CLAUDE.md` coexistent à différents niveaux ; les `*.instructions.md` Copilot déclarent un scope `applyTo` ; certains fichiers référencent d'autres documents par `@chemin`.
+### Critères de décision
 
-Si le cœur traitait lui-même chaque convention fournisseur, il se remplirait de conditions propres à Copilot, Claude ou Gemini, perdrait son indépendance ([ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md)) et rendrait le classement difficile à généraliser. Inventer un format NEXUS obligerait les utilisateurs à dupliquer leur configuration ; concaténer tous les fichiers trouvés injecterait des instructions hors scope.
+1. Une instruction n'est injectée que là où elle s'applique. Ce critère prime.
+2. Un projet s'utilise sans créer ni migrer de fichier.
+3. Recherche, classement et budget restent communs à toutes les sources.
 
-La question : **comment découvrir et combiner le contexte natif déjà configuré dans un projet, sans format propriétaire, sans perdre la sémantique de scope et en gardant un pipeline commun de recherche, de classement et de budget ?**
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
 
-## Options envisagées
+### Alternatives
 
-Architecture des sources :
+Étudiées à l'époque ([ARCH-0011](../../project/history/adr/ARCH-0011-normaliser-les-sources-de-contexte.md), [ARCH-0012](../../project/history/adr/ARCH-0012-reutiliser-les-standards-instructions-et-agent-skills.md), [BE-0032](../../project/history/adr/BE-0032-preserver-et-normaliser-le-contexte-natif-des-projets.md)) :
 
-- **Chaque type codé dans `ContextBuilder`** : rapide pour quelques sources, mais complexité croissante, couplage aux formats, tests difficiles.
-- **Un pipeline par fournisseur** : adaptation maximale, mais recherche, classement et budget dupliqués, résultats différents selon le client.
-- **Providers et modèle commun** : extensible, responsabilités claires, pipeline commun ; modèle commun plus exigeant à concevoir, un mapping par format.
-- **Tout convertir en texte brut** : modèle trivial, mais perte du scope, de la provenance, du type et de la priorité.
-
-Formats :
-
-- **Formats propriétaires `.nexus-instructions` / `.nexus-skill`** : schéma maîtrisé, mais duplication pour les utilisateurs et standard supplémentaire à maintenir.
-- **Formats Copilot seuls** : périmètre réduit, mais couplage fournisseur.
-- **`AGENTS.md` et Agent Skills seuls** : standards portables, mais migration imposée aux projets qui utilisent d'autres conventions.
-- **Plusieurs conventions via des providers, `AGENTS.md` et Agent Skills privilégiés** : interopérable, sans migration ; davantage de parseurs et une résolution de conflits plus complexe.
-
-Combinaison du contexte natif : ignorer les configurations natives, tout concaténer, déléguer la résolution au client final, ou **normaliser en conservant scope et priorité**.
+- **Chaque type codé dans `ContextBuilder`** — complexité croissante et couplage aux formats.
+- **Un pipeline par fournisseur** — recherche, classement et budget dupliqués, résultats différents selon le client.
+- **Tout convertir en texte brut** — perd scope, provenance, type et priorité.
+- **Formats propriétaires NEXUS** — obligent à dupliquer la configuration existante.
+- **Formats Copilot seuls, ou `AGENTS.md` et Agent Skills seuls** — couplent à un fournisseur ou imposent une migration.
+- **Déléguer la résolution au client final** — écartée au profit d'une normalisation qui conserve scope et priorité.
 
 ## Decision
 
-**Options retenues : providers et modèle commun ; plusieurs conventions natives prises en charge, `AGENTS.md` privilégié pour les instructions portables et le standard Agent Skills (`SKILL.md`) adopté pour les skills ; applicabilité résolue à partir des fichiers candidats de la requête.**
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-### Providers et pipeline commun
+Des providers découvrent les fichiers natifs et les normalisent dans un modèle commun ; un pipeline unique les recherche, les classe et les budgète. NEXUS privilégie `AGENTS.md` pour les instructions portables et adopte le standard Agent Skills (`SKILL.md`). Les chemins cibles de la requête décident de l'applicabilité. Ce choix conserve le scope sans demander de migration.
 
-Les types de contexte conceptuels sont `CODE`, `SYMBOL`, `TEST`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `AGENT_PROFILE`, `PROMPT` et `GIT`. Chaque famille de sources natives est découverte par un provider. Les providers comprennent les conventions natives ; le cœur normalise, recherche, classe et budgète. Des stratégies ou poids propres à un type restent possibles, mais convergent vers un pipeline commun. Une nouvelle source s'ajoute sans modifier les contrats des autres providers, et un même `ContextBundle` combine plusieurs types de contexte.
+**Providers et modèle commun**
 
-Le modèle normalisé conserve au minimum : `id`, `provider`, `origin`, `path`, `type`, `scope`, `applyTo`, `priority`, `content`, `metadata`, `reasons`. Chaque candidat garde son origine et sa stratégie de découverte.
+- Chaque famille de sources a son provider, seul à comprendre la convention native. Ajouter une source ne modifie pas les contrats des autres.
+- Les types de contexte sont `CODE`, `SYMBOL`, `TEST`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `AGENT_PROFILE`, `PROMPT` et `GIT`. Un même `ContextBundle` en combine plusieurs ; un poids propre à un type reste possible.
+- Le modèle conserve au minimum `id`, `provider`, `origin`, `path`, `type`, `scope`, `applyTo`, `priority`, `content`, `metadata` et `reasons`. Chaque candidat garde son origine et sa stratégie de découverte.
+- `ContextBuilder` et le pipeline commun ne lisent aucun fichier natif et ne contiennent aucune condition propre à un fournisseur.
 
-`ContextBuilder` et le pipeline commun ne lisent pas `.github/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` ou `SKILL.md` et ne contiennent aucune condition propre à Copilot, Claude ou Gemini.
+**Conventions d'instructions**
 
-### Conventions d'instructions
+| Fichier | Scope |
+|---|---|
+| `.github/copilot-instructions.md` | dépôt |
+| `.github/instructions/**/*.instructions.md` | motifs `applyTo` ; sans `applyTo` valide, signalé comme non applicable |
+| `AGENTS.md` | arborescence de son répertoire, à plusieurs niveaux |
+| `AGENT.md` | alias de compatibilité d'`AGENTS.md` |
+| `CLAUDE.md` | arborescence de son répertoire |
+| `.claude/CLAUDE.md` à la racine | dépôt |
+| `GEMINI.md` | arborescence de son répertoire |
 
-NEXUS ne remplace pas les fichiers natifs et n'exige pas leur migration ; un projet qui n'a que des fichiers natifs s'utilise sans créer de fichier NEXUS.
+**Applicabilité et priorité**
 
-- `.github/copilot-instructions.md` : instruction de repository.
-- `.github/instructions/**/*.instructions.md` : le frontmatter `applyTo` est comparé aux chemins cibles. Un fichier sans `applyTo` valide n'est pas global implicitement : il est signalé comme non applicable.
-- `AGENTS.md` : présent à plusieurs niveaux ; son scope est l'arborescence sous son répertoire parent. Les instructions plus proches du fichier cible ont une priorité supérieure ; les parentes restent disponibles. `AGENT.md` est un alias de compatibilité, non le format portable privilégié.
-- `CLAUDE.md` dans l'arborescence : scope répertoire ; `.claude/CLAUDE.md` à la racine : instruction de repository.
-- `GEMINI.md` : scope répertoire, selon sa position.
+- Les chemins cibles viennent des meilleurs candidats de `SearchService`.
+- Une instruction de dépôt s'applique toujours, une instruction de répertoire si un chemin cible est dans son arborescence, une instruction `applyTo` si un chemin cible correspond à un motif.
+- L'ordre de spécificité est : `applyTo`, puis instruction imbriquée proche du fichier cible, puis instruction de dépôt, puis alias ou convention générique. Il sert au classement et à l'arbitrage sous budget ; les instructions parentes restent disponibles.
+- Deux instructions au contenu normalisé identique ne comptent qu'une fois : NEXUS garde la source de plus forte priorité et l'explique.
 
-### Résolution du scope et priorité
+**Références `@chemin`**
 
-Le contexte de résolution part des meilleurs candidats de `SearchService` : requête → `SearchService` → fichiers et symboles candidats → chemins cibles → providers → instructions applicables uniquement.
+Pour les formats qui les acceptent, NEXUS charge seulement les références résolues dans le dépôt, sur cinq niveaux au plus, cycles détectés. Il refuse les chemins absolus et le répertoire personnel, et n'interprète pas une référence placée dans un bloc de code Markdown. Une référence hors du dépôt est ignorée et expliquée, même si l'outil natif l'accepterait.
 
-- Une instruction repository-wide s'applique toujours.
-- Une instruction de scope répertoire s'applique si au moins un chemin cible appartient à son sous-arbre.
-- Une instruction `applyTo` s'applique si au moins un chemin cible correspond à l'un de ses motifs.
+**Skills**
 
-La priorité n'est pas un remplacement destructif : elle sert au classement et à l'arbitrage sous budget. Ordre de spécificité : `applyTo` > instruction imbriquée proche du fichier cible > instruction repository-wide > alias ou convention générique. La plus spécifique est favorisée quand le budget ne permet pas de tout inclure.
+Les skills suivent la divulgation progressive de [BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md). NEXUS sélectionne ou recommande un skill et ne l'exécute pas.
 
-### Références `@chemin`
-
-Pour les formats qui les acceptent, NEXUS peut charger les fichiers référencés, sous ces contraintes : seules les références résolues dans le repository sont chargées ; chemins absolus et références vers le home utilisateur refusés ; récursion limitée à cinq niveaux ; cycles détectés ; références situées dans un bloc de code Markdown non interprétées. Une référence hors repository est ignorée et expliquée. Cette politique privilégie reproductibilité et sécurité même quand l'outil natif autorise davantage.
-
-### Déduplication
-
-Deux instructions au contenu normalisé identique ne consomment pas deux fois le budget : NEXUS garde la source de plus forte priorité et explique la déduplication.
-
-### Skills
-
-NEXUS adopte le standard Agent Skills et n'introduit aucun format de skill propriétaire obligatoire. Les skills suivent la divulgation progressive (métadonnées à la découverte, `SKILL.md` à la sélection, scripts, références et assets chargés par l'agent à l'exécution) ; NEXUS sélectionne ou recommande un skill et ne l'exécute pas. Le détail est fixé par [BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md).
-
-### Hors décision
-
-La séparation entre instructions contextuelles et configuration opérationnelle des agents (hooks, permissions, serveurs MCP, settings) relève de [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md). Le contexte Git relève de [BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md).
+Périmètre : `com.nexus.context` et ses providers. Hors périmètre : configuration opérationnelle des agents ([SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md)), contexte Git ([BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md)).
 
 ## Do's and Don'ts
 
 ### Do
 
-- Faire découvrir chaque famille de sources de contexte natives par un provider (`ContextSourceProvider` pour les instructions) et la normaliser dans le modèle commun (`id`, `provider`, `origin`, `path`, `type`, `scope`, `applyTo`, `priority`, `content`, `metadata`, `reasons`).
-- Laisser aux providers la compréhension des conventions natives, et au cœur la normalisation, la recherche, le classement et le budget.
+- Découvrir chaque famille de sources natives par un provider (`ContextSourceProvider` pour les instructions) et la normaliser dans le modèle commun.
 - Conserver pour chaque candidat son origine et sa stratégie de découverte.
-- Découvrir `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `.claude/CLAUDE.md` et `GEMINI.md`, en privilégiant `AGENTS.md` comme format portable.
-- Résoudre l'applicabilité à partir des chemins cibles tirés des meilleurs candidats de `SearchService`.
-- Appliquer toujours une instruction repository-wide ; une instruction de scope répertoire seulement si un chemin cible appartient à son sous-arbre ; une instruction `applyTo` seulement si un chemin cible correspond à l'un de ses motifs.
-- Classer par spécificité (`applyTo` > instruction imbriquée proche du fichier cible > instruction repository-wide > alias ou convention générique) et favoriser la plus spécifique sous budget.
-- Traiter `AGENT.md` comme un alias de compatibilité, `.claude/CLAUDE.md` racine comme instruction de repository, `CLAUDE.md` et `GEMINI.md` comme instructions de scope répertoire.
-- Ne compter qu'une fois deux instructions au contenu normalisé identique : garder la source de plus forte priorité et expliquer la déduplication.
-- Adopter le standard Agent Skills (`SKILL.md`) en divulgation progressive.
+- Privilégier `AGENTS.md` comme format portable et traiter `AGENT.md` comme un alias.
+- Résoudre l'applicabilité à partir des chemins cibles tirés de `SearchService`.
+- Favoriser l'instruction la plus spécifique quand le budget ne permet pas de tout inclure.
+- Dédupliquer les instructions au contenu normalisé identique et l'expliquer.
+- Adopter le standard Agent Skills en divulgation progressive.
 
 ### Don't
 
-- Ne pas faire lire `.github/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` ou `SKILL.md` directement par `ContextBuilder`, ni y placer de condition propre à Copilot, Claude ou Gemini.
-- Ne pas modifier les contrats des autres providers pour ajouter une nouvelle source.
-- Ne pas remplacer les fichiers natifs ni exiger leur migration ; ne pas introduire de format d'instruction ou de skill propriétaire obligatoire.
-- Ne pas traiter comme globale une instruction Copilot sans `applyTo` valide : la signaler comme non applicable.
-- Ne pas utiliser la priorité comme un remplacement destructif des instructions parentes.
-- Ne pas charger une référence `@chemin` résolue hors du repository, absolue ou vers le home utilisateur.
-- Ne pas suivre les références `@` au-delà de cinq niveaux ni à travers un cycle, ni interpréter celles d'un bloc de code Markdown.
-- Ne pas implémenter l'exécution d'un skill dans le cœur du `ContextBuilder`.
+- Ne pas lire `.github/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` ou `SKILL.md` depuis `ContextBuilder`, ni y placer de condition propre à Copilot, Claude ou Gemini.
+- Ne pas modifier les contrats des autres providers pour ajouter une source.
+- Ne pas remplacer les fichiers natifs, exiger leur migration ni imposer un format propriétaire.
+- Ne pas traiter comme globale une instruction Copilot sans `applyTo` valide.
+- Ne pas supprimer les instructions parentes au profit d'une plus spécifique.
+- Ne pas charger une référence `@chemin` absolue, vers le répertoire personnel ou hors du dépôt, ni au-delà de cinq niveaux ou à travers un cycle, ni celles d'un bloc de code Markdown.
+- Ne pas exécuter de skill dans le cœur.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Les projets conservent leurs fichiers natifs, scopes locaux de monorepository compris ; aucune migration.
-- Une nouvelle source s'ajoute sans réécrire le moteur ; `ContextBuilder` reste indépendant de Copilot ou Claude.
-- Provenance et scope sont explicites ; les exclusions inter-sources s'expliquent uniformément.
-- Les instructions Copilot ciblées ne polluent pas les requêtes non concernées ; les adaptateurs exposent les mêmes instructions normalisées.
+- Les projets gardent leurs fichiers natifs et leurs scopes locaux.
+- Une source s'ajoute sans réécrire le moteur.
+- Provenance, scope et exclusions s'expliquent de façon uniforme.
 
-### Négatives
+### Negative
 
-- Les conventions natives n'ont pas toutes la même sémantique : le modèle normalisé est une approximation contrôlée de certains comportements clients.
-- Le modèle commun doit être assez riche sans devenir inutilement abstrait ; certaines sources demandent des métadonnées propres.
-- Les conflits sémantiques entre instructions ne se résolvent pas automatiquement ; le classement entre types hétérogènes demande des règles de normalisation.
-- Chaque nouveau format demande un provider ; certaines conventions propriétaires évoluent.
+- Le modèle commun approche le comportement de certains clients sans le reproduire exactement.
+- NEXUS ne résout pas les contradictions de sens entre instructions.
+- Chaque format demande un provider, et certaines conventions propriétaires évoluent.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Fuite de concepts fournisseur dans le cœur | Élevé | Conventions natives limitées aux providers ; règles Archgate de ce registre |
-| Injection d'une instruction hors scope | Élevé | Résolution explicite sur les chemins candidats |
-| Instruction spécifique perdue sous budget | Élevé | Priorité croissante avec la spécificité |
-| Lecture de fichiers hors repository | Élevé | Refus des références externes |
-| Modèle commun trop générique | Élevé | Noyau commun et métadonnées typées ou extensions contrôlées |
-| Comparaison incorrecte de scores entre sources | Élevé | Scores normalisés, sous-budgets et poids par type |
-| Duplication entre Copilot, Claude et AGENTS | Moyen | Déduplication par contenu normalisé |
-| Boucle de références `@` | Moyen | Profondeur maximale et détection de cycles |
+- Une instruction hors scope est injectée : l'applicabilité se calcule sur les chemins candidats.
+- Une instruction spécifique est perdue sous budget : la priorité croît avec la spécificité.
+- Une référence lit un fichier hors du dépôt : elle est refusée et testée, liens symboliques compris.
+- Les scores de sources différentes se comparent mal : normalisation, sous-budgets et poids par type.
+
+### Réversibilité
+
+Un provider se retire sans toucher aux autres ni aux fichiers des projets. Réexaminer la décision si plusieurs providers contournent le contrat commun, si des sources exigent des notions absentes du modèle, si le classement ne s'explique plus, si un standard universel d'instructions s'impose, si Agent Skills évolue de façon incompatible ou si les providers coûtent trop à maintenir.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.rules.ts` / `context-builder-reads-no-native-format` : les sources du package `com.nexus.context` lui-même (hors providers `com.nexus.context.source.*`) ne nomment ni `.github`, ni `AGENTS.md`, `AGENT.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, `*.instructions.md` ou `copilot-instructions` ; commentaires effacés, littéraux conservés.
-- Même règle / `context-builder-has-no-vendor-condition` : les sources du paquetage `com.nexus.context` hors sous-paquetages ne mentionnent ni Copilot, ni Claude, ni Gemini, ni `AGENTS.md` / `AGENT.md` ; commentaires effacés, littéraux conservés.
-- Tests (`core`, lancés par `./mvnw -B clean install`, job « Linux reactor Maven build » de `.github/workflows/ci.yml`) : `NativeContextSourcesIntegrationTest#combinesApplicableNativeInstructionsCodeAndDocumentationWithoutInjectingOperationalConfig` (un même bundle combine instructions natives, code et documentation), `InstructionReferenceResolverTest` (références gardées dans le repository, cycles arrêtés, refus des liens symboliques sortants), `InstructionDiscoverySupportTest`.
-- Revue : toute nouvelle convention native passe par un provider de `com.nexus.context.source.instruction` et respecte les contraintes des références `@`.
+### Automated Enforcement
 
-## Conditions de réexamen
+- Règle Archgate `ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.rules.ts` : `context-builder-reads-no-native-format` et `context-builder-has-no-vendor-condition` interdisent au package `com.nexus.context`, hors providers, de nommer un fichier natif ou un fournisseur.
+- Tests de `core`, lancés par `./mvnw -B clean install` : `NativeContextSourcesIntegrationTest` (instructions, code et documentation dans un bundle), `InstructionReferenceResolverTest` (références, cycles, liens symboliques sortants), `InstructionDiscoverySupportTest`.
 
-La décision est réévaluée si plusieurs providers doivent contourner systématiquement le contrat commun ; si de nouvelles sources imposent des notions absentes (durée de validité, sécurité) ; si le classement multi-source ne s'explique plus avec les métadonnées existantes ; si un standard d'instructions universel s'impose ; si le standard Agent Skills évolue de manière incompatible ; si les providers fournisseurs deviennent trop coûteux à maintenir.
+### Manual Enforcement
 
-## Mise en œuvre
-
-- Port et modèle : `core/src/main/java/com/nexus/context/source/ContextSourceProvider.java`, `ContextSourceDescriptor.java` (priorité 0 à 100), `ContextSourceScope.java` (`REPOSITORY`, `DIRECTORY_TREE`, `PATH_GLOB`) ; types concrets : `core/src/main/java/com/nexus/search/candidate/CandidateType.java` (`FILE`, `SYMBOL`, `TEST`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`).
-- Providers d'instructions : `core/src/main/java/com/nexus/context/source/instruction/` (`AgentsMdInstructionProvider`, `CopilotInstructionProvider`, `ClaudeInstructionProvider`, `GeminiInstructionProvider`) ; références `@` : `InstructionReferenceResolver` (`MAX_DEPTH = 5`).
-- Découverte et déduplication par empreinte du contenu normalisé : `ContextSourceDiscoveryService` ; pipeline : `core/src/main/java/com/nexus/context/NativeContextPipeline.java`.
-- Ports des autres familles : `SkillSourceProvider` ([BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md)), `GitContextSourceProvider` ([BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md)) ; code, symboles et documentation viennent de l'index et de la recherche.
-- Documentation : [native-context-sources.md](../../developer/native-context-sources.md), [native-context-discovery-limits.md](../../developer/native-context-discovery-limits.md).
+- La revue vérifie qu'une nouvelle convention passe par un provider de `com.nexus.context.source.instruction` et respecte les contraintes des références `@`.
 
 ## References
 
-- [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md) — moteur de contexte indépendant.
-- [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) — `ContextBundle` sous budget de tokens.
-- [BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md) — Agent Skills par divulgation progressive.
-- [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md) — instructions contextuelles et configuration opérationnelle.
-- AGENTS.md : https://agents.md/
-- GitHub Copilot custom instructions : https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions
-- Claude Code memory : https://docs.anthropic.com/en/docs/claude-code/memory
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md), [section 8, concepts transverses](../arc42/08-concepts-transverses.md).
+- Étude ou PR : [sources natives](../../developer/native-context-sources.md), [limites de découverte](../../developer/native-context-discovery-limits.md) ; décision liée [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) ; [AGENTS.md](https://agents.md/), [instructions Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions), [mémoire Claude Code](https://docs.anthropic.com/en/docs/claude-code/memory).
+- Remplace : [ARCH-0011](../../project/history/adr/ARCH-0011-normaliser-les-sources-de-contexte.md), [ARCH-0012](../../project/history/adr/ARCH-0012-reutiliser-les-standards-instructions-et-agent-skills.md), [BE-0032](../../project/history/adr/BE-0032-preserver-et-normaliser-le-contexte-natif-des-projets.md) · Remplacé par : —

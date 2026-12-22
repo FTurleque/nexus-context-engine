@@ -8,146 +8,133 @@ files: ["**/src/*/java/**/*.java", "core/src/main/java/**", "adapters/*/src/main
 
 # Exposer le cœur par des adaptateurs minces isolés : REST Quarkus, MCP STDIO sur le SDK Java officiel, clients assistants
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [ARCH-0039](archive/ARCH-0039-isoler-l-adaptateur-rest-quarkus-du-coeur-nexus.md), [ARCH-0040](archive/ARCH-0040-exposer-nexus-via-un-adaptateur-mcp-stdio-mince.md), [ARCH-0041](archive/ARCH-0041-reutiliser-le-serveur-mcp-pour-les-clients-assistants.md), [BE-0016](archive/BE-0016-utiliser-le-sdk-java-officiel-pour-mcp.md)
-- **Remplacé par** : —
-
 ## Context
 
-Le cœur NEXUS est une bibliothèque Java sans framework applicatif ([ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), utilisable par la CLI, en bibliothèque et hors ligne. Il doit aussi être exposé à d'autres applications par HTTP, avec santé et métriques, et à des assistants compatibles Model Context Protocol (MCP), dont plusieurs clients (Claude, Copilot, IDE) veulent une configuration prête à l'emploi.
+Le cœur NEXUS est une bibliothèque Java sans framework ([ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), utilisable par la CLI et hors ligne. D'autres applications l'appellent par HTTP, avec santé et métriques, et des assistants par le Model Context Protocol (MCP). Plusieurs clients (Claude, Copilot, IDE) attendent une configuration prête à l'emploi.
 
-Trois risques se cumulent : faire entrer un framework HTTP ou un SDK de protocole dans le classpath et les contrats du cœur ; créer un point de composition du moteur par surface, dont les résultats divergent ; réimplémenter un protocole (framing, transport, négociation, outils) qui possède déjà un SDK Java officiel.
+Trois risques se cumulent : un framework HTTP ou un SDK de protocole entre dans le cœur ; chaque surface compose le moteur à sa façon et les résultats divergent ; NEXUS réimplémente un protocole qui a déjà un SDK Java officiel.
 
-La question est : **comment exposer le cœur en REST, en MCP et aux clients assistants sans qu'aucune de ces surfaces ne contamine le cœur, ne porte de logique métier ni ne diverge des autres ?**
+### Critères de décision
 
-## Options envisagées
+1. Le cœur ne dépend d'aucune surface. Ce critère prime.
+2. Toutes les surfaces donnent le même résultat.
+3. NEXUS maintient le moins possible de code de protocole.
 
-- **Placement de l'adaptateur REST** : Quarkus dans le module racine (Quarkus devient une dépendance du cœur, couplage aux annotations CDI/REST) ; conversion immédiate de tout le dépôt en agrégateur multi-module (déplacement massif sans bénéfice direct) ; **sous-projet Maven `adapters/rest-quarkus` dépendant du JAR cœur** (cœur inchangé, Quarkus évolue seul, validation en deux temps).
-- **Protocole MCP** : réimplémentation dans NEXUS (maintenance du protocole, incompatibilités) ; SDK communautaire non officiel (retard sur le protocole) ; **SDK Java MCP officiel et adaptateur mince** (moins de code maison, dépendance à suivre) ; REST seul et proxy MCP externe (composant de plus, saut réseau inutile en local, mapping des outils hors du projet).
-- **Composition derrière REST et MCP** : proxy MCP vers l'API REST (serveur HTTP requis en local) ; recomposition des services dans chaque adaptateur (câblage dupliqué, divergence) ; **façade applicative commune indépendante des protocoles** (une abstraction de plus, un point de composition unique) ; MCP dans le cœur (fuite d'un protocole client dans le moteur).
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
+
+### Alternatives
+
+Étudiées à l'époque ([ARCH-0039](../../project/history/adr/ARCH-0039-isoler-l-adaptateur-rest-quarkus-du-coeur-nexus.md), [ARCH-0040](../../project/history/adr/ARCH-0040-exposer-nexus-via-un-adaptateur-mcp-stdio-mince.md), [ARCH-0041](../../project/history/adr/ARCH-0041-reutiliser-le-serveur-mcp-pour-les-clients-assistants.md), [BE-0016](../../project/history/adr/BE-0016-utiliser-le-sdk-java-officiel-pour-mcp.md)) :
+
+- **Quarkus dans le module racine** — en fait une dépendance du cœur.
+- **Conversion immédiate du dépôt en multi-module** — déplacement massif sans bénéfice direct.
+- **Réimplémentation de MCP ou SDK communautaire** — maintenance du protocole ou retard sur lui.
+- **MCP par proxy vers REST** — exige un serveur HTTP et un saut réseau pour un usage local.
+- **Composition des services dans chaque adaptateur** — câblage dupliqué et divergence.
+- **MCP dans le cœur** — fait entrer un protocole client dans le moteur.
 
 ## Decision
 
-**Options retenues : sous-projet REST isolé, SDK Java MCP officiel dans un adaptateur mince, façade applicative commune `NexusApplication`, intégrations clientes qui réutilisent le serveur MCP.**
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-### Principe commun
+Le cœur s'expose par des adaptateurs minces : un adaptateur REST Quarkus isolé, un adaptateur MCP sur le SDK Java officiel et des intégrations clientes qui réutilisent le serveur MCP. Tous délèguent à la façade `NexusApplication`. Seule cette organisation garde le cœur sans dépendance et fonde la parité sur un service unique.
 
-- La composition du moteur est centralisée dans `NexusApplication`, façade indépendante des frameworks et des protocoles, à laquelle délèguent la CLI, REST et MCP. La parité entre surfaces repose sur ce même service applicatif, non sur des implémentations parallèles.
-- Chaque adaptateur dépend du JAR cœur, jamais l'inverse ; le cœur ne contient aucune dépendance Quarkus ni MCP.
-- Un adaptateur valide et traduit la requête, résout le projet, appelle `NexusApplication` puis traduit le résultat. Il ne contient aucune logique métier d'indexation, de recherche, de ranking, de budget ni de construction de contexte : il ne calcule aucun score et ne reconstruit aucun `ContextBundle`.
-- La forme des réponses publiques est fixée par la projection du cœur ([ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)) ; aucun adaptateur ne la recompose.
-- NEXUS reste utilisable sans serveur REST ni serveur MCP : la CLI et l'usage bibliothèque ne dépendent d'aucun adaptateur.
+**Principe commun**
 
-### Adaptateur REST Quarkus
+- `NexusApplication` compose le moteur ; la CLI, REST et MCP lui délèguent.
+- Chaque adaptateur dépend du JAR cœur, jamais l'inverse. Le cœur n'a aucune dépendance Quarkus ni MCP.
+- Un adaptateur valide et traduit la requête, résout le projet, appelle `NexusApplication` et traduit le résultat. Il n'indexe pas, ne classe pas, ne calcule aucun score et ne reconstruit aucun `ContextBundle`.
+- La projection du cœur fixe la forme des réponses publiques ([ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)) ; aucun adaptateur ne la recompose.
+- La CLI et l'usage en bibliothèque fonctionnent sans serveur REST ni MCP.
 
-- L'adaptateur REST vit dans `adapters/rest-quarkus/`, avec son propre `pom.xml`, et dépend du JAR cœur NEXUS. Quarkus n'est déclaré que dans `adapters/rest-quarkus/pom.xml` ; le `pom.xml` racine ne reçoit aucune dépendance Quarkus.
-- L'adaptateur porte la composition du runtime HTTP, les DTO HTTP de requête et d'erreur, le mapping vers la façade, les ressources, la gestion des erreurs HTTP, la santé (SmallRye Health) et les métriques (Micrometer/Prometheus).
-- Le contrat HTTP est versionné sous `/api/v1` : projets (création, lecture, liste), indexation (normale, reconstruction, analyse Java profonde optionnelle), statistiques d'index, recherche, construction de contexte, variantes d'explication explicites.
-- Aucun modèle métier du cœur n'est un contrat HTTP public : les réponses sont les records publics de la projection ([ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)).
+**REST** (`adapters/rest-quarkus`)
 
-### Adaptateur MCP
+- Quarkus n'est déclaré que dans `adapters/rest-quarkus/pom.xml` ; le `pom.xml` racine ne reçoit aucune dépendance Quarkus.
+- L'adaptateur porte le runtime HTTP, les DTO de requête et d'erreur, les ressources, les erreurs HTTP, la santé (SmallRye Health) et les métriques (Micrometer/Prometheus).
+- Le contrat est versionné sous `/api/v1` : projets, indexation, statistiques, recherche, contexte et variantes d'explication. Aucun modèle métier du cœur n'est un contrat HTTP public.
 
-- L'adaptateur MCP vit dans `adapters/mcp-java` et s'appuie sur le SDK Java MCP officiel ; aucune implémentation maison du framing ou du transport MCP n'est ajoutée.
-- Le SDK MCP est une dépendance d'adaptateur. Il n'apparaît ni dans `ContextRequest`, `ContextBundle`, `SearchStrategy`, ni dans les modèles métier.
-- Le premier transport est STDIO, adapté aux clients MCP locaux. `stdout` est réservé au flux JSON-RPC du SDK ; les diagnostics applicatifs ne sont jamais écrits sur `stdout`.
-- La surface d'outils reste réduite aux capacités stables (`list_projects`, `search_code`, `find_symbol`, `find_usages`, `build_context`, `explain_context`). Un outil s'ajoute sur un besoin réel, sans variante redondante de `build_context`. La liste des outils candidats (`get_relevant_files`, `get_related_tests`, `get_architecture_context`, `get_module_context`, `get_project_instructions`, `get_recent_changes`…) est une orientation, pas une API figée.
-- Les réponses des outils sont sérialisées en JSON dans un contenu texte MCP, contrat simple et inspectable.
+**MCP** (`adapters/mcp-java`)
 
-### Intégrations clientes
+- Le SDK Java MCP officiel fournit le framing et le transport. Aucun type du SDK n'apparaît dans `ContextRequest`, `ContextBundle`, `SearchStrategy` ni les modèles métier.
+- Le premier transport est STDIO. `stdout` est réservé au flux JSON-RPC : aucun diagnostic applicatif n'y est écrit.
+- Les outils se limitent aux capacités stables : `list_projects`, `search_code`, `find_symbol`, `find_usages`, `build_context`, `explain_context`. Un outil s'ajoute sur un besoin réel, sans variante redondante de `build_context`.
+- Les réponses sont du JSON dans un contenu texte MCP.
 
-- Les intégrations clientes réutilisent le serveur MCP STDIO NEXUS : une seule surface d'outils est maintenue.
-- Le module `adapters/assistant-clients` reste autonome et génère uniquement des commandes ou fragments de configuration. Il ne modifie pas les préférences de l'utilisateur et ne crée aucun nouveau chemin métier vers le cœur. Le cœur et le serveur MCP restent indépendants de ce module.
+**Clients assistants** (`adapters/assistant-clients`)
 
-### Hors décision
+- Le module génère des commandes ou des fragments de configuration vers le serveur MCP. Il ne modifie pas les préférences de l'utilisateur et n'ouvre aucun autre chemin vers le cœur, qui reste indépendant de lui, comme le serveur MCP.
 
-Aucun transport MCP distant (Streamable HTTP) n'est décidé. La structure du build Maven (réacteur parent) et la règle d'extraction d'un module relèvent d'[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md).
+Périmètre : `adapters/*` et `NexusApplication`. Hors périmètre : transport MCP distant (Streamable HTTP) ; structure du build Maven et extraction de modules ([ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)).
 
 ## Do's and Don'ts
 
 ### Do
 
-- Faire déléguer la CLI, REST et MCP à `NexusApplication`, point de composition unique du moteur.
+- Faire déléguer la CLI, REST et MCP à `NexusApplication`.
 - Déclarer Quarkus dans le seul `adapters/rest-quarkus/pom.xml` et le SDK MCP dans le seul `adapters/mcp-java/pom.xml`.
-- Limiter un handler MCP ou une ressource REST à valider les arguments, résoudre le projet, appeler `NexusApplication` et traduire le résultat.
-- Versionner le contrat HTTP sous `/api/v1` et définir les DTO HTTP dans l'adaptateur.
-- Limiter `adapters/assistant-clients` à générer des commandes ou fragments de configuration, sans modifier les préférences de l'utilisateur.
+- Limiter une ressource REST ou un handler MCP à valider, résoudre le projet, appeler la façade et traduire.
+- Versionner le contrat HTTP sous `/api/v1` et définir ses DTO dans l'adaptateur.
+- Limiter `adapters/assistant-clients` à générer des commandes ou des fragments de configuration.
 
 ### Don't
 
 - Ne pas ajouter de dépendance Quarkus ou MCP au `pom.xml` racine ni à `core/pom.xml`.
 - Ne pas calculer de score ni reconstruire de `ContextBundle` dans un adaptateur.
-- Ne pas faire apparaître un type du SDK MCP dans le cœur ni dans les autres adaptateurs.
+- Ne pas faire apparaître un type du SDK MCP hors de l'adaptateur MCP.
 - Ne pas écrire sur `stdout` dans l'adaptateur MCP hors du transport STDIO.
 - Ne pas ajouter de variante redondante de `build_context` ni traiter la liste des outils candidats comme une API figée.
-- Ne pas faire dépendre `adapters/assistant-clients` du cœur ou du serveur MCP, ni créer par lui un chemin métier vers le cœur.
+- Ne pas faire dépendre `adapters/assistant-clients` du cœur ou du serveur MCP, ni modifier par lui les préférences de l'utilisateur.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Quarkus et MCP restent optionnels ; le cœur demeure réutilisable comme bibliothèque et la CLI reste autonome.
-- Aucune réimplémentation du protocole MCP ; la compatibilité suit le SDK.
-- Parité structurelle CLI/REST/MCP par une façade unique ; le contrat HTTP évolue avec sa propre version.
-- Le serveur MCP se teste avec un vrai client STDIO ; la génération des profils clients est déterministe et testable.
-- D'autres transports peuvent s'ajouter sans modifier le moteur.
+- Quarkus et MCP restent optionnels ; le cœur demeure une bibliothèque et la CLI reste autonome.
+- La parité entre CLI, REST et MCP tient à une façade unique.
+- La compatibilité MCP suit le SDK officiel ; un autre transport s'ajoute sans toucher au moteur.
 
-### Négatives
+### Negative
 
-- Une façade applicative à maintenir ; les concepts MCP et HTTP sont traduits à la frontière.
-- L'adaptateur MCP dépend du cycle de vie du SDK : une version majeure peut imposer une migration.
-- STDIO ne couvre pas les scénarios de serveur distant ; certaines fonctionnalités du protocole restent inutilisées.
-- La validation complète construit le cœur puis chaque adaptateur.
+- La façade et les traductions aux frontières sont à maintenir.
+- Une version majeure du SDK peut imposer une migration.
+- STDIO ne couvre pas un serveur distant.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Fuite de types Quarkus ou MCP dans le cœur | Élevé | Règles Archgate compagnon ; règle `core-sans-framework` de `CoreArchitectureTest` |
-| Logique métier dans les handlers ou ressources | Élevé | Règles Archgate compagnon de délégation à `NexusApplication` |
-| Corruption du transport STDIO par des logs | Élevé | Aucun log applicatif sur `stdout` ; règle `mcp-stdout-reserved-for-transport` |
-| Divergence REST/MCP | Élevé | Façade `NexusApplication` commune et tests de parité ([ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)) |
-| Rupture de compatibilité du SDK | Moyen | Version gérée par le `mcp-bom` du pom parent ; `scripts/release/test-mcp-protocol.ps1` sur l'artefact empaqueté |
-| Multiplication d'outils redondants | Moyen | Surface réduite, extension guidée par les usages |
+- De la logique métier entre dans un handler ou une ressource : les règles de délégation échouent.
+- Un journal corrompt le transport STDIO : la règle `mcp-stdout-reserved-for-transport` limite l'usage de `System.out`.
+- REST et MCP divergent : tests de parité ([ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)).
+- Le SDK rompt sa compatibilité : version gérée par `mcp-bom`, artefact empaqueté testé par `scripts/release/test-mcp-protocol.ps1`.
+
+### Réversibilité
+
+Un adaptateur se remplace sans modifier le cœur. Réexaminer la décision si STDIO ne suffit pas ou si une exposition distante devient nécessaire, si le SDK officiel est abandonné ou incompatible, si un proxy standard devient plus simple et plus fiable, si la façade devient trop large ou si la composition du moteur se dédouble.
 
 ## Compliance and Enforcement
 
-- Règle Archgate compagnon `ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.rules.ts` :
-  - `quarkus-dependencies-only-in-rest-adapter` : aucun `groupId` Quarkus dans `core/pom.xml`, `adapters/mcp-java/pom.xml`, `adapters/assistant-clients/pom.xml` (pom racine non couvert, voir « Écarts constatés ») ;
-  - `rest-adapter-delegates-business-logic`, `mcp-handlers-delegate-to-nexus-application` : aucun service ni package technique du moteur nommé, aucun `ContextBundle` ni `RankedCandidate` construit dans les sources REST et MCP ;
-  - `mcp-sdk-only-in-mcp-adapter`, `mcp-sdk-confined-to-mcp-adapter` : `io.modelcontextprotocol` absent des sources et des pom hors de `adapters/mcp-java` ;
-  - `mcp-adapter-uses-official-sdk` : dépendance `io.modelcontextprotocol.sdk` et import de `io.modelcontextprotocol.server` ;
-  - `mcp-stdout-reserved-for-transport` : `System.out` seulement en argument de `new StdioServerTransportProvider(...)` ;
-  - `assistant-clients-independent-of-engine`, `assistant-clients-write-no-file` : aucune dépendance entre `adapters/assistant-clients` et le cœur ou le serveur MCP, imports limités à `com.nexus.integrations`, aucune écriture de fichier.
-- Tests REST `NexusResourceTest` et `ManagementEndpointIsolationTest` (`adapters/rest-quarkus/src/test/java/com/nexus/api`).
-- Tests MCP `NexusMcpServerIntegrationTest` (vrai client STDIO, parité avec `NexusApplication` : `searchCodeReturnsTheDirectSearchResultWithAPublicPath`, `buildContextRedactsSecretsAndMatchesTheDirectContextBudget`), `NexusMcpServerLifecycleTest`, `NexusMcpToolSchemaContractTest`, `NexusMcpNegativeContractTest` (`adapters/mcp-java/src/test/java/com/nexus/mcp`).
-- Tests `AssistantIntegrationGeneratorTest`, `AssistantIntegrationCliTest`, `AssistantIntegrationEscapingTest` (`adapters/assistant-clients/src/test/java/com/nexus/integrations`).
-- Tous lancés par `./mvnw -B clean install` (job « Linux reactor Maven build » de `.github/workflows/ci.yml`). `scripts/release/test-mcp-protocol.ps1`, appelé par `scripts/release/test-docker-runtime.ps1` et `scripts/release/test-windows-installer.ps1`, dialogue en MCP réel avec l'artefact empaqueté.
-- Revue : les handlers ne calculent aucun score métier ; un nouvel outil MCP répond à un besoin réel.
+### Automated Enforcement
 
-## Écarts constatés
+- Règle Archgate `ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.rules.ts` :
+  - `quarkus-dependencies-only-in-rest-adapter` : aucun `groupId` Quarkus dans les `pom.xml` de `core`, `mcp-java` et `assistant-clients` ; le `pom.xml` racine n'est pas couvert ;
+  - `rest-adapter-delegates-business-logic`, `mcp-handlers-delegate-to-nexus-application` : aucun service technique du moteur nommé, aucun `ContextBundle` ni `RankedCandidate` construit ;
+  - `mcp-sdk-only-in-mcp-adapter`, `mcp-sdk-confined-to-mcp-adapter`, `mcp-adapter-uses-official-sdk` : SDK officiel, dans le seul adaptateur MCP ;
+  - `mcp-stdout-reserved-for-transport` : `System.out` seulement pour construire le transport STDIO ;
+  - `assistant-clients-independent-of-engine`, `assistant-clients-write-no-file` : module autonome, sans écriture de fichier.
+- Tests des trois adaptateurs (`adapters/*/src/test/java`), dont `NexusMcpServerIntegrationTest`, qui compare un vrai client STDIO à `NexusApplication` ; lancés par `./mvnw -B clean install`.
+- `scripts/release/test-mcp-protocol.ps1` : dialogue MCP réel avec l'artefact empaqueté, sous Docker et avec l'installateur Windows.
 
-Constat du 2026-10-29 (la décision ci-dessus est inchangée) :
+### Manual Enforcement
 
-- Le `pom.xml` racine importe la BOM Quarkus dans son `dependencyManagement` (`pom.xml:89-95`) et gère `quarkus-maven-plugin` dans son `pluginManagement` (`pom.xml:172-176`).
-- L'adaptateur n'est plus un sous-projet Maven autonome (option C) : c'est un module du réacteur racine (`pom.xml:25`) qui hérite de `nexus-context-engine-parent` (`adapters/rest-quarkus/pom.xml:7-12`), forme proche de l'option B, et dépend de `nexus-context-engine:${project.version}`, soit `0.2.0` (`adapters/rest-quarkus/pom.xml:19-23`, `pom.xml:9`), et non de `0.1.0-SNAPSHOT`.
+- La revue vérifie qu'un handler ne calcule aucun score et qu'un nouvel outil MCP répond à un besoin réel.
 
-Relevé du 2026-11-08 : constat toujours vrai ; au HEAD, la BOM Quarkus est en `pom.xml:105-111`, `quarkus-maven-plugin` en `pom.xml:221-225`, et `${project.version}` vaut `0.2.0-rc.1` (`pom.xml:9`).
+### Écarts constatés
 
-## Conditions de réexamen
-
-La décision est réévaluée si : le transport STDIO ne répond plus aux usages clients ou une exposition distante (Streamable HTTP) devient nécessaire ; le SDK officiel n'est plus maintenu, devient incompatible avec le runtime NEXUS ou change substantiellement son modèle d'outils ou de transport ; un proxy externe standard devient objectivement plus simple et plus fiable ; la façade applicative devient trop large et demande des ports applicatifs plus fins ; la composition du moteur se dédouble entre adaptateurs. Une modification substantielle donne lieu à un nouvel ADR qui remplace explicitement celui-ci.
-
-## Mise en œuvre
-
-- Façade : `core/src/main/java/com/nexus/application/NexusApplication.java`, composée par `NexusApplicationFactory.java`.
-- REST : `adapters/rest-quarkus/src/main/java/com/nexus/api/` (`NexusResource`, `FederatedResource`, `NexusApiApplicationService`, `ApiModels`, mappers d'exceptions) ; version Quarkus épinglée par `quarkus.platform.version` (`pom.xml:55`).
-- MCP : `adapters/mcp-java/src/main/java/com/nexus/mcp/` (`NexusMcpServer` construit `McpServer.sync` sur `StdioServerTransportProvider`, `NexusMcpTools`, `McpToolArguments`, `McpToolSchemas`, `McpProjectResolver`) ; SDK `io.modelcontextprotocol.sdk:mcp-core` (`adapters/mcp-java/pom.xml:25-26`), version gérée par `mcp-bom` (`pom.xml:113-114`).
-- Clients : `adapters/assistant-clients/src/main/java/com/nexus/integrations/AssistantIntegrationGenerator.java`.
-- Pages développeur : [REST](../../developer/rest-api.md), [MCP](../../developer/mcp.md), [architecture d'implémentation](../../developer/architecture-implementation.md).
+- Constat du 2026-10-29, vérifié le 2026-12-22 : le `pom.xml` racine importe la BOM Quarkus et gère `quarkus-maven-plugin`, alors que la décision l'exclut.
+- Constat du 2026-10-29, vérifié le 2026-12-22 : l'adaptateur REST est un module du réacteur Maven racine et hérite de son parent, alors que l'option étudiée était un sous-projet Maven séparé.
 
 ## References
 
-- [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) (cœur sans framework), [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md) (indépendance vis-à-vis des outils externes), [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md) (contrat de sortie publique).
-- Model Context Protocol : https://modelcontextprotocol.io/ ; SDK Java MCP : https://github.com/modelcontextprotocol/java-sdk
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 3, contexte et périmètre](../arc42/03-contexte-perimetre.md), [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Étude ou PR : [REST](../../developer/rest-api.md), [MCP](../../developer/mcp.md), [architecture d'implémentation](../../developer/architecture-implementation.md) ; décision liée [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md) ; [Model Context Protocol](https://modelcontextprotocol.io/), [SDK Java MCP](https://github.com/modelcontextprotocol/java-sdk).
+- Remplace : [ARCH-0039](../../project/history/adr/ARCH-0039-isoler-l-adaptateur-rest-quarkus-du-coeur-nexus.md), [ARCH-0040](../../project/history/adr/ARCH-0040-exposer-nexus-via-un-adaptateur-mcp-stdio-mince.md), [ARCH-0041](../../project/history/adr/ARCH-0041-reutiliser-le-serveur-mcp-pour-les-clients-assistants.md), [BE-0016](../../project/history/adr/BE-0016-utiliser-le-sdk-java-officiel-pour-mcp.md) · Remplacé par : —

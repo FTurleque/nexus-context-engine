@@ -4,29 +4,29 @@
 // JDT Language Server, MINOS). Contrôles propres à Archgate : les tests des paquetages scip, jdt et minos vérifient
 // les imports, pas les dépendances des autres paquetages, l'absence de lancement de processus ni la valeur des
 // constantes. Commentaires et littéraux effacés avant la recherche.
-// - Décision : « Les ports `CodeIntelligenceProvider` et `CodeIndexImporter`, et le modèle
-//   `CodeIntelligenceSnapshot`, `CodeSymbol`, `SymbolRelation` qu'ils échangent, ne dépendent d'aucun format externe. »
+// - Décision : Les ports `CodeIntelligenceProvider` et `CodeIndexImporter`, et le modèle
+//   `CodeIntelligenceSnapshot`, `CodeSymbol`, `SymbolRelation` qu'ils échangent, ne dépendent d'aucun format externe.
 //   Contrôle code-intelligence-contracts-free-of-external-formats : ces fichiers n'importent que java.* et com.nexus.*,
 //   et ne référencent ni les implémentations com.nexus.index.{jdt,scip,minos,java} ni les bibliothèques des formats
 //   externes (JavaParser, Eclipse/JDT, SCIP, Protobuf, Jackson).
-// - Décision : « Le format SCIP reste confiné dans `com.nexus.index.scip` ; hors de ce paquetage, seule la composition
-//   référence l'importeur. » Contrôle scip-format-confined-to-scip-package : hors de
+// - Décision : Le format SCIP reste confiné dans `com.nexus.index.scip` ; hors de ce paquetage, seule la composition
+//   référence l'importeur. Contrôle scip-format-confined-to-scip-package : hors de
 //   core/src/main/java/com/nexus/index/scip/, seule application/NexusApplicationFactory.java référence
 //   com.nexus.index.scip, dans toutes les sources de production (cœur et adaptateurs).
-// - Décision : « NEXUS ne lance jamais `scip-java` automatiquement ». Contrôle scip-import-launches-no-process : aucune
+// - Décision : NEXUS ne lance jamais `scip-java` automatiquement. Contrôle scip-import-launches-no-process : aucune
 //   source de com.nexus.index.scip ne lance de processus (ProcessBuilder, Runtime.exec, ProcessHandle).
-// - Décision : « NEXUS ne dépend pas des classes Eclipse JDT ni des modèles LSP dans son cœur ». Contrôle
+// - Décision : NEXUS ne dépend pas des classes Eclipse JDT ni des modèles LSP dans son cœur. Contrôle
 //   core-has-no-eclipse-jdt-or-lsp-dependency : ni import ni nom qualifié org.eclipse.jdt ou org.eclipse.lsp4j dans
 //   core/src/main/java (le nom de l'application Equinox passé en argument au processus JDT LS est un littéral), ni
 //   dépendance de ces groupes dans core/pom.xml.
-// - Décision : « 250 symboles par défaut (`NEXUS_JDTLS_MAX_SYMBOLS`, plafond 10 000) ; 120 secondes par échange
-//   (`NEXUS_JDTLS_TIMEOUT_SECONDS`, plafond 3 600) ». Contrôle jdt-cost-bounds-match-decision : valeur des quatre
+// - Décision : 250 symboles par défaut (`NEXUS_JDTLS_MAX_SYMBOLS`, plafond 10 000) ; 120 secondes par échange
+//   (`NEXUS_JDTLS_TIMEOUT_SECONDS`, plafond 3 600). Contrôle jdt-cost-bounds-match-decision : valeur des quatre
 //   constantes de JdtLanguageServerCodeIntelligenceProvider.
-// - Décision : « le provider n'applique pas les `workspace/applyEdit` demandés par le serveur ». Contrôle
+// - Décision : le provider n'applique pas les `workspace/applyEdit` demandés par le serveur. Contrôle
 //   jdt-workspace-edits-refused : JdtStdioSession répond à workspace/applyEdit par applied=false et ne répond jamais
 //   applied=true.
-// - Décision : « `MinosCodeIndexImporter` est un adaptateur pur de contrat JSON : il ne lance aucun processus et ne
-//   découvre aucun JAR MINOS ; aucun type `com.minos` ni aucune dépendance Maven vers MINOS n'existe dans NEXUS. »
+// - Décision : `MinosCodeIndexImporter` est un adaptateur pur de contrat JSON : il ne lance aucun processus et ne
+//   découvre aucun JAR MINOS ; aucun type `com.minos` ni aucune dépendance Maven vers MINOS n'existe dans NEXUS.
 //   Contrôle minos-import-launches-no-process : aucun lancement de processus (ProcessBuilder, Runtime.exec,
 //   ProcessHandle) dans core/src/main/java/com/nexus/index/minos. Contrôle no-minos-types-in-nexus : aucune référence
 //   au package com.minos dans les sources Java du dépôt, aucune dépendance Maven vers un groupId com.minos ou un
@@ -75,7 +75,7 @@ const TYPE_MINOS = /\bcom\s*\.\s*minos\b/g;
 const MINOS_POM = /<(groupId|artifactId)>\s*(com\.minos[\w.-]*|minos-[\w.-]+)\s*<\/\1>/g;
 
 /** Efface les commentaires et, sauf si garderLitteraux, les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

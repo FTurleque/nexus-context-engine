@@ -5,9 +5,9 @@
 // l'estimation, aucun test ne vérifie le couplage.
 //
 // token-estimation-behind-port
-// - Décision : « `TokenEstimator` est un port indépendant de toute heuristique. L'implémentation par
-//   défaut est locale, déterministe et sans réseau » ; « Le pipeline de contexte ne calcule jamais
-//   directement un nombre de tokens : toute estimation passe par `TokenEstimator` ».
+// - Décision : `TokenEstimator` est un port indépendant de toute heuristique. L'implémentation par
+//   défaut est locale, déterministe et sans réseau ; Le pipeline de contexte ne calcule jamais
+//   directement un nombre de tokens : toute estimation passe par `TokenEstimator`.
 // - Contrôle (commentaires et littéraux effacés) : HeuristicTokenEstimator implémente TokenEstimator et
 //   n'ouvre aucun accès réseau ; les sources de core/src/main/java/com/nexus/context/ ne nomment pas
 //   HeuristicTokenEstimator et ne portent pas le ratio de 3,5 caractères par token.
@@ -23,7 +23,7 @@ const COUPLAGE: { motif: RegExp; quoi: string }[] = [
 ];
 
 /** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

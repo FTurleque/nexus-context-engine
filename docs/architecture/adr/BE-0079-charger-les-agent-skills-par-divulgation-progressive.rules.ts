@@ -3,8 +3,8 @@
 // Règle de l'ADR BE-0079 (Agent Skills par divulgation progressive). Contrôle propre à Archgate : les
 // tests vérifient qu'un script listé n'est pas exécuté sur un cas donné, pas l'absence de code capable
 // de le lancer.
-// - Décision : « Ne jamais lancer les fichiers de `scripts/`, interpréter les permissions ni charger
-//   automatiquement les assets binaires. »
+// - Décision : Ne jamais lancer les fichiers de `scripts/`, interpréter les permissions ni charger
+//   automatiquement les assets binaires.
 // - Contrôle (skill-resources-never-executed) : les sources de com.nexus.context.source.skill ne lancent
 //   aucun processus (ProcessBuilder, Runtime.exec), n'utilisent aucun moteur de script (javax.script) et
 //   n'ouvrent aucun fichier par le bureau (java.awt.Desktop). Commentaires et littéraux effacés.
@@ -20,7 +20,7 @@ const FORBIDDEN: { pattern: RegExp; what: string }[] = [
 ];
 
 /** Efface les commentaires et, sauf si garderLitteraux, les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

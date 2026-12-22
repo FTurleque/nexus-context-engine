@@ -2,8 +2,8 @@
 
 // Règles de l'ADR ARCH-0078 (sources de contexte natives derrière des providers). Contrôles propres à
 // Archgate : aucun test ni contrat ne vérifie où les conventions natives sont nommées.
-// - Décision : « Ne pas faire lire `.github/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` ou `SKILL.md`
-//   directement par `ContextBuilder`, ni y placer de condition propre à Copilot, Claude ou Gemini. »
+// - Décision : Ne pas faire lire `.github/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` ou `SKILL.md`
+//   directement par `ContextBuilder`, ni y placer de condition propre à Copilot, Claude ou Gemini.
 // - Contrôle (context-builder-reads-no-native-format) : les sources du package com.nexus.context
 //   lui-même (DefaultContextBuilder et pipeline commun), hors de ses sous-packages de providers
 //   (com.nexus.context.source.*), ne nomment ni .github/, ni AGENTS.md, CLAUDE.md, GEMINI.md, SKILL.md,
@@ -18,7 +18,7 @@ const FORMAT_NATIF = /\.github\b|\bAGENTS?\.md\b|\bCLAUDE\.md\b|\bGEMINI\.md\b|\
 const BUILDER_PACKAGE = "core/src/main/java/com/nexus/context/";
 const VENDOR = /copilot|claude|gemini|\bagents?\.md\b/gi;
 
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

@@ -3,17 +3,17 @@
 // Règles de l'ADR DATA-0074 (cycle de vie des index dérivés : readers Lucene en cache borné, writers
 // operation-scoped). Les tests NexusApplicationLongLivedLifecycleTest et LuceneLifecycleQualificationBenchmarkTest
 // exercent le comportement ; ces règles fixent la structure que la décision décrit.
-// - Décision : « Les writers restent operation-scoped : ouverts le temps d'une indexation, d'un applyChanges ou d'un
+// - Décision : Les writers restent operation-scoped : ouverts le temps d'une indexation, d'un applyChanges ou d'un
 //   rebuild, puis fermés, jamais partagés entre indexations ni projets ; aucune classe du cache de readers ne
-//   référence IndexWriter. »
+//   référence IndexWriter.
 //   Contrôle (reader-cache-holds-no-index-writer) : BoundedLuceneSearcherCache, PersistentLuceneReaderSupport,
 //   PersistentLuceneSearchIndex et PersistentLuceneSemanticSearchIndex ne référencent pas IndexWriter
 //   (commentaires et littéraux effacés).
-// - Décision : « Le cache est borné à 100 projets par index ».
+// - Décision : Le cache est borné à 100 projets par index.
 //   Contrôle (reader-cache-bounded-to-100-projects) : PersistentLuceneSearchIndex et
 //   PersistentLuceneSemanticSearchIndex déclarent MAX_CACHED_PROJECTS = 100.
-// - Décision : « La persistance des readers est activée uniquement par la composition
-//   NexusApplication.createLongLived(...), destinée aux processus REST et MCP » ; create(...) reste
+// - Décision : La persistance des readers est activée uniquement par la composition
+//   NexusApplication.createLongLived(...), destinée aux processus REST et MCP ; create(...) reste
 //   operation-scoped pour la CLI.
 //   Contrôle (long-lived-composition-only-in-rest-and-mcp) : dans les sources de production, createLongLived(
 //   n'est appelé que sous adapters/rest-quarkus/src/main/java et adapters/mcp-java/src/main/java (hors de sa
@@ -43,7 +43,7 @@ const FABRIQUE_PERSISTANTE = /\bNexusApplicationFactory\s*\.\s*create\s*\([^;]*,
 const METHODE_DE_FABRIQUE = /\bstatic\s+NexusApplication\s+(\w+)\s*\(/g;
 
 /** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

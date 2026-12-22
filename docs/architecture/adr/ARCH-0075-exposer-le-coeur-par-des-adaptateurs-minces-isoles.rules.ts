@@ -102,7 +102,7 @@ const MOTEUR: { motif: RegExp; quoi: string }[] = [
   { motif: /\bnew\s+(?:ContextBundle|FederatedContextBundle|RankedCandidate)\s*\(/g, quoi: "construction d'un résultat du moteur" },
 ];
 
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

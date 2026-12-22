@@ -24,7 +24,7 @@ const RESEAU: { motif: RegExp; quoi: string }[] = [
 ];
 
 /** Efface commentaires et, si demandé, littéraux Java (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

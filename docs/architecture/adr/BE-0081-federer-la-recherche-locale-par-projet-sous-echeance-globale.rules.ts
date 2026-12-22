@@ -2,13 +2,13 @@
 
 // Règles de l'ADR BE-0081 (recherche fédérée par projet au-dessus du SearchService). Contrôles propres à
 // Archgate : les tests de FederatedSearchService vérifient le comportement, pas les dépendances.
-// - Décision : « `FederatedSearchService` fédère plusieurs recherches projet-locales au-dessus du `SearchService`
-//   existant » ; « Chaque projet garde son index Lucene isolé, ses données SQLite » ; « `NexusApplication` expose
-//   `searchAcrossProjects(...)` ».
+// - Décision : `FederatedSearchService` fédère plusieurs recherches projet-locales au-dessus du `SearchService`
+//   existant ; Chaque projet garde son index Lucene isolé, ses données SQLite ; `NexusApplication` expose
+//   `searchAcrossProjects(...)`.
 //   Contrôle federated-search-built-on-search-service : FederatedSearchService référence SearchService
 //   et n'accède directement ni à Lucene (org.apache.lucene), ni à la persistance (com.nexus.persistence,
 //   java.sql), ni au réseau (java.net, java.net.http) ; NexusApplication déclare searchAcrossProjects.
-// - Décision : « Le `ContextBuilder` reste mono-projet ».
+// - Décision : Le `ContextBuilder` reste mono-projet.
 //   Contrôle context-builder-stays-single-project : ContextBuilder.java et DefaultContextBuilder.java ne
 //   référencent aucun type Federated* ni FederatedSearchService.
 // Commentaires et littéraux effacés avant la recherche.
@@ -22,7 +22,7 @@ const BUILDERS = [
 const DIRECT_ACCESS = /\borg\s*\.\s*apache\s*\.\s*lucene\b|\bcom\s*\.\s*nexus\s*\.\s*persistence\b|\bjava\s*\.\s*sql\b|\bjava\s*\.\s*net\b/g;
 
 /** Efface les commentaires et, sauf si garderLitteraux, les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

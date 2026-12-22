@@ -1,8 +1,8 @@
 /// <reference path="../rules.d.ts" />
 
 // Règle de l'ADR SEC-0033 (séparer instructions contextuelles et configuration opérationnelle des agents).
-// Décision : « NEXUS ne lance aucun hook, ne démarre aucun serveur MCP et ne transforme pas automatiquement les
-// permissions d'un outil en instructions de contexte. »
+// Décision : NEXUS ne lance aucun hook, ne démarre aucun serveur MCP et ne transforme pas automatiquement les
+// permissions d'un outil en instructions de contexte.
 // Contrôlé ici, commentaires et littéraux effacés : le code de construction du contexte
 // (core/src/main/java/com/nexus/context/**) ne lance aucun processus (ProcessBuilder, Runtime.exec, ProcessHandle)
 // et ne référence pas le SDK MCP (io.modelcontextprotocol). La non-injection du contenu brut de
@@ -18,7 +18,7 @@ const FORBIDDEN: { pattern: RegExp; what: string }[] = [
 ];
 
 /** Efface commentaires et littéraux Java (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

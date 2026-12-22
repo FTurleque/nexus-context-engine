@@ -2,8 +2,8 @@
 
 // Règle de l'ADR BE-0083 (règles d'exclusion du scan de type gitignore). Contrôle propre à Archgate :
 // ProjectScannerTest vérifie le comportement des exclusions, pas le moteur qui les évalue.
-// - Décision : « JGit parse et évalue les règles de type `.gitignore` » et « L'usage de JGit dans le
-//   scanner concerne uniquement la sémantique d'ignore ».
+// - Décision : JGit parse et évalue les règles de type `.gitignore` et L'usage de JGit dans le
+//   scanner concerne uniquement la sémantique d'ignore.
 // - Contrôle, sur core/src/main/java/com/nexus/index/scan/ et core/src/main/java/com/nexus/scan/rules/ (commentaires et littéraux effacés) :
 //   ProjectIgnoreMatcher importe org.eclipse.jgit.ignore.IgnoreNode ; aucun import JGit hors de
 //   org.eclipse.jgit.ignore ; aucun PathMatcher (conversion maison des motifs) ni lancement de
@@ -29,7 +29,7 @@ const INTERDITS: { motif: RegExp; quoi: string }[] = [
 ];
 
 /** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

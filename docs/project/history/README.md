@@ -26,3 +26,4 @@ Résultats d'itération, de benchmark et de qualification, figés à leur date. 
 | passes de jetons à préfixe de la redaction et pré-filtre par préfixe littéral (2026-11-11) | [Passes de jetons de la redaction](redaction-token-passes-measures-2026-11-11.md) |
 | seuils des bancs de redaction, de heap, Lucene, Git et scanner (2026-12-17) | [Seuils des bancs de performance secondaires](performance-benchmark-thresholds-measures-2026-12-17.md) |
 | branche unique `main` : suppression de `develop` et ruleset « Protect main » (2026-11-12) | [Branche unique main](flux-sur-main-seule-2026-11-12.md) |
+| décisions d'architecture remplacées, rejetées ou reclassées | [ADR archivés](adr/README.md) |

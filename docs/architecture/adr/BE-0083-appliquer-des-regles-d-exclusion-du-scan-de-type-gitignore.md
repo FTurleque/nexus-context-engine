@@ -7,110 +7,109 @@ rules: true
 
 # Appliquer des règles d'exclusion du scan de type gitignore, avec des exclusions intégrées
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [BE-0021](archive/BE-0021-reutiliser-jgit-pour-les-regles-gitignore-et-nexusignore.md), [BE-0058](archive/BE-0058-exclure-les-worktrees-claude-code-du-scan-par-defaut.md)
-- **Remplacé par** : —
-
 ## Context
 
-Le scanner NEXUS doit éviter les fichiers ignorés par le projet, les contenus générés et les fichiers sensibles. La syntaxe `.gitignore` comporte des règles non triviales : jokers, `**`, chemins relatifs au fichier d'ignore, négations, fichiers imbriqués. La réimplémenter par `PathMatcher` ou par expressions régulières créerait des divergences avec Git. NEXUS a son propre fichier `.nexusignore`, qui doit reprendre la même grammaire plutôt qu'en inventer une.
+Le scan doit écarter les fichiers ignorés par le projet, les contenus générés et les fichiers sensibles. La syntaxe `.gitignore` est subtile (jokers, `**`, négations, fichiers imbriqués), et `.nexusignore` doit reprendre la même grammaire.
 
-Certains répertoires doivent être exclus sans configuration. Claude Code crée ses worktrees Git sous `.claude/worktrees/<nom>/` : chacun est une copie complète du dépôt, dont `AGENTS.md`, la documentation et les sources concurrencent ceux du dépôt dans l'index, la recherche et les `ContextBundle`. Claude Code ne déclare ce répertoire que dans `.git/info/exclude`, que NEXUS ne lit pas ; l'étape 9 de `scripts/self-smoke.ps1` a échoué ainsi le 2026-10-17 sur le dépôt NEXUS. Le reste de `.claude/` (instructions, agents, skills, règles) doit rester découvrable.
+Certains répertoires doivent être exclus sans configuration. Claude Code crée ses worktrees sous `.claude/worktrees/<nom>/` : chacun est une copie complète du dépôt, qui concurrence l'original dans l'index et les contextes. Il ne les déclare que dans `.git/info/exclude`, que NEXUS ne lit pas. Le reste de `.claude/` doit rester découvrable.
 
-La question est : **comment évaluer les exclusions du scan avec la sémantique Git, sans exécutable externe, et quelles exclusions intégrées s'appliquent sans configuration et sans dépendre de la copie de travail ?**
+### Critères de décision
 
-## Options envisagées
+1. L'index est le même sur chaque machine pour un même contenu de dépôt. Ce critère prime.
+2. La sémantique est celle de Git, sans exécutable externe.
+3. Une exclusion intégrée ne touche aucun contenu légitime voisin.
 
-- **Moteur d'ignore** : syntaxe propriétaire (nouvelle convention, moteur à maintenir) ; conversion des motifs vers `java.nio.file.PathMatcher` (ne reproduit pas toute la sémantique `.gitignore`) ; `git check-ignore` (processus externe, Git obligatoire, appels coûteux pendant un scan massif) ; moteur d'ignore de JGit (Java pur, parser existant, scope à gérer).
-- **Exclusion des worktrees Claude Code** : A — suite de segments consécutifs `.claude`, `worktrees` intégrée, à toute profondeur et sans casse ; B — `worktrees` dans `BUILT_IN_DIRECTORIES` (exclut aussi `docs/worktrees/`) ; C — lire `.git/info/exclude` ou `git worktree list` (source locale à la copie de travail : index différent selon la machine) ; D — motif glob JGit synthétique (exposé aux négations, plus lourd qu'un test de segments).
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
+
+### Alternatives
+
+Étudiées à l'époque ([BE-0021](../../project/history/adr/BE-0021-reutiliser-jgit-pour-les-regles-gitignore-et-nexusignore.md), [BE-0058](../../project/history/adr/BE-0058-exclure-les-worktrees-claude-code-du-scan-par-defaut.md)) :
+
+- **Moteur d'ignore** : syntaxe propriétaire (nouvelle convention à maintenir) ; conversion vers `PathMatcher` (sémantique incomplète) ; `git check-ignore` (Git obligatoire, appels coûteux).
+- **Worktrees Claude Code** : `worktrees` dans `BUILT_IN_DIRECTORIES` (exclut aussi `docs/worktrees/`) ; lecture de `.git/info/exclude` ou de `git worktree list` (index différent selon la machine) ; motif JGit synthétique (exposé aux négations).
 
 ## Decision
 
-**Options retenues : moteur d'ignore de JGit, et suite de segments intégrée (A) pour les worktrees Claude Code.**
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-### Règles de type gitignore
+Le moteur d'ignore de JGit évalue `.gitignore` et `.nexusignore`, et des exclusions intégrées s'appliquent avant eux, dont la suite de segments `.claude`, `worktrees`. Ce choix reprend la sémantique Git en Java pur et ne dépend pas de la copie de travail.
 
-JGit parse et évalue les règles de type `.gitignore`, et la même grammaire s'applique aux fichiers `.nexusignore`. Le scanner maintient des règles scopées par répertoire. Lors de la traversée :
+**Règles d'ignore**
 
-1. les règles héritées des répertoires parents sont évaluées ;
-2. les `.gitignore` et `.nexusignore` du répertoire courant sont chargés pour ses descendants ;
-3. la règle applicable la plus spécifique peut compléter ou annuler une règle précédente selon la sémantique Git ;
-4. les règles intégrées NEXUS sont appliquées pour les dossiers générés et secrets manifestes.
+1. Les règles héritées des répertoires parents sont évaluées.
+2. Les `.gitignore` et `.nexusignore` du répertoire courant sont chargés pour ses descendants.
+3. La règle applicable la plus spécifique complète ou annule la précédente, selon la sémantique Git.
 
-L'usage de JGit dans le scanner concerne uniquement la sémantique d'ignore ; il ne fait pas de NEXUS un client Git. L'exécutable `git` n'est pas requis pour scanner un projet.
+JGit ne sert ici qu'à cette sémantique ; l'exécutable `git` n'est pas requis.
 
-### Exclusions intégrées
+**Exclusions intégrées**
 
-- Les exclusions intégrées s'appliquent avant les fichiers d'ignore : aucune règle `.gitignore` ou `.nexusignore`, négation comprise, ne réintègre un chemin qu'elles excluent.
-- Les répertoires intégrés couvrent au minimum les métadonnées, outils et sorties générées courantes : `.git`, `.idea`, `.gradle`, `target`, `build`, `out`, `node_modules`, `dist`, `coverage` et équivalents explicitement configurés. Chaque entrée de `BUILT_IN_DIRECTORIES` est un nom d'un seul segment, exclu à toute profondeur.
-- Les fichiers sensibles évidents (`.env`, clés privées, conteneurs de certificats) sont exclus par défaut ; `.nexusignore` permet au projet d'ajouter ses propres exclusions.
-- `ProjectIgnoreMatcher` porte une liste `BUILT_IN_DIRECTORY_SEQUENCES` de suites de segments, distincte de `BUILT_IN_DIRECTORIES`, qui contient la seule suite `.claude`, `worktrees`. `isBuiltInExcluded` exclut tout chemin relatif au projet dont deux segments consécutifs, comparés en minuscules (`Locale.ROOT`), forment cette suite, quelle que soit leur profondeur : le répertoire `.claude/worktrees` et son contenu, à la racine comme dans un sous-module (`module/.claude/worktrees/…`).
-- Cette suite ne concerne ni les autres chemins de `.claude/` (`.claude/skills/…`), ni les noms proches (`.claude/worktrees-notes.md`), ni un répertoire `worktrees` hors de `.claude` (`docs/worktrees/…`).
+- Elles priment sur les fichiers d'ignore : aucune règle, négation comprise, ne réintègre un chemin qu'elles excluent.
+- `BUILT_IN_DIRECTORIES` contient des noms d'un seul segment, exclus à toute profondeur : au minimum `.git`, `.idea`, `.gradle`, `target`, `build`, `out`, `node_modules`, `dist`, `coverage` et équivalents configurés.
+- Les fichiers sensibles évidents sont exclus : `.env`, clés privées, conteneurs de certificats. `.nexusignore` permet d'en ajouter.
+- `BUILT_IN_DIRECTORY_SEQUENCES` contient la seule suite `.claude`, `worktrees`. Tout chemin relatif dont deux segments consécutifs la forment, en minuscules (`Locale.ROOT`), est exclu à toute profondeur.
+- Restent indexables les autres chemins de `.claude/`, les noms proches (`.claude/worktrees-notes.md`) et un `worktrees` hors de `.claude`.
 
-### Hors décision
+Une nouvelle suite de segments passe par un ADR. Une nouvelle exclusion ne demande aucune migration : la réindexation suivante retire les fichiers concernés.
 
-L'exclusion d'autres outils (`.cursor/`, `.codex/`, `.aider*`) et une liste d'exclusions configurable ne sont pas décidées ; toute nouvelle suite de segments passe par un nouvel ADR. Aucune migration SQLite n'est requise pour une nouvelle exclusion : le prochain réindexage retire les fichiers déjà indexés.
+Périmètre : `com.nexus.index.scan` et `com.nexus.scan.rules`. Hors périmètre : exclusion d'autres outils (`.cursor/`, `.codex/`, `.aider*`) et liste configurable.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Parser et évaluer les règles de type `.gitignore` avec JGit, et appliquer la même grammaire aux fichiers `.nexusignore`.
-- Maintenir des règles scopées par répertoire : règles héritées des parents, puis `.gitignore` et `.nexusignore` du répertoire courant pour ses descendants.
-- Appliquer les exclusions intégrées avant les fichiers d'ignore : `.git`, `.idea`, `.gradle`, `target`, `build`, `out`, `node_modules`, `dist`, `coverage` et équivalents configurés, fichiers sensibles évidents (`.env`, clés privées, conteneurs de certificats).
-- Exclure tout chemin dont deux segments consécutifs sont `.claude` puis `worktrees`, sans casse et à toute profondeur, et exprimer toute exclusion intégrée de plusieurs segments dans `BUILT_IN_DIRECTORY_SEQUENCES`.
-- Laisser les autres chemins de `.claude/` soumis aux règles d'ignore habituelles.
+- Évaluer `.gitignore` et `.nexusignore` avec JGit, par règles scopées à chaque répertoire.
+- Appliquer d'abord les exclusions intégrées, fichiers sensibles compris.
+- Exclure `.claude` suivi de `worktrees`, sans casse et à toute profondeur.
+- Exprimer toute exclusion de plusieurs segments dans `BUILT_IN_DIRECTORY_SEQUENCES`.
+- Laisser le reste de `.claude/` aux règles habituelles.
 
 ### Don't
 
-- Ne pas utiliser JGit dans le scanner pour autre chose que la sémantique d'ignore, ni convertir les motifs vers `PathMatcher`, ni lancer `git`.
-- Ne pas ajouter `worktrees` seul ni `.claude` seul à `BUILT_IN_DIRECTORIES`.
-- Ne pas lire `.git/info/exclude` ni interroger `git worktree list` pour décider d'une exclusion.
-- Ne pas permettre à une négation `.gitignore` ou `.nexusignore` de réintégrer un chemin d'une exclusion intégrée.
+- Ne pas utiliser JGit dans le scanner pour autre chose que l'ignore, ni `PathMatcher`, ni l'exécutable `git`.
+- Ne pas ajouter `worktrees` seul ou `.claude` seul à `BUILT_IN_DIRECTORIES`.
+- Ne pas lire `.git/info/exclude` ni `git worktree list`.
+- Ne pas laisser une négation réintégrer un chemin d'une exclusion intégrée.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- NEXUS ne réimplémente pas la grammaire Git ; `.nexusignore` est immédiatement compréhensible ; le scan fonctionne en Java pur, règles imbriquées comprises, avec une logique d'exclusion centralisée.
-- Tout projet indexé avec des worktrees Claude Code est protégé de ces copies sans configuration, et l'index reste identique d'une machine à l'autre pour un même contenu de dépôt.
+- La grammaire Git n'est pas réimplémentée et `.nexusignore` se comprend immédiatement.
+- Un projet qui utilise des worktrees Claude Code est protégé sans configuration.
+- L'index ne dépend pas de la machine.
 
-### Négatives
+### Negative
 
-- JGit ajoute une dépendance de plusieurs mégaoctets pour une capacité ciblée, et le scope de chaque `IgnoreNode` doit être géré correctement.
-- Les exclusions intégrées ne sont pas des règles Git : elles forment une couche supplémentaire, non annulable par le projet. Un projet qui versionnerait du contenu sous `.claude/worktrees` ne peut pas l'indexer ; la comparaison sans casse exclut aussi `.Claude/WorkTrees`.
+- JGit pèse plusieurs mégaoctets pour un besoin ciblé.
+- Un projet ne peut pas annuler une exclusion intégrée, ni indexer du contenu versionné sous `.claude/worktrees` ou `.Claude/WorkTrees`.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Différence subtile avec le Git natif | Moyen | Tests de négations, `**` et fichiers imbriqués |
-| Répertoire ignoré contenant une négation profonde | Moyen | Respecter la sémantique Git lors du choix de `SKIP_SUBTREE` |
-| Sur-exclusion de fichiers légitimes | Moyen | Liste intégrée conservatrice et `.nexusignore` explicite |
-| JGit utilisé hors de son rôle | Faible à moyen | Logique encapsulée dans le package du scanner, règle Archgate |
-| Autre outil à répertoire de worktrees différent | Moyen | Hors périmètre ; un nouvel ADR ajoute la suite correspondante |
+- Un écart avec Git : tests de négations, de `**` et de fichiers imbriqués.
+- Un répertoire ignoré contient une négation profonde : `SKIP_SUBTREE` suit la sémantique Git.
+- Un fichier légitime est exclu : liste intégrée prudente.
+- Un autre outil place ses worktrees ailleurs : un nouvel ADR ajoute la suite.
+
+### Réversibilité
+
+Le moteur d'ignore se remplace derrière `ProjectIgnoreMatcher`, avec une réindexation. Réexaminer la décision si JGit impose un Java incompatible, si son API d'ignore devient instable, si une bibliothèque plus légère prouve une meilleure compatibilité, si Claude Code déplace ses worktrees, si d'autres outils posent le même problème ou si des exclusions configurables deviennent nécessaires.
 
 ## Compliance and Enforcement
 
-- Tests (`core`, lancés par `./mvnw clean install` sous Windows et Linux) dans `core/src/test/java/com/nexus/index/scan/` : `ProjectScannerTest` (`respectsGitignoreNexusignoreAndBuiltInExclusions`, `respectsGitignoreNegationRules`, `excludesClaudeWorktreesWithoutAnyIgnoreRule`, `claudeWorktreesExclusionKeepsTheRestOfClaudeAndNearbyNames`, `ignoreNegationCannotReincludeClaudeWorktrees`), `ProjectIgnoreMatcherBuiltInExclusionTest` (suite à toute profondeur, casse, noms voisins non exclus), `ProjectIgnoreMatcherBudgetTest`.
+### Automated Enforcement
+
+- Règle Archgate `BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.rules.ts` / `scanner-ignore-rules-use-jgit` : `ProjectIgnoreMatcher` utilise `IgnoreNode` ; aucun autre usage de JGit, aucun `PathMatcher`, aucun processus dans les deux packages.
+- Tests de `core` : `ProjectScannerTest`, `ProjectIgnoreMatcherBuiltInExclusionTest`, `ProjectIgnoreMatcherBudgetTest`, `ProjectIgnoreMatcherSensitiveSuffixTest`, lancés par `./mvnw clean install`.
 - `scripts/self-smoke.ps1`, étape 9 : le contexte du dépôt NEXUS retient son propre `AGENTS.md`.
-- Règle Archgate `BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.rules.ts` / `scanner-ignore-rules-use-jgit` : dans `core/src/main/java/com/nexus/index/scan/` (commentaires et littéraux effacés), `ProjectIgnoreMatcher` importe `org.eclipse.jgit.ignore.IgnoreNode` ; aucun usage de JGit hors de `org.eclipse.jgit.ignore`, aucun `PathMatcher`, aucun lancement de processus.
-- Revue : une nouvelle exclusion de plusieurs segments passe par `BUILT_IN_DIRECTORY_SEQUENCES` et par un ADR ; aucune lecture de configuration locale à la copie de travail n'entre dans `ProjectIgnoreMatcher`.
 
-## Conditions de réexamen
+### Manual Enforcement
 
-La décision est réévaluée si JGit impose un niveau Java incompatible, si son API d'ignore devient instable ou si une bibliothèque plus légère offre une compatibilité Git mieux démontrée ; si Claude Code change l'emplacement de ses worktrees, si d'autres outils imposent des exclusions comparables ou si un besoin d'exclusions configurables apparaît. Une modification substantielle donne lieu à un nouvel ADR qui remplace explicitement celui-ci.
-
-## Mise en œuvre
-
-- `core/src/main/java/com/nexus/index/scan/ProjectIgnoreMatcher.java` : `IgnoreNode` scopés par répertoire, `BUILT_IN_DIRECTORIES`, `BUILT_IN_DIRECTORY_SEQUENCES`, `SENSITIVE_FILE_NAMES`, `SENSITIVE_SUFFIXES`, `isBuiltInExcluded`, `containsBuiltInDirectorySequence`.
-- `core/src/main/java/com/nexus/index/scan/ProjectScanner.java` : élagage `SKIP_SUBTREE` d'un répertoire exclu avant lecture de ses fichiers d'ignore.
-- Documentation technique : [indexing-pipeline.md](../../developer/indexing-pipeline.md).
+- La revue vérifie qu'une exclusion de plusieurs segments a son ADR et qu'aucune configuration locale à la copie de travail n'est lue.
 
 ## References
 
-- [ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) — local-first et intégrations externes opt-in.
-- OpenSpec : `openspec/changes/archive/2026-10-30-exclude-claude-worktrees-by-default/`, spécification `openspec/specs/project-indexing-exclusions/spec.md`.
-- [arc42 §9 — Décisions](../arc42/09-decisions.md).
+- Changement OpenSpec : `openspec/changes/archive/2026-10-30-exclude-claude-worktrees-by-default/` ; spécification `openspec/specs/project-indexing-exclusions/`.
+- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Étude ou PR : [pipeline d'indexation](../../developer/indexing-pipeline.md) ; décision liée [ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md).
+- Remplace : [BE-0021](../../project/history/adr/BE-0021-reutiliser-jgit-pour-les-regles-gitignore-et-nexusignore.md), [BE-0058](../../project/history/adr/BE-0058-exclure-les-worktrees-claude-code-du-scan-par-defaut.md) · Remplacé par : —

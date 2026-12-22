@@ -7,147 +7,121 @@ rules: true
 
 # Charger les Agent Skills par divulgation progressive, avec AI Skills Registry en snapshot local optionnel
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [BE-0034](archive/BE-0034-adopter-la-divulgation-progressive-pour-les-agent-skills.md), [ARCH-0042](archive/ARCH-0042-consommer-ai-skills-registry-comme-snapshot-local-optionnel.md)
-
 ## Context
 
-Un skill n'est pas une instruction globale. Le standard Agent Skills définit un dossier contenant au minimum un `SKILL.md`, avec des métadonnées de découverte légères (`name`, `description`) qui résument la capacité, et une procédure opératoire complète, chargée seulement quand la tâche justifie l'activation du skill. Des ressources optionnelles l'accompagnent (`scripts/`, `references/`, `assets/` ou d'autres fichiers).
+Le standard Agent Skills définit un dossier avec un `SKILL.md`, des métadonnées légères (`name`, `description`) et une procédure complète, lue seulement quand la tâche le justifie. Des ressources l'accompagnent (`scripts/`, `references/`, `assets/`).
 
-Charger tous les `SKILL.md` dans chaque `ContextBundle` annulerait le bénéfice de la divulgation progressive et consommerait le budget de contexte ; ignorer les skills priverait NEXUS d'une configuration déjà présente dans le projet. Le dépôt externe AI Skills Registry doit aussi être réutilisable sans rendre ce dépôt, le réseau ou Git obligatoires pendant la construction d'un `ContextBundle` ([ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md), [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md)).
+Charger tous les `SKILL.md` dans chaque contexte consommerait le budget ; les ignorer priverait NEXUS d'une configuration déjà présente. AI Skills Registry, dépôt externe de skills partagés, doit aussi servir sans devenir obligatoire ([ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md), [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md)).
 
-NEXUS doit donc : découvrir les skills à coût de contexte minimal ; trier les résumés légers des capacités pour retenir, de façon déterministe et explicable, ceux qui servent la requête ; charger la procédure complète (`SKILL.md`) uniquement après cette sélection ; exposer les ressources sans les exécuter ; consommer un registre partagé sans en dépendre.
+### Critères de décision
 
-La question : **comment découvrir, sélectionner et charger les Agent Skills d'un projet et d'un registre partagé sans charger ni exécuter ce qui n'a pas été retenu ?**
+1. Rien de non retenu n'est chargé, et rien n'est jamais exécuté. Ce critère prime.
+2. La sélection est locale, déterministe et explicable.
+3. NEXUS fonctionne sans registre ni réseau.
 
-## Options envisagées
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
 
-Pipeline des skills :
+### Alternatives
 
-- **Indexer tous les `SKILL.md` comme documentation générique** : réutilise Lucene, peu de code ; mais le corps complet de tous les skills influence la recherche, faux positifs dus au contenu procédural, pas de distinction entre découverte, activation et ressources.
-- **Injecter tous les skills découverts dans le `ContextBundle`** : simple, aucun skill manqué ; mais explosion du budget, bruit, contraire au standard, impossible pour de grands catalogues.
-- **Provider dédié, catalogue léger et activation progressive** : respecte le standard, seuls `name`, `description` et métadonnées servent à la découverte, corps lu après sélection, ressources inventoriées sans être chargées ni exécutées, extensible à un provider de registre ; demande de nouveaux contrats, un parseur de frontmatter YAML et une stratégie de sélection dédiée.
+Étudiées à l'époque ([BE-0034](../../project/history/adr/BE-0034-adopter-la-divulgation-progressive-pour-les-agent-skills.md), [ARCH-0042](../../project/history/adr/ARCH-0042-consommer-ai-skills-registry-comme-snapshot-local-optionnel.md)) :
 
-AI Skills Registry : dépendance obligatoire ou accès réseau (contraires au local-first), ou **snapshot local optionnel** lu par un provider.
+- **Indexer les `SKILL.md` comme documentation** — peu de code, mais le corps de tous les skills influence la recherche et crée des faux positifs.
+- **Injecter tous les skills découverts** — aucun skill manqué, mais budget saturé et contraire au standard.
+- **AI Skills Registry obligatoire ou lu par le réseau** — contraire au fonctionnement local.
 
 ## Decision
 
-**Options retenues : provider dédié, catalogue léger et activation progressive ; AI Skills Registry consommé comme snapshot local optionnel.**
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-### Port et phases
+Un provider dédié découvre les métadonnées des skills, un sélecteur retient ceux qui servent la requête, et seul un skill retenu est lu en entier. AI Skills Registry est un snapshot local optionnel. Ce choix garde un coût de contexte presque nul pour les skills non retenus.
 
-NEXUS découvre les skills par un port `SkillSourceProvider`, distinct de `ContextSourceProvider` ([ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md)). Le pipeline suit trois phases :
+**Trois phases**, derrière le port `SkillSourceProvider`, distinct de `ContextSourceProvider` ([ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md)) :
 
-```text
-Découverte  → lire uniquement le frontmatter de SKILL.md → construire SkillDescriptor
-Sélection   → comparer la requête aux métadonnées name + description
-              → score déterministe et raisons
-Activation  → lire le SKILL.md complet du skill sélectionné
-              → ContextItem de type SKILL
-              → inventorier les ressources associées, ne rien exécuter
-```
+1. **Découverte** : lire le seul frontmatter et construire un `SkillDescriptor`, sans corps Markdown.
+2. **Sélection** : comparer la requête à `name` et `description`, avec score déterministe et raisons. Un provider sémantique pourra l'enrichir sans rendre les embeddings obligatoires.
+3. **Activation** : lire le `SKILL.md` complet, en faire un `ContextItem` de type `SKILL` et inventorier ses ressources.
 
-La découverte ne charge pas le corps Markdown dans le `SkillDescriptor`. La sélection filtre sur ces seules métadonnées légères avant tout chargement de la procédure complète ; elle est déterministe et locale, n'utilise que les métadonnées du skill et la requête, et un provider sémantique pourra l'enrichir derrière une abstraction sans rendre les embeddings obligatoires.
+**Emplacements et validation**
 
-### Emplacements et validation
+- Racines reconnues : `.github/skills/**/SKILL.md`, `.claude/skills/**/SKILL.md`, `.agents/skills/**/SKILL.md`. D'autres s'ajoutent par le provider.
+- `name` est obligatoire : 1 à 64 caractères, minuscules alphanumériques et tirets, identique au dossier parent.
+- `description` est obligatoire, non vide, de 1 024 caractères au plus.
+- `license`, `compatibility`, `metadata` et `allowed-tools` sont optionnels.
 
-Racines locales reconnues : `.github/skills/**/SKILL.md`, `.claude/skills/**/SKILL.md`, `.agents/skills/**/SKILL.md` ; le modèle reste extensible à d'autres racines via le provider.
+**Ressources et budget**
 
-Frontmatter validé selon les contraintes principales du standard Agent Skills :
+- Les ressources sont inventoriées comme métadonnées. NEXUS ne lance aucun script, n'interprète pas les permissions et ne charge pas automatiquement les assets binaires.
+- Les skills ont un budget séparé et borné. Un skill qui n'y tient pas est exclu avec une raison, jamais tronqué.
 
-- `name` obligatoire, 1 à 64 caractères, minuscules alphanumériques et tirets, identique au nom du dossier parent ;
-- `description` obligatoire, non vide, 1024 caractères au plus ;
-- `license`, `compatibility`, `metadata` et `allowed-tools` optionnels.
+**AI Skills Registry**
 
-### Ressources et exécution
+- Le snapshot est sous `.nexus/registry/skills` dans le projet courant, non versionné. Sa synchronisation est une opération externe explicite.
+- `AiSkillsRegistryProvider` n'en lit que les métadonnées ; le corps se charge après sélection. À nom identique, le skill local du projet l'emporte.
+- Sans snapshot, le registre rend zéro skill, sans erreur ni changement de comportement.
 
-Les ressources du dossier du skill sont inventoriées comme métadonnées légères. NEXUS ne lance jamais les fichiers de `scripts/`, n'interprète pas les permissions et ne charge pas automatiquement les assets binaires ; scripts et assets restent sous le contrôle du consommateur final.
-
-### Budget
-
-Les skills activés utilisent un budget séparé et borné. Un skill n'est jamais tronqué silencieusement : s'il ne tient pas dans son budget, il est exclu avec une raison explicable, pour ne pas transmettre une procédure incomplète.
-
-### AI Skills Registry
-
-- NEXUS lit AI Skills Registry depuis un snapshot local placé sous `.nexus/registry/skills` dans le projet courant ; aucune requête réseau n'a lieu pendant la construction du contexte.
-- `AiSkillsRegistryProvider` ne découvre que les métadonnées des `SKILL.md` ; le corps complet est chargé par `SkillLoader` après sélection, comme pour les skills locaux.
-- Les skills locaux du projet ont une priorité supérieure à ceux du registre : à nom identique, la déduplication garde la définition locale.
-- L'absence du snapshot n'est pas une erreur et ne modifie pas le comportement normal de NEXUS : zéro skill de registre est alors retourné.
-- La synchronisation du snapshot est une opération externe explicite ; `.nexus/registry` n'est pas versionné avec le projet.
+Périmètre : `com.nexus.context.source.skill`. Hors périmètre : exécution des skills et synchronisation du registre.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Découvrir les skills par le port `SkillSourceProvider`, distinct de `ContextSourceProvider`.
-- À la découverte, lire uniquement le frontmatter de `SKILL.md` pour construire un `SkillDescriptor`.
-- Sélectionner de façon déterministe et locale, à partir des seuls `name` et `description` du skill et de la requête, avec un score et des raisons.
-- Lire le `SKILL.md` complet seulement à l'activation d'un skill sélectionné et en faire un `ContextItem` de type `SKILL`.
-- Reconnaître `.github/skills/**/SKILL.md`, `.claude/skills/**/SKILL.md` et `.agents/skills/**/SKILL.md`.
-- Valider `name` (obligatoire, 1 à 64 caractères, minuscules alphanumériques et tirets, égal au nom du dossier parent) et `description` (obligatoire, non vide, 1024 caractères au plus).
-- Inventorier les ressources du dossier du skill comme métadonnées légères.
-- Exclure avec une raison explicable un skill qui ne tient pas dans son budget séparé et borné.
-- Lire AI Skills Registry depuis un snapshot local placé sous `.nexus/registry/skills` dans le projet courant, `AiSkillsRegistryProvider` n'en découvrant que les métadonnées.
-- Donner la priorité aux skills locaux du projet : à nom identique, la définition locale est conservée.
+- Découvrir les skills par `SkillSourceProvider`, en ne lisant que le frontmatter.
+- Sélectionner localement à partir de la requête, de `name` et de `description`, avec score et raisons.
+- Lire le `SKILL.md` complet à l'activation seulement, comme `ContextItem` de type `SKILL`.
+- Reconnaître les trois racines et valider `name` et `description` selon les contraintes fixées.
+- Inventorier les ressources comme métadonnées.
+- Exclure avec une raison un skill trop grand pour son budget.
+- Lire le registre dans `.nexus/registry/skills` et donner la priorité aux skills locaux.
 
 ### Don't
 
 - Ne pas charger le corps Markdown dans le `SkillDescriptor`.
-- Ne jamais lancer les fichiers de `scripts/`, interpréter les permissions ni charger automatiquement les assets binaires.
-- Ne pas tronquer silencieusement un skill.
-- Ne pas rendre les embeddings obligatoires pour la sélection.
-- Ne pas accéder au réseau pour AI Skills Registry pendant la construction du contexte.
-- Ne pas traiter l'absence du snapshot comme une erreur, ni laisser cette absence modifier le comportement normal de NEXUS.
+- Ne jamais lancer `scripts/`, interpréter les permissions ni charger automatiquement les assets binaires.
+- Ne pas tronquer un skill en silence.
+- Ne pas rendre les embeddings obligatoires.
+- Ne pas accéder au réseau pour le registre pendant la construction du contexte.
+- Ne pas traiter l'absence du snapshot comme une erreur.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Les projets configurés avec Agent Skills sont exploitables sans migration ; de nombreux skills disponibles n'augmentent presque pas le contexte tant qu'ils ne sont pas sélectionnés.
-- NEXUS explique quels skills étaient disponibles, lesquels ont été sélectionnés et pourquoi.
-- Sélection, déduplication et chargement progressif sont communs aux skills locaux et au registre ; un projet peut surcharger localement un skill partagé.
-- NEXUS reste utilisable sans AI Skills Registry.
+- Les skills existants servent sans migration, et leur nombre ne pèse presque pas sur le contexte.
+- NEXUS explique quels skills étaient disponibles et lesquels ont été retenus.
+- Un projet surcharge localement un skill partagé.
 
-### Négatives
+### Negative
 
-- Une sélection lexicale sur `name` et `description` peut manquer un skill mal décrit.
-- Le parseur YAML est une dépendance du composant de découverte des skills.
-- Les ressources ne sont pas injectées automatiquement.
-- Le snapshot du registre peut être périmé tant que sa synchronisation externe n'a pas été faite.
+- Un skill mal décrit peut être manqué.
+- La découverte dépend d'un parseur YAML.
+- Le snapshot peut être périmé.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Chargement excessif de skills | Élevé | Divulgation progressive et budget séparé |
-| Exécution implicite d'une ressource | Élevé | Ressources inventoriées seulement ; règle Archgate `skill-resources-never-executed` |
-| Procédure incomplète transmise | Moyen | Exclusion plutôt que troncature |
-| Skill partagé masquant un skill local | Moyen | Priorité locale supérieure à celle du registre |
+- Une ressource est exécutée implicitement : inventaire seul, contrôlé par `skill-resources-never-executed`.
+- Une procédure incomplète est transmise : exclusion plutôt que troncature.
+- Un skill partagé masque un skill local : priorité locale.
+
+### Réversibilité
+
+Le provider se retire sans toucher aux projets. Réexaminer la décision si le standard change son mécanisme de découverte, si les clients imposent une sélection par modèle, si AI Skills Registry exige un contrat différent (sans devenir obligatoire) ou si un classement sémantique apporte un gain mesuré.
 
 ## Compliance and Enforcement
 
-- Tests (`core`, lancés par `./mvnw -B clean install`, job « Linux reactor Maven build » de `.github/workflows/ci.yml`) : `AgentSkillsIntegrationTest#activatesOnlyRelevantSkillAndNeverLoadsOrExecutesItsResourcesAutomatically`, `LocalAgentSkillsProviderTest#discoversOnlyValidSkillsAndInventoriesResourcesWithoutLoadingTheirContent`, `SkillFrontmatterParserTest`, `SkillSelectorTest` (sélection sur `name` et `description`, déterministe), `SkillContextSelectorTest#excludesOversizedSkillInsteadOfTruncatingIt`, `AiSkillsRegistryProviderTest#discoversRegistryMetadataBeforeLoadingTheSelectedSkillBody` et `#keepsProjectLocalSkillWhenRegistryContainsTheSameName`.
-- `scripts/self-smoke.ps1` (lancé par `/nx-validate`) vérifie qu'un item `SKILL` sélectionné porte le `SKILL.md` complet, sans snapshot de registre.
-- Règle Archgate `BE-0079-charger-les-agent-skills-par-divulgation-progressive.rules.ts` / `skill-resources-never-executed` : refuse dans `com.nexus.context.source.skill` tout lancement de processus (`ProcessBuilder`, `Runtime.exec`, `ProcessHandle`), tout moteur de script (`javax.script`) et toute ouverture par `java.awt.Desktop` ; commentaires et littéraux effacés.
-- Règle Archgate `ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.rules.ts` / `core-network-only-in-opt-in-providers` : aucun client réseau dans le cœur hors des providers opt-in, donc aucun dans `AiSkillsRegistryProvider`.
-- Revue : absence de snapshot sans erreur.
+### Automated Enforcement
 
-## Conditions de réexamen
+- Règle Archgate `BE-0079-charger-les-agent-skills-par-divulgation-progressive.rules.ts` / `skill-resources-never-executed` : aucun processus, moteur de script ni ouverture par le bureau dans `com.nexus.context.source.skill`.
+- Règle `core-network-only-in-opt-in-providers` d'[ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) : aucun client réseau dans `AiSkillsRegistryProvider`.
+- Tests de `core` : `AgentSkillsIntegrationTest`, `LocalAgentSkillsProviderTest`, `SkillFrontmatterParserTest`, `SkillSelectorTest`, `SkillContextSelectorTest`, `AiSkillsRegistryProviderTest`, lancés par `./mvnw -B clean install`.
+- `scripts/self-smoke.ps1` : un item `SKILL` retenu porte le `SKILL.md` complet, sans snapshot.
 
-La décision est réévaluée si le standard Agent Skills modifie substantiellement son mécanisme de découverte ; si les clients imposent une sélection non déterministe ou pilotée par modèle ; si AI Skills Registry impose un contrat incompatible avec `SkillSourceProvider` ou plus riche, sans toutefois devenir obligatoire ; si des mesures montrent qu'un classement sémantique apporte un gain suffisant pour compléter le sélecteur lexical local.
+### Manual Enforcement
 
-## Mise en œuvre
-
-- Paquetage `core/src/main/java/com/nexus/context/source/skill/` : port `SkillSourceProvider`, `LocalAgentSkillsProvider` (priorité 80), `AiSkillsRegistryProvider` (priorité 60), `SkillDiscoveryService` (tri par priorité, déduplication), `SkillFrontmatterParser`, `SkillSelector`, `SkillLoader`, `SkillContextSelector` (budget dédié, exclusion sans troncature), `SkillResourceDescriptor`.
-- Documentation : [agent-skills.md](../../developer/agent-skills.md), [ai-skills-registry.md](../../developer/ai-skills-registry.md).
+- La revue vérifie que l'absence de snapshot reste sans erreur.
 
 ## References
 
-- [ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) — local-first, intégrations opt-in.
-- [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md) — AI Skills Registry consommateur ou fournisseur optionnel.
-- [ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md) — standard Agent Skills, sélection sans exécution.
-- [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) — budget du `ContextBundle`.
-- Agent Skills specification : https://agentskills.io/specification
-- GitHub Copilot Agent Skills : https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Étude ou PR : [Agent Skills](../../developer/agent-skills.md), [AI Skills Registry](../../developer/ai-skills-registry.md) ; [spécification Agent Skills](https://agentskills.io/specification), [Agent Skills de GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) ; décision liée [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md).
+- Remplace : [BE-0034](../../project/history/adr/BE-0034-adopter-la-divulgation-progressive-pour-les-agent-skills.md), [ARCH-0042](../../project/history/adr/ARCH-0042-consommer-ai-skills-registry-comme-snapshot-local-optionnel.md) · Remplacé par : —

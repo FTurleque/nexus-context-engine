@@ -6,7 +6,7 @@
 //   Contrôle (migration-files-named-vnnn) : chaque fichier du dossier est nommé Vnnn__description.sql
 //   (trois chiffres, description en minuscules séparée par _), numéros uniques et contigus depuis 001.
 //   Les tests SchemaMigrator*Test appliquent les migrations ; aucun ne vérifie le nommage du dossier.
-// - Décision : le migrateur applique « les migrations connues dans l'ordre » (liste explicite ordonnée).
+// - Décision : le migrateur applique les migrations connues dans l'ordre (liste explicite ordonnée).
 //   Contrôle (migrations-listed-in-schema-migrator) : SchemaMigrator.java déclare chaque migration du dossier
 //   par new Migration(n, "db/migration/Vnnn__….sql"), avec n égal à nnn, une seule fois, dans l'ordre croissant,
 //   et ne déclare aucun script absent du dossier.
@@ -25,7 +25,7 @@ const CREATION_TABLE = /\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?(?:VIRTUAL\s+)?TABLE\s+
 const TABLE_DU_MIGRATEUR = "schema_migrations";
 
 /** Efface les commentaires et garde les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }
