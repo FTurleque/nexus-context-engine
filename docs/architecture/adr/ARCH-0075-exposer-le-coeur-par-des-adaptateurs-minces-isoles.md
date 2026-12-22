@@ -117,7 +117,7 @@ Un adaptateur se remplace sans modifier le cœur. Réexaminer la décision si ST
 - Règle Archgate `ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.rules.ts` :
   - `quarkus-dependencies-only-in-rest-adapter` : aucun `groupId` Quarkus dans les `pom.xml` de `core`, `mcp-java` et `assistant-clients` ; le `pom.xml` racine n'est pas couvert ;
   - `rest-adapter-delegates-business-logic`, `mcp-handlers-delegate-to-nexus-application` : aucun service technique du moteur nommé, aucun `ContextBundle` ni `RankedCandidate` construit ;
-  - `mcp-sdk-only-in-mcp-adapter`, `mcp-sdk-confined-to-mcp-adapter`, `mcp-adapter-uses-official-sdk` : SDK officiel, dans le seul adaptateur MCP ;
+  - `mcp-sdk-only-in-mcp-adapter`, `mcp-adapter-uses-official-sdk` : SDK officiel, dans le seul adaptateur MCP ;
   - `mcp-stdout-reserved-for-transport` : `System.out` seulement pour construire le transport STDIO ;
   - `assistant-clients-independent-of-engine`, `assistant-clients-write-no-file` : module autonome, sans écriture de fichier.
 - Tests des trois adaptateurs (`adapters/*/src/test/java`), dont `NexusMcpServerIntegrationTest`, qui compare un vrai client STDIO à `NexusApplication` ; lancés par `./mvnw -B clean install`.

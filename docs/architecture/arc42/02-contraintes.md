@@ -4,14 +4,14 @@
 
 | ID | Contrainte | Nature | Preuve |
 |----|-----------|--------|--------|
-| T1 | JVM d'exécution ≥ 21 ; bytecode ciblé Java 21 | Imposée | `core/pom.xml`, ADR-0002 |
+| T1 | JVM d'exécution ≥ 21 ; bytecode ciblé Java 21 | Imposée | `core/pom.xml`, GEN-0002 |
 | T2 | SQLite est la source de vérité canonique ; Lucene est un index dérivé reconstructible | Imposée | DATA-0073 |
-| T3 | Aucune dépendance obligatoire vers un LLM, un IDE ou un orchestrateur externe | Imposée | ARCH-0077, ADR-0005 |
+| T3 | Aucune dépendance obligatoire vers un LLM, un IDE ou un orchestrateur externe | Imposée | ARCH-0077, ARCH-0005 |
 | T4 | Le cœur Java est sans framework applicatif obligatoire (`NexusApplication` instanciée manuellement) | Imposée | ARCH-0076 |
-| T5 | Maven ≥ 3.9 requis pour le build ; Maven Wrapper (SHA-512) fourni | Imposée | `core/pom.xml`, ADR-0020 |
+| T5 | Maven ≥ 3.10 requis pour le build ; Maven Wrapper (SHA-512) fourni | Imposée | `pom.xml` (`requireMavenVersion`) |
 | T6 | Micrometer (Prometheus) pour les métriques REST | Imposée | `application.properties`, `docs/architecture/overview.md` |
 | T7 | MCP transport : STDIO uniquement (pas de HTTP côté MCP) | Imposée | ARCH-0075, `NexusMcpServer.java` |
-| T8 | Le schéma SQLite est migré par des scripts SQL embarqués, forward-only | Imposée | ADR-0020 |
+| T8 | Le schéma SQLite est migré par des scripts SQL embarqués, forward-only | Imposée | DATA-0020 |
 | T9 | Les données locales sont stockées dans `NEXUS_HOME` configurable | Imposée | ARCH-0086 |
 | T10 | Toute ouverture de fichier final passe par `SafeFileIO` avec `NOFOLLOW_LINKS` | Imposée (hardening #16) | H1, `docs/project/governance/ROADMAP.md` |
 

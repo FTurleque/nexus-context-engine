@@ -42,7 +42,6 @@ const INSTANCIATION_PERSISTANTE = /\bnew\s+PersistentLucene(?:Semantic)?SearchIn
 const FABRIQUE_PERSISTANTE = /\bNexusApplicationFactory\s*\.\s*create\s*\([^;]*,\s*true\s*\)\s*;/g;
 const METHODE_DE_FABRIQUE = /\bstatic\s+NexusApplication\s+(\w+)\s*\(/g;
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

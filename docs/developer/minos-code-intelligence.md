@@ -136,4 +136,4 @@ Le producteur doit réellement encoder les composants physiques avant d'émettre
 cette déclaration ; ajouter un champ à un ancien export ambigu ne le répare pas.
 Les corpus sans backslash restent compatibles avec le contrat v1 historique.
 Cette vérification est indépendante de l'ordre des champs JSON et reste bornée
-par les limites de transport/parsing. Voir ADR-0049.
+par les limites de transport/parsing. Voir DATA-0049.

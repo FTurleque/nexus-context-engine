@@ -13,7 +13,6 @@ const ANALYZER_PACKAGE = "core/src/main/java/com/nexus/index/java/";
 const ANALYZER = `${ANALYZER_PACKAGE}JavaParserLanguageAnalyzer.java`;
 const JAVAPARSER = /\bcom\s*\.\s*github\s*\.\s*javaparser\b/g;
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

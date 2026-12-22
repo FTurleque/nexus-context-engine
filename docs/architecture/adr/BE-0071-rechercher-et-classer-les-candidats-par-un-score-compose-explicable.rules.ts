@@ -37,7 +37,6 @@ const INTERDITS_LUCENE: { motif: RegExp; quoi: string }[] = [
   { motif: /\bIndexRepository\b/g, quoi: "accès au référentiel structurel (IndexRepository)" },
 ];
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

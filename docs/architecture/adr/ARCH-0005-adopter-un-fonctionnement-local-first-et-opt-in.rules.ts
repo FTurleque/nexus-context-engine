@@ -23,7 +23,6 @@ const RESEAU: { motif: RegExp; quoi: string }[] = [
   { motif: /\bGit\s*\.\s*(?:cloneRepository|lsRemoteRepository)\s*\(/g, quoi: "opération distante JGit" },
 ];
 
-/** Efface commentaires et, si demandé, littéraux Java (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
