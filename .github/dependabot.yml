@@ -7,6 +7,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # JGit 8 exige Java 25 ; NEXUS cible Java 21 (GEN-0002).
+      - dependency-name: "org.eclipse.jgit:*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -15,6 +19,12 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    groups:
+      # init et analyze doivent rester à la même version.
+      codeql-action:
+        patterns: ["github/codeql-action/*"]
+      osv-scanner-action:
+        patterns: ["google/osv-scanner-action/*"]
 
   - package-ecosystem: docker
     directory: /packaging/docker
