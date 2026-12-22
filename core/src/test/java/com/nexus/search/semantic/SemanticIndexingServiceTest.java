@@ -44,7 +44,7 @@ class SemanticIndexingServiceTest {
             assertFalse(value.contains("synthetic-unquoted-secret-123456"));
             assertTrue(value.contains("[REDACTED]"));
         }
-        assertTrue(service.profileId().startsWith("content-v11;"));
+        assertTrue(service.profileId().startsWith("content-v12;"));
     }
 
     @Test

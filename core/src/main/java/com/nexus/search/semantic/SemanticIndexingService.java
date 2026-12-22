@@ -25,7 +25,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
     public static final int DEFAULT_MAX_EMBEDDING_CHARS = 12_000;
     public static final int DEFAULT_EXCERPT_CHARS = 320;
     public static final int DEFAULT_BATCH_SIZE = 32;
-    private static final int CONTENT_PROFILE_VERSION = 11;
+    private static final int CONTENT_PROFILE_VERSION = 12;
 
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;

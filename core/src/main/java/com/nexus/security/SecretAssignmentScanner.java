@@ -8,11 +8,13 @@ import java.util.List;
  *
  * <p>Formes reconnues : clé non citée ou citée suivie de {@code :} ou {@code =}, clé placée en tête
  * d'une chaîne citée ({@code "POSTGRES_PASSWORD=…"}), clé camelCase, indice cité
- * ({@code config["password"] =}), second argument littéral de {@code put}, {@code setProperty} et
- * {@code setenv}, mot de passe littéral de {@code new PasswordAuthentication(…)}, et littéral SQL
- * après {@code IDENTIFIED BY} ou {@code PASSWORD}. Une valeur est un
- * scalaire, un littéral cité (simple ou triple), prolongé par chaque {@code + "littéral"} de sa ligne,
- * ou une expression entre parenthèses. Chaque position est examinée un nombre borné de fois.</p>
+ * ({@code config["password"] =}), second argument littéral de {@code put}, {@code putIfAbsent},
+ * {@code setProperty}, {@code setenv} et {@code Map.entry} derrière une clé citée ou une constante au
+ * nom sensible, paire Kotlin {@code "clé" to "valeur"}, mot de passe littéral de
+ * {@code new PasswordAuthentication(…)}, et littéral SQL après {@code IDENTIFIED BY}, {@code PASSWORD}
+ * ou {@code SET PASSWORD FOR … =}. Une valeur est un scalaire, un appel {@code Nom(…)}, un littéral
+ * cité (simple ou triple) prolongé par chaque littéral que {@code +} lui relie, ou une expression entre
+ * parenthèses. Chaque position est examinée un nombre borné de fois.</p>
  */
 final class SecretAssignmentScanner {
     private static final int MAX_SECRET_CHARS = 4096;
@@ -69,47 +71,272 @@ final class SecretAssignmentScanner {
         return output.append(content, cursor, content.length()).toString();
     }
 
-    /** Masque une valeur non citée ; les blancs de fin restent visibles. Retourne la fin de la valeur. */
+    /**
+     * Masque une valeur non citée ; les blancs de fin restent visibles. Un appel {@code Nom(…)} ou un
+     * transtypage qui porte un littéral cité est masqué avec les littéraux que {@code +} lui relie. Une
+     * valeur ouverte en tête de chaîne se prolonge dans les littéraux que {@code +} relie à cette
+     * chaîne. Les séparateurs de lignes sont conservés. Retourne la fin de la valeur.
+     */
     private static int redactScalar(String content, int start, char enclosing, StringBuilder output) {
-        int end = scalarEnd(content, start, enclosing);
+        int literalEnd = content.startsWith("(", start)
+                ? castEnd(content, start, enclosing) : literalCallEnd(content, start, enclosing);
+        int end = Math.max(scalarEnd(content, start, enclosing), literalEnd);
         int trimmed = end;
         while (trimmed > start && horizontal(content.charAt(trimmed - 1))) trimmed--;
-        output.append(REDACTED).append(content, trimmed, end);
-        return end;
+        output.append(REDACTED);
+        appendNewlines(content, start, trimmed, output);
+        output.append(content, trimmed, end);
+        if (enclosing == 0 || end >= content.length() || content.charAt(end) != enclosing) return end;
+        int chainEnd = concatenationEnd(content, start, end + 1);
+        if (chainEnd == end + 1) return end;
+        output.append(enclosing);
+        appendNewlines(content, end + 1, chainEnd, output);
+        return chainEnd;
+    }
+
+    /** Fin d'un transtypage suivi d'un littéral cité et de ceux que {@code +} lui relie ; {@code -1} sinon. */
+    private static int castEnd(String content, int start, char enclosing) {
+        if (enclosing != 0) return -1;
+        int end = operandEnd(content, start, start);
+        return containsQuote(content, start, end) && !gluedText(content, end)
+                ? concatenationEnd(content, start, end) : -1;
+    }
+
+    /** Vrai quand un nom est collé derrière la quote qui précède {@code end} : les quotes sont mal appariées. */
+    private static boolean gluedText(String content, int end) {
+        return end < content.length() && Scan.isQuote(content.charAt(end - 1))
+                && (Scan.identifierCharacter(content.charAt(end)) || content.charAt(end) == '$');
     }
 
     /**
-     * Masque un littéral cité, simple ou triple, et les littéraux que {@code +} lui enchaîne sur la
-     * ligne ; les délimiteurs du premier littéral sont conservés. Retourne la fin de l'expression.
+     * Fin de l'appel {@code Nom(…)}, {@code new Nom(…)} ou {@code await Nom(…)} placé en {@code start} quand un de ses
+     * arguments contient un littéral cité, parenthèse fermante comprise ; {@code -1} sinon. Une suite
+     * de la valeur derrière cette parenthèse ({@code f("a", "b") + "c"}) en fait partie. Le nom peut
+     * être générique ({@code Foo<>}), qualifié par {@code ::} et séparé de sa parenthèse par des blancs.
+     */
+    private static int literalCallEnd(String content, int start, char enclosing) {
+        int name = afterCallPrefix(content, start);
+        int open = name;
+        while (open < content.length() && callNameCharacter(content.charAt(open))) {
+            requireWithinLimit(open - start);
+            open++;
+        }
+        if (open == name) return -1;
+        open = skipHorizontal(content, open);
+        if (open >= content.length() || content.charAt(open) != '(') return -1;
+        int stop = parenthesisStop(content, open, enclosing);
+        if (!containsQuote(content, open, stop)) return -1;
+        if (stop >= content.length() || content.charAt(stop) != ')') return enclosing == 0 ? stop : -1;
+        int tailEnd = scalarEnd(content, stop + 1, enclosing);
+        int end = hasMoreThanClosers(content, stop + 1, tailEnd) ? tailEnd : stop + 1;
+        return enclosing == 0 ? Math.max(end, concatenationEnd(content, start, stop + 1)) : end;
+    }
+
+    /** Position après {@code new} ou {@code await} et leurs blancs, ou {@code start}. */
+    private static int afterCallPrefix(String content, int start) {
+        if (content.startsWith("new ", start)) return skipHorizontal(content, start + 4);
+        return content.startsWith("await ", start) ? skipHorizontal(content, start + 6) : start;
+    }
+
+    private static boolean callNameCharacter(char c) {
+        return operandCharacter(c) || c == ':' || c == '<' || c == '>';
+    }
+
+    /**
+     * Masque un littéral cité, simple ou triple, et tout ce qui le sépare du dernier littéral que
+     * {@code +} lui enchaîne ; les délimiteurs du premier littéral et les séparateurs de lignes sont
+     * conservés. Le délimiteur fermant manque au rendu quand le dernier littéral n'est pas refermé.
+     * Retourne la fin de l'expression masquée.
      */
     private static int redactQuoted(String content, int start, char quote, StringBuilder output) {
         int open = content.startsWith(String.valueOf(quote).repeat(3), start) ? 3 : 1;
         String delimiter = String.valueOf(quote).repeat(open);
         int end = open == 3 ? tripleEnd(content, start, delimiter) : quotedEnd(content, start, quote);
         boolean closed = content.startsWith(delimiter, end);
-        if (closed) end += open;
-        int literal;
-        while (closed && (literal = concatenatedLiteral(content, end)) >= 0) {
-            char next = content.charAt(literal);
-            int literalEnd = quotedEnd(content, literal, next);
-            requireWithinLimit(literalEnd - start);
-            closed = literalEnd < content.length() && content.charAt(literalEnd) == next;
-            end = closed ? literalEnd + 1 : literalEnd;
-        }
         output.append(delimiter).append(REDACTED);
-        if (closed) output.append(delimiter);
+        if (!closed) return end;
+        end += open;
+        int chainEnd = concatenationEnd(content, start, end);
+        if (literalsAreClosed(content, end, chainEnd)) output.append(delimiter);
+        appendNewlines(content, end, chainEnd, output);
+        return chainEnd;
+    }
+
+    /**
+     * Fin du dernier opérande porteur d'un littéral cité que {@code +} enchaîne après {@code end}, ou
+     * {@code end} sans un tel opérande. Des appels de méthode peuvent suivre {@code end}. Un {@code +}
+     * peut finir une ligne ou ouvrir la suivante. Une
+     * expression de plus de {@code MAX_SECRET_CHARS} caractères, ou qui contient plus de
+     * {@code MAX_BLANKS} blancs de suite sur une ligne, est refusée plutôt que laissée en clair.
+     */
+    private static int concatenationEnd(String content, int start, int end) {
+        int last = end;
+        int operandEnd = end;
+        if (end + 1 < content.length() && content.charAt(end) == '.' && Character.isLetter(content.charAt(end + 1))) {
+            operandEnd = operandEnd(content, start, end);
+            if (gluedText(content, operandEnd)) return last;
+            if (containsQuote(content, end, operandEnd)) last = operandEnd;
+        }
+        boolean overflow = false;
+        while (true) {
+            int previousEnd = operandEnd;
+            int plus = operatorGap(content, operandEnd);
+            if (!isConcatenation(content, plus)) return last;
+            int operand = operatorGap(content, plus + 1);
+            overflow |= tooManyBlanks(content, operandEnd, plus) || tooManyBlanks(content, plus + 1, operand);
+            operandEnd = operandEnd(content, start, operand);
+            if (operandEnd == operand) return last;
+            boolean opensLine = containsNewline(content, previousEnd, plus);
+            if (opensAssignment(content, operand, operandEnd, opensLine)) return last;
+            if (containsQuote(content, operand, operandEnd)) {
+                if (overflow) throw new OversizedSecretException();
+                requireWithinLimit(operandEnd - start - 1);
+                last = operandEnd;
+            }
+        }
+    }
+
+    /**
+     * Vrai quand l'opérande {@code [from, to)} est la clé d'une autre affectation, comme sur la ligne
+     * ajoutée d'un diff ({@code +  "password": "…"}). Un {@code :} ne compte que derrière un {@code +}
+     * en tête de ligne ou une clé sensible : il peut sinon finir la branche d'un ternaire.
+     */
+    private static boolean opensAssignment(String content, int from, int to, boolean opensLine) {
+        int separator = skipHorizontal(content, to);
+        if (separator >= content.length()) return false;
+        char c = content.charAt(separator);
+        if (c == '=') return opensLine || !content.startsWith("==", separator);
+        return c == ':' && (opensLine || new Scan(content).isSensitiveLiteral(from, to));
+    }
+
+    private static boolean containsNewline(String text, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (newline(text.charAt(i))) return true;
+        }
+        return false;
+    }
+
+    /** Vrai quand un {@code +} binaire se trouve en {@code index} ({@code ++} et {@code +=} exclus). */
+    private static boolean isConcatenation(String content, int index) {
+        if (index >= content.length() || content.charAt(index) != '+') return false;
+        char next = index + 1 < content.length() ? content.charAt(index + 1) : 0;
+        return next != '+' && next != '=';
+    }
+
+    /** Position après les blancs, un séparateur de lignes au plus et l'indentation qui le suit. */
+    private static int operatorGap(String content, int from) {
+        int end = skipHorizontal(content, from);
+        int afterNewline = skipNewline(content, end);
+        return afterNewline == end ? end : skipHorizontal(content, afterNewline);
+    }
+
+    private static boolean tooManyBlanks(String content, int from, int to) {
+        return to - from > MAX_BLANKS && skipHorizontal(content, from) == to;
+    }
+
+    /**
+     * Fin de l'opérande placé en {@code from} : suite de littéraux cités, de noms, et de groupes entre
+     * parenthèses ou crochets. Des blancs ne sont admis qu'après {@code new} ou {@code await}, derrière
+     * un transtypage et entre un nom et sa parenthèse. Un nom suivi de {@code ://} est le schéma d'une URL, que
+     * le masquage des URL doit retrouver entier : il n'en fait pas partie. Retourne {@code from} quand
+     * rien ne s'y trouve.
+     */
+    private static int operandEnd(String content, int start, int from) {
+        int first = afterCallPrefix(content, from);
+        int end = first;
+        int next;
+        while (end < content.length() && (next = afterOperandPart(content, first, end)) > end) {
+            end = next;
+            boolean lineEnd = end >= content.length() || newline(content.charAt(end));
+            if (!lineEnd) requireWithinLimit(end - start - 1);
+        }
+        if (content.startsWith("://", end)) {
+            while (end > from && operandCharacter(content.charAt(end - 1))) end--;
+        }
         return end;
     }
 
-    /** Début du littéral cité qu'un {@code +} de la ligne enchaîne après {@code end}, ou {@code -1}. */
-    private static int concatenatedLiteral(String content, int end) {
-        int plus = skipHorizontal(content, end);
-        if (plus >= content.length() || content.charAt(plus) != '+') return -1;
-        int literal = skipHorizontal(content, plus + 1);
-        if (literal >= content.length() || !Scan.isQuote(content.charAt(literal))) return -1;
-        // Une concaténation séparée par plus de MAX_BLANKS blancs est refusée plutôt que laissée en clair.
-        if (plus - end > MAX_BLANKS || literal - plus - 1 > MAX_BLANKS) throw new OversizedSecretException();
-        return literal;
+    /** Position après l'élément d'opérande placé en {@code index}, ou {@code index} quand l'opérande finit là. */
+    private static int afterOperandPart(String content, int first, int index) {
+        char c = content.charAt(index);
+        if (Scan.isQuote(c)) {
+            boolean separateLiteral = index > first && closesGroup(content.charAt(index - 1));
+            return separateLiteral ? index : afterQuoted(content, index, c);
+        }
+        if (c == '(' || c == '[') return afterGroup(content, first, index);
+        if (operandCharacter(c)) {
+            boolean separateName = c != '.' && index > first && closesOperand(content.charAt(index - 1));
+            return separateName ? index : index + 1;
+        }
+        if (!horizontal(c) || index == first || !operandCharacter(content.charAt(index - 1))) return index;
+        int open = skipHorizontal(content, index);
+        return content.startsWith("(", open) ? open : index;
+    }
+
+    /** Position après le groupe ouvert en {@code index}, blancs compris derrière un transtypage, ou fin de sa ligne. */
+    private static int afterGroup(String content, int first, int index) {
+        int stop = groupStop(content, index);
+        if (stop >= content.length() || newline(content.charAt(stop))) return stop;
+        boolean cast = index == first && !containsQuote(content, index, stop);
+        return cast ? skipHorizontal(content, stop + 1) : stop + 1;
+    }
+
+    /** Position du fermant du groupe ouvert en {@code start}, ou de la fin de sa ligne. */
+    private static int groupStop(String content, int start) {
+        int depth = 0;
+        int index = start;
+        while (index < content.length() && !newline(content.charAt(index))) {
+            requireWithinLimit(index - start);
+            char c = content.charAt(index);
+            if (Scan.isQuote(c)) {
+                index = afterQuoted(content, index, c);
+                continue;
+            }
+            if (c == '(' || c == '[') depth++;
+            if ((c == ')' || c == ']') && --depth == 0) return index;
+            index++;
+        }
+        return index;
+    }
+
+    /** Un nom collé derrière un littéral ou un groupe n'en est pas la suite : il peut ouvrir une affectation. */
+    private static boolean closesOperand(char c) {
+        return Scan.isQuote(c) || closesGroup(c);
+    }
+
+    private static boolean closesGroup(char c) {
+        return c == ')' || c == ']';
+    }
+
+    private static boolean operandCharacter(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '.';
+    }
+
+    private static boolean containsQuote(String text, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (Scan.isQuote(text.charAt(i))) return true;
+        }
+        return false;
+    }
+
+    private static boolean literalsAreClosed(String content, int from, int to) {
+        int index = from;
+        while (index < to) {
+            char c = content.charAt(index);
+            if (Scan.isQuote(c)) {
+                index = quotedEnd(content, index, c);
+                if (index >= to) return false;
+            }
+            index++;
+        }
+        return true;
+    }
+
+    /** Recopie les seuls séparateurs de lignes de {@code [from, to)} : les ranges persistés ne bougent pas. */
+    private static void appendNewlines(String text, int from, int to, StringBuilder output) {
+        for (int i = from; i < to; i++) {
+            if (newline(text.charAt(i))) output.append(text.charAt(i));
+        }
     }
 
     /**
@@ -117,7 +344,8 @@ final class SecretAssignmentScanner {
      * jusqu'à la fin de la ligne ; les parenthèses d'ouverture et de fermeture sont conservées. Les
      * parenthèses des littéraux cités ne comptent pas. Quand la valeur non citée de la même position
      * se prolonge au-delà de la parenthèse ({@code password = (String) "x";}), toute cette étendue est
-     * masquée, sans conserver les parenthèses : la zone masquée couvre toujours celle de la v11.
+     * masquée, sans conserver les parenthèses : la zone masquée couvre toujours celle de la v11. Les
+     * littéraux que {@code +} relie à la parenthèse fermante sont masqués avec elle.
      */
     private static int redactParenthesized(String content, int start, char enclosing, StringBuilder output) {
         int stop = parenthesisStop(content, start, enclosing);
@@ -129,7 +357,10 @@ final class SecretAssignmentScanner {
         }
         output.append('(').append(REDACTED);
         if (closed) output.append(')');
-        return index;
+        if (!closed || enclosing != 0) return index;
+        int chainEnd = concatenationEnd(content, start, index);
+        appendNewlines(content, index, chainEnd, output);
+        return chainEnd;
     }
 
     /**
@@ -269,7 +500,10 @@ final class SecretAssignmentScanner {
         /** Début de la valeur de la clé {@code [begin, end)}, ou {@code -1}. */
         private int valueStart(int cursor, boolean quoted, int begin, int end) {
             boolean sensitiveKey = end > begin && isSensitive(begin, end);
-            if (!quoted) return unquotedKeyValueStart(begin, end, sensitiveKey);
+            if (!quoted) {
+                int constant = constantKeyValueStart(begin, end);
+                return constant >= 0 ? constant : unquotedKeyValueStart(begin, end, sensitiveKey);
+            }
             return sensitiveKey ? quotedKeyValueStart(cursor, end + 1) : -1;
         }
 
@@ -332,6 +566,27 @@ final class SecretAssignmentScanner {
             return false;
         }
 
+        /**
+         * Second argument littéral d'un appel reconnu dont le premier argument est une constante
+         * ({@code PASSWORD_KEY}, {@code Constants.DB_PASSWORD}) au dernier segment sensible, ou {@code -1}.
+         */
+        private int constantKeyValueStart(int begin, int end) {
+            int comma = skipHorizontal(text, end);
+            if (comma >= text.length() || text.charAt(comma) != ',') return -1;
+            int segment = end;
+            while (segment > begin && text.charAt(segment - 1) != '.') segment--;
+            if (!isSensitive(segment, end) || !isSecretCall(begin)) return -1;
+            structuralBlanks(end);
+            return literalValue(argumentStart(comma + 1));
+        }
+
+        /** Début d'un argument sur la ligne de sa virgule ou sur la suivante, dont l'indentation est libre. */
+        private int argumentStart(int from) {
+            int end = structuralBlanks(from);
+            int afterNewline = skipNewline(text, end);
+            return afterNewline == end ? end : skipHorizontal(text, afterNewline);
+        }
+
         /** Valeur après une clé non citée : {@code :} ou {@code =}, ou littéral SQL après un mot-clé. */
         private int unquotedKeyValueStart(int begin, int end, boolean sensitiveKey) {
             int separator = structuralBlanks(end);
@@ -340,7 +595,8 @@ final class SecretAssignmentScanner {
                 return structuralBlanks(separator + 1);
             }
             if (sensitiveKey && end - begin == PASSWORD.length() && asciiEquals(begin, PASSWORD)) {
-                return sqlLiteral(end);
+                int literal = sqlLiteral(end);
+                return literal >= 0 ? literal : setPasswordValue(begin, end);
             }
             if (end - begin == "PasswordAuthentication".length() && asciiEquals(begin, "PasswordAuthentication")) {
                 return passwordAuthenticationSecret(end);
@@ -354,8 +610,8 @@ final class SecretAssignmentScanner {
 
         /**
          * Valeur après une clé citée sensible : {@code :} ou {@code =} ; {@code ]} puis {@code =} pour un
-         * indice ({@code config["password"] = …}) ; second argument littéral d'un appel
-         * {@code put}, {@code setProperty} ou {@code setenv} dont la clé est le premier argument.
+         * indice ({@code config["password"] = …}) ; second argument littéral d'un appel reconnu par
+         * {@link #isSecretCall} dont la clé est le premier argument ; littéral après l'infixe Kotlin {@code to}.
          */
         private int quotedKeyValueStart(int quotePosition, int afterKey) {
             int separator = structuralBlanks(afterKey);
@@ -367,9 +623,22 @@ final class SecretAssignmentScanner {
                 return equals < text.length() && text.charAt(equals) == '=' ? structuralBlanks(equals + 1) : -1;
             }
             if (c == ',' && isSecretCall(quotePosition)) {
-                return quoteAt(structuralBlanks(separator + 1));
+                return literalValue(argumentStart(separator + 1));
+            }
+            if (separator > afterKey && text.startsWith("to", separator)) {
+                int literal = structuralBlanks(separator + 2);
+                return literal > separator + 2 ? literalValue(literal) : -1;
             }
             return -1;
+        }
+
+        /** {@code index} quand un littéral cité s'y trouve et n'est pas lui-même une clé, sinon {@code -1}. */
+        private int literalValue(int index) {
+            if (quoteAt(index) < 0) return -1;
+            int separator = skipHorizontal(text, afterQuoted(text, index, text.charAt(index)));
+            boolean key = separator < text.length()
+                    && (text.charAt(separator) == ':' || text.charAt(separator) == '=');
+            return key ? -1 : index;
         }
 
         /** {@code index} quand une quote s'y trouve, sinon {@code -1}. */
@@ -377,24 +646,34 @@ final class SecretAssignmentScanner {
             return index < text.length() && isQuote(text.charAt(index)) ? index : -1;
         }
 
-        /** Vrai quand la quote est le premier argument de {@code put(}, {@code setProperty(} ou {@code setenv(}. */
-        private boolean isSecretCall(int quotePosition) {
-            int index = quotePosition - 1;
+        /**
+         * Vrai quand l'argument est le premier de {@code put(}, {@code putIfAbsent(}, {@code setProperty(},
+         * {@code setenv(} ou {@code Map.entry(}.
+         */
+        private boolean isSecretCall(int argumentPosition) {
+            int index = argumentPosition - 1;
             while (index >= 0 && horizontal(text.charAt(index))) index--;
             if (index < 0 || text.charAt(index) != '(') return false;
-            if (quotePosition - index - 1 > MAX_BLANKS) blankOverflow = true;
+            if (argumentPosition - index - 1 > MAX_BLANKS) blankOverflow = true;
             int nameEnd = index;
             int nameStart = nameEnd;
             while (nameStart > 0 && nameEnd - nameStart <= MAX_CALL_NAME && asciiLetter(text.charAt(nameStart - 1))) {
                 nameStart--;
             }
-            int length = nameEnd - nameStart;
             if (nameStart > 0 && (Character.isLetterOrDigit(text.charAt(nameStart - 1)) || text.charAt(nameStart - 1) == '_')) {
                 return false;
             }
-            return length == 3 && asciiEquals(nameStart, "put")
-                    || length == 6 && asciiEquals(nameStart, "setenv")
-                    || length == 11 && asciiEquals(nameStart, "setProperty");
+            return isSecretCallName(nameStart, nameEnd - nameStart);
+        }
+
+        private boolean isSecretCallName(int start, int length) {
+            return switch (length) {
+                case 3 -> asciiEquals(start, "put");
+                case 5 -> asciiEquals(start - 4, "Map.entry");
+                case 6 -> asciiEquals(start, "setenv");
+                case 11 -> asciiEquals(start, "setProperty") || asciiEquals(start, "putIfAbsent");
+                default -> false;
+            };
         }
 
         /**
@@ -477,10 +756,115 @@ final class SecretAssignmentScanner {
             if (index >= limit && limit < text.length()) throw new OversizedSecretException();
         }
 
-        /** Littéral entre apostrophes séparé de {@code from} par au moins un blanc, ou {@code -1}. */
+        /**
+         * Littéral entre apostrophes séparé de {@code from} par au moins un blanc, préfixe PostgreSQL
+         * {@code E} admis, ou {@code -1}.
+         */
         private int sqlLiteral(int from) {
             int literal = structuralBlanks(from);
-            return literal > from && literal < text.length() && text.charAt(literal) == '\'' ? literal : -1;
+            if (literal == from) return -1;
+            if (asciiEquals(literal, "E'")) return gluedLiteral(literal + 1) ? -1 : literalValue(literal + 1);
+            return literal < text.length() && text.charAt(literal) == '\'' ? literal : -1;
+        }
+
+        /**
+         * Valeur littérale, ou appel qui en porte une ({@code PASSWORD('…')}), derrière le {@code =} de
+         * {@code SET PASSWORD FOR compte = …} ; {@code -1} pour toute autre suite du mot {@code PASSWORD}.
+         */
+        private int setPasswordValue(int begin, int end) {
+            int account = structuralBlanks(end);
+            int name = skipHorizontal(text, account + 3);
+            if (account == end || name == account + 3 || !asciiEquals(account, "for") || !followsSet(begin)) return -1;
+            int equals = accountEnd(name);
+            if (equals < 0) return -1;
+            int value = structuralBlanks(equals + 1);
+            if (asciiEquals(value, "E'")) value++;
+            if (quoteAt(value) >= 0) return gluedLiteral(value) ? -1 : literalValue(value);
+            return literalCallEnd(text, value, (char) 0) >= 0 ? value : -1;
+        }
+
+        private boolean gluedLiteral(int literal) {
+            return gluedText(text, afterQuoted(text, literal, text.charAt(literal)));
+        }
+
+        /** Vrai quand le mot {@code SET} précède {@code begin} sur la ligne. */
+        private boolean followsSet(int begin) {
+            int index = begin;
+            while (index > 0 && horizontal(text.charAt(index - 1))) index--;
+            return index < begin && asciiEquals(index - 3, "set")
+                    && (index == 3 || !identifierCharacter(text.charAt(index - 4)));
+        }
+
+        /**
+         * Position du {@code =} qui suit un compte SQL ({@code nom}, {@code 'nom'@'hôte'},
+         * {@code CURRENT_USER()}) sur sa ligne, ou {@code -1}. Un nom de clé sensible collé au {@code =}
+         * est une affectation, que le balayage ordinaire masque en entier. Tout autre texte est rendu au balayage
+         * ordinaire, qui y cherche ses propres affectations.
+         */
+        private int accountEnd(int from) {
+            int name = skipHorizontal(text, from);
+            int index = accountName(name, from);
+            if (index < 0) return -1;
+            boolean sensitiveName = isSensitiveName(name, index);
+            if (text.startsWith("()", index)) index += 2;
+            index = skipHorizontal(text, index);
+            if (index < text.length() && text.charAt(index) == '@') {
+                name = skipHorizontal(text, index + 1);
+                index = accountName(name, from);
+                if (index < 0) return -1;
+                sensitiveName = isSensitiveName(name, index);
+                index = skipHorizontal(text, index);
+            }
+            if (sensitiveName) return -1;
+            return index < text.length() && text.charAt(index) == '=' ? index : -1;
+        }
+
+        /**
+         * Fin du nom, cité ou non, placé en {@code start}, ou {@code -1} sans nom. Un nom cité qui
+         * contient {@code =}, ou {@code :} hors d'une adresse IPv6, peut porter une affectation : refusé.
+         */
+        private int accountName(int start, int from) {
+            if (start >= text.length()) return -1;
+            char quote = text.charAt(start);
+            if (isQuote(quote)) {
+                int end = quotedEnd(text, start, quote);
+                requireWithinLimit(end - from);
+                boolean closed = end < text.length() && text.charAt(end) == quote;
+                return closed && !mayHoldAssignment(start + 1, end) ? end + 1 : -1;
+            }
+            int end = start;
+            while (end < text.length() && accountCharacter(text.charAt(end))) {
+                requireWithinLimit(end - from);
+                end++;
+            }
+            return end == start ? -1 : end;
+        }
+
+        /** Vrai quand le nom, cité ou non, est une clé sensible. */
+        private boolean isSensitiveName(int start, int end) {
+            return isQuote(text.charAt(start)) ? isSensitive(start + 1, end - 1) : isSensitive(start, end);
+        }
+
+        /** Vrai quand {@code [start, end)} est un seul littéral cité, au contenu de clé sensible. */
+        private boolean isSensitiveLiteral(int start, int end) {
+            char quote = text.charAt(start);
+            return isQuote(quote) && quotedEnd(text, start, quote) == end - 1 && isSensitive(start + 1, end - 1);
+        }
+
+        private boolean mayHoldAssignment(int from, int to) {
+            boolean colon = false;
+            boolean address = true;
+            for (int i = from; i < to; i++) {
+                char c = text.charAt(i);
+                if (c == '=') return true;
+                colon |= c == ':';
+                address &= c == ':' || c == '.' || c == '%' || Character.digit(c, 16) >= 0;
+            }
+            return colon && !address;
+        }
+
+        private static boolean accountCharacter(char c) {
+            return identifierCharacter(c) || c == '$' || c == '%' || c == '`';
         }
 
         /** Comparaison ASCII sans tenir compte de la casse, comme {@code (?i)} sans {@code UNICODE_CASE}. */
@@ -540,6 +924,12 @@ final class SecretAssignmentScanner {
         int end = start;
         while (end < text.length() && horizontal(text.charAt(end))) end++;
         return end;
+    }
+
+    /** Position après le séparateur de lignes ({@code LF}, {@code CRLF} ou {@code CR}) placé en {@code index}, sinon {@code index}. */
+    private static int skipNewline(String text, int index) {
+        if (index >= text.length() || !newline(text.charAt(index))) return index;
+        return text.startsWith("\r\n", index) ? index + 2 : index + 1;
     }
 
     private static int quotedEnd(String text, int start, char quote) {
