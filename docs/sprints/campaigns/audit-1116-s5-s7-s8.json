@@ -1,0 +1,59 @@
+{
+  "campaign": "AUDIT-1116-S5-S7-S8",
+  "approved": true,
+  "parallel": 2,
+  "decisions": {
+    "date": "2026-12-22",
+    "AUD-SEC-17": "Masquer les formes relevées dans la politique v13, sans les laisser comme limites.",
+    "AUD-PRF-03": "Mesure de remplacement en dix paires sur les sources du dépôt ; le constat est fermé quel que soit le résultat, que le relevé énonce.",
+    "suivi": "docs/sprints/ est autorisé et versionné.",
+    "plan": "Approuvé dans l'ordre 5, 7, 8 pour le suivi local seulement : aucun push, aucune PR."
+  },
+  "sprints": [
+    {
+      "id": "SPR-1116-05",
+      "changes": [
+        {
+          "id": "audit-1116-s5-suite-mesure-redaction",
+          "after": [],
+          "locks": [
+            "poste-de-mesure"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1116-07",
+      "changes": [
+        {
+          "id": "audit-1116-s7-suite-noms-qualifies",
+          "after": [],
+          "locks": [
+            "adaptateurs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1116-08",
+      "changes": [
+        {
+          "id": "audit-1116-s8-quarkus-4-0-2-1",
+          "after": [],
+          "locks": [
+            "pom"
+          ]
+        },
+        {
+          "id": "audit-1116-s8-redaction-v13",
+          "after": [],
+          "locks": [
+            "redaction",
+            "schema-sqlite",
+            "docs-redaction"
+          ]
+        }
+      ]
+    }
+  ]
+}
