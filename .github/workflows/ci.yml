@@ -36,6 +36,9 @@ jobs:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Run Claude Code hook guard tests
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/tests/Test-Hooks.ps1
@@ -112,6 +115,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21.0.12+101.0.LTS'
+
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
 
       - name: Verify repository-pinned tool integrity anchors
         shell: bash

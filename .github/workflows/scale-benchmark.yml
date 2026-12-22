@@ -113,6 +113,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore verified Maven Wrapper
+        if: steps.changes.outputs.measure == 'true'
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Resolve benchmark profile
         if: steps.changes.outputs.measure == 'true'
         id: profile

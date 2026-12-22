@@ -268,4 +268,45 @@ if find_copied_prerequisite_hash "$TMP/copied-scripts" "$TMP/malformed-integrity
   exit 1
 fi
 
+# Maven Wrapper cache of GitHub Actions: a restored archive is kept only if it matches the pinned
+# SHA-512; a tampered, symbolic or non-regular one is removed before the wrapper runs.
+CACHE_ROOT="$TMP/maven-cache-root"
+CACHE_DIR="$TMP/maven-cache-home/.m2/wrapper/dists/nexus/apache-maven-9.9.9"
+CACHE_ZIP="$CACHE_DIR/apache-maven-9.9.9-bin.zip"
+mkdir -p "$CACHE_ROOT/scripts/release" "$CACHE_ROOT/config" "$CACHE_DIR"
+cp "$SCRIPT_DIR/maven-wrapper-cache.sh" "$VERIFY" "$CACHE_ROOT/scripts/release/"
+printf 'MAVEN_VERSION="9.9.9"\n' > "$CACHE_ROOT/mvnw"
+printf 'maven.9.9.9.sha512=%s\r\n' "$SHA512" > "$CACHE_ROOT/config/tool-integrity.properties"
+maven_cache() {
+  HOME="$TMP/maven-cache-home" bash "$CACHE_ROOT/scripts/release/maven-wrapper-cache.sh" "$1" 2>&1
+}
+test "$(maven_cache resolve)" = "$(printf 'version=9.9.9\nsha512=%s' "$SHA512")"
+maven_cache verify | grep -q 'Aucune archive Maven en cache'
+cp "$TMP/fixture.txt" "$CACHE_ZIP"
+maven_cache verify | grep -q "conforme à l'ancre SHA-512"
+test -f "$CACHE_ZIP"
+printf 'tampered\n' >> "$CACHE_ZIP"
+maven_cache verify | grep -q '::warning::Archive Maven du cache altérée'
+test ! -e "$CACHE_ZIP"
+mkdir "$CACHE_ZIP"
+maven_cache verify | grep -q '::warning::Archive Maven du cache altérée'
+test ! -e "$CACHE_ZIP"
+printf 'maven.9.9.9.sha512=not-a-sha512\n' > "$CACHE_ROOT/config/tool-integrity.properties"
+if maven_cache resolve >/dev/null; then
+  echo 'a malformed Maven SHA-512 anchor was accepted for the cache key' >&2
+  exit 1
+fi
+# A prefix match would restore the archive of another Maven version.
+if grep -q '^ *restore-keys:' "$ROOT/.github/actions/maven-wrapper-cache/action.yml"; then
+  echo 'the Maven Wrapper cache must be restored by its exact key' >&2
+  exit 1
+fi
+for workflow in "$ROOT"/.github/workflows/*.yml; do
+  if grep -q 'uses: actions/setup-java@' "$workflow" \
+    && ! grep -q 'uses: \./\.github/actions/maven-wrapper-cache' "$workflow"; then
+    echo "workflow sets up Java without the verified Maven Wrapper cache: $workflow" >&2
+    exit 1
+  fi
+done
+
 printf 'Pinned tool integrity anchor tests passed\n'

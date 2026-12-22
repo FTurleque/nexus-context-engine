@@ -98,6 +98,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
       - name: Start pinned Ollama runtime
         uses: ./.github/actions/ollama-embedding-runtime
         with:
@@ -274,6 +277,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
 
       - name: Start pinned Ollama runtime
         uses: ./.github/actions/ollama-embedding-runtime
