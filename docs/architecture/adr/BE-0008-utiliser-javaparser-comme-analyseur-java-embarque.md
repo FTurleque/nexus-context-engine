@@ -8,208 +8,88 @@ files: ["core/src/main/java/**", "adapters/*/src/main/java/**"]
 
 # Utiliser JavaParser comme analyseur Java embarqué du MVP
 
-- **Statut** : Accepted
-- **Date** : 2026-07-19
-
 ## Context
 
-Le premier objectif concret de NEXUS est d'analyser un repository Java local pour identifier fichiers et symboles pertinents. Le moteur doit extraire une structure fiable du code sans reposer sur des expressions régulières fragiles.
+NEXUS identifie les fichiers et symboles pertinents d'un dépôt Java local. Il lui faut une structure fiable du code, avec les positions qui servent à construire des extraits, sans serveur de langage, processus natif ni chaîne de compilation.
 
-Le MVP doit toutefois rester simple à exécuter localement. Une solution nécessitant un serveur de langage, un processus natif ou une chaîne de compilation complète augmenterait fortement la complexité avant même que le moteur de contexte soit validé.
+### Critères de décision
 
-La question est : **quelle technologie utiliser comme analyseur Java embarqué par défaut pour fournir une base structurelle suffisante au MVP sans prétendre résoudre toute la sémantique Java ?**
+Critères de l'époque (2026-07-19) ; la priorité donnée au premier relève de l'analyse du 2026-12-22 :
 
-## Facteurs de décision
+1. analyse locale toujours disponible, sans processus externe ;
+2. AST réel, avec types, méthodes, imports et positions ;
+3. coût d'intégration limité ;
+4. analyseur remplaçable ou enrichissable.
 
-- analyse AST réelle ;
-- intégration directe dans une application Java ;
-- fonctionnement local ;
-- absence de processus externe obligatoire ;
-- extraction de classes, interfaces, records, enums, méthodes et imports ;
-- accès aux positions dans les fichiers pour construire des extraits ;
-- coût d'intégration limité ;
-- possibilité de remplacer ou enrichir l'analyseur plus tard.
+### Alternatives
 
-## Options envisagées
+Étudiées à l'époque (2026-07-19) :
 
-- analyser le code avec des expressions régulières ;
-- utiliser JavaParser ;
-- utiliser Eclipse JDT directement comme analyseur principal ;
-- utiliser Tree-sitter dès le MVP ;
-- dépendre d'un index SCIP comme seule source d'intelligence de code.
+- **Expressions régulières** — fragiles face aux imbrications, annotations, generics et commentaires.
+- **Eclipse JDT comme analyseur principal** — intelligence plus riche, mais intégration disproportionnée pour une première tranche.
+- **Tree-sitter** — contraintes de bindings, sans la sémantique, alors qu'un seul langage est nécessaire.
+- **SCIP comme seule source** — rend le fonctionnement de base dépendant d'un index externe.
 
 ## Decision
 
-**Option retenue : utiliser JavaParser comme implémentation embarquée par défaut de `LanguageAnalyzer` pour Java dans le MVP.**
+**Statut : acceptée (2026-07-19).** Responsable : propriétaire du dépôt.
 
-JavaParser est responsable de l'extraction structurelle locale de base :
+JavaParser est l'implémentation embarquée par défaut de `LanguageAnalyzer` pour Java. Il donne un AST réel dans le même processus, sans outil à installer.
 
-- classes ;
-- interfaces ;
-- records ;
-- enums ;
-- méthodes ;
-- signatures ;
-- imports ;
-- package ;
-- positions et plages de lignes.
+- Il extrait package, imports, classes, interfaces, records, enums, méthodes, signatures, positions et plages de lignes.
+- Son résultat est converti aussitôt dans les modèles NEXUS (`CodeSymbol`, `SymbolRelation`). Aucun type JavaParser n'apparaît dans les contrats métier.
+- Il n'est pas le moteur sémantique de NEXUS : références précises, usages, implémentations et hiérarchies viennent de `CodeIntelligenceProvider` distincts ([ARCH-0080](ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md)).
 
-JavaParser n'est **pas** désigné comme moteur sémantique universel de NEXUS. Il ne doit pas devenir une dépendance des contrats métier. Son résultat est normalisé dans les modèles NEXUS tels que `CodeSymbol` et `SymbolRelation`.
-
-Les fonctions de résolution plus riches — références précises, usages, implémentations, hiérarchies — pourront être apportées par des `CodeIntelligenceProvider` distincts.
-
-### Conséquences positives
-
-- le MVP dispose immédiatement d'une analyse Java structurelle robuste ;
-- aucune expression régulière n'est utilisée comme fondation architecturale du parsing ;
-- l'analyse fonctionne dans le même processus Java ;
-- les positions de symboles permettent de construire des extraits ciblés ;
-- le premier test d'analyseur peut rester rapide et déterministe ;
-- l'architecture reste ouverte à d'autres providers.
-
-### Conséquences négatives et compromis acceptés
-
-- JavaParser seul ne résout pas tous les usages et références d'un projet Java complexe ;
-- la résolution complète de symboles peut nécessiter une configuration de classpath ;
-- certains projets utilisant génération de code ou configurations de build complexes pourront être partiellement compris ;
-- une phase d'enrichissement externe restera nécessaire pour une intelligence de code profonde.
-
-### Risques et mesures de maîtrise
-
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Confondre extraction syntaxique et résolution sémantique | Élevé | Séparer `LanguageAnalyzer` et `CodeIntelligenceProvider` |
-| Couplage des modèles métier aux types JavaParser | Élevé | Mapper immédiatement vers les modèles NEXUS |
-| Parsing de sources Java non standards ou incomplètes | Moyen | Enregistrer les erreurs par fichier et poursuivre l'indexation lorsque possible |
-| Utilisation croissante de fonctionnalités JavaParser spécifiques | Moyen | Encapsuler l'implémentation dans un package/adaptateur dédié |
-
-### Confirmation
-
-La décision est respectée si :
-
-- `JavaParserLanguageAnalyzer` implémente un contrat NEXUS ;
-- aucun type JavaParser n'apparaît dans `ContextBundle` ou les modèles de domaine ;
-- les tests vérifient l'extraction des catégories de symboles prévues ;
-- un échec d'analyse d'un fichier ne rend pas conceptuellement impossible l'indexation du reste du repository ;
-- les besoins sémantiques avancés ne sont pas ajoutés arbitrairement à `LanguageAnalyzer`.
+Périmètre : `com.nexus.index.java`. Hors périmètre : autres langages ([BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md)) et résolution sémantique.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Utiliser JavaParser comme implémentation embarquée par défaut de `LanguageAnalyzer` pour Java.
-- Extraire avec JavaParser classes, interfaces, records, enums, méthodes, signatures, imports, package, positions et plages de lignes.
-- Normaliser le résultat de JavaParser dans les modèles NEXUS (`CodeSymbol`, `SymbolRelation`).
-- Confier les résolutions plus riches (références précises, usages, implémentations, hiérarchies) à des `CodeIntelligenceProvider` distincts.
+- Utiliser JavaParser comme implémentation par défaut de `LanguageAnalyzer` pour Java.
+- Convertir son résultat dans `CodeSymbol` et `SymbolRelation`.
+- Confier la résolution sémantique à des `CodeIntelligenceProvider` distincts.
 
 ### Don't
 
-- Ne pas faire de JavaParser une dépendance des contrats métier.
-- Ne pas désigner JavaParser comme moteur sémantique universel de NEXUS.
+- Ne pas faire dépendre un contrat métier de JavaParser.
+- Ne pas désigner JavaParser comme moteur sémantique de NEXUS.
+
+## Consequences
+
+### Positive
+
+- L'analyse structurelle est locale, rapide et déterministe.
+- Les positions des symboles permettent des extraits ciblés.
+
+### Negative
+
+- JavaParser seul ne résout pas toutes les références d'un projet complexe.
+- Le code généré ou les builds complexes peuvent être compris en partie.
+
+### Risks
+
+- Une extraction syntaxique est prise pour une résolution sémantique : `LanguageAnalyzer` et `CodeIntelligenceProvider` restent séparés.
+- Un fichier non standard fait échouer l'analyse : enregistrer l'erreur du fichier et poursuivre l'indexation lorsque c'est possible.
+
+### Réversibilité
+
+Le contrat `LanguageAnalyzer` survit au remplacement de JavaParser, qui demande un nouvel adaptateur et une réindexation. Réexaminer la décision si les corpus montrent un taux d'échec significatif, si un autre analyseur apporte un gain net à coût comparable ou si une stratégie multi-langage commune s'impose.
 
 ## Compliance and Enforcement
 
-- Tests `JavaParserLanguageAnalyzerTest` et `JavaParserSymbolRangeValidationTest` (`core/src/test/java/com/nexus/index/java/`, lancés par `mvnw verify`) : extraction des types, méthodes et imports, refus d'un AST partiel, bornes de cardinalité et de plages.
-- Règle Archgate `BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.rules.ts` / `javaparser-confined-to-java-analyzer` : refuse toute référence à `com.github.javaparser` dans les sources de production hors de `core/src/main/java/com/nexus/index/java/` (commentaires et littéraux effacés) et vérifie que `JavaParserLanguageAnalyzer` implémente `LanguageAnalyzer`.
-- Revue : les besoins sémantiques avancés ne sont pas ajoutés à `LanguageAnalyzer`.
+### Automated Enforcement
 
-## Analyse détaillée des options
+- Règle Archgate `BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.rules.ts` / `javaparser-confined-to-java-analyzer` : aucune référence à `com.github.javaparser` hors de `com.nexus.index.java`, et `JavaParserLanguageAnalyzer` implémente `LanguageAnalyzer`.
+- `JavaParserLanguageAnalyzerTest`, `JavaParserSymbolRangeValidationTest` (`core/src/test/java/com/nexus/index/java/`), lancés par `mvnw verify`.
 
-### Analyser avec des expressions régulières
+### Manual Enforcement
 
-**Avantages :**
+- La revue vérifie que les besoins sémantiques avancés n'entrent pas dans `LanguageAnalyzer`.
 
-- implémentation initiale très rapide ;
-- aucune dépendance externe.
+## References
 
-**Inconvénients :**
-
-- fragile face à la syntaxe réelle de Java ;
-- gestion difficile des imbrications, annotations, generics et commentaires ;
-- base non fiable pour un moteur de contexte.
-
-### Utiliser JavaParser
-
-**Avantages :**
-
-- AST Java dédié ;
-- bibliothèque embarquable ;
-- bonne ergonomie pour l'extraction structurelle ;
-- adapté au MVP local.
-
-**Inconvénients :**
-
-- couverture sémantique profonde limitée sans mécanismes supplémentaires ;
-- spécifique au langage Java.
-
-### Utiliser Eclipse JDT directement comme analyseur principal
-
-**Avantages :**
-
-- intelligence Java riche ;
-- capacités avancées de résolution.
-
-**Inconvénients :**
-
-- intégration plus lourde ;
-- complexité disproportionnée pour la première tranche ;
-- risque de coupler tôt le MVP à un environnement de projet plus complexe.
-
-### Utiliser Tree-sitter dès le MVP
-
-**Avantages :**
-
-- stratégie multi-langage cohérente ;
-- parsing incrémental efficace.
-
-**Inconvénients :**
-
-- introduit des contraintes de bindings/runtime ;
-- ne fournit pas à lui seul toute l'intelligence sémantique ;
-- le MVP ne nécessite qu'un langage initial.
-
-### Dépendre uniquement de SCIP
-
-**Avantages :**
-
-- possibilité de réutiliser des relations déjà résolues ;
-- potentiel multi-langage.
-
-**Inconvénients :**
-
-- nécessite qu'un index SCIP soit disponible ou générable ;
-- rendrait le fonctionnement de base dépendant d'un outil externe ;
-- incompatible avec l'exigence d'un analyseur local embarqué toujours disponible.
-
-## Impacts sur l'architecture
-
-```text
-Source Java
-    │
-    ▼
-LanguageAnalyzer
-    │
-    ▼
-JavaParserLanguageAnalyzer
-    │
-    ▼
-CodeSymbol / SymbolRelation
-    │
-    ▼
-SQLite + Lucene
-```
-
-## Conditions de réexamen
-
-Réexaminer JavaParser comme implémentation par défaut si :
-
-- les corpus montrent un taux d'échec structurel significatif ;
-- un autre analyseur Java apporte un gain net avec un coût opérationnel comparable ;
-- le projet devient multi-langage au point qu'une stratégie commune plus efficace s'impose.
-
-Le contrat `LanguageAnalyzer` doit survivre au remplacement éventuel de JavaParser.
-
-## Décisions liées
-
-- ADR-0002 — Compiler le cœur avec Java 21 comme niveau minimal.
-- ADR-0009 — Rendre l'intelligence de code extensible via des providers et index externes.
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Étude ou PR : décision liée [GEN-0002](GEN-0002-compiler-le-coeur-en-java-21.md).
+- Remplace : — · Remplacé par : —

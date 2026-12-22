@@ -5,17 +5,17 @@
 // et la fusion des candidats, aucun ne vérifie l'absence d'appel externe ni les dépendances du code Lucene.
 //
 // ranking-has-no-network-or-llm-call
-// - Décision : « L'explication est produite par le moteur de ranking lui-même, à partir des composantes
+// - Décision : L'explication est produite par le moteur de ranking lui-même, à partir des composantes
 //   qui ont servi au calcul ; elle n'est ni générée a posteriori, ni reformulée par un LLM. Aucun appel
-//   LLM n'est nécessaire pour calculer ou expliquer le score. »
+//   LLM n'est nécessaire pour calculer ou expliquer le score.
 // - Contrôle : les sources du ranking (core/src/main/java/com/nexus/ranking/) n'ouvrent aucun accès
 //   réseau (java.net, client HTTP, socket), ne lancent aucun processus et n'appellent aucun provider
 //   d'embeddings ou LLM (EmbeddingProvider, Ollama). Commentaires et littéraux effacés avant la recherche.
 //
 // lucene-search-does-not-touch-sqlite
-// - Décision : « Lucene indexe les noms de symboles comme champs du document fichier, pour qu'ils
+// - Décision : Lucene indexe les noms de symboles comme champs du document fichier, pour qu'ils
 //   influencent le score lexical du fichier, mais les objets `CodeSymbol` complets sont lus depuis SQLite.
-//   Lucene ne devient pas source de vérité des symboles »
+//   Lucene ne devient pas source de vérité des symboles
 // - Contrôle : les sources de core/src/main/java/com/nexus/search/lucene/ (index lexical, hors
 //   search/semantic) ne référencent ni la persistance SQLite (com.nexus.persistence, java.sql,
 //   org.sqlite) ni IndexRepository. Commentaires et littéraux effacés avant la recherche.
@@ -38,7 +38,7 @@ const INTERDITS_LUCENE: { motif: RegExp; quoi: string }[] = [
 ];
 
 /** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

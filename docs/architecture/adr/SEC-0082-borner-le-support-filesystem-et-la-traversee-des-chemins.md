@@ -8,139 +8,135 @@ files: ["core/src/main/java/**", "adapters/*/src/main/java/**"]
 
 # Borner le support aux filesystems locaux qualifiés et distinguer traversée stricte et compatibilité
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [SEC-0047](archive/SEC-0047-borner-le-support-filesystem-aux-filesystems-locaux-qualifies.md), [SEC-0048](archive/SEC-0048-distinguer-traversee-stricte-et-compatibilite-filesystem.md)
-- **Remplacé par** : —
-
 ## Context
 
-NEXUS protège ses accès sensibles par `ProjectPathGuard`, `SafeFileIO`, `NOFOLLOW_LINKS` et un `FileLock` par projet pour les mutations d'index. Sur un filesystem local, ces mécanismes réduisent fortement les sorties de racine, les lectures via symlink et les collisions d'indexation. Deux limites demeurent (issue #52) :
+NEXUS protège ses accès par `ProjectPathGuard`, `SafeFileIO`, `NOFOLLOW_LINKS` et un `FileLock` par projet. Deux limites demeurent (issue #52) :
 
-- les primitives Java portables ne sont pas un sandbox contre un acteur local qui mute ancêtres, hard-links ou points de montage pendant une opération ;
-- la sémantique de `FileLock`, des liens et de la cohérence des métadonnées diffère sur les filesystems réseau (SMB/CIFS, NFS, volumes distribués, couches de virtualisation).
+- Java portable n'est pas un sandbox contre un acteur local qui modifie ancêtres, hard-links ou points de montage pendant une opération. La suite capture, ouverture, revalidation ne détecte pas un ancêtre remplacé puis restauré (ABA).
+- Verrous, liens et métadonnées se comportent autrement sur les systèmes de fichiers réseau.
 
-La séquence capture des identités → ouverture → revalidation ne détecte pas une substitution ABA d'un ancêtre restauré avant revalidation ; `NOFOLLOW_LINKS` sur l'ouverture finale ne protège pas les composants intermédiaires. Java 21 n'offre pas `SecureDirectoryStream` sur tous les providers, et une dépendance native pour ce seul cas alourdirait la distribution sans garantie portable sur SMB.
+Java 21 n'offre pas `SecureDirectoryStream`, qui permet une traversée stricte, sur tous les providers. Windows NTFS ne l'a pas.
 
-La question est : **quels filesystems NEXUS supporte-t-il par contrat, avec quelles preuves pour étendre ce support, et comment traiter un provider qui n'offre pas de traversée stricte ?**
+### Critères de décision
 
-## Options envisagées
+1. Aucune garantie n'est promise sans preuve. Ce critère prime.
+2. Une exposition distante exige la traversée stricte et échoue fermée sans elle.
+3. Windows local reste utilisable.
 
-- **Frontière de support** : déclarer supportés tous les filesystems montables (promesse non démontrée) ; **supporter les seuls filesystems locaux qualifiés, SMB/NFS hors support sans preuve spécifique** (retenu) ; détecter le type de filesystem au runtime et bloquer les variantes inconnues (heuristique fragile : `FileStore.type()` ne décrit pas les garanties réelles d'un montage).
-- **Traversée** : dépendance native pour une traversée sûre partout (contraintes de distribution, rien de portable sur SMB) ; refuser tout provider sans `SecureDirectoryStream` (Windows local inutilisable) ; **traversée stricte quand elle existe, fallback de compatibilité best-effort par défaut, mode strict exigible** (retenu).
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
+
+### Alternatives
+
+Étudiées à l'époque ([SEC-0047](../../project/history/adr/SEC-0047-borner-le-support-filesystem-aux-filesystems-locaux-qualifies.md), [SEC-0048](../../project/history/adr/SEC-0048-distinguer-traversee-stricte-et-compatibilite-filesystem.md)) :
+
+- **Support** : tout système de fichiers montable (promesse non démontrée) ; blocage à l'exécution selon `FileStore.type()` (heuristique fragile, qui ne décrit pas les garanties d'un montage).
+- **Traversée** : dépendance native (contraintes de distribution, rien de portable sur SMB) ; refus de tout provider sans `SecureDirectoryStream` (Windows local inutilisable).
 
 ## Decision
 
-### Frontière de support filesystem
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-NEXUS supporte officiellement les usages sur filesystem local lorsque les qualifications Linux et Windows de la version concernée sont vertes :
+NEXUS ne supporte que les systèmes de fichiers locaux qualifiés. `SafeFileIO` utilise la traversée stricte quand elle existe, un mode de compatibilité sinon, et un mode strict peut être exigé. Ce choix aligne la promesse sur les preuves sans exclure Windows.
 
-- filesystem local du runner Ubuntu de la qualification dédiée ;
-- filesystem local NTFS du runner Windows de la qualification dédiée ;
-- filesystem local équivalent sur poste utilisateur, sous réserve des garanties standards du système hôte.
+**Support**
 
-Ne sont **pas supportés par contrat**, tant qu'une qualification complète n'a pas démontré la technologie, la configuration et les scénarios nécessaires : SMB/CIFS général (la fixture SMB 3.1.1 loopback Windows est une preuve ciblée, pas une extension de support) ; NFS ; volumes distribués ou synchronisés dont la cohérence de lock et de métadonnées n'est pas démontrée ; montages WSL/DrvFS ou couches de virtualisation sans qualification dédiée ; un acteur local privilégié qui modifie activement ancêtres, hard-links ou points de montage pendant l'opération. Une qualification ciblée ou observationnelle ne suffit pas à élargir ce contrat ; une extension vers SMB ou NFS exige une PR de qualification séparée, dans un environnement représentatif et reproductible.
+| Système de fichiers | Statut |
+|---|---|
+| Local des runners Ubuntu et Windows (NTFS) de la qualification dédiée | supporté quand les qualifications de la version sont vertes |
+| Local équivalent sur un poste utilisateur | supporté aux mêmes conditions, selon les garanties du système hôte |
+| SMB/CIFS général, NFS | non supporté |
+| Volumes distribués ou synchronisés à la cohérence non démontrée | non supporté |
+| WSL/DrvFS et couches de virtualisation sans qualification | non supporté |
+| Acteur local privilégié qui modifie l'arborescence pendant l'opération | hors garanties |
 
-« Non supporté » signifie que NEXUS ne promet ni exclusion mutuelle inter-processus ni confinement au-delà des garanties du filesystem sous-jacent ; l'exécution n'échoue pas nécessairement.
+- « Non supporté » veut dire que NEXUS ne promet ni exclusion mutuelle entre processus ni confinement au-delà du système sous-jacent. L'exécution n'échoue pas forcément.
+- La frontière est tenue par la documentation et la qualification, sans blocage à l'exécution.
+- Étendre le support exige une qualification complète, dans une PR séparée et un environnement représentatif et reproductible. La fixture SMB 3.1.1 loopback est une preuve ciblée, pas une extension.
 
-NEXUS n'ajoute pas de blocage runtime fondé sur `FileStore.type()` : la frontière de support est documentaire et de qualification.
+**Traversée**
 
-### Traversée stricte et fallback de compatibilité
+- `SafeFileIO` utilise toujours `SecureDirectoryStream` quand le provider l'offre. Il teste la capacité réelle, sans la déduire du système.
+- `NEXUS_REQUIRE_STRICT_PATH_IO=true` (propriété `nexus.requireStrictPathIo`) refuse le mode de compatibilité avant l'ouverture du fichier, après inspection du provider et des répertoires.
+- Le mode de compatibilité contrôle les composants, utilise `NOFOLLOW_LINKS` et revalide les identités avant lecture. Il ne résiste pas à l'ABA. Aucune option de production ne le force ; l'accès de test est package-private et sans état global.
+- Sous Windows NTFS et UNC, la compatibilité reste disponible et le mode strict refuse.
+- Aucun mode ne protège contre les hard-links, la modification d'un fichier ouvert, un changement de montage ou un administrateur local. La racine enregistrée est une frontière de confiance.
 
-`SafeFileIO` utilise toujours `SecureDirectoryStream` lorsqu'il est disponible. `NEXUS_REQUIRE_STRICT_PATH_IO=true` (propriété JVM `nexus.requireStrictPathIo`) refuse le fallback **avant l'ouverture du fichier**, donc avant toute lecture ; l'inspection préalable du provider et des répertoires reste nécessaire.
+**Exposition REST**
 
-Sans cette exigence, le fallback de compatibilité garde ses contrôles de composants, `NOFOLLOW_LINKS`, la capture des identités et leur revalidation avant lecture. Il est best-effort et ne résiste pas à l'ABA restauré. Windows local reste utilisable par défaut. Il n'existe aucune option de production pour forcer le fallback ; la seam de test est package-private et ne change aucun état global.
+- `direct-https`, `reverse-proxy-https` et le loopback durci exigent `NEXUS_REQUIRE_PRIVATE_STORAGE=true` et `NEXUS_REQUIRE_STRICT_PATH_IO=true`. Le garde vérifie ces deux variables ; les primitives imposent leur garantie au moment de l'accès. Un provider sans traversée stricte échoue fermé, même avec un TLS valide.
+- `loopback-forward` exige Docker, token, allowlist et publication loopback déclarée, sans ces deux variables. Il ne vaut pas exposition distante. NEXUS ne peut pas vérifier la publication réelle : l'opérateur en répond.
 
-### Exposition REST durcie
+**Cohérence de publication**
 
-REST `direct-https`, `reverse-proxy-https` et loopback avec hardening explicite exigent les deux politiques `NEXUS_REQUIRE_PRIVATE_STORAGE=true` et `NEXUS_REQUIRE_STRICT_PATH_IO=true`. Le guard vérifie leur activation ; les primitives imposent leur garantie au moment de l'accès. Un provider incapable de traversée stricte échoue fermé même si les contrôles TLS réussissent.
+`READY` atteste une génération revalidée contre le dernier scan, pas un snapshot atomique. Un fichier peut changer entre la dernière observation et `save(READY)`, et aucun watcher ne prétend fermer cette fenêtre. Une mutation détectée donne `FAILED` puis une reconstruction, et chaque lecture est revalidée et bornée. Une cohérence instantanée exige un snapshot externe.
 
-`loopback-forward` garde son modèle local : Docker, token, allowlist et publication hôte loopback déclarée sont obligatoires ; ce mode ne signifie pas exposition distante et n'impose pas ces deux flags. Une publication Docker distante utilise les modes HTTPS. NEXUS ne peut pas introspecter la publication réelle du daemon : la déclaration reste une responsabilité de l'opérateur.
-
-### Capacités par provider
-
-- OpenJDK Linux : le provider Unix utilise le stream sécurisé lorsque les primitives natives correspondantes existent ; le code teste la capacité réelle et ne déduit aucune garantie du seul nom de l'OS.
-- OpenJDK Windows NTFS : `WindowsDirectoryStream` n'implémente pas `SecureDirectoryStream` ; la compatibilité reste disponible, le mode strict refuse.
-- UNC/SMB via le provider Windows : même limitation, sans retirer le support UNC local ; la qualification SMB loopback ne prouve ni la résistance ABA ni la confidentialité d'un stockage distant.
-- Autres providers : décision par capacité effective, aucun fallback silencieux lorsque le mode strict est exigé.
-- Aucun mode n'est un sandbox contre les hard-links, la modification du contenu d'un fichier déjà ouvert, les changements de montage ou un administrateur local privilégié. La racine enregistrée est une frontière de confiance.
-
-### Cohérence de publication
-
-`READY` atteste une génération SQLite et dérivés construite et revalidée contre le dernier scan ; le scan n'est pas un snapshot atomique. Une mutation entre la dernière observation et `save(READY)` reste possible ; un fingerprint persisté identifie la génération sans bloquer un écrivain externe. Aucune architecture de watcher n'est introduite pour prétendre fermer cette fenêtre. Les mutations détectées restent fail-closed (`FAILED`, puis reconstruction) et la matérialisation revalide et borne chaque lecture. Une cohérence instantanée exige un snapshot ou une immuabilité imposée de l'extérieur.
+Périmètre : accès aux fichiers du cœur et garde d'exposition REST. Hors périmètre : confidentialité d'un stockage distant.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Ne déclarer supportés que les usages sur filesystem local, lorsque les qualifications Linux et Windows de la version sont vertes.
-- Exiger une qualification complète (technologie, configuration, scénarios), dans une PR séparée, avant toute extension du support.
-- Tenir la frontière de support par la documentation et la qualification.
-- Utiliser `SecureDirectoryStream` dans `SafeFileIO` chaque fois qu'il est disponible.
-- Refuser le fallback avant l'ouverture du fichier quand `NEXUS_REQUIRE_STRICT_PATH_IO=true`, sans omettre l'inspection préalable du provider et des répertoires.
-- Garder dans le fallback les contrôles de composants, `NOFOLLOW_LINKS`, les identités et la revalidation avant lecture.
-- Exiger `NEXUS_REQUIRE_PRIVATE_STORAGE=true` et `NEXUS_REQUIRE_STRICT_PATH_IO=true` pour REST `direct-https`, `reverse-proxy-https` et le loopback durci, et échouer fermé sans traversée stricte.
-- Exiger en `loopback-forward` Docker, token, allowlist et publication hôte loopback déclarée.
+- Ne déclarer supportés que les systèmes de fichiers locaux dont les qualifications sont vertes.
+- Qualifier complètement, dans une PR séparée, avant toute extension.
+- Tenir cette frontière par la documentation et la qualification.
+- Utiliser `SecureDirectoryStream` chaque fois qu'il est disponible.
+- Refuser le mode de compatibilité avant l'ouverture quand le mode strict est exigé.
+- Garder dans ce mode contrôle des composants, `NOFOLLOW_LINKS` et revalidation des identités.
+- Exiger stockage privé et traversée stricte pour toute exposition REST durcie, et échouer fermé.
+- Exiger Docker, token, allowlist et publication loopback déclarée en `loopback-forward`.
 
 ### Don't
 
-- Ne pas ajouter de blocage runtime fondé sur `FileStore.type()`.
-- Ne pas présenter comme supportés SMB/CIFS général, NFS, les volumes distribués ou synchronisés non démontrés, ni les montages WSL/DrvFS ou de virtualisation sans qualification dédiée.
-- Ne pas élargir le contrat sur la foi d'une qualification ciblée ou observationnelle, dont la fixture SMB 3.1.1 loopback.
-- Ne pas promettre, hors périmètre, d'exclusion mutuelle inter-processus ni de confinement au-delà du filesystem sous-jacent.
-- Ne pas offrir d'option de production qui force le fallback ; ne pas rendre publique la seam de test ni lui faire changer un état global.
-- Ne pas présenter le fallback de compatibilité comme résistant à l'ABA restauré.
+- Ne pas bloquer à l'exécution selon `FileStore.type()`.
+- Ne pas présenter comme supporté un système de fichiers du tableau qui ne l'est pas.
+- Ne pas élargir le contrat sur une qualification ciblée ou observationnelle.
+- Ne pas promettre, sur un système non supporté, d'exclusion mutuelle ni de confinement au-delà du système sous-jacent.
+- Ne pas offrir d'option de production qui force la compatibilité, ni rendre public l'accès de test.
+- Ne pas présenter la compatibilité comme résistante à l'ABA.
 - Ne pas publier Docker à distance en `loopback-forward`.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Contrat de support précis et auditable, sans promesse implicite sur des sémantiques de lock non démontrées.
-- Mode strict exigible là où l'exposition le demande ; Windows local reste utilisable par défaut.
-- Chemin clair pour qualifier SMB ou NFS plus tard sans modifier rétroactivement la politique.
+- Le support est précis et vérifiable.
+- L'exposition distante impose la traversée stricte, et Windows local fonctionne par défaut.
+- SMB ou NFS peuvent être qualifiés plus tard sans changer la politique.
 
-### Négatives
+### Negative
 
-- Les déploiements sur partage réseau restent hors support.
-- Le fallback par défaut ne résiste pas à l'ABA restauré ; Windows NTFS et UNC ne peuvent pas servir une exposition REST durcie.
-- Aucune protection absolue contre un administrateur local ou un acteur filesystem hostile ; une extension réseau demandera une infrastructure multi-client avec injection de panne.
+- Les partages réseau restent hors support.
+- Windows NTFS et UNC ne peuvent pas servir une exposition REST durcie.
+- La compatibilité ne résiste pas à l'ABA et rien ne protège d'un administrateur local.
+- Qualifier un réseau demande une infrastructure multi-client avec pannes injectées.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Fallback forçable en production | Élevé | Seam package-private ; règle `safe-file-io-fallback-not-forceable` |
-| Exposition HTTPS sans traversée stricte | Élevé | `requireHardenedStorageAndTraversal()` appelé par le guard REST ; échec fermé |
-| Partage réseau pris pour un environnement supporté | Moyen | Matrice de support documentée ; extension par PR de qualification |
+- La compatibilité est forcée en production : accès package-private et règle automatique.
+- Une exposition HTTPS démarre sans traversée stricte : le garde refuse le démarrage sans les deux variables et `SafeFileIO` refuse l'accès si le provider n'a pas cette capacité.
+- Un partage réseau est pris pour supporté : matrice de support documentée.
+
+### Réversibilité
+
+Le support s'étend par qualification, sans changer le code de base ; le réduire touche les installations concernées. Réexaminer la décision si un besoin réel exige SMB, NFS ou un système distribué, si une infrastructure reproductible permet de les qualifier avec pannes, si Java ou le système offre des primitives plus fortes et portables ou si un incident contredit la documentation.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.rules.ts` (commentaires et littéraux effacés, contrôles propres à Archgate) :
-  - `no-runtime-filesystem-type-gate` : aucun source de production (`core/src/main/java`, `adapters/*/src/main/java`) qui référence `FileStore` ou `getFileStore` n'appelle `.type()` ;
-  - `safe-file-io-fallback-not-forceable` : `SafeFileIO` référence `SecureDirectoryStream`, la surcharge `openReadNoFollow(…, forceFallback, …)` n'est ni `public` ni `protected`, l'entrée de production lui passe `SecurityPolicy.requireStrictPathIo()` et `false`, et aucun autre source de production ne mentionne `forceFallback` ;
-  - `hardened-rest-requires-private-storage-and-strict-traversal` : `SecurityPolicy.requireHardenedStorageAndTraversal()` teste `requirePrivateStorage()` et `requireStrictPathIo()`, et `NexusRestExposureGuard` l'appelle.
-- Workflow `.github/workflows/filesystem-semantics-qualification.yml` (Ubuntu et Windows) : `ProjectIndexLockManagerTest`, `SafeFileIOTest` (`forcedFallbackStrictRefusesBeforeOpeningEvenAnOrdinaryFile`, `abaRestorationDemonstratesCompatibilityLimitWithoutReadingOutsideContent`) et `FilesystemSemanticsQualificationTest` : lock exclusif entre deux JVM, libération et réacquisition, refus d'un répertoire ou d'un fichier de lock symbolique, refus d'un symlink final à l'ouverture, confinement lexical et canonique, mutation de chemin entre validation et lecture traitée fail-closed.
-- Workflow `.github/workflows/smb-filesystem-qualification.yml` : `SmbFilesystemQualificationTest`, preuve ciblée SMB 3.1.1 loopback.
-- Test `adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestExposureGuardTest.java` (`hardenedExposureRequiresPrivateStorageAndStrictTraversal`, cas `loopback-forward`).
-- Contrat `scripts/release/test-final-audit-contracts.sh` (workflow `ci.yml`) : le fallback de `SafeFileIO` capture et revalide les identités (`captureFallbackPathSnapshot`, `revalidateFallbackPathSnapshot`, `attributes.fileKey()`).
-- Revue : toute extension du support vers un filesystem réseau arrive par une PR de qualification séparée.
+### Automated Enforcement
 
-## Conditions de réexamen
+- Règle Archgate `SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.rules.ts` : `no-runtime-filesystem-type-gate`, `safe-file-io-fallback-not-forceable`, `hardened-rest-requires-private-storage-and-strict-traversal`.
+- Workflow `filesystem-semantics-qualification.yml` (Ubuntu et Windows) : `ProjectIndexLockManagerTest`, `SafeFileIOTest`, `FilesystemSemanticsQualificationTest`.
+- Workflow `smb-filesystem-qualification.yml` : `SmbFilesystemQualificationTest`, preuve ciblée.
+- `NexusRestExposureGuardTest` : exigences des modes durcis et de `loopback-forward`.
+- `scripts/release/test-final-audit-contracts.sh` : capture et revalidation des identités dans le mode de compatibilité.
 
-La décision est réévaluée si un besoin utilisateur réel exige SMB, NFS ou un filesystem distribué précis ; si une infrastructure reproductible permet de qualifier ces montages avec plusieurs clients et des scénarios de panne ; si Java ou le système hôte fournit des primitives de confinement ou de verrouillage plus fortes et portables ; ou si un incident réel montre un écart entre le comportement local qualifié et la documentation.
+### Manual Enforcement
 
-## Mise en œuvre
-
-- `core/src/main/java/com/nexus/security/SafeFileIO.java` (traversée stricte, fallback, seam package-private) ; `core/src/main/java/com/nexus/config/SecurityPolicy.java` (`NEXUS_REQUIRE_STRICT_PATH_IO`, `nexus.requireStrictPathIo`, `requireHardenedStorageAndTraversal()`) ; `adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestExposureGuard.java`.
-- `core/src/main/java/com/nexus/index/ProjectIndexLockManager.java` (lock inter-processus par projet).
-- Matrice de support, qualification SMB et lecture des résultats CI : [`filesystem-support.md`](../../developer/filesystem-support.md).
+- La revue vérifie que toute extension du support arrive par une PR de qualification séparée.
 
 ## References
 
-- Issue #52 — qualification des sémantiques de filesystem hostile ou réseau.
-- [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md) — `NEXUS_HOME` et configuration.
-- [DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md) — Lucene dérivé et reconstructible.
-- [DATA-0074](DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md) — cycle de vie des index dérivés.
-- [Contrat Java 21 `SecureDirectoryStream`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/SecureDirectoryStream.html) ; providers OpenJDK 21 [Windows](https://github.com/openjdk/jdk21u/blob/master/src/java.base/windows/classes/sun/nio/fs/WindowsFileSystemProvider.java) et [Unix](https://github.com/openjdk/jdk21u/blob/master/src/java.base/unix/classes/sun/nio/fs/UnixFileSystemProvider.java).
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 7, déploiement](../arc42/07-vue-deploiement.md), [section 8, concepts transverses](../arc42/08-concepts-transverses.md).
+- Étude ou PR : issue #52 ; [support des systèmes de fichiers](../../developer/filesystem-support.md) ; [`SecureDirectoryStream`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/SecureDirectoryStream.html), providers OpenJDK 21 [Windows](https://github.com/openjdk/jdk21u/blob/master/src/java.base/windows/classes/sun/nio/fs/WindowsFileSystemProvider.java) et [Unix](https://github.com/openjdk/jdk21u/blob/master/src/java.base/unix/classes/sun/nio/fs/UnixFileSystemProvider.java) ; décisions liées [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md), [DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md), [DATA-0074](DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md).
+- Remplace : [SEC-0047](../../project/history/adr/SEC-0047-borner-le-support-filesystem-aux-filesystems-locaux-qualifies.md), [SEC-0048](../../project/history/adr/SEC-0048-distinguer-traversee-stricte-et-compatibilite-filesystem.md) · Remplacé par : —

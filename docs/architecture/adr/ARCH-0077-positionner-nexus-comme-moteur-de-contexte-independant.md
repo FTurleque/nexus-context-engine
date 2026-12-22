@@ -7,150 +7,117 @@ rules: true
 
 # Positionner NEXUS comme moteur de contexte indépendant des modèles, des clients et des orchestrateurs
 
-- **Statut** : Accepted
-- **Date** : 2026-11-08
-- **Origine** : consolidation du registre ADR (audit du 2026-11-08)
-- **Remplace** : [ARCH-0001](archive/ARCH-0001-positionner-nexus-comme-moteur-intelligence-contexte.md), [ARCH-0017](archive/ARCH-0017-decoupler-nexus-des-outils-et-orchestrateurs-externes.md)
-
 ## Context
 
-Les assistants et agents IA ont chacun leurs mécanismes de contexte : fichiers ouverts, instructions projet, agents, prompts, skills, hooks, mémoire de conversation, outils MCP ou conventions propriétaires. GitHub Copilot, Claude, ChatGPT/OpenAI, les IDE, les agents personnalisés, AI Skills Registry, JARVIS, Alfred ou Brainiac n'organisent pas ces éléments de la même manière et n'ont pas les mêmes responsabilités : certains fournissent une interface, d'autres orchestrent des agents, choisissent un modèle, exécutent des skills ou imposent leur format d'instructions.
+Les assistants et les agents IA (GitHub Copilot, Claude, ChatGPT, agents d'IDE, JARVIS, Alfred, Brainiac) ont chacun leurs fichiers d'instructions, skills, outils et mémoires. Certains fournissent une interface, d'autres choisissent un modèle ou orchestrent des agents.
 
-Le problème que NEXUS résout est situé en amont de la génération de réponses et du choix de modèle : **parmi toutes les informations disponibles pour une demande, déterminer lesquelles sont utiles, dans quel ordre, sous quel budget et avec quelle justification**.
+NEXUS répond à une question située en amont : parmi les informations disponibles pour une demande, lesquelles sont utiles, dans quel ordre, sous quel budget et avec quelle justification ? Sans frontière nette, il deviendrait à la fois chatbot, orchestrateur, routeur de modèles et registre de skills. Un cœur dépendant d'un de ces outils ne pourrait plus servir les autres.
 
-Sans frontière claire, NEXUS deviendrait à la fois chatbot, orchestrateur d'agents, routeur de modèles, registre de skills et moteur de recherche de code ; et si son cœur dépendait des API ou conventions de ces outils, il perdrait son rôle de moteur de contexte commun.
+### Critères de décision
 
-La question : **quelle est la mission de NEXUS, et comment s'intègre-t-il aux modèles, clients et orchestrateurs sans que l'un d'eux devienne une dépendance ou le centre de gravité de son architecture ?**
+1. Le même contexte sert tous les consommateurs. Ce critère prime.
+2. La qualité de la sélection se mesure sans LLM ni clé API.
+3. Aucun outil externe ne bloque l'évolution du cœur.
 
-## Options envisagées
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
 
-Mission :
+### Alternatives
 
-- **Chatbot complet** : expérience directement exploitable, mais concurrence des assistants matures, dépendance aux API de modèles, mélange de raisonnement, interface, orchestration et contexte, faible réutilisabilité dans Copilot ou Claude.
-- **Orchestrateur et routeur de modèles** : contrôle global, mais chevauchement avec JARVIS, responsabilité étrangère au contexte, fort couplage aux fournisseurs.
-- **Moteur de recherche de code seul** : périmètre simple, mais ignore instructions, skills, documentation et Git, sans valeur différenciante.
-- **Moteur indépendant d'intelligence et de construction du contexte** : répond au problème central, englobe le code sans s'y limiter, rend la qualité du contexte mesurable sans LLM ; demande de normaliser des sources hétérogènes et des adaptateurs par consommateur.
+Étudiées à l'époque ([ARCH-0001](../../project/history/adr/ARCH-0001-positionner-nexus-comme-moteur-intelligence-contexte.md), [ARCH-0017](../../project/history/adr/ARCH-0017-decoupler-nexus-des-outils-et-orchestrateurs-externes.md)) :
 
-Intégration :
-
-- **JARVIS orchestrateur obligatoire** : écosystème cohérent, mais NEXUS cesse d'être indépendant, dépendances circulaires possibles.
-- **Copilot et Claude intégrés dans le cœur** : accès direct à leurs API, mais cœur dicté par leurs évolutions.
-- **AI Skills Registry obligatoire** : source centralisée, mais NEXUS ne fonctionne plus seul, contradiction avec le local-first.
-- **Adaptateurs indépendants, intégrations optionnelles** : faible couplage, responsabilités claires ; coût de mapping et composants périphériques à maintenir.
+- **Chatbot complet** — concurrence des assistants matures, dépend des API de modèles et se réutilise mal dans Copilot ou Claude.
+- **Orchestrateur et routeur de modèles** — chevauche JARVIS et couple NEXUS aux fournisseurs.
+- **Moteur de recherche de code seul** — ignore instructions, skills, documentation et Git.
+- **JARVIS comme orchestrateur obligatoire** — retire à NEXUS son indépendance et permet des dépendances circulaires.
+- **Copilot et Claude intégrés dans le cœur** — soumet le cœur à leurs évolutions.
+- **AI Skills Registry obligatoire** — empêche NEXUS de fonctionner seul, contre [ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md).
 
 ## Decision
 
-**Options retenues : moteur indépendant d'intelligence et de construction du contexte, exposé par des adaptateurs indépendants ; tous les outils externes sont des consommateurs ou des fournisseurs optionnels.**
+**Statut : acceptée (2026-11-08).** Responsable : propriétaire du dépôt.
 
-### Mission et frontière
-
-NEXUS se situe entre l'environnement appelant et le consommateur du contexte :
+NEXUS est un moteur indépendant d'intelligence et de construction du contexte. Des adaptateurs l'exposent ; tout outil externe est un consommateur ou un fournisseur optionnel. Cette frontière est la seule qui serve plusieurs assistants avec la même sélection.
 
 ```text
-Utilisateur / IDE / Agent / Orchestrateur
-                 │ ContextRequest
-                 ▼
-               NEXUS ── découvre les sources, recherche, enrichit, classe,
-                 │      élimine bruit et doublons, applique le budget, explique
-                 ▼
-            ContextBundle
-                 ▼
-   Copilot / Claude / MCP / JARVIS / autre  →  LLM / Agent
+Utilisateur / IDE / agent / orchestrateur
+        │ ContextRequest
+        ▼
+      NEXUS : découvre, recherche, enrichit, classe, élimine le bruit,
+        │     applique le budget, explique
+        ▼ ContextBundle
+Copilot / Claude / MCP / JARVIS / autre → LLM ou agent
 ```
 
-NEXUS **ne décide pas** quel LLM utiliser, quel agent exécute la tâche, comment un skill s'exécute, comment l'orchestrateur répartit le travail ni quelle réponse finale produire.
+- **Ce que NEXUS décide ou recommande** : sources applicables, fichiers et symboles pertinents, instructions, skills utiles, documentation et contexte Git à inclure, éléments à exclure ou à tronquer.
+- **Ce qu'il ne décide pas** : le modèle, l'agent qui exécute la tâche, l'exécution d'un skill, la répartition du travail, la réponse finale.
+- **Contrat** : le `ContextBundle` est la sortie canonique, identique quel que soit le canal. `ContextRequest` et `ContextBundle` ne dépendent d'aucun protocole client ni fournisseur.
+- **Copilot et Claude** : des providers découvrent leurs fichiers ([ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md)). NEXUS ne remplace pas leurs mécanismes natifs, et leurs formats ne deviennent pas les modèles du cœur.
+- **AI Skills Registry** : résolution optionnelle ; NEXUS découvre des skills locaux sans lui ([BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md)).
+- **JARVIS, Alfred, Brainiac** : intégration par API, MCP ou contrat dédié, sans dépendance de compilation ni routage dans le cœur.
+- **Adaptateurs** : tous appellent les mêmes services du cœur et ne portent aucune logique de sélection ([ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md)).
 
-NEXUS **décide ou recommande** uniquement ce qui concerne le contexte : sources applicables, fichiers et symboles pertinents, instructions à prendre en compte, skills utiles, documentation ou contexte Git à inclure, éléments à exclure ou à tronquer.
+Une intégration peut être recommandée ou livrée par défaut sans devenir une dépendance du cœur.
 
-Le contrat canonique de sortie est un `ContextBundle` indépendant du fournisseur consommateur ; `ContextRequest` et `ContextBundle` restent indépendants des protocoles clients, et le `ContextBundle` est le même quel que soit le canal d'accès.
-
-### Répartition des responsabilités
-
-```text
-JARVIS / orchestrateur          → choisit le flux, l'agent ou le modèle
-NEXUS                           → sélectionne et construit le contexte
-AI Skills Registry              → découvre ou résout des capacités/skills
-Alfred / Brainiac / agents      → exécutent le traitement spécialisé
-LLM                             → raisonne et génère la réponse
-```
-
-### Intégrations
-
-- **Copilot et Claude** : leurs fichiers et conventions peuvent être découverts par des providers ([ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md)) ; NEXUS peut produire un contexte exploitable par un adaptateur spécifique ; il ne remplace pas leurs mécanismes natifs, et leurs formats natifs ne deviennent pas les modèles métier du cœur.
-- **AI Skills Registry** : NEXUS peut demander ou résoudre un skill via le registre ; le registre reste optionnel et NEXUS découvre des skills locaux sans lui ([BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md)).
-- **JARVIS, Alfred et Brainiac** : aucune dépendance de compilation du cœur, aucune logique de routage spécifique ; intégration par API, MCP ou contrat dédié si nécessaire.
-- Tous les adaptateurs appellent les mêmes services du cœur et ne contiennent pas la logique métier de sélection ([ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md)).
-
-Une intégration peut devenir recommandée ou livrée par défaut sans devenir une dépendance du cœur.
+Périmètre : mission du produit, contrats du cœur, dépendances de `core`. Hors périmètre : réalisation de chaque adaptateur.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Produire comme contrat canonique de sortie un `ContextBundle` indépendant du fournisseur consommateur.
-- Limiter ce que NEXUS décide ou recommande au contexte : sources applicables, fichiers et symboles pertinents, instructions, skills utiles, documentation ou contexte Git à inclure, éléments à exclure ou à tronquer.
+- Produire un `ContextBundle` indépendant du consommateur comme sortie canonique.
+- Limiter les décisions de NEXUS au contexte.
 - Garder `ContextRequest` et `ContextBundle` indépendants des protocoles clients.
-- Exposer NEXUS par des adaptateurs indépendants ; Copilot, Claude, AI Skills Registry, JARVIS, Alfred, Brainiac et les autres outils restent des consommateurs ou fournisseurs optionnels.
-- Garder AI Skills Registry optionnel : NEXUS découvre des skills locaux sans lui.
-- Intégrer JARVIS, Alfred et Brainiac par API, MCP ou contrat dédié.
+- Traiter Copilot, Claude, AI Skills Registry, JARVIS, Alfred et Brainiac comme des consommateurs ou fournisseurs optionnels, reliés par des adaptateurs.
+- Découvrir les skills locaux sans AI Skills Registry.
 
 ### Don't
 
-- Ne pas décider dans NEXUS quel LLM utiliser, quel agent exécute la tâche, comment un skill s'exécute, comment l'orchestrateur répartit le travail ni quelle réponse finale produire.
-- Ne pas créer de dépendance de compilation du cœur vers JARVIS, Alfred, Brainiac, un SDK Copilot, Claude/Anthropic, OpenAI ou tout autre fournisseur LLM.
-- Ne pas placer de logique de routage de modèles dans le cœur.
-- Ne pas faire des formats natifs Copilot ou Claude les modèles métier du cœur, ni remplacer leurs mécanismes natifs.
-- Ne pas placer la logique métier de sélection dans les adaptateurs MCP, REST ou IDE.
+- Ne pas choisir dans NEXUS le modèle, l'agent, l'exécution d'un skill, la répartition du travail ni la réponse finale.
+- Ne pas faire dépendre le cœur de JARVIS, Alfred, Brainiac ou d'un SDK Copilot, Anthropic, OpenAI ou d'un autre fournisseur de LLM.
+- Ne pas placer de routage de modèles dans le cœur.
+- Ne pas faire des formats natifs Copilot ou Claude les modèles du cœur, ni remplacer leurs mécanismes natifs.
+- Ne pas placer de logique de sélection dans les adaptateurs MCP, REST ou IDE.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Le cœur s'utilise et se teste sans fournisseur IA ni clé API de modèle ; la sélection est testable sans appel de modèle.
-- La même intelligence de contexte sert Copilot, Claude, une CLI ou un agent maison ; aucun outil externe ne bloque l'évolution du cœur.
-- Le périmètre métier reste cohérent et mesurable ; les responsabilités de chaque projet restent claires.
-- Les intégrations sont des adaptateurs, non des dépendances structurantes ; les conventions fournisseurs évoluent dans leurs adaptateurs.
+- Le cœur s'utilise et se teste sans fournisseur IA ni clé API.
+- La même sélection sert Copilot, Claude, la CLI ou un agent maison.
+- Les responsabilités de chaque projet restent claires.
 
-### Négatives
+### Negative
 
-- NEXUS ne fournit pas à lui seul une expérience conversationnelle complète ; chaque consommateur doit savoir invoquer NEXUS et exploiter le `ContextBundle`.
-- Des adaptateurs spécifiques sont à développer et maintenir, parfois en plusieurs versions ; certaines fonctionnalités natives n'ont qu'un mapping imparfait.
-- Certains environnements limitent la quantité ou le type de contexte injectable ; le parcours d'intégration est moins direct qu'un couplage fort.
+- NEXUS n'offre pas d'expérience conversationnelle : chaque consommateur l'invoque et exploite le `ContextBundle`.
+- Des adaptateurs sont à maintenir, avec un mapping parfois imparfait des fonctions natives.
+- Certains environnements limitent le contexte injectable.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Glissement vers un orchestrateur généraliste ou un routeur de modèles | Élevé | Refuser dans le cœur toute logique de choix de modèle ou d'exécution d'agent |
-| Modèle `ContextBundle` ou types du domaine orientés vers un fournisseur | Élevé | Types métier neutres, traduction aux frontières |
-| AI Skills Registry devient obligatoire | Élevé | `SkillSourceProvider` local, connecteur de registre optionnel |
-| Dépendance circulaire entre projets | Élevé | NEXUS ne dépend d'aucun orchestrateur consommateur |
-| Divergence des résultats selon l'adaptateur | Moyen | Tous les adaptateurs appellent les mêmes services du cœur |
-| Confusion entre skill sélectionné et skill exécuté | Moyen | Le bundle référence ou fournit le skill ; l'exécution reste externe |
-| Intégration difficile dans certains assistants | Moyen | CLI, API REST et MCP comme surfaces d'accès |
+- Le cœur glisse vers l'orchestration ou le routage : refuser en revue tout choix de modèle et toute exécution d'agent.
+- Un type du domaine s'oriente vers un fournisseur : garder des types neutres et traduire aux frontières.
+- Les résultats divergent selon l'adaptateur : tous appellent les mêmes services.
+- Un skill sélectionné est pris pour un skill exécuté : le bundle le référence ou le fournit, l'exécution reste externe.
+
+### Réversibilité
+
+La décision ne se réexamine que si NEXUS change volontairement de mission (orchestrateur complet, produit lié à un fournisseur). Ajouter une API, un serveur MCP ou un connecteur ne la remet pas en cause.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.rules.ts` / `core-depends-on-no-assistant-or-orchestrator` : refuse dans `core/pom.xml` (commentaires XML effacés) tout `groupId`/`artifactId` Anthropic, OpenAI, Copilot, Claude, JARVIS, Alfred ou Brainiac, et dans `core/src/main/java` (commentaires et littéraux effacés) tout import de ces SDK ou projets.
-- Règles Archgate de `ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.rules.ts` (`rest-adapter-delegates-business-logic`, `mcp-handlers-delegate-to-nexus-application`) : les adaptateurs REST et MCP appellent les mêmes services du cœur et ne nomment aucun service de sélection.
-- Tests du cœur lancés par `./mvnw -B clean install` (job « Linux reactor Maven build » de `.github/workflows/ci.yml`) sans clé API de modèle ni outil externe.
-- Revue : absence de choix de modèle, de routage ou d'exécution d'agent dans le cœur ; neutralité de `ContextRequest` et `ContextBundle`.
+### Automated Enforcement
 
-## Conditions de réexamen
+- Règle Archgate `ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.rules.ts` / `core-depends-on-no-assistant-or-orchestrator` : refuse dans `core/pom.xml` et `core/src/main/java` les SDK et projets Anthropic, OpenAI, Copilot, Claude, JARVIS, Alfred et Brainiac.
+- Règles d'[ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md) : les adaptateurs REST et MCP délèguent à la façade du cœur.
+- Tests du cœur sans clé API ni outil externe, lancés par `./mvnw -B clean install`.
 
-La décision n'est réexaminée que si NEXUS change volontairement de mission (orchestrateur complet, produit lié à un fournisseur unique). L'ajout d'une API, d'un serveur MCP ou d'un connecteur d'agent ne justifie pas de modifier ce positionnement.
+### Manual Enforcement
 
-## Mise en œuvre
-
-- Contrats : `core/src/main/java/com/nexus/context/ContextRequest.java`, `core/src/main/java/com/nexus/context/ContextBundle.java` ; construction : `core/src/main/java/com/nexus/context/DefaultContextBuilder.java`.
-- Composition root : `core/src/main/java/com/nexus/application/NexusApplication.java` ; adaptateurs minces : `adapters/rest-quarkus`, `adapters/mcp-java`, `adapters/assistant-clients`.
+- La revue vérifie l'absence de choix de modèle, de routage et d'exécution d'agent dans le cœur, et la neutralité de `ContextRequest` et `ContextBundle`.
 
 ## References
 
-- [ARCH-0005](ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) — local-first, intégrations externes opt-in.
-- [ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md) — adaptateurs minces isolés.
-- [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) — cœur Java sans framework.
-- [ARCH-0078](ARCH-0078-normaliser-les-sources-de-contexte-natives-derriere-des-providers.md) — sources de contexte natives derrière des providers.
-- [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) — `ContextBundle` sous budget de tokens.
-- [BE-0079](BE-0079-charger-les-agent-skills-par-divulgation-progressive.md) — Agent Skills et AI Skills Registry optionnel.
-- [Vue d'ensemble de l'architecture](../overview.md).
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 1, introduction et objectifs](../arc42/01-introduction-objectifs.md), [section 3, contexte et périmètre](../arc42/03-contexte-perimetre.md) ; [vue d'ensemble](../overview.md).
+- Étude ou PR : décisions liées [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md), [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md).
+- Remplace : [ARCH-0001](../../project/history/adr/ARCH-0001-positionner-nexus-comme-moteur-intelligence-contexte.md), [ARCH-0017](../../project/history/adr/ARCH-0017-decoupler-nexus-des-outils-et-orchestrateurs-externes.md) · Remplacé par : —

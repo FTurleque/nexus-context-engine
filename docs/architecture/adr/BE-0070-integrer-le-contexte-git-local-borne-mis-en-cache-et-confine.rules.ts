@@ -4,25 +4,25 @@
 // projet). Contrôles propres à Archgate : les tests Git couvrent des cas de lecture, de bornes et de
 // cache (hits, invalidation, éviction), pas l'absence d'appel distant, la façon de parcourir les arbres,
 // le câblage ni le stockage du cache.
-// - Décision : « Le provider est local et basé sur JGit ; les données sont lues depuis le repository
-//   local uniquement, sans `fetch`, `pull`, `push`, `checkout` ni commit. »
+// - Décision : Le provider est local et basé sur JGit ; les données sont lues depuis le repository
+//   local uniquement, sans `fetch`, `pull`, `push`, `checkout` ni commit.
 //   Contrôle git-context-reads-local-repository-only : les sources de com.nexus.context.source.git
 //   n'appellent aucune commande JGit distante (fetch, pull, push, lsRemote, clone, Transport) ni aucune
 //   commande ou API qui modifie le repository (commit, checkout, add, rm, reset, merge, rebase, stash,
 //   tag, branche, cherry-pick, revert, clean, gc, RefUpdate, ObjectInserter, verrou du DirCache).
-// - Décision : « `LocalGitContextSourceProvider` parcourt directement les deux arbres avec un `TreeWalk`
-//   récursif et `TreeFilter.ANY_DIFF`. » et « La détection coûteuse des renommages n'est pas nécessaire
-//   pour cette découverte bornée. »
+// - Décision : `LocalGitContextSourceProvider` parcourt directement les deux arbres avec un `TreeWalk`
+//   récursif et `TreeFilter.ANY_DIFF`. et La détection coûteuse des renommages n'est pas nécessaire
+//   pour cette découverte bornée.
 //   Contrôle git-trees-walked-before-collect : le fichier construit un TreeWalk, le rend récursif, filtre
 //   par TreeFilter.ANY_DIFF et n'utilise ni DiffFormatter, ni RenameDetector, ni setDetectRenames.
-// - Décision : « Le cache est activé uniquement dans `NexusApplication.createLongLived(...)` (REST, MCP) ;
+// - Décision : Le cache est activé uniquement dans `NexusApplication.createLongLived(...)` (REST, MCP) ;
 //   `NexusApplication.create(...)` conserve `LocalGitContextSourceProvider` pour la CLI et les usages
-//   one-shot. »
+//   one-shot.
 //   Contrôle git-cache-only-in-long-lived-runtime : dans les sources de production, seul
 //   NexusApplicationFactory instancie PersistentGitContextSourceProvider, et dans NexusApplication les
 //   appels NexusApplicationFactory.create(..., true) ne figurent que dans les méthodes createLongLived.
-// - Décision : « La capacité par défaut est `FederatedScopePolicy.MAX_PROJECTS` (100) » et « ni fichier,
-//   ni schéma SQLite, ni protocole inter-processus ».
+// - Décision : La capacité par défaut est `FederatedScopePolicy.MAX_PROJECTS` (100) et ni fichier,
+//   ni schéma SQLite, ni protocole inter-processus.
 //   Contrôle git-cache-in-memory-sixteen-entries (identifiant conservé) : DEFAULT_CAPACITY vaut
 //   FederatedScopePolicy.MAX_PROJECTS et PersistentGitContextSourceProvider n'écrit aucun fichier ni
 //   n'ouvre de connexion SQL ou réseau.
@@ -60,7 +60,7 @@ const REQUIRED: { pattern: RegExp; what: string }[] = [
 const TREE_WALK_FORBIDDEN = /\bDiffFormatter\b|\bRenameDetector\b|\bsetDetectRenames\s*\(/g;
 
 /** Efface les commentaires et, sauf si garderLitteraux, les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

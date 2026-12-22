@@ -59,8 +59,7 @@ final class RealSemanticBenchmarkCorpus {
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
             "openspec/changes/",
             "docs/project/audits/",
-            "docs/project/history/",
-            "docs/architecture/adr/archive/");
+            "docs/project/history/");
 
     /** Segment de chemin des sources de test, laissées hors du corpus {@code full}. */
     static final String FULL_EXCLUDED_TEST_SEGMENT = "/src/test/";

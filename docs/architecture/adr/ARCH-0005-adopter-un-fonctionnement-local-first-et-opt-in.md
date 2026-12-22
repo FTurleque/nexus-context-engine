@@ -8,199 +8,94 @@ files: ["core/src/main/java/**"]
 
 # Adopter un fonctionnement local-first et des intégrations externes opt-in
 
-- **Statut** : Accepted
-- **Date** : 2026-07-19
-
 ## Context
 
-NEXUS est destiné à analyser du code source, des instructions, de la documentation, des historiques Git et potentiellement d'autres données sensibles appartenant à des projets privés. Le moteur peut être utilisé dans des environnements professionnels où l'envoi implicite de contenu vers un service externe est interdit ou indésirable.
+NEXUS lit du code source, des instructions, de la documentation et des historiques Git qui appartiennent souvent à des projets privés. Dans un environnement professionnel, envoyer ce contenu à un service externe sans accord explicite peut être interdit. Des services distants (embeddings, index de code hébergé, registre de skills) peuvent pourtant enrichir certains résultats.
 
-Certaines capacités futures pourraient cependant bénéficier de services distants : embeddings, index de code hébergé, repository Git distant, registre de skills ou fournisseurs cloud. Il faut donc définir une politique de sécurité claire avant d'introduire ces intégrations.
+### Critères de décision
 
-La question est : **le fonctionnement nominal de NEXUS doit-il dépendre de services externes, ou le moteur doit-il fonctionner localement par défaut avec toute sortie réseau explicitement activée ?**
+Critères de l'époque ; la priorité donnée au premier relève de l'analyse du 2026-12-22 :
 
-## Facteurs de décision
+1. confidentialité du code et traitement de dépôts privés ;
+2. fonctionnement hors ligne et sans fournisseur obligatoire ;
+3. maîtrise des coûts et traçabilité des échanges ;
+4. possibilité d'ajouter des intégrations cloud.
 
-- confidentialité du code source ;
-- possibilité de traiter des repositories privés ;
-- fonctionnement hors ligne pour le MVP ;
-- maîtrise des coûts et crédits IA ;
-- absence de dépendance obligatoire à un fournisseur ;
-- besoin futur d'intégrations cloud ;
-- traçabilité de la provenance et des échanges ;
-- prévention de l'indexation de secrets et contenus générés.
+### Alternatives
 
-## Options envisagées
-
-- utiliser par défaut des services cloud pour l'indexation et la recherche ;
-- utiliser un mode hybride avec appels externes automatiques lorsque disponibles ;
-- adopter un fonctionnement local-first avec intégrations externes explicitement opt-in.
+- **Services cloud par défaut** — transfert de code, coût récurrent, dépendance au réseau et à des fournisseurs, conflit possible avec les politiques d'entreprise. Étudiée à l'époque (2026-07-19).
+- **Mode hybride à appels externes automatiques** — l'utilisateur ne prévoit ni les données envoyées ni leur coût, et le comportement s'audite mal. Étudiée à l'époque (2026-07-19).
 
 ## Decision
 
-**Option retenue : adopter un fonctionnement local-first avec intégrations externes explicitement opt-in.**
+**Statut : acceptée (2026-07-19).** Responsable : propriétaire du dépôt.
 
-Le chemin critique du MVP doit fonctionner sans :
+NEXUS fonctionne localement par défaut et toute intégration externe est explicitement activée. C'est la seule option où aucun contenu ne quitte la machine sans une décision de l'utilisateur.
 
-- LLM distant ;
-- fournisseur d'embeddings ;
-- base vectorielle distante ;
-- index de code hébergé ;
-- GitHub ou GitLab comme source obligatoire ;
-- registre de skills externe.
+Le chemin critique (indexer, rechercher, construire un contexte) fonctionne sans LLM distant, fournisseur d'embeddings, base vectorielle distante, index de code hébergé, GitHub ou GitLab, ni registre de skills externe.
 
-Toute intégration externe future doit être :
+Une intégration externe est :
 
-- explicitement activée ;
-- identifiable dans la configuration ;
-- observable dans les journaux ou métadonnées pertinentes ;
-- désactivable sans empêcher le fonctionnement du cœur ;
-- documentée quant aux données susceptibles de quitter la machine.
+- activée explicitement et identifiable dans la configuration ;
+- observable dans les journaux ou les métadonnées ;
+- désactivable sans empêcher le cœur de fonctionner ;
+- documentée quant aux données qui peuvent quitter la machine.
 
-L'indexation locale doit respecter :
+Les contrats de providers peuvent signaler leur caractère local ou externe et leur provenance.
 
-- `.gitignore` lorsque pertinent ;
-- `.nexusignore` pour les exclusions propres à NEXUS ;
-- des exclusions intégrées pour les contenus générés courants ;
-- des exclusions de sécurité pour les secrets manifestes tels que `.env`, clés privées et certificats sensibles.
+L'indexation respecte `.gitignore` lorsqu'il est pertinent, `.nexusignore`, les exclusions intégrées des contenus générés courants et les exclusions des secrets manifestes (`.env`, clés privées, certificats sensibles).
 
-### Conséquences positives
-
-- NEXUS peut être utilisé sur du code privé sans transfert réseau implicite ;
-- le moteur reste utilisable hors ligne ;
-- la dépendance à un fournisseur commercial est évitée ;
-- les coûts externes restent sous contrôle de l'utilisateur ;
-- les intégrations futures peuvent être évaluées séparément.
-
-### Conséquences négatives et compromis acceptés
-
-- certaines capacités sémantiques ou de recherche distribuée ne sont pas disponibles par défaut ;
-- l'utilisateur doit configurer explicitement les intégrations externes ;
-- le stockage local doit être dimensionné et sécurisé ;
-- les règles d'exclusion demandent une maintenance continue.
-
-### Risques et mesures de maîtrise
-
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Indexation accidentelle d'un secret | Élevé | `.nexusignore`, exclusions intégrées, tests de sécurité et filtrage avant persistance |
-| Envoi implicite de code à un provider externe | Critique | Aucun appel réseau dans le chemin local ; activation explicite par configuration |
-| Faux sentiment de sécurité lié aux seules extensions de fichiers | Élevé | Combiner règles de chemin, extensions et mécanismes de détection complémentaires lorsque justifié |
-| Index local laissé sans protection adéquate | Moyen à élevé | Documenter l'emplacement des données et éviter les copies cloud implicites |
-| Une intégration devient de fait obligatoire | Élevé | Tests garantissant qu'un flux local complet reste disponible |
-
-### Confirmation
-
-La décision est respectée si :
-
-- le MVP complet fonctionne après résolution initiale des dépendances sans service externe ;
-- aucune clé API n'est nécessaire pour indexer, rechercher et construire un contexte ;
-- `.nexusignore` est pris en compte ;
-- les secrets et dossiers générés courants sont exclus ;
-- toute fonctionnalité externe expose clairement son activation et sa provenance.
+Périmètre : cœur (`core/src/main/java`) et toute intégration externe. Hors périmètre : choix de chaque intégration ; un transfert de code ou de données personnelles, un coût significatif, une contrainte réglementaire ou une dépendance structurante peut demander son propre ADR.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Faire fonctionner le chemin critique sans LLM distant, fournisseur d'embeddings, base vectorielle distante, index de code hébergé, GitHub ou GitLab obligatoire, ni registre de skills externe.
-- Rendre toute intégration externe explicitement activée, identifiable dans la configuration, observable dans les journaux ou métadonnées, désactivable sans empêcher le cœur de fonctionner, et documentée quant aux données qui peuvent quitter la machine.
-- Respecter à l'indexation `.gitignore`, `.nexusignore`, les exclusions intégrées des contenus générés courants et les exclusions des secrets manifestes (`.env`, clés privées, certificats sensibles).
+- Garder le chemin critique complet sans aucun service externe.
+- Rendre toute intégration externe explicitement activée, identifiable, observable, désactivable et documentée sur les données transmises.
+- Respecter à l'indexation `.gitignore`, `.nexusignore` et les exclusions intégrées des contenus générés et des secrets manifestes.
 
 ### Don't
 
 - Ne pas faire d'appel réseau dans le chemin local.
 - Ne pas exiger de clé API pour indexer, rechercher ou construire un contexte.
 
-## Analyse détaillée des options
+## Consequences
 
-### Utiliser par défaut des services cloud
+### Positive
 
-**Avantages :**
+- NEXUS traite du code privé, hors ligne, sans transfert implicite ni coût externe.
+- Chaque intégration externe s'évalue séparément.
 
-- accès rapide à des capacités puissantes ;
-- moins de stockage ou calcul local ;
-- possibilité d'utiliser immédiatement embeddings ou index hébergés.
+### Negative
 
-**Inconvénients :**
+- Les capacités sémantiques ou distribuées ne sont pas disponibles sans configuration.
+- L'utilisateur dimensionne et protège le stockage local ; les règles d'exclusion demandent un entretien.
 
-- risque de confidentialité ;
-- coût récurrent ;
-- dépendance à la disponibilité réseau ;
-- couplage à des fournisseurs ;
-- incompatibilité potentielle avec des politiques d'entreprise.
+### Risks
 
-### Utiliser un mode hybride avec appels externes automatiques
+- Un secret est indexé : combiner `.nexusignore`, exclusions intégrées, filtrage avant persistance et tests ; une extension de fichier seule ne prouve rien.
+- Une intégration devient obligatoire de fait : garder un test du flux local complet.
+- L'index local est copié vers un cloud : documenter son emplacement.
 
-**Avantages :**
+### Réversibilité
 
-- expérience potentiellement transparente ;
-- amélioration automatique lorsqu'un service est disponible.
-
-**Inconvénients :**
-
-- manque de prévisibilité sur les données envoyées ;
-- comportement plus difficile à auditer ;
-- surprise possible sur les coûts et la confidentialité.
-
-### Adopter un fonctionnement local-first et opt-in
-
-**Avantages :**
-
-- comportement sûr et prévisible par défaut ;
-- compatible avec les projets privés ;
-- indépendance des fournisseurs ;
-- évolutivité vers le cloud sans l'imposer.
-
-**Inconvénients :**
-
-- certaines fonctionnalités avancées demandent une configuration supplémentaire ;
-- davantage de responsabilités locales pour le stockage et l'indexation.
-
-## Impacts sur l'architecture
-
-```text
-Repository local
-      │
-      ▼
-Scanner + Ignore Resolver
-      │
-      ▼
-Index local SQLite / Lucene
-      │
-      ▼
-NEXUS Core
-      │
-      ├── chemin local par défaut
-      │
-      └── providers externes optionnels
-             │
-             └── activation explicite
-```
-
-Les contrats de providers doivent pouvoir signaler leur caractère local ou externe et leur provenance.
-
-## Conditions de réexamen
-
-La décision peut être complétée, mais le principe local-first ne doit être abandonné que si la mission du projet change explicitement.
-
-Une intégration externe spécifique peut faire l'objet d'un ADR séparé si elle implique :
-
-- transfert de code ;
-- données personnelles ;
-- coût significatif ;
-- contrainte réglementaire ;
-- dépendance structurante.
+Le principe ne s'abandonne que si la mission du projet change. Ajouter une intégration opt-in ne le remet pas en cause ; rendre un service externe obligatoire romprait la garantie donnée aux utilisateurs de dépôts privés.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.rules.ts` / `core-network-only-in-opt-in-providers` : refuse dans `core/src/main/java`, commentaires et littéraux effacés, tout client réseau Java (`java.net.http`, `URL`/`URLConnection`, sockets, canaux réseau NIO) et tout transport distant JGit, hors du provider d'embeddings opt-in `com.nexus.search.semantic.ollama`.
-- Test `ProjectScannerTest.respectsGitignoreNexusignoreAndBuiltInExclusions` (`core/src/test/java/com/nexus/index/scan`) ; tests lancés par `./mvnw -B clean install` (job « Linux reactor Maven build » de `.github/workflows/ci.yml`).
-- Revue : activation explicite, observabilité et documentation de toute intégration externe.
+### Automated Enforcement
 
-## Décisions liées
+- Règle Archgate `ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.rules.ts` / `core-network-only-in-opt-in-providers` : refuse dans `core/src/main/java` tout client réseau Java et tout transport distant JGit hors de `com.nexus.search.semantic.ollama`.
+- `ProjectScannerTest.respectsGitignoreNexusignoreAndBuiltInExclusions` (`core/src/test/java/com/nexus/index/scan`), lancé par `./mvnw -B clean install`.
 
-- ADR-0001 — Positionner NEXUS comme moteur d'intelligence de contexte indépendant des modèles.
-- ADR-0006 — Utiliser SQLite comme source de vérité structurelle locale.
-- ADR-0007 — Utiliser Apache Lucene comme index de recherche local.
-- ADR-0014 — Rendre la recherche sémantique et les embeddings optionnels.
+### Manual Enforcement
+
+- La revue vérifie l'activation explicite, l'observabilité et la documentation de toute intégration externe.
+
+## References
+
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 2, contraintes](../arc42/02-contraintes.md) (T3).
+- Étude ou PR : décisions liées [ARCH-0077](ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md), [DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md), [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), [BE-0083](BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.md).
+- Remplace : — · Remplacé par : —

@@ -3,7 +3,7 @@
 // Le scanner de sécurité d'Archgate refuse tout import local dans un fichier *.rules.ts : une règle
 // ne peut pas partager de module. Chaque règle qui en a besoin recopie donc ces fonctions, sous ces
 // noms et à l'identique, en ne gardant que celles qu'elle utilise. La règle
-// rule-helpers-match-template de GEN-0057 compare chaque copie à ce fichier et échoue au moindre
+// rule-helpers-match-template de GEN-0095 compare chaque copie à ce fichier et échoue au moindre
 // écart : une correction se fait ici, puis dans toutes les copies.
 //
 // Elles préparent le texte lu par ctx.readFile avant une recherche par expression régulière :

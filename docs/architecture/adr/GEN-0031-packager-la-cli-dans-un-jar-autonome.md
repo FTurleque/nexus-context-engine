@@ -8,145 +8,73 @@ files: ["core/pom.xml", "core/src/main/java/com/nexus/cli/NexusCli.java"]
 
 # Packager la CLI dans un JAR autonome
 
-- **Statut** : Accepted
-- **Date** : 2026-07-19
-
 ## Context
 
-Jusqu'à l'Itération 3, la CLI NEXUS est principalement exécutée avec `mvn exec:java`. Ce mode convient au développement mais impose Maven, le repository source et la résolution des dépendances au moment de l'utilisation.
+La CLI NEXUS doit s'utiliser comme un outil local, sans Maven, sans dépôt source et sans résolution de dépendances au lancement. `mvn exec:java` ne convient qu'au développement. Le JAR Maven standard doit rester disponible pour les projets qui consomment NEXUS comme bibliothèque.
 
-L'Itération 4 doit rendre le MVP utilisable comme un outil local autonome, tout en conservant le JAR Maven standard pour la réutilisation comme bibliothèque.
-
-## Facteurs de décision
-
-- fournir un artefact directement exécutable avec Java 21 ;
-- embarquer les dépendances runtime de SQLite, Lucene, JavaParser et JGit ;
-- conserver le JAR standard non ombré pour les usages Maven futurs ;
-- éviter un installeur natif ou jlink prématuré ;
-- garder le packaging reproductible dans Maven.
-
-## Options envisagées
-
-1. continuer à exiger `mvn exec:java` ;
-2. produire uniquement un JAR avec `Main-Class`, sans dépendances ;
-3. produire un second JAR autonome via Maven Shade Plugin ;
-4. construire immédiatement une image native ou un runtime jlink.
+Alternatives étudiées à l'époque (2026-07-19) : un JAR avec `Main-Class` mais sans dépendances oblige à reconstruire le classpath à la main ; une image native ou un runtime jlink demande un packaging par plateforme, disproportionné pour le MVP.
 
 ## Decision
 
-**Option retenue : produire, en plus du JAR standard, un JAR autonome attaché avec le classifier `cli` via Maven Shade Plugin.**
+**Statut : acceptée (2026-07-19).** Responsable : propriétaire du dépôt.
 
-Le build doit produire :
-
-```text
-target/nexus-context-engine-<version>.jar
-    JAR standard du projet
-
-target/nexus-context-engine-<version>-cli.jar
-    JAR autonome avec dépendances et Main-Class
-```
-
-La classe principale reste :
+Le build produit deux artefacts : le JAR standard et un JAR autonome, attaché par Maven Shade Plugin avec le classifier `cli`. C'est la seule option qui donne un outil directement exécutable tout en préservant la bibliothèque.
 
 ```text
-com.nexus.cli.NexusCli
+target/nexus-context-engine-<version>.jar      JAR standard
+target/nexus-context-engine-<version>-cli.jar  JAR autonome : dépendances et Main-Class
 ```
 
-Le JAR autonome peut être lancé avec :
+La classe principale est `com.nexus.cli.NexusCli`. Le JAR autonome se lance par `java -jar target/nexus-context-engine-<version>-cli.jar ...`. Un script Windows peut chercher ce JAR dans `target/` et déléguer à `java -jar`.
 
-```text
-java -jar target/nexus-context-engine-<version>-cli.jar ...
-```
-
-Des scripts Windows légers peuvent rechercher ce JAR dans `target/` et déléguer l'exécution à `java -jar`.
+Périmètre : build du module `core` et adaptateur CLI. Hors périmètre : cœur métier, installateurs, paquets système et image native.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Produire, en plus du JAR standard, un JAR autonome attaché avec le classifier `cli` par Maven Shade Plugin.
+- Produire, en plus du JAR standard, le JAR autonome avec le classifier `cli`.
 - Garder `com.nexus.cli.NexusCli` comme classe principale.
-- Rendre le JAR autonome lançable par `java -jar target/nexus-context-engine-<version>-cli.jar ...`.
-- Limiter les scripts Windows à rechercher ce JAR dans `target/` et à déléguer l'exécution à `java -jar`.
+- Limiter les scripts Windows à trouver ce JAR dans `target/` et à lancer `java -jar`.
 
 ### Don't
 
-- Ne pas remplacer le JAR standard du projet par le JAR autonome.
+- Ne pas remplacer le JAR standard par le JAR autonome.
 
-## Conséquences positives
+## Consequences
 
-- la CLI peut être utilisée sans Maven après le build ;
-- le JAR standard reste disponible pour la consommation comme dépendance ;
-- les dépendances runtime sont embarquées dans l'artefact CLI ;
-- le packaging reste indépendant d'un OS particulier.
+### Positive
 
-## Conséquences négatives et compromis acceptés
+- La CLI fonctionne sans Maven après le build, sur tout système doté de Java 21.
+- Le JAR standard reste consommable comme dépendance.
 
-- l'artefact CLI est plus volumineux ;
-- le build produit deux JAR ;
-- certaines signatures de dépendances doivent être exclues lors du shading ;
+### Negative
+
+- Le JAR autonome est plus volumineux et le build produit deux artefacts.
 - Java 21 reste requis sur la machine cible.
 
-## Risques et mesures de maîtrise
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| écrasement du JAR principal | Élevé | attacher l'uber-JAR avec classifier `cli` |
-| conflit de fichiers META-INF signés | Élevé | exclure `META-INF/*.SF`, `*.DSA`, `*.RSA` |
-| dépendances natives SQLite | Moyen | valider le JAR autonome par le self-smoke ou un test de lancement |
-| divergence entre Maven exec et JAR CLI | Moyen | même `Main-Class` et mêmes services de composition |
-
-## Confirmation
-
-La décision est respectée lorsque :
-
-- `mvn clean install` produit le JAR standard et le JAR `-cli.jar` ;
-- `java -jar ...-cli.jar --help` fonctionne ;
-- le JAR autonome peut enregistrer, indexer, rechercher et construire un contexte ;
-- le JAR standard reste installé dans le dépôt Maven local.
-
-## Analyse détaillée des options
-
-### Maven exec uniquement
-
-**Avantages :** aucune configuration supplémentaire.
-
-**Inconvénients :** pas réellement utilisable comme outil autonome.
-
-### JAR non autonome avec Main-Class
-
-**Avantages :** artefact léger.
-
-**Inconvénients :** nécessite de reconstruire manuellement un classpath de dépendances.
-
-### Uber-JAR avec classifier
-
-**Avantages :** exécution simple, tout en préservant le JAR bibliothèque.
-
-**Inconvénients :** taille supérieure et étape de packaging additionnelle.
-
-### Runtime natif/jlink
-
-**Avantages :** expérience utilisateur plus intégrée.
-
-**Inconvénients :** packaging multiplateforme et maintenance disproportionnés pour le MVP.
-
-## Impact architectural
-
-Le changement concerne uniquement la couche de build et l'adaptateur CLI. Le cœur métier reste inchangé.
-
-## Conditions de réévaluation
-
-Réévaluer si NEXUS doit être distribué publiquement sous forme d'installateurs, de paquets OS ou d'image native.
+- Des fichiers de signature de dépendances invalident le JAR ombré : exclure `META-INF/*.SF`, `*.DSA` et `*.RSA`.
+- Les bibliothèques natives de SQLite manquent dans l'artefact : le self-smoke lance le JAR empaqueté.
+- Une distribution par installateurs, paquets système ou image native rend ce choix insuffisant : le réexaminer. Le retour consiste à retirer la configuration Shade et les scripts qui utilisent le JAR.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `GEN-0031-packager-la-cli-dans-un-jar-autonome.rules.ts` / `cli-uber-jar-attached-with-cli-classifier` : dans `core/pom.xml` (commentaires XML effacés), artifactId `nexus-context-engine`, `maven-shade-plugin` avec `shadedArtifactAttached=true` et `shadedClassifierName=cli`, `Main-Class` `com.nexus.cli.NexusCli`, même `mainClass` pour `exec-maven-plugin`, copie des deux JAR dans le `target/` racine (exécution antrun `publish-legacy-root-artifacts`) ; `NexusCli.java` existe. Contrôle propre à Archgate.
-- `scripts/self-smoke.ps1` (via `/nx-validate`) : échoue si `target/nexus-context-engine-*-cli.jar` est absent, puis lance ce JAR.
-- Workflow `.github/workflows/ci.yml`, étape « Run packaged Linux distribution » : la distribution qui embarque le JAR CLI est décompressée et lancée.
+### Automated Enforcement
 
-## Décisions liées
+- Règle Archgate `GEN-0031-packager-la-cli-dans-un-jar-autonome.rules.ts` / `cli-uber-jar-attached-with-cli-classifier` : dans `core/pom.xml`, artefact ombré attaché avec le classifier `cli`, `Main-Class` et `exec-maven-plugin` sur `com.nexus.cli.NexusCli`, copie des deux JAR dans le `target/` racine.
+- `scripts/self-smoke.ps1` : échoue si le JAR `-cli.jar` est absent, puis le lance.
+- `.github/workflows/ci.yml`, étape « Run packaged Linux distribution » : décompresse et lance la distribution qui embarque ce JAR.
 
-- ADR-0015 — valider le MVP par la CLI avant les intégrations ;
-- ADR-0004 — démarrer avec un seul module Maven ;
-- ADR-0030 — stabiliser le contrat CLI humain/JSON et les codes de sortie.
+### Manual Enforcement
+
+- Un changement de packaging conserve le JAR standard dans le dépôt Maven local.
+
+## References
+
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 7, déploiement](../arc42/07-vue-deploiement.md).
+- Étude ou PR : décisions liées [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md) (contrat CLI) et [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) (modules Maven).
+- Complété par : [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) (publication), [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) (journalisation).
+- Remplace : — · Remplacé par : —

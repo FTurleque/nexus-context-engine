@@ -2,17 +2,17 @@
 
 // Règles de l'ADR SEC-0082 (support filesystem borné aux filesystems locaux qualifiés ; traversée stricte et
 // compatibilité). Commentaires et littéraux effacés avant la recherche ; contrôles propres à Archgate.
-// - Décision : « NEXUS n'ajoute pas de blocage runtime fondé sur `FileStore.type()` : la frontière de support est
-//   documentaire et de qualification. » Contrôle no-runtime-filesystem-type-gate : aucun source de production
+// - Décision : NEXUS n'ajoute pas de blocage runtime fondé sur `FileStore.type()` : la frontière de support est
+//   documentaire et de qualification. Contrôle no-runtime-filesystem-type-gate : aucun source de production
 //   (src/main/java du cœur et des adaptateurs) qui référence FileStore ou getFileStore n'appelle .type(). Le périmètre
 //   qualifié est vérifié par les workflows filesystem-semantics-qualification.yml et smb-filesystem-qualification.yml.
-// - Décision : « Il n'existe aucune option de production pour forcer le fallback ; la seam de test est package-private »
-//   et « `SafeFileIO` utilise toujours `SecureDirectoryStream` lorsqu'il est disponible ». Contrôle
+// - Décision : Il n'existe aucune option de production pour forcer le fallback ; la seam de test est package-private
+//   et `SafeFileIO` utilise toujours `SecureDirectoryStream` lorsqu'il est disponible. Contrôle
 //   safe-file-io-fallback-not-forceable : dans SafeFileIO, la surcharge openReadNoFollow qui reçoit forceFallback n'est
 //   ni public ni protected, l'entrée de production lui passe SecurityPolicy.requireStrictPathIo() et false, et aucun
 //   autre source de production ne mentionne forceFallback ; SafeFileIO s'appuie sur SecureDirectoryStream.
-// - Décision : « REST `direct-https`, `reverse-proxy-https` et loopback avec hardening explicite exigent les deux
-//   politiques `NEXUS_REQUIRE_PRIVATE_STORAGE=true` et `NEXUS_REQUIRE_STRICT_PATH_IO=true`. » Contrôle
+// - Décision : REST `direct-https`, `reverse-proxy-https` et loopback avec hardening explicite exigent les deux
+//   politiques `NEXUS_REQUIRE_PRIVATE_STORAGE=true` et `NEXUS_REQUIRE_STRICT_PATH_IO=true`. Contrôle
 //   hardened-rest-requires-private-storage-and-strict-traversal : SecurityPolicy.requireHardenedStorageAndTraversal()
 //   teste SecurityPolicy.requirePrivateStorage() et requireStrictPathIo(), et NexusRestExposureGuard l'appelle.
 // Ces contrôles complètent SafeFileIOTest, NexusRestExposureGuardTest et scripts/release/test-final-audit-contracts.sh
@@ -28,7 +28,7 @@ const REST_GUARD = "adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestE
 const PRODUCTION = ["core/src/main/java/**/*.java", "adapters/*/src/main/java/**/*.java"];
 
 /** Efface commentaires et littéraux Java (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

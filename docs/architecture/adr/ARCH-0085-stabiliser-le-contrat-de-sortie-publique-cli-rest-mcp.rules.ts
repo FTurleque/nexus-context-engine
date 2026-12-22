@@ -32,7 +32,7 @@ const ENGINE_PACKAGES =
 const ENGINE_CLASSES =
   /\b(?:ContextRanker|DeterministicContextRanker|SemanticHybridContextRanker|SearchService|FederatedSearchService|SearchIndex|SearchStrategy|SymbolSearchStrategy|CandidateMerger|ContextBuilder|DefaultContextBuilder|BudgetedContextSelector|ContextBudgetAllocator|FederatedContextService|DriverManager|Connection|PreparedStatement|ResultSet)\b/g;
 
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

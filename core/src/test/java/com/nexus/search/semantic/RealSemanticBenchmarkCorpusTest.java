@@ -45,7 +45,7 @@ class RealSemanticBenchmarkCorpusTest {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/architecture/adr/BE-0099-distracteur.md");
         write(root, "docs/architecture/adr/BE-0099-distracteur.rules.ts");
-        write(root, "docs/architecture/adr/archive/BE-0001-ancien.md");
+        write(root, "docs/project/history/adr/BE-0001-ancien.md");
         write(root, "docs/architecture/adr/GEN-0099-hors-corpus.md");
         write(root, "docs/project/history/hors-corpus.md");
         write(root, "core/src/test/java/com/nexus/search/HorsCorpusTest.java");
@@ -56,7 +56,7 @@ class RealSemanticBenchmarkCorpusTest {
 
         assertTrue(files.contains("docs/architecture/adr/BE-0099-distracteur.md"));
         assertFalse(files.contains("docs/architecture/adr/BE-0099-distracteur.rules.ts"));
-        assertFalse(files.contains("docs/architecture/adr/archive/BE-0001-ancien.md"));
+        assertFalse(files.contains("docs/project/history/adr/BE-0001-ancien.md"));
         assertFalse(files.contains("docs/architecture/adr/GEN-0099-hors-corpus.md"));
         assertFalse(files.contains("docs/project/history/hors-corpus.md"));
         assertFalse(files.contains("core/src/test/java/com/nexus/search/HorsCorpusTest.java"));
@@ -121,7 +121,7 @@ class RealSemanticBenchmarkCorpusTest {
     void fullCorpusDropsDatedDocumentsTestsBuildOutputsAndUnsupportedFilesOnly() throws IOException {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/architecture/adr/GEN-0099-en-vigueur.md");
-        write(root, "docs/architecture/adr/archive/GEN-0001-remplace.md");
+        write(root, "docs/project/history/adr/GEN-0001-remplace.md");
         write(root, "docs/project/governance/STATUS.md");
         write(root, "docs/project/audits/2026-11-16/findings.md");
         write(root, "docs/project/history/releve.md");
@@ -150,7 +150,7 @@ class RealSemanticBenchmarkCorpusTest {
         assertTrue(files.contains("core/src/main/java/com/nexus/search/lucene/LuceneIndex.java"));
         assertTrue(files.contains(".gitignore"));
         assertTrue(files.contains("docs/.nexusignore"));
-        assertFalse(files.contains("docs/architecture/adr/archive/GEN-0001-remplace.md"));
+        assertFalse(files.contains("docs/project/history/adr/GEN-0001-remplace.md"));
         assertFalse(files.contains("docs/project/audits/2026-11-16/findings.md"));
         assertFalse(files.contains("docs/project/history/releve.md"));
         assertFalse(files.contains("openspec/changes/archive/2026-11-16-sprint/design.md"));

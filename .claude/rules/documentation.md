@@ -13,8 +13,8 @@ paths:
 - **État courant** : `docs/project/governance/STATUS.md` (livré, par renvois) et `docs/project/governance/ROADMAP.md` (travaux ouverts), avec `docs/architecture/overview.md`, `docs/developer/*` et `README.md`. Ces pages suivent l'exact head. Un fait chiffré (version, borne, seuil, profil `content-vN`) s'écrit une seule fois puis se référence.
 - **Contrats CI** : plusieurs faits et chemins documentaires sont vérifiés littéralement (`scripts/release/test-operational-doc-contracts.sh`, `test-final-audit-contracts.sh`, `test-tool-integrity-anchors.sh`). Quand un fait change, mettre à jour la doc **et** le contrat, puis lancer `bash .claude/scripts/contracts.sh`.
 - **OpenSpec** (schéma `detailed-uml`, guide `docs/developer/openspec.md`) : un delta ne porte que `## Purpose` et les opérations ; diagrammes et existant vérifié vont dans la section `## OpenSpec <capacité>` d'une page durable. Chaque scénario d'une spec de référence a sa ligne dans `docs/developer/openspec-traceability.md` ; le contrat `scripts/release/test-openspec-doc-contracts.sh` (dans `contracts.sh` et `ci.yml`) le vérifie.
-- **Historique figé** : `docs/project/history/`, `docs/project/audits/` (audit en cours compris) et `docs/architecture/adr/archive/` conservent l'état de leur date (anciens SHA, anciens chemins, anciens nombres). Ne pas les « mettre à jour » ; un lien cassé ou une erreur factuelle se corrige, avec confirmation (hook `guard-edit.ps1`).
-- **ADR** (`docs/architecture/adr/`, format Archgate, GEN-0057) : copier `gabarit/template.md` ; fichier `{PRÉFIXE}-{NNNN}-{slug}.md` (préfixe du domaine, numéro unique jamais renuméroté) ; en-tête YAML en ligne 1 ; ajouté à l'index de `docs/architecture/adr/README.md` et à `docs/architecture/arc42/09-decisions.md`. Une décision acceptée ne se réécrit pas : compléter sa mise en œuvre, consigner un écart dans « Écarts constatés », ou écrire l'ADR qui la remplace et déplacer l'ancien dans `archive/` (skill `nexus-adr`, commande `/nx-adr`). Jamais `archgate init` ni `archgate adr create`, jamais de fichier dans `.archgate/adrs/` hors `.gitkeep`.
+- **Historique figé** : `docs/project/history/` (ADR archivés de `history/adr/` compris) et `docs/project/audits/` (audit en cours compris) conservent l'état de leur date (anciens SHA, anciens chemins, anciens nombres). Ne pas les « mettre à jour » ; un lien cassé ou une erreur factuelle se corrige, avec confirmation (hook `guard-edit.ps1`).
+- **ADR** (`docs/architecture/adr/`, format Archgate, GEN-0095) : copier le plus court des gabarits qui suffit (`gabarit/adr-light.md`, `template.md` pour Standard, `adr-extended.md`) ; statut et date en tête de `Decision` ; fichier `{PRÉFIXE}-{NNNN}-{slug}.md` (préfixe du domaine, numéro unique jamais renuméroté) ; en-tête YAML en ligne 1 ; ajouté à l'index de `docs/architecture/adr/README.md` et à `docs/architecture/arc42/09-decisions.md`. Le sens d'une décision acceptée ne change pas : clarifier sans rien changer pour qui l'applique, consigner un écart dans `### Écarts constatés`, ou écrire l'ADR qui la remplace et déplacer l'ancien dans `docs/project/history/adr/` (skill `nexus-adr`, commande `/nx-adr`). Jamais `archgate init` ni `archgate adr create`, jamais de fichier dans `.archgate/adrs/` hors `.gitkeep`.
 - **Quand écrire un ADR** : seulement pour un choix entre options réelles qui contraint durablement plusieurs modules, une surface publique, un format persisté, un modèle de confiance ou la toolchain, et dont l'inversion coûte cher. Un état de jalon, une preuve datée, un plan, une spécification de comportement, une convention locale ou un correctif vont dans `docs/project/`, OpenSpec, `.claude/rules/` ou la PR.
 - **Instructions indexées** : NEXUS indexe lui-même `AGENTS.md` et les skills : n'y écrire ni chemin local, ni secret, ni configuration opérationnelle (SEC-0033). Un nouveau fichier d'instructions (`CLAUDE.md`, `GEMINI.md`…) concurrence `AGENTS.md` dans les contextes NEXUS : l'exclure par `.nexusignore` s'il ne vise que l'outillage, puis lancer `scripts/self-smoke.ps1`.
 - **Preuve** : un ancien run vert n'est jamais une preuve pour un nouveau HEAD ; ne pas écrire « validé » sans le run exact-head correspondant.
@@ -30,11 +30,11 @@ docs/
   user/                installer, configurer, lancer NEXUS
   developer/           construire, modifier, qualifier NEXUS ; contrats techniques courants
   architecture/        overview.md, dossier arc42, quality/, risks/
-    adr/               registre unique des ADR (format Archgate) + gabarit/
+    adr/               registre unique des ADR en vigueur (format Archgate) + gabarit/
   project/             piloter et auditer le projet
     governance/        STATUS.md, ROADMAP.md
     audits/            audit en cours <AAAA-MM-JJ>/, archive/<AAAA-MM-JJ>/
-    history/           relevés figés d'itération, de benchmark et de qualification
+    history/           relevés figés d'itération, de benchmark et de qualification ; adr/ : ADR archivés
     rapport-supervisor/  dossier local du superviseur de code, non suivi
 ```
 
@@ -50,6 +50,7 @@ Se poser la question du **lecteur**, pas du sujet :
 | compiler, tester, qualifier, comprendre un module ou une surface (CLI, REST, MCP) | `docs/developer/` |
 | comprendre l'architecture d'ensemble, un scénario qualité, un risque | `docs/architecture/` |
 | retrouver ou écrire une décision structurante | `docs/architecture/adr/` |
+| retrouver une décision remplacée ou rejetée | `docs/project/history/adr/` |
 | connaître l'état livré et les travaux ouverts | `docs/project/governance/` |
 | lire un audit | `docs/project/audits/` |
 | lire un résultat d'itération, de benchmark ou de qualification daté | `docs/project/history/` |

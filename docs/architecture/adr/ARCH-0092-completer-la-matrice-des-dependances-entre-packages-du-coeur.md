@@ -7,32 +7,35 @@ rules: false
 
 # Compléter la matrice des sens de dépendance entre packages du cœur, vérifiée par une fixture négative par entrée
 
-- **Statut** : Accepted
-- **Date** : 2026-12-17
-- **Origine** : audit du 2026-11-16, sprint S5 (`AUD-ARC-12`, `AUD-ARC-01`, `AUD-ARC-02`, `AUD-ARC-04`) ; changement OpenSpec `audit-1116-s5-frontieres-coeur-api-index`
-- **Complète** : [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)
-
 ## Context
 
-[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) garantit l'acyclicité du graphe des packages du cœur et automatise quatre règles de sens, mais son tableau ignore `cli`, `exposure`, les adaptateurs techniques et les fondations : une dépendance descendante non voulue (`context` vers `persistence.sqlite`) passe le build tant qu'elle ne ferme pas de cycle. Le relevé du graphe réel montre en outre trois arêtes hors tableau (`context.source.* ─► index.scan` pour `ProjectIgnoreMatcher`, `context ─► index` pour `CodeSymbol`, `search.semantic.lucene ─► search.lucene` pour `PersistentLuceneReaderSupport`) et trois types mal rangés dans `com.nexus.index` : `ProjectIndexLockManager` (verrou de fichier), `IndexingCapacityGate` (jauge) et `ExternalTaskRunner` (threads, public pour un seul utilisateur).
+[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) garantit un graphe de packages acyclique et interdit quatre sens de dépendance. Ces règles laissent passer une dépendance descendante non voulue, comme `context` vers `persistence.sqlite`, tant qu'elle ne ferme pas de cycle. L'audit du 2026-11-16 a aussi relevé des dépendances réelles qu'aucune règle ne décrit, et trois types sans rapport avec le modèle dans `com.nexus.index` : un verrou de fichier, une jauge et un exécuteur de threads.
 
-**Quelle matrice complète imposer, où placer ces types, et comment prouver que chaque entrée est vérifiée ?**
+### Critères de décision
 
-## Options envisagées
+1. Toute dépendance non prévue échoue au build, même sans cycle. Ce critère prime.
+2. Un package nouveau ne passe pas inaperçu.
+3. La matrice se relit dans la décision et ne diverge pas du test.
 
-- Matrice : interdictions ajoutées une à une, ArchUnit (refusé par ARCH-0076), ou **table fermée `package → packages autorisés`, échec sur tout package non classé**.
-- `ProjectIgnoreMatcher` : `com.nexus.paths` (JGit entrerait dans une fondation), autoriser `context.source.* ─► index.scan`, ou **package feuille `com.nexus.scan.rules`**.
-- Verrou, jauge, exécuteur : les garder dans `com.nexus.index`, ou **`com.nexus.index.lock` et `ExternalTaskRunner` en visibilité package dans `com.nexus.index.service`**.
-- Arêtes `context ─► index` et `search.semantic.lucene ─► search.lucene` : déplacer les types, ou **les autoriser nommément**.
-- Tableau : page générée, ou **tenu dans l'ADR avec un test d'égalité**. Fixtures : à la main, ou **générées par entrée avec contrôle de complétude**.
+Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
+
+### Alternatives
+
+Étudiées à l'époque (changement `audit-1116-s5-frontieres-coeur-api-index`) :
+
+- **Interdictions ajoutées une à une** — ne disent rien d'un package ou d'un sens oublié (analyse du 2026-12-22).
+- **ArchUnit** — écarté par [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md).
+- **`ProjectIgnoreMatcher` dans `com.nexus.paths`** — fait entrer JGit dans une fondation.
+- **`context.source` autorisé à dépendre d'`index.scan`** — lie les sources de contexte au scanner pour un seul type (analyse du 2026-12-22).
+- **Tableau dans une page générée, fixtures écrites à la main** — écartés au profit d'un tableau relu dans l'ADR et de fixtures dont la complétude est contrôlée.
 
 ## Decision
 
-**Table fermée `package → packages autorisés`, package feuille `com.nexus.scan.rules`, sous-package `com.nexus.index.lock`, `ExternalTaskRunner` package-private, quatre arêtes nommées, tableau tenu dans l'ADR, fixtures générées avec contrôle de complétude.**
+**Statut : acceptée (2026-12-17).** Responsable : propriétaire du dépôt.
+
+Une table fermée donne, pour chaque package du cœur, les seuls packages `com.nexus` qu'il peut référencer, par import ou par nom qualifié. Un package absent de la table échoue. Seule une liste fermée couvre aussi les dépendances auxquelles personne n'a pensé.
 
 ### Matrice des sens
-
-`CoreArchitectureRules` encode, par package de production, l'ensemble fermé des packages `com.nexus` qu'il peut référencer (imports ou noms qualifiés) ; un package absent de la table échoue.
 
 | Package (sans `com.nexus.`) | Packages qu'il peut référencer |
 |---|---|
@@ -71,37 +74,63 @@ rules: false
 | `security` | `config`, `paths` |
 | `token` | aucun |
 
-- `application` est la composition root, seul à construire les adaptateurs techniques (`persistence.sqlite`, `search.lucene`, `search.semantic.lucene`, `search.semantic.ollama`, `index.jdt`, `index.scip`, `index.minos`), sauf les arêtes nommées. Seul `cli` référence `application`, aucun package ne référence `cli`. Les fondations (`config`, `paths`, `project`, `token`, `persistence`) ne référencent aucun autre package ; `security` référence `config` et `paths`.
-- Arêtes nommées : `context ─► index` (`CodeSymbol`), `search.semantic.lucene ─► search.lucene` (`PersistentLuceneReaderSupport`), `index.jdt ─► index.scan` et `index.minos ─► index.scan` (`ProjectScanner`). Les types ne bougent pas.
-- Placements : `ProjectIgnoreMatcher` dans `com.nexus.scan.rules` (ne référence que `paths` et `security`, plus JGit) ; `ProjectIndexLockManager` et `IndexingCapacityGate` dans `com.nexus.index.lock` ; `ExternalTaskRunner` package-private dans `com.nexus.index.service`. `com.nexus.index` ne porte plus ni verrou, ni jauge, ni exécuteur.
-- Le test génère par entrée une fixture qui importe un type non autorisé et n'échoue que sur la règle de l'entrée, et nomme toute entrée sans fixture ; `CoreArchitectureTest` lit ce tableau et échoue s'il diffère de `CoreDependencyMatrix`. Hors décision : les cycles entre espaces de premier niveau voulus, les règles d'import des adaptateurs Maven ([ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md)).
+- **Composition root** : `application` construit seule les adaptateurs techniques (`persistence.sqlite`, `search.lucene`, `search.semantic.lucene`, `search.semantic.ollama`, `index.jdt`, `index.scip`, `index.minos`), sauf les dépendances nommées ci-dessous. Seul `cli` référence `application` ; aucun package ne référence `cli`.
+- **Fondations** : `config`, `paths`, `project`, `token` et `persistence` ne référencent aucun autre package ; `security` référence `config` et `paths`.
+- **Dépendances nommées** : `context` vers `index` (`CodeSymbol`), `search.semantic.lucene` vers `search.lucene` (`PersistentLuceneReaderSupport`), `index.jdt` et `index.minos` vers `index.scan` (`ProjectScanner`).
+- **Placements** : `ProjectIgnoreMatcher` dans `scan.rules` ; `ProjectIndexLockManager` et `IndexingCapacityGate` dans `index.lock` ; `ExternalTaskRunner`, de visibilité package, dans `index.service`. `index` ne porte ni verrou, ni jauge, ni exécuteur.
+- **Preuve** : pour chaque entrée, le test génère une fixture qui importe un type non autorisé et doit échouer sur la règle de cette entrée. Il nomme toute entrée sans fixture. Il lit le tableau ci-dessus et échoue s'il diffère de `CoreDependencyMatrix`.
+
+Périmètre : packages de production de `core`. Hors périmètre : cycles voulus entre espaces de premier niveau ; imports des adaptateurs Maven ([ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md)).
 
 ## Do's and Don'ts
 
-- Déclarer toute nouvelle dépendance dans `CoreDependencyMatrix` et dans ce tableau, avec sa fixture négative ; ne référencer un adaptateur technique que depuis `application` ; ne jamais référencer `cli`.
-- Ne pas faire importer `index.scan` par `context.source`, ni remettre verrou, jauge ou exécuteur dans `com.nexus.index`.
+### Do
+
+- Déclarer toute nouvelle dépendance dans `CoreDependencyMatrix` et dans ce tableau, avec sa fixture négative.
+- Ne référencer un adaptateur technique que depuis `application`, hors dépendances nommées.
+
+### Don't
+
+- Ne pas référencer `cli` depuis un autre package.
+- Ne pas faire importer `index.scan` par `context.source`.
+- Ne pas remettre de verrou, de jauge ou d'exécuteur dans `com.nexus.index`.
 
 ## Consequences
 
-Une dépendance descendante non voulue échoue au build avec la règle, la classe et le type fautifs. La matrice fige des arêtes aujourd'hui fortuites ; une arête nouvelle exige deux éditions (test et ADR), l'égalité attrapant l'oubli mais pas une arête superflue. Le parseur ne voit que les imports et noms qualifiés. Un chemin déplacé peut rester épinglé ailleurs : `git grep`, `contracts.sh` et `archgate check` le détectent.
+### Positive
+
+- Une dépendance non voulue échoue au build avec la règle, la classe et le type fautifs.
+
+### Negative
+
+- La matrice fige des dépendances aujourd'hui fortuites.
+- Une dépendance nouvelle demande deux éditions, dans le test et dans l'ADR.
+
+### Risks
+
+- Une dépendance autorisée devient superflue sans que l'égalité ADR-test le montre : la revue de la matrice la retire.
+- Le parseur ne voit que les imports et les noms qualifiés.
+- Un chemin déplacé reste cité ailleurs : `git grep`, `contracts.sh` et `archgate check` le détectent.
+
+### Réversibilité
+
+Retirer la matrice ne change aucun comportement du produit. La réexaminer lors d'un passage à des modules Maven ou à `module-info.java`, si un nom de package devient inadapté, si le tableau est trop long pour une revue humaine ou si une règle doit porter sur le bytecode.
 
 ## Compliance and Enforcement
 
-`CoreArchitectureTest` (règles `matrice-dependances:<package>`, `matrice-package-non-classe`, fixtures, complétude, égalité avec l'ADR), `archgate check` et `bash .claude/scripts/contracts.sh`.
+### Automated Enforcement
 
-## Conditions de réexamen
+- `CoreArchitectureTest` (`core/src/test/java/com/nexus/architecture/`) : `matrice-dependances:<package>`, `matrice-package-non-classe`, fixtures, complétude et égalité avec ce tableau ; lancé par `./mvnw test`.
+- Aucune règle Archgate compagnon.
 
-Passage à des modules Maven ou à `module-info.java`, nom de package devenu inadapté, tableau trop long pour une revue humaine, règle portant sur le bytecode.
+### Manual Enforcement
 
-## Mise en œuvre
-
-Chemins courants, sans réécrire [DATA-0074](DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md), [SEC-0082](SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.md), [BE-0083](BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.md) ni ARCH-0076 qui citent les anciens :
-
-- `core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java` et `IndexingCapacityGate.java` (anciennement `index/`) ;
-- `core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java` (anciennement `index/scan/`) ; la règle `BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.rules.ts` lit ce chemin et `index/scan/` ;
-- `core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java` (anciennement `index/`) ;
-- `core/src/test/java/com/nexus/architecture/` : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
+- La revue vérifie qu'une dépendance ajoutée est voulue et retire celles qui ne servent pas.
 
 ## References
 
-[ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md), [ARCH-0075](ARCH-0075-exposer-le-coeur-par-des-adaptateurs-minces-isoles.md) ; changement `openspec/changes/archive/2026-12-18-audit-1116-s5-frontieres-coeur-api-index/` ; audit `docs/project/audits/2026-11-16/`. Description : [architecture d'implémentation](../../developer/architecture-implementation.md).
+- Changement OpenSpec : `openspec/changes/archive/2026-12-18-audit-1116-s5-frontieres-coeur-api-index/`.
+- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Étude ou PR : audit `docs/project/audits/2026-11-16/` (AUD-ARC-01, 02, 04 et 12) ; [architecture d'implémentation](../../developer/architecture-implementation.md).
+- Complète : [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md).
+- Remplace : — · Remplacé par : —

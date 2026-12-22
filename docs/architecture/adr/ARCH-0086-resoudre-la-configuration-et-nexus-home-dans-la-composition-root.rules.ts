@@ -4,13 +4,13 @@
 // propres à Archgate : NexusPathsTest couvre la résolution par l'environnement injecté,
 // PrivateStoragePolicyTest le stockage privé, CoreArchitectureTest la lecture unique de l'environnement ;
 // aucun test ne vérifie la centralisation du home.
-// - Décision : « Résoudre le répertoire racine par la propriété système `nexus.home`, puis par la variable
-//   d'environnement `NEXUS_HOME`, puis par repli sur `${user.home}/.nexus`. »
+// - Décision : Résoudre le répertoire racine par la propriété système `nexus.home`, puis par la variable
+//   d'environnement `NEXUS_HOME`, puis par repli sur `${user.home}/.nexus`.
 //   Contrôle (nexus-home-resolution-order) : NexusPaths déclare HOME_PROPERTY = "nexus.home" et
 //   HOME_ENVIRONMENT_VARIABLE = "NEXUS_HOME", et fromEnvironment(Map<String, String> environnement) lit, dans cet
 //   ordre, System.getProperty(HOME_PROPERTY), environnement.get(HOME_ENVIRONMENT_VARIABLE), puis user.home avec
 //   ".nexus". L'environnement est celui que la composition root a résolu.
-// - Décision : « Centraliser la résolution des chemins dans `NexusPaths`. »
+// - Décision : Centraliser la résolution des chemins dans `NexusPaths`.
 //   Contrôle (nexus-home-resolved-by-nexus-paths) : dans les sources de production, les littéraux "nexus.home",
 //   "NEXUS_HOME" et "nexus.db" n'apparaissent que dans NexusPaths.java, et aucun autre fichier ne lit
 //   NexusPaths.HOME_PROPERTY ou NexusPaths.HOME_ENVIRONMENT_VARIABLE par System.getProperty, System.getenv ou
@@ -63,7 +63,7 @@ function analyser(source: string): { code: string; chaines: { valeur: string; in
   return { code: out.join(""), chaines };
 }
 
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 function ligne(texte: string, index: number): number {
   let l = 1;

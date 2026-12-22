@@ -8,144 +8,82 @@ files: ["**/src/main/java/**", "core/src/main/resources/db/migration/**"]
 
 # Versionner le schéma SQLite avec des migrations SQL embarquées
 
-- **Statut** : Accepted
-- **Date** : 2026-07-19
-
 ## Context
 
-Le schéma SQLite de NEXUS évoluera avec le registre de projets, les fichiers indexés, les symboles et les relations. Une création de tables codée directement dans les repositories rendrait l'évolution difficile à tracer. Introduire immédiatement un framework complet de migration ajouterait cependant une dépendance importante pour un schéma local encore réduit.
+Le schéma SQLite évolue avec le registre, les fichiers indexés, les symboles et les relations. Des tables créées dans les repositories rendraient cette évolution difficile à tracer. Un framework complet serait disproportionné pour un schéma local réduit.
 
-## Facteurs de décision
-
-- historique explicite du schéma ;
-- migrations reproductibles ;
-- fonctionnement hors ligne ;
-- simplicité du MVP ;
-- absence de dépendance à un serveur ;
-- possibilité future de remplacer le mécanisme sans modifier les repositories métier.
-
-## Options envisagées
-
-- créer les tables avec `CREATE TABLE IF NOT EXISTS` dispersés dans le code ;
-- adopter immédiatement Flyway ou Liquibase ;
-- utiliser des scripts SQL versionnés embarqués avec un migrateur minimal NEXUS.
+Alternatives étudiées à l'époque (2026-07-19) : `CREATE TABLE IF NOT EXISTS` dispersés dans le code (historique faible, ordre difficile à maîtriser) ; Flyway ou Liquibase (éprouvés, mais dépendance et configuration disproportionnées, support SQLite à surveiller).
 
 ## Decision
 
-**Option retenue : utiliser des scripts SQL versionnés embarqués et un migrateur minimal, transactionnel et strictement limité à l'application ordonnée de migrations.**
+**Statut : acceptée (2026-07-19).** Responsable : propriétaire du dépôt.
 
-Les migrations sont placées dans le module core :
+Des scripts SQL versionnés, embarqués dans `core`, sont appliqués dans l'ordre par un migrateur minimal et transactionnel. Ce choix trace le schéma dans Git, hors ligne et sans dépendance.
 
-```text
-core/src/main/resources/db/migration/
-```
+- Les scripts sont dans `core/src/main/resources/db/migration/`, nommés `V001__initial_schema.sql`, `V002__description.sql`.
+- Le migrateur ouvre une transaction, crée `schema_migrations` si nécessaire, applique dans l'ordre les versions absentes, enregistre version et date, et annule tout en cas d'échec.
+- Il se limite à l'application ordonnée de scripts et ne devient pas un framework.
 
-avec un nommage :
-
-```text
-V001__initial_schema.sql
-V002__description.sql
-```
-
-Une table `schema_migrations` enregistre la version appliquée et la date d'exécution.
-
-Le migrateur :
-
-1. ouvre une transaction ;
-2. crée `schema_migrations` si nécessaire ;
-3. détermine les versions déjà appliquées ;
-4. applique les migrations connues dans l'ordre ;
-5. enregistre chaque version ;
-6. rollback en cas d'échec.
-
-Le migrateur n'a pas vocation à devenir un framework généraliste. Si le nombre ou la complexité des migrations augmente significativement, l'adoption de Flyway/Liquibase sera réévaluée par ADR.
-
-### Conséquences positives
-
-- historique du schéma visible dans Git ;
-- aucune magie de création dispersée dans les repositories ;
-- fonctionnement local et léger ;
-- contrôle transactionnel explicite ;
-- possibilité de tester une base vierge et des montées de version.
-
-### Conséquences négatives et compromis acceptés
-
-- un petit composant de migration doit être maintenu ;
-- les migrations complexes devront être écrites avec prudence pour SQLite ;
-- le mécanisme offre moins de fonctionnalités qu'un outil spécialisé.
-
-### Risques et mesures de maîtrise
-
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Migration partiellement appliquée | Élevé | Transaction et rollback |
-| Numéro de migration dupliqué | Élevé | Liste explicite ordonnée et test de démarrage |
-| Évolution vers un migrateur maison trop complexe | Moyen | Réévaluer un outil standard dès que le besoin dépasse l'application de scripts ordonnés |
-| Script incompatible SQLite | Élevé | Tests d'intégration sur base temporaire réelle |
-
-### Confirmation
-
-- aucune table métier n'est créée directement dans les repositories ;
-- la base vierge est initialisée par les migrations ;
-- une migration déjà appliquée n'est pas rejouée ;
-- un échec rollback la transaction ;
-- des tests couvrent l'initialisation.
+Périmètre : schéma de la base canonique. Hors périmètre : index Lucene, reconstructibles ([DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md)).
 
 ## Do's and Don'ts
 
 ### Do
 
-- Placer les migrations dans `core/src/main/resources/db/migration/`, nommées `V001__initial_schema.sql`, `V002__description.sql`…
-- Enregistrer dans la table `schema_migrations` chaque version appliquée et sa date d'exécution.
-- Appliquer les migrations connues dans l'ordre, dans une transaction, avec rollback en cas d'échec.
+- Placer chaque migration dans `db/migration/`, nommée `Vnnn__description.sql`.
+- Enregistrer version et date d'exécution dans `schema_migrations`.
+- Appliquer les migrations dans l'ordre et dans une transaction, avec rollback en cas d'échec.
 - Initialiser une base vierge par les migrations.
-- Réévaluer Flyway ou Liquibase par ADR si le nombre ou la complexité des migrations augmente significativement.
+- Réévaluer Flyway ou Liquibase par ADR si le nombre ou la complexité des migrations augmente nettement.
 
 ### Don't
 
-- Ne pas créer de table métier directement dans les repositories.
-- Ne pas rejouer une migration déjà appliquée.
-- Ne pas faire du migrateur un framework généraliste : il reste limité à l'application ordonnée de migrations.
+- Ne pas créer de table métier dans un repository.
+- Ne pas rejouer une migration appliquée.
+- Ne pas faire du migrateur un framework généraliste.
 
-## Analyse détaillée des options
+## Consequences
 
-### SQL dispersé dans le code
+### Positive
 
-**Avantages :** mise en œuvre immédiate.
+- L'historique du schéma se lit dans Git.
+- Base vierge et montées de version se testent.
 
-**Inconvénients :** historique faible, ordre difficile à maîtriser et évolution risquée.
+### Negative
 
-### Flyway ou Liquibase immédiatement
+- Un petit composant de migration est à maintenir.
+- Il offre moins de fonctions qu'un outil spécialisé, et une migration complexe demande de la prudence avec SQLite.
 
-**Avantages :** outils éprouvés et riches.
+### Risks
 
-**Inconvénients :** dépendance et configuration supplémentaires disproportionnées pour le premier schéma local ; support SQLite à surveiller selon l'outil/version.
-
-### Scripts SQL embarqués + migrateur minimal
-
-**Avantages :** explicite, léger, versionné et suffisant pour le MVP.
-
-**Inconvénients :** quelques responsabilités de migration restent à notre charge.
+- Une migration s'applique à moitié : transaction et rollback.
+- Un numéro est dupliqué : liste ordonnée et règle automatique.
+- Un script est incompatible avec SQLite : tests sur une base réelle temporaire.
+- Retour en arrière : un outil standard peut reprendre les scripts sans changer les repositories. Réexaminer la décision si les migrations demandent des branches, des callbacks ou des validations avancées, si plusieurs SGBD sont visés ou si elles deviennent difficiles à tester.
 
 ## Compliance and Enforcement
 
-- Règle Archgate `DATA-0020-versionner-le-schema-sqlite-avec-des-migrations-sql-embarquees.rules.ts` / `migration-files-named-vnnn` : chaque fichier de `core/src/main/resources/db/migration/` est nommé `Vnnn__description.sql`, numéros uniques et contigus depuis `001`.
-- Règle Archgate `DATA-0020-versionner-le-schema-sqlite-avec-des-migrations-sql-embarquees.rules.ts` / `migrations-listed-in-schema-migrator` : `SchemaMigrator.java` déclare chaque migration du dossier par `new Migration(n, "db/migration/Vnnn__….sql")`, `n` égal à `nnn`, une seule fois, dans l'ordre croissant, et aucun script absent.
-- Règle Archgate `DATA-0020-versionner-le-schema-sqlite-avec-des-migrations-sql-embarquees.rules.ts` / `no-table-creation-outside-migrations` : aucun `CREATE TABLE` dans les sources Java de production, hors de `schema_migrations` dans `SchemaMigrator.java`.
-- Tests `SchemaMigratorTest`, `SchemaMigratorChecksumTest` (dont `reRunningMigrationsWithUnchangedScriptsSucceeds`), `SchemaMigratorSymbolRangeUpgradeTest`, `SchemaMigratorLexicalRedactionUpgradeTest`, `SchemaMigratorRepositoryPathUpgradeTest`, `SchemaMigratorScalarSecretUpgradeTest` (`core/src/test/java/com/nexus/persistence/sqlite/`), lancés par `mvnw clean install` (workflow `.github/workflows/ci.yml` : job Linux reactor, et job Windows gate par `scripts/validate-phase-6.ps1`).
-- Contrat `scripts/release/test-operational-doc-contracts.sh` (exécuté par `.github/workflows/ci.yml`) : liste des migrations documentée et dernière migration attendue.
-- Hook `.claude/hooks/guard-edit.ps1` : refuse la modification d'une migration existante `core/src/main/resources/db/migration/V*__*.sql` ; tests dans `.claude/hooks/tests/Test-Hooks.ps1`.
+### Automated Enforcement
 
-## Écarts constatés
+- Règle Archgate `DATA-0020-versionner-le-schema-sqlite-avec-des-migrations-sql-embarquees.rules.ts` :
+  - `migration-files-named-vnnn` : noms conformes, numéros uniques et contigus depuis `001` ;
+  - `migrations-listed-in-schema-migrator` : chaque script déclaré une fois, dans l'ordre ;
+  - `no-table-creation-outside-migrations` : aucun `CREATE TABLE` ailleurs, sauf `schema_migrations`.
+- Tests `SchemaMigrator*Test` (`core/src/test/java/com/nexus/persistence/sqlite/`), lancés par `mvnw clean install`.
+- `scripts/release/test-operational-doc-contracts.sh` : liste des migrations documentée.
+- Hook `guard-edit.ps1` : refuse la modification d'une migration existante.
 
-Constat du 2026-10-29, sans modification de la décision :
+### Manual Enforcement
 
-- Le migrateur fait plus que l'application ordonnée de migrations décrite : il calcule l'empreinte SHA-256 de chaque script, la vérifie pour une migration déjà appliquée ou la rétro-remplit (`core/src/main/java/com/nexus/persistence/sqlite/SchemaMigrator.java:43`, `:48`), et ajoute pour cela la colonne `script_sha256` à `schema_migrations` par `ALTER TABLE` (`SchemaMigrator.java:73`). Cette vérification n'est décidée par aucun ADR actif ; DATA-0049 et DATA-0050 parlent seulement de migrations « checksumées ».
+- La revue vérifie qu'une évolution du migrateur reste dans son rôle.
 
-## Conditions de réexamen
+### Écarts constatés
 
-Réexaminer si les migrations impliquent des branches, callbacks complexes, validations avancées, support multi-SGBD ou deviennent difficiles à tester avec le mécanisme minimal.
+- Constat du 2026-10-29, vérifié le 2026-12-22 : le migrateur calcule et vérifie aussi l'empreinte SHA-256 de chaque script, dans une colonne `script_sha256` ajoutée à `schema_migrations`. Aucun ADR actif ne décide cette vérification.
 
-## Décisions liées
+## References
 
-- ADR-0006 — Utiliser SQLite comme source de vérité structurelle locale.
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 8, concepts transverses](../arc42/08-concepts-transverses.md).
+- Étude ou PR : décision liée [DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md).
+- Remplace : — · Remplacé par : —

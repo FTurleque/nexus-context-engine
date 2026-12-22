@@ -522,7 +522,7 @@ PUBLICATION_ADR_NAME="SEC-0068-publier-les-releases-depuis-un-environnement-prot
 PUBLICATION_ADR="docs/architecture/adr/$PUBLICATION_ADR_NAME"
 [[ -f "$PUBLICATION_ADR" ]] \
   || fail 'release publication policy ADR SEC-0068 is missing'
-grep -q -- '- \*\*Complète\*\* : \[GEN-0031\]' "$PUBLICATION_ADR" \
+grep -q -- '- Complète : \[GEN-0031\]' "$PUBLICATION_ADR" \
   || fail 'SEC-0068 must complete GEN-0031'
 for needle in 'environment: release' 'subject-path' 'gh attestation verify' 'vX.Y.Z-rc.N' 'secrets: inherit'; do
   grep -q --fixed-strings "$needle" "$PUBLICATION_ADR" \

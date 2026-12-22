@@ -1,8 +1,8 @@
 /// <reference path="../rules.d.ts" />
 
 // Règle de l'ADR ARCH-0077 (moteur de contexte indépendant des modèles, des clients et des orchestrateurs).
-// - Décision : « Ne pas créer de dépendance de compilation du cœur vers JARVIS, Alfred, Brainiac, un SDK
-//   Copilot, Claude/Anthropic, OpenAI ou tout autre fournisseur LLM. »
+// - Décision : Ne pas créer de dépendance de compilation du cœur vers JARVIS, Alfred, Brainiac, un SDK
+//   Copilot, Claude/Anthropic, OpenAI ou tout autre fournisseur LLM.
 // - Contrôle (core-depends-on-no-assistant-or-orchestrator) : groupId/artifactId de core/pom.xml
 //   (commentaires XML effacés) et imports de core/src/main/java (commentaires et littéraux effacés).
 //   Les providers d'instructions natives (ClaudeInstructionProvider…) lisent des fichiers du projet et
@@ -15,7 +15,7 @@ const IMPORT_OUTIL =
   /^\s*import\s+(?:static\s+)?((?:com\s*\.\s*anthropic|com\s*\.\s*openai|com\s*\.\s*theokanning|dev\s*\.\s*langchain4j|com\s*\.\s*github\s*\.\s*copilot|[\w.\s]*\b(?:jarvis|alfred|brainiac)\b)[\w.\s*]*);/gim;
 
 /** Efface commentaires et, si demandé, littéraux Java (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

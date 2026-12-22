@@ -23,4 +23,4 @@ Un fichier de plugin par outil :
 
 ## Pourquoi ici ?
 
-Archgate fait de `.archgate/lint/` l'emplacement des règles de linter qui complètent les contrôles des ADR. Les artefacts de gouvernance restent ensemble : les règles de linter dans `lint/`, les ADR dans le registre `docs/architecture/adr/` (GEN-0057). NEXUS n'a aujourd'hui aucune règle de linter : le dossier ne contient que ce fichier.
+Archgate fait de `.archgate/lint/` l'emplacement des règles de linter qui complètent les contrôles des ADR. Les artefacts de gouvernance restent ensemble : les règles de linter dans `lint/`, les ADR dans le registre `docs/architecture/adr/` (GEN-0095). NEXUS n'a aujourd'hui aucune règle de linter : le dossier ne contient que ce fichier.

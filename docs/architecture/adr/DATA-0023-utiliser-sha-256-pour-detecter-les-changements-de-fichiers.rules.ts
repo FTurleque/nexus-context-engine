@@ -2,8 +2,8 @@
 
 // Règle de l'ADR DATA-0023 (SHA-256 comme empreinte canonique du contenu des fichiers indexés).
 // Contrôle propre à Archgate : les tests d'indexation comparent des empreintes, aucun ne fixe l'algorithme.
-// - Décision : « le scanner calcule SHA-256 des fichiers éligibles » ; « le hash persisté est SHA-256 en
-//   représentation hexadécimale ».
+// - Décision : le scanner calcule SHA-256 des fichiers éligibles ; le hash persisté est SHA-256 en
+//   représentation hexadécimale.
 //   Contrôle : ProjectScanner calcule l'empreinte par FileHasher.sha256(…) ; FileHasher n'instancie que
 //   MessageDigest.getInstance("SHA-256") et encode le condensat par HexFormat (formatHex).
 // Les commentaires sont effacés ; les littéraux sont conservés, puisque le nom de l'algorithme en est un.
@@ -15,7 +15,7 @@ const ALGORITHME = /\bMessageDigest\s*\.\s*getInstance\s*\(\s*("(?:[^"\\\n]|\\.)
 const HEXADECIMAL = /\bHexFormat\s*\.\s*of\s*\(\s*\)\s*\.\s*formatHex\s*\(/;
 
 /** Efface les commentaires et garde les littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

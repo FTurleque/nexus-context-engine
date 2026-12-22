@@ -7,41 +7,29 @@ rules: false
 
 # Intégrer et publier depuis la seule branche main
 
-- **Statut** : Accepted
-- **Date** : 2026-11-12
-- **Origine** : demande du mainteneur du 2026-11-12 ; changement OpenSpec `flux-sur-main-seule`
-- **Complète** : [GEN-0057](GEN-0057-tenir-le-registre-d-adr-au-format-archgate.md) (base de comparaison d'Archgate)
-- **Remplacé par** : —
-
 ## Context
 
-NEXUS a un seul mainteneur et un seul contributeur régulier. Le dépôt intègre chaque PR sur une branche d'intégration `develop`, puis promeut `develop` vers `main` par une PR dédiée avant chaque release ; la release est un tag `vX.Y.Z` sur un SHA de `main` (`scripts/release/validate-release-tag.sh`, [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md)).
+NEXUS a un seul mainteneur et un seul contributeur régulier. Une branche d'intégration `develop`, promue vers `main` avant chaque release, impose un second tour de CI et un risque de divergence. Constats du 2026-11-12 :
 
-Faits relevés le 2026-11-12 :
+- la promotion FTurleque/nexus-context-engine#381 ne portait que deux PR documentaires et a demandé les huit checks requis ;
+- un correctif fusionné directement sur `main` oblige à resynchroniser `develop` avant la promotion suivante ;
+- le ruleset 20503835 « Protect main » protège `main` et ne cible pas `develop`.
 
-- la promotion FTurleque/nexus-context-engine#381 ne portait que deux PR documentaires et a demandé un tour complet des huit checks requis ;
-- un correctif mergé directement sur `main` oblige à resynchroniser `main` vers `develop` avant la promotion suivante ;
-- le ruleset 20503835 « Protect main » protège `main` (PR obligatoire, merge commit seul, ni suppression ni force-push, huit checks requis dont « Hermetic scale benchmark ») et ne cible plus `develop` ;
-- dix-neuf workflows, Dependabot, la base Archgate, deux hooks Claude Code et la documentation courante supposent l'existence de `develop`.
-
-Question : faut-il garder une branche d'intégration distincte de la branche de release ?
-
-## Options envisagées
-
-- **`develop` pour l'intégration, `main` pour la release** : sépare le code intégré du code publié ; double les tours de CI par release, ajoute une PR de promotion et un risque de divergence entre les deux branches, sans second relecteur pour en tirer parti.
-- **Branche unique `main`, release par tag** (retenu) : chaque PR est qualifiée par les checks requis avant d'entrer sur `main`, les qualifications longues tournent après le merge sur `main`, et la release reste un geste explicite (tag) posé sur un SHA déjà qualifié.
+Alternative étudiée à l'époque : garder `develop` pour l'intégration et `main` pour la release sépare le code intégré du code publié, mais double les tours de CI par release, sans second relecteur pour en tirer parti.
 
 ## Decision
 
-**Option retenue : branche unique `main`.**
+**Statut : acceptée (2026-11-12).** Responsable : propriétaire du dépôt.
 
-1. `main` est la seule branche d'intégration et la seule source des releases. Toute branche de travail part de `origin/main` et revient par une PR vers `main`, intégrée par merge commit exact-head.
-2. La protection de `main` (ruleset « Protect main ») porte les checks requis de toute PR ; les qualifications post-merge (benchmarks, corpus sémantique `full`, installateur, distribution Docker) se déclenchent sur un push de `main`.
-3. Une release est un tag `vX.Y.Z` (ou `vX.Y.Z-rc.N`) posé par le mainteneur sur un SHA de `main`, après lecture des qualifications post-merge de ce SHA.
-4. Dependabot cible `main` ; Archgate compare à `origin/main` (`.archgate/config.json`).
-5. Aucune branche longue durée autre que `main` n'existe dans le dépôt.
+`main` est la seule branche d'intégration et la seule source des releases. Chaque PR y est qualifiée avant d'entrer, et la release reste un geste explicite sur un SHA déjà qualifié.
 
-Cette décision ne change ni les règles du ruleset, ni la politique des tags et des releases immuables, ni `release.yml`.
+1. Une branche de travail part de `origin/main` et revient par une PR vers `main`, intégrée par merge commit exact-head.
+2. Le ruleset « Protect main » porte les checks requis de toute PR. Les qualifications longues (benchmarks, corpus sémantique `full`, installateur, distribution Docker) se déclenchent sur un push de `main`.
+3. Une release est un tag `vX.Y.Z` ou `vX.Y.Z-rc.N`, posé par le mainteneur sur un SHA de `main` après lecture des qualifications post-merge de ce SHA.
+4. Dependabot cible `main` et Archgate compare à `origin/main`.
+5. Le dépôt n'a aucune autre branche de longue durée.
+
+Périmètre : branches, workflows, Dependabot, Archgate, processus de release. Hors périmètre : règles du ruleset, politique des tags et des releases immuables, `release.yml`.
 
 ## Do's and Don'ts
 
@@ -49,48 +37,49 @@ Cette décision ne change ni les règles du ruleset, ni la politique des tags et
 
 - Partir de `origin/main` et ouvrir chaque PR vers `main`.
 - Déclencher les qualifications post-merge sur un push de `main`.
-- Lire les qualifications post-merge du SHA de `main` avant de poser un tag de release.
+- Lire les qualifications post-merge du SHA avant de poser un tag de release.
 
 ### Don't
 
-- Ne pas recréer de branche d'intégration longue durée (`develop` ou autre).
+- Ne pas recréer de branche d'intégration de longue durée (`develop` ou autre).
 - Ne pas faire cibler une autre branche que `main` par un workflow, Dependabot ou Archgate.
 - Ne pas pousser directement sur `main`.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Une PR par changement, sans PR de promotion ni resynchronisation de branches.
-- Un seul historique à lire : le SHA qualifié par les checks de PR est celui que les qualifications post-merge mesurent et que le tag publie.
+- Un changement demande une seule PR, sans promotion ni resynchronisation.
+- Les qualifications post-merge mesurent le SHA que le tag publie.
 
-### Négatives
+### Negative
 
-- Une régression vue seulement par une qualification post-merge (corpus sémantique `full`, benchmark `ci`) arrive sur `main` avant d'être détectée ; elle se corrige par une PR, et la release attend que ces qualifications soient vertes.
-- `main` contient du code non encore publié ; l'état publié se lit au dernier tag `v*`.
+- Une régression visible seulement après la fusion atteint `main` ; elle se corrige par une PR et la release attend que les qualifications soient vertes.
+- `main` contient du code non publié : l'état publié se lit au dernier tag `v*`.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Release posée sur un SHA dont une qualification post-merge a échoué | Moyen | Lecture des runs du SHA avant le tag (skill `nexus-pr-workflow`, section « Préparer une release ») |
-| Workflow qui cible encore une branche disparue et ne se déclenche plus | Moyen | Contrat `scripts/release/test-final-audit-contracts.sh` : aucune mention de `develop` dans `.github/` |
+- Un tag est posé sur un SHA dont une qualification a échoué : le skill `nexus-pr-workflow` impose de lire les runs avant le tag.
+- Un workflow cible une branche disparue et ne se déclenche pas : un contrat refuse toute mention de `develop` dans `.github/`.
+- Un second contributeur régulier ou des versions maintenues en parallèle justifieraient de réexaminer ce choix ; recréer une branche d'intégration demande de reprendre les déclencheurs et la protection. (Analyse du 2026-12-22.)
 
 ## Compliance and Enforcement
 
-- Ruleset GitHub 20503835 « Protect main » : PR obligatoire, merge commit seul, checks requis (lecture `gh api`, `docs/developer/branch-governance.md`).
-- Contrat `scripts/release/test-final-audit-contracts.sh` : aucune mention de la branche `develop` dans `.github/`.
-- Contrat `scripts/release/test-operational-doc-contracts.sh` : Dependabot cible `main` sur chaque écosystème ; le run post-merge du benchmark d'échelle (`main-push-scale-benchmark.yml`) surveille exactement `WATCHED_PATHS`.
-- Hook `.claude/hooks/guard-command.ps1` : push direct vers `main` refusé (tests `.claude/hooks/tests/Test-Hooks.ps1`).
+### Automated Enforcement
 
-## Mise en œuvre
+- Ruleset GitHub 20503835 « Protect main » : PR obligatoire, merge commit seul, checks requis.
+- `scripts/release/test-final-audit-contracts.sh` : aucune mention de `develop` dans `.github/`.
+- `scripts/release/test-operational-doc-contracts.sh` : Dependabot cible `main` ; le benchmark d'échelle post-merge surveille exactement `WATCHED_PATHS`.
+- Hook `.claude/hooks/guard-command.ps1` : refuse un push direct vers `main`.
 
-- Déclencheurs : `.github/workflows/*.yml` (`pull_request` et `push` sur `main`, enveloppes `main-push-*.yml`).
-- Configuration : `.github/dependabot.yml`, `.archgate/config.json`.
-- Processus : skill `nexus-pr-workflow`, commande `/nx-release`, [`branch-governance.md`](../../developer/branch-governance.md), [`release-and-recovery.md`](../../developer/release-and-recovery.md).
+### Manual Enforcement
+
+- Le mainteneur lit les qualifications du SHA avant de poser un tag.
 
 ## References
 
-- [GEN-0057](GEN-0057-tenir-le-registre-d-adr-au-format-archgate.md) — registre des ADR et configuration Archgate.
-- [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) — qualification sémantique complète après fusion sur `main`.
-- [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) — publication des releases depuis un environnement protégé.
+- Changement OpenSpec : `flux-sur-main-seule`.
+- Vues arc42 : sans objet ; processus décrit dans [branch-governance.md](../../developer/branch-governance.md) et [release-and-recovery.md](../../developer/release-and-recovery.md).
+- Étude ou PR : FTurleque/nexus-context-engine#381 ; décisions liées [GEN-0095](GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) (base d'Archgate), [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) (qualification sémantique après fusion), [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) (publication).
+- Complète : [GEN-0095](GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) (base de comparaison d'Archgate).
+- Remplace : — · Remplacé par : —

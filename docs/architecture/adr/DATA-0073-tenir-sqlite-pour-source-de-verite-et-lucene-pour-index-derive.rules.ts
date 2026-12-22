@@ -3,14 +3,14 @@
 // Règles de l'ADR DATA-0073 (SQLite source de vérité locale derrière des ports de persistance ; Lucene index de
 // recherche dérivé, derrière SearchIndex). Contrôles propres à Archgate, complétés par CoreArchitectureTest sur le
 // cœur : aucun contrat ne vérifie où les API JDBC, SQLite et Lucene sont référencées dans les adaptateurs.
-// - Décision : « Le cœur métier n'expose pas de types JDBC ou SQLite : les accès passent par des repositories ou
-//   ports de persistance. »
+// - Décision : Le cœur métier n'expose pas de types JDBC ou SQLite : les accès passent par des repositories ou
+//   ports de persistance.
 //   Contrôle (core-jdbc-confined-to-sqlite-adapter) : dans core/src/main/java, java.sql, javax.sql et org.sqlite ne
 //   sont référencés (commentaires et littéraux effacés) que sous com/nexus/persistence/sqlite/.
-//   Tolérance unique, décrite dans « Compliance and Enforcement » : la composition (NexusApplication,
+//   Tolérance unique, décrite dans Compliance and Enforcement : la composition (NexusApplication,
 //   NexusApplicationFactory) et le point d'entrée NexusCli peuvent référencer java.sql.SQLException, et rien d'autre.
-// - Décision : « Le code métier ne dépend pas directement des classes Lucene, et aucune API Lucene n'apparaît dans
-//   ContextRequest, ContextBundle ou les modèles métier. »
+// - Décision : Le code métier ne dépend pas directement des classes Lucene, et aucune API Lucene n'apparaît dans
+//   ContextRequest, ContextBundle ou les modèles métier.
 //   Contrôle (lucene-confined-to-search-adapters) : dans toutes les sources de production (**/src/main/java),
 //   org.apache.lucene n'est référencé (commentaires et littéraux effacés) que sous
 //   core/src/main/java/com/nexus/search/lucene/ et core/src/main/java/com/nexus/search/semantic/lucene/, les deux
@@ -34,7 +34,7 @@ const ADAPTATEURS = [
 const LUCENE = /\borg\s*\.\s*apache\s*\.\s*lucene\b/g;
 
 /** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }

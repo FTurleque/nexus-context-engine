@@ -28,7 +28,7 @@ $reminders = @(
     @{ Pattern = '^adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRest(Security|ExposureGuard)\.java$'
        Text = 'Sécurité REST modifiée : lancer bash scripts/release/test-final-audit-contracts.sh et revoir docs/developer/rest-api.md.' },
     @{ Pattern = '^docs/architecture/adr/(ARCH|BE|DATA|GEN|SEC)-\d{4}-'
-       Text = 'ADR modifié/ajouté : mettre à jour l''index docs/architecture/adr/README.md et docs/architecture/arc42/09-decisions.md, puis lancer archgate check (GEN-0057).' }
+       Text = 'ADR modifié/ajouté : mettre à jour l''index docs/architecture/adr/README.md et docs/architecture/arc42/09-decisions.md, puis lancer archgate check (GEN-0095).' }
 )
 
 foreach ($reminder in $reminders) {

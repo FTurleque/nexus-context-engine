@@ -7,84 +7,73 @@ rules: false
 
 # Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps
 
-- **Statut** : Accepted
-- **Date** : 2026-12-17
-- **Origine** : PR #426, runs `full` annulés à 180 minutes sur `main` (45904977189, 47028183558, 50017325261)
-- **Complète** : [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md)
-
 ## Context
 
-[BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) fixe un corpus `full`, « le dépôt entier », exécuté sur `main` avec `timeout-minutes: 180`, établi pour environ 620 000 tokens embarqués (1 h à 2 h 05 selon le CPU alloué, mesures d'octobre 2026). Le travail de ce job est le temps des embeddings Ollama séquentiels : il est proportionnel au texte indexé, plafonné à 12 000 caractères par fichier.
+[BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) exécute le corpus `full` sur `main` en 180 minutes au plus, borne fixée pour environ 620 000 tokens. La durée suit le texte indexé, car les embeddings sont séquentiels, avec 12 000 caractères au plus par fichier.
 
-Le dépôt a grossi plus vite que la marge : les runs réels du 2026-11-12 (1 311 891 tokens, 2 h 02 à 179 tok/s) et du 2026-11-14 (1 350 130 tokens, 2 h 35 à 145 tok/s) ont réussi, puis chaque run `full` a été annulé à 180 minutes (2026-11-26, 2026-12-03, 2026-12-17 ; 79 à 120 tok/s). À HEAD le corpus entier représente environ 1,44 M de tokens, soit 2 h 15 à 5 h 05 aux débits observés. La croissance vient de `openspec/changes/`, des audits et relevés datés de `docs/project/`, de l'archive des ADR et des tests de `core`, qu'aucune requête du benchmark ne vise. Le détail chiffré est dans [`semantic-search.md`](../../developer/semantic-search.md).
+Le dépôt a grossi plus vite que la marge : deux runs de novembre 2026 ont réussi avec environ 1,3 million de tokens (2 h 02 et 2 h 35), puis les suivants ont été annulés à 180 minutes. Le corpus entier, d'environ 1,44 million de tokens, demanderait de 2 h 15 à 5 h 05. La croissance vient de documents datés ou archivés et des tests, qu'aucune requête du benchmark ne vise.
 
-La question : comment garder une qualification `full` qui termine sans modifier la borne de 180 minutes ni les seuils de BE-0090 ?
-
-## Options envisagées
-
-- **Relever `timeout-minutes`** : aucune perte de couverture, mais un run `main` de 4 à 5 h, une borne épinglée par BE-0090 et le contrat de workflow à remplacer, et une croissance du corpus qui reprendrait la même pente.
-- **Réduire `full` au corpus `pr`** : verdict rapide, mais plus de distracteurs à l'échelle du dépôt, ce que BE-0090 veut précisément conserver sur `main`.
-- **Borner `full` par exclusion de ce que la mesure n'utilise pas, avec une garde au build** (retenu) : la charge revient à celle pour laquelle les 180 minutes ont été fixées, et la dérive est vue sur la PR.
+Alternatives étudiées à l'époque (2026-12-17) : relever `timeout-minutes` (run de 4 à 5 h, borne de [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) à remplacer, croissance inchangée) ; réduire `full` au corpus `pr` (perd les distracteurs à l'échelle du dépôt, que `full` doit garder).
 
 ## Decision
 
-**Option retenue : borner le corpus `full`, ajuster le corpus avant la borne de temps.**
+**Statut : acceptée (2026-12-17).** Responsable : propriétaire du dépôt.
 
-- Le corpus `full` est le dépôt privé de ses documents datés ou archivés et de ses tests : `openspec/changes/`, `docs/project/audits/`, `docs/project/history/`, `docs/architecture/adr/archive/` et toute source sous `src/test/`. `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` en est la liste ; elle est copiée avant indexation, comme le corpus `pr`. Le mot « complet » de BE-0090 s'entend ainsi.
-- Un plafond de texte embarqué, `FULL_EMBEDDING_CHARS_BUDGET` (2 900 000 caractères, soit environ 702 000 tokens et environ 157 minutes de job au débit le plus lent observé de 78,6 tok/s), est vérifié à chaque build par `RealSemanticBenchmarkCorpusTest`, avec la présence de chaque chemin pertinent des requêtes.
-- Quand le corpus approche de la borne de temps, il est ajusté (exclusions, plafond) **avant** d'augmenter `timeout-minutes`. Relever la borne de 180 minutes passe par un ADR qui remplace BE-0090.
-- Ne changent pas : les six requêtes et leurs chemins pertinents, les seuils `recallAt3`, `hitAt3`, `mrrAt3`, la borne de 45 minutes du corpus `pr`, la règle « un run `main` n'est jamais annulé ».
+Le corpus `full` est le dépôt sans ses documents datés ou archivés ni ses tests, et son volume est plafonné au build. Ce choix ramène la charge à celle pour laquelle les 180 minutes ont été fixées, sans toucher aux seuils.
+
+- Sont exclus `openspec/changes/`, `docs/project/audits/`, `docs/project/history/` (ADR remplacés compris) et toute source sous `src/test/`. `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` porte les préfixes. Le mot « complet » de [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) s'entend ainsi.
+- `FULL_EMBEDDING_CHARS_BUDGET` vaut 2 900 000 caractères : environ 702 000 tokens, soit 157 minutes au débit le plus lent observé (78,6 tokens/s). Chaque build le vérifie, avec la présence des chemins pertinents.
+- Quand le corpus approche de la borne de temps, il est ajusté avant `timeout-minutes`. Relever les 180 minutes demande un ADR qui remplace [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md).
+
+Périmètre : contenu et volume de `full`. Hors périmètre, inchangés : les six requêtes et leurs chemins pertinents, les seuils `recallAt3`, `hitAt3` et `mrrAt3`, la borne de 45 minutes de `pr` et l'interdiction d'annuler un run de `main`.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Garder `FULL_EXCLUDED_PREFIXES` limité à des documents datés, archivés ou produits par la livraison, et aux sources de test.
-- Garder dans le corpus `full` chaque chemin jugé pertinent par une requête du benchmark.
+- Limiter `FULL_EXCLUDED_PREFIXES` à des documents datés, archivés ou produits par la livraison, et aux sources de test.
+- Garder dans `full` chaque chemin pertinent d'une requête.
 - Réduire le corpus ou son plafond avant d'augmenter `timeout-minutes`.
 
 ### Don't
 
-- Ne pas relever `FULL_EMBEDDING_CHARS_BUDGET` sans une mesure de débit (`throughput.json`) qui justifie la marge restante sous 180 minutes.
+- Ne pas relever `FULL_EMBEDDING_CHARS_BUDGET` sans une mesure de débit (`throughput.json`) qui justifie la marge sous 180 minutes.
 - Ne pas exclure un chemin pertinent pour faire tenir le corpus.
 - Ne pas abaisser un seuil pour compenser un corpus plus petit.
 
 ## Consequences
 
-### Positives
+### Positive
 
-- Le run `full` retrouve la charge d'octobre à environ 4 % près (environ 646 000 tokens mesurés avec les spécifications OpenSpec, contre environ 620 000 ; environ 2 h 25 de job au plus lent, environ 1 h au plus rapide) sans changer la borne de BE-0090. Le run réel du 2026-12-18 sur ce corpus tient en 1 h 39 de job et respecte les trois seuils de qualité.
-- Une croissance trop forte du texte embarqué échoue sur la PR qui l'apporte, pas après trois heures sur `main`.
+- Le run `full` termine : celui du 2026-12-18 (535 fichiers, 646 137 tokens) a duré 1 h 39 et respecte les seuils (`recallAt3` 0,417, `hitAt3` 0,833, `mrrAt3` 0,583).
+- Une croissance trop forte échoue sur la PR qui l'apporte.
 
-### Négatives
+### Negative
 
-- Le corpus `full` n'est plus le dépôt entier : une régression qui ne se voit que sur les tests ou sur les documents datés n'est pas détectée par ce run.
+- Une régression visible seulement sur les tests ou les documents datés n'est pas détectée.
 
-### Risques
+### Risks
 
-| Risque | Impact | Mesure de maîtrise |
-|---|---|---|
-| Qualité sous un seuil sur le corpus plus petit | Moyen | Run `workflow_dispatch` `full` après fusion ; seuils inchangés et jamais abaissés |
-| Plafond dépassé par la seule documentation courante | Faible | Échec du build de la PR ; exclusions réexaminées avant toute augmentation |
-| Débit runner inférieur à 78,6 tok/s | Moyen | `throughput.json` conservé à chaque run ; plafond révisé sur mesure |
+- La qualité passe sous un seuil : seuils inchangés, vérifiés par un run `full`.
+- La documentation courante dépasse seule le plafond : le build échoue et les exclusions sont réexaminées avant toute hausse.
+- Le débit descend sous 78,6 tokens/s : plafond révisé sur mesure.
+- Retour en arrière : aucune migration, mais retirer les exclusions impose de revoir le plafond et la borne de 180 minutes, donc un ADR qui remplace [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md). Réexaminer la décision si l'un de ces cas survient, si un modèle ou un runtime plus rapide permet un corpus plus large ou si une requête vise un document exclu.
 
 ## Compliance and Enforcement
 
-- `RealSemanticBenchmarkCorpusTest` (`core/src/test/java/com/nexus/search/semantic/`) : exclusions du corpus `full` (`fullCorpusDropsDatedDocumentsTestsBuildOutputsAndUnsupportedFilesOnly`), plafond à N et N+1 (`fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore`), plafond et chemins pertinents sur le dépôt (`repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget`), lancés par `mvnw verify`.
-- Contrat `scripts/release/test-final-audit-contracts.sh` : borne de 180 minutes du workflow, inchangée.
-- Revue : toute exclusion ajoutée à `FULL_EXCLUDED_PREFIXES` est un document que les requêtes ne visent pas.
+### Automated Enforcement
 
-## Conditions de réexamen
+- `RealSemanticBenchmarkCorpusTest` : exclusions, plafond à N et N+1, chemins pertinents et volume du dépôt, lancé par `mvnw verify`.
+- `scripts/release/test-final-audit-contracts.sh` : borne de 180 minutes du workflow.
 
-La décision est réévaluée si un run `full` sur le corpus borné passe sous un seuil de qualité ; si le débit des runners baisse sous 78,6 tok/s ; si un modèle ou un runtime plus rapide permet un corpus plus large ; ou si une requête du benchmark vise un document exclu.
+### Manual Enforcement
 
-## Mise en œuvre
-
-- Corpus, exclusions et plafond : `core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpus.java`.
-- Mesures et budget de temps : [`semantic-search.md`](../../developer/semantic-search.md), section « Dépassement de décembre 2026 et borne du corpus `full` ».
-- Preuve réelle : run `full` du 2026-12-18 sur le corpus borné (535 fichiers, run 50361197531) : 646 137 tokens embarqués, job de 1 h 39, `recallAt3` 0,417, `hitAt3` 0,833, `mrrAt3` 0,583 pour des seuils de 0,25, 0,33 et 0,20.
+- La revue vérifie que toute exclusion ajoutée porte sur un document qu'aucune requête ne vise.
 
 ## References
 
-- [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) — deux corpus et borne de 180 minutes.
-- PR #426.
+- Changement OpenSpec : aucun.
+- Vues arc42 : [section 10, exigences de qualité](../arc42/10-exigences-qualite.md).
+- Étude ou PR : PR #426 ; runs annulés 45904977189, 47028183558, 50017325261 ; run de preuve 50361197531 ; [recherche sémantique](../../developer/semantic-search.md).
+- Complète : [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md).
+- Remplace : — · Remplacé par : —

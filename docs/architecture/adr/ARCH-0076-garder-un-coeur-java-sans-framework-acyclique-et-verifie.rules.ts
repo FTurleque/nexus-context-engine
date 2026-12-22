@@ -19,7 +19,7 @@ const FRAMEWORK_JAVA =
 const FRAMEWORK_POM =
   /<groupId>\s*((?:io\.quarkus|org\.springframework|io\.micronaut|com\.google\.inject|jakarta\.(?:enterprise|inject|ws\.rs|interceptor))[\w.-]*|\$\{quarkus\.platform\.group-id\})\s*<\/groupId>/g;
 
-// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0057).
+// Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
   | { type: "commentaire"; fin: number }
