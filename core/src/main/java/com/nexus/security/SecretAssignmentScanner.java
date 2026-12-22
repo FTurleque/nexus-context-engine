@@ -165,35 +165,36 @@ final class SecretAssignmentScanner {
     /**
      * Fin du dernier opérande porteur d'un littéral cité que {@code +} enchaîne après {@code end}, ou
      * {@code end} sans un tel opérande. Des appels de méthode peuvent suivre {@code end}. Un {@code +}
-     * peut finir une ligne ou ouvrir la suivante. Une
-     * expression de plus de {@code MAX_SECRET_CHARS} caractères, ou qui contient plus de
-     * {@code MAX_BLANKS} blancs de suite sur une ligne, est refusée plutôt que laissée en clair.
+     * peut finir une ligne ou ouvrir la suivante. Une expression de plus de {@code MAX_SECRET_CHARS}
+     * caractères, ou qui contient plus de {@code MAX_BLANKS} blancs de suite sur une ligne, est refusée plutôt que laissée en clair.
      */
     private static int concatenationEnd(String content, int start, int end) {
-        int last = end;
-        int operandEnd = end;
-        if (end + 1 < content.length() && content.charAt(end) == '.' && Character.isLetter(content.charAt(end + 1))) {
-            operandEnd = operandEnd(content, start, end);
-            if (gluedText(content, operandEnd)) return last;
-            if (containsQuote(content, end, operandEnd)) last = operandEnd;
-        }
+        int operandEnd = memberCallsEnd(content, start, end);
+        if (operandEnd > end && gluedText(content, operandEnd)) return end;
+        int last = containsQuote(content, end, operandEnd) ? operandEnd : end;
         boolean overflow = false;
-        while (true) {
-            int previousEnd = operandEnd;
-            int plus = operatorGap(content, operandEnd);
-            if (!isConcatenation(content, plus)) return last;
+        int plus;
+        while (isConcatenation(content, plus = operatorGap(content, operandEnd))) {
             int operand = operatorGap(content, plus + 1);
+            int next = operandEnd(content, start, operand);
+            boolean opensLine = containsNewline(content, operandEnd, plus);
+            if (next == operand || opensAssignment(content, operand, next, opensLine)) return last;
             overflow |= tooManyBlanks(content, operandEnd, plus) || tooManyBlanks(content, plus + 1, operand);
-            operandEnd = operandEnd(content, start, operand);
-            if (operandEnd == operand) return last;
-            boolean opensLine = containsNewline(content, previousEnd, plus);
-            if (opensAssignment(content, operand, operandEnd, opensLine)) return last;
-            if (containsQuote(content, operand, operandEnd)) {
+            operandEnd = next;
+            if (containsQuote(content, operand, next)) {
                 if (overflow) throw new OversizedSecretException();
-                requireWithinLimit(operandEnd - start - 1);
-                last = operandEnd;
+                requireWithinLimit(next - start - 1);
+                last = next;
             }
         }
+        return last;
+    }
+
+    /** Fin des appels de méthode ({@code .trim()}) placés en {@code end}, ou {@code end} sans appel. */
+    private static int memberCallsEnd(String content, int start, int end) {
+        boolean member = end + 1 < content.length() && content.charAt(end) == '.'
+                && Character.isLetter(content.charAt(end + 1));
+        return member ? operandEnd(content, start, end) : end;
     }
 
     /**
