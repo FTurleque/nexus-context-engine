@@ -52,6 +52,10 @@ jobs:
           java-version: '21'
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
       - name: Detect Vector API availability
         id: flags
         shell: bash
@@ -127,6 +131,10 @@ jobs:
           java-version: '24'
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
       - name: Detect Vector API availability
         id: flags
         shell: pwsh
@@ -189,6 +197,10 @@ jobs:
           java-version: '21'
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
       - name: Run adopted-default/vector-enabled ABBA on one runner
         shell: bash
         run: |

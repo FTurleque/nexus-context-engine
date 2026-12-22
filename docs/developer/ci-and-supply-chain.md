@@ -68,8 +68,8 @@ Le gate documentaire contrôle notamment :
 - `random-order` (`:41`, planification du lundi 04:23 UTC et `workflow_dispatch`, jamais sur `pull_request`) exécute les tests de `adapters/mcp-java` et de `adapters/rest-quarkus` dans un ordre aléatoire de classes (`ClassOrderer$Random`) et de méthodes (`MethodOrderer$Random`).
   - Graine : l'input `seed` ou, à défaut, l'identifiant du run ; elle passe par `env:`, est validée (`^[0-9]{1,18}$`) et est imprimée dans le log avec la commande de rejeu (`gh workflow run test-order-and-floor-proof.yml -f seed=<graine>`).
   - Rapports : seuls `TEST-*.xml` et `*.txt` de `surefire-reports` des deux modules sont conservés, 7 jours (`nexus-random-order-reports-<run_id>`) ; le dépôt est public, et ces rapports portent les propriétés système de la JVM forkée et `system-out` / `system-err` : un journal de test ne contient jamais d'en-tête `Authorization`, de jeton ni de secret de CI.
-  - Rejouabilité : `-Dsurefire.runOrder=alphabetical` (`:80-89`) fixe la liste de classes que `ClassOrderer$Random` mélange. Sans lui Surefire la découvre dans l'ordre du système de fichiers du runner, et deux runs à graine égale exécutent des classes dans un ordre différent (constaté sur MCP, runs 50360550557 et 50361021387).
-  - Préparation : le POM parent et le `core` sont installés sans leurs tests (`-pl core -am install -DskipTests`, `:78` ; le POM parent doit y figurer, sinon Maven ne résout pas les dépendances transitives du `core` pour les modules) ; JaCoCo est coupé (`-Djacoco.skip=true`).
+  - Rejouabilité : `-Dsurefire.runOrder=alphabetical` (`:85-94`) fixe la liste de classes que `ClassOrderer$Random` mélange. Sans lui Surefire la découvre dans l'ordre du système de fichiers du runner, et deux runs à graine égale exécutent des classes dans un ordre différent (constaté sur MCP, runs 50360550557 et 50361021387).
+  - Préparation : le POM parent et le `core` sont installés sans leurs tests (`-pl core -am install -DskipTests`, `:83` ; le POM parent doit y figurer, sinon Maven ne résout pas les dépendances transitives du `core` pour les modules) ; JaCoCo est coupé (`-Djacoco.skip=true`).
   - Module REST : l'ordre par défaut n'y révèle rien, car Quarkus y exécute les `@QuarkusTest` avant les autres classes ; `-Dsurefire.runOrder=alphabetical` ou `reversealphabetical` n'y change pas l'ordre des classes. Voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-adapter-contract-tests) pour l'indépendance de la suite REST vis-à-vis de l'ordre.
   - Rejeu local d'un échec :
 
@@ -80,7 +80,7 @@ Le gate documentaire contrôle notamment :
       -Djunit.jupiter.execution.order.random.seed=<graine>
     ```
 
-- `class-floor-proof` (`:104`, planification, `workflow_dispatch` et `pull_request` sur le workflow, `scripts/release/prove-class-floor-regression.sh`, `pom.xml` et `adapters/rest-quarkus/pom.xml`) rejoue la preuve qu'une règle JaCoCo `CLASS` fait échouer le build : voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-coverage-gates).
+- `class-floor-proof` (`:109`, planification, `workflow_dispatch` et `pull_request` sur le workflow, `scripts/release/prove-class-floor-regression.sh`, `pom.xml` et `adapters/rest-quarkus/pom.xml`) rejoue la preuve qu'une règle JaCoCo `CLASS` fait échouer le build : voir [adapter-coverage-gates.md](adapter-coverage-gates.md#openspec-coverage-gates).
 
 Le workflow respecte l'hygiène ci-dessus : actions épinglées par SHA, `timeout-minutes`, `ubuntu-24.04`, `persist-credentials: false`, input hors de `run:`.
 
@@ -262,7 +262,16 @@ Une PR lit les entrées de `main` et les siennes ; ce qu'elle écrit n'est pas l
 
 - le build Windows signé (`require_authenticode: true`) ne lit aucun cache partagé et télécharge Maven ;
 - le build de l'image Docker lance le wrapper dans le conteneur, hors de portée de ce cache ;
-- le dépôt local `~/.m2/repository` n'est pas mis en cache : ses artefacts n'ont pas d'ancre versionnée, il recevrait les modules NEXUS installés par `install`, et une dépendance devenue introuvable passerait inaperçue.
+- les dépendances (`~/.m2/repository`) relèvent d'une autre action, décrite ci-dessous.
+
+### Cache GitHub Actions des dépendances
+
+Maven Central refuse aussi des dépendances en HTTP 429. Les qualifications et benchmarks **non obligatoires** appellent donc, après l'action du wrapper, `.github/actions/maven-dependency-cache`, qui restaure `~/.m2/repository` et l'enregistre en fin de job réussi :
+
+- clé `nexus-maven-deps-<OS>-<scope>-<année-mois>-<empreinte des pom>`, avec `scope` égal à `core` ou `adapters`. Après un changement de pom, l'entrée la plus récente du même mois est reprise et seul l'écart est téléchargé ; le mois borne l'accumulation d'anciennes versions ;
+- les modules NEXUS (`io/github/fturleque`) sont supprimés après restauration : un module installé par un autre commit n'est jamais utilisé.
+
+Ces artefacts n'ont pas d'ancre versionnée, contrairement à l'archive Maven. Les checks obligatoires de `main` et l'installateur Windows n'appellent donc pas l'action, et elle ne restaure ni n'enregistre rien sur un tag : ces builds prouvent que les dépendances restent téléchargeables, et peuvent encore échouer en 429. Le contrat `scripts/release/test-tool-integrity-anchors.sh` refuse l'action dans leurs workflows.
 
 `scripts/install-jdtls.ps1` conserve l'archive JDT LS sous le cache NEXUS, la re-hashe contre **l'ancre versionnée dans le repository**, puis reconstruit un staging propre à chaque invocation avant de remplacer l'installation existante. Un simple dossier `plugins/` préexistant n'est donc plus une preuve d'intégrité.
 
@@ -404,7 +413,7 @@ Cette section relie les exigences d'hygiène des workflows aux contrôles qui le
 
 **[Existant vérifié]** État des workflows pour les scénarios :
 
-- profil de benchmark : `REQUESTED: ${{ inputs.profile }}` en `env:` dans `scale-benchmark.yml:125`, `lucene-lifecycle-benchmark.yml:93`, `scanner-corpus-benchmark.yml:71`, puis refus si la valeur n'est ni `ci` ni `full` (`scale-benchmark.yml:130-133`, `lucene-lifecycle-benchmark.yml:98-101`, `scanner-corpus-benchmark.yml:76-79`) avant l'écriture de `value=` dans `GITHUB_OUTPUT` (`scale-benchmark.yml:134`, `lucene-lifecycle-benchmark.yml:102`, `scanner-corpus-benchmark.yml:80`) ; tous sous `.github/workflows/` ;
+- profil de benchmark : `REQUESTED: ${{ inputs.profile }}` en `env:` dans `scale-benchmark.yml:125`, `lucene-lifecycle-benchmark.yml:98`, `scanner-corpus-benchmark.yml:76`, puis refus si la valeur n'est ni `ci` ni `full` (`scale-benchmark.yml:130-133`, `lucene-lifecycle-benchmark.yml:103-106`, `scanner-corpus-benchmark.yml:81-84`) avant l'écriture de `value=` dans `GITHUB_OUTPUT` (`scale-benchmark.yml:134`, `lucene-lifecycle-benchmark.yml:107`, `scanner-corpus-benchmark.yml:85`) ; tous sous `.github/workflows/` ;
 - épinglage : `actions/checkout` n'a qu'une version (`# v7.0.1`) dans `.github/workflows/` ; les deux workflows réutilisables OSV sont épinglés sur `b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0` (`osv-scanner.yml:28`, `osv-scanner.yml:84`). Relevé du 2026-11-04 par `git ls-remote https://github.com/google/osv-scanner-action 'refs/tags/v2.7.0*'` : le tag annoté `v2.7.0` pointe l'objet `6ad84ce1ef2d4124ba333b221894c133c4a970ea`, et `v2.7.0^{}` (le commit) est `b1d267aea5211fa648d9d442fa64b90dbdcbdd36` ; l'épinglage est donc sur le SHA de commit, pas sur l'objet tag. La commande `upstream` refait cette comparaison pour chaque action externe ;
 - bornes de durée des quatre gates : `windows-gate` et `linux-reactor` à 45 minutes (`.github/workflows/ci.yml:24`, `:88`), `analyze` à 30 (`.github/workflows/codeql.yml:28`), `validate-release` à 10 (`.github/workflows/release.yml:19`) ; les jobs `uses:` de `release.yml` (par exemple `nexus-ci`, `.github/workflows/release.yml:50-53`) n'en déclarent pas et passent le contrôle (`check_timeouts`, test `"uses" in keys`) ;
 - images de runner : `scale-benchmark.yml:38` (`ubuntu-24.04`), `lucene-lifecycle-benchmark.yml:66` et `:69`, `git-context-cache-qualification.yml:60` et `:63` (`ubuntu-24.04`, `windows-2025`).
@@ -523,7 +532,7 @@ Un même couple (dépôt, tag) n'est interrogé qu'une fois. Un échec de `git l
 - **Limite** Le paramètre `script:` est reconnu quel que soit son parent, pas seulement sous `with:`.
 - **Limite** Les boucles de fixtures de `pins` et `runners`, et la fixture `timeout-missing`, vérifient le code de sortie 1 et un fragment du message ; elles n'assertent ni le nom du fichier ou de la ligne, ni le nom du job. Le message produit les contient. La fixture `timeout-missing-indent-4` asserte le fichier, la ligne et le job dans `test-operational-doc-contracts.sh`.
 - **Limite** Le workflow `action-pin-upstream.yml` dépend du réseau et n'est pas un check obligatoire : un SHA divergent sur une PR qui ne touche pas `.github/` n'est vu qu'au run hebdomadaire.
-- **Limite** Le contrôle `inputs` ne regarde que `inputs` ; tous les autres contextes sont refusés par la liste blanche de `contexts`, y compris `github.head_ref`, `github.ref_name`, `needs.<job>.outputs` et `github.event.*`. La liste blanche juge l'expression entière : une expression qui combine un contexte admis et un opérateur ou une fonction (`github.event_name == 'push'`) est refusée dans un bloc `run:`, il faut la mettre dans `env:`. Dans `git-context-cache-qualification.yml`, `BENCHMARK_PROFILE` (`:68`) est transmis entre guillemets (`:101`) mais n'est pas validé par une étape shell ; seul le rapport l'est après coup (`:134`, `:179`).
+- **Limite** Le contrôle `inputs` ne regarde que `inputs` ; tous les autres contextes sont refusés par la liste blanche de `contexts`, y compris `github.head_ref`, `github.ref_name`, `needs.<job>.outputs` et `github.event.*`. La liste blanche juge l'expression entière : une expression qui combine un contexte admis et un opérateur ou une fonction (`github.event_name == 'push'`) est refusée dans un bloc `run:`, il faut la mettre dans `env:`. Dans `git-context-cache-qualification.yml`, `BENCHMARK_PROFILE` (`:68`) est transmis entre guillemets (`:106`) mais n'est pas validé par une étape shell ; seul le rapport l'est après coup (`:139`, `:184`).
 - **Limite** Aucun test n'envoie une valeur hostile à un workflow : le scénario « Valeur hostile » repose sur l'absence d'interpolation (contrôle `inputs`) et sur la lecture de l'étape de validation, pas sur un run.
 
 ### Propositions et questions ouvertes (ci-workflow-tooling)
@@ -543,7 +552,7 @@ Cette section porte l'existant vérifié et les seuils des bancs de performance 
 ### Comportement existant vérifié (performance-benchmark-thresholds)
 
 - **[Existant vérifié]** Les cinq bancs sont vérifiés par `scripts/verify-benchmark-thresholds.py <banc> <rapport>` (code 0 dans le seuil, 1 hors seuil, rapport absent ou champ manquant, 2 banc ou usage inconnu), testé par `scripts/tests/test_benchmark_thresholds.py` (`python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'`), qui les workflows dédiés lancent avant le banc et que le contrat `scripts/release/test-operational-doc-contracts.sh` (fin du script, donc `bash .claude/scripts/contracts.sh` et NEXUS CI sur toute PR) lance aussi.
-- **[Existant vérifié]** Lanceurs : `redaction-throughput-benchmark.yml` (étape « Verify redaction throughput thresholds »), `indexing-heap-benchmark.yml` (« Verify indexing heap thresholds »), `lucene-lifecycle-benchmark.yml` (fin des étapes de vérification Linux `:188` et Windows `:243`), `git-context-cache-qualification.yml` (`:170` et `:225`), `scanner-corpus-benchmark.yml` (`:113`). Chaque rapport est conservé en artefact (`if: always()`).
+- **[Existant vérifié]** Lanceurs : `redaction-throughput-benchmark.yml` (étape « Verify redaction throughput thresholds »), `indexing-heap-benchmark.yml` (« Verify indexing heap thresholds »), `lucene-lifecycle-benchmark.yml` (fin des étapes de vérification Linux `:193` et Windows `:248`), `git-context-cache-qualification.yml` (`:175` et `:230`), `scanner-corpus-benchmark.yml` (`:118`). Chaque rapport est conservé en artefact (`if: always()`).
 - **[Existant vérifié]** Seuils, tous des constantes en tête du script ; les mesures qui les fondent sont dans [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) :
 
 | Banc | Mesure retenue | Seuil | Marge |
