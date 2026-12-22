@@ -39,6 +39,11 @@ jobs:
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
 
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
+
       - name: Qualify the threshold script
         shell: bash
         run: python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'
