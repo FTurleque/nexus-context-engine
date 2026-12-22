@@ -14,7 +14,6 @@ const COORDONNEE_POM = /<(groupId|artifactId)>\s*([^<]*?(?:anthropic|openai|copi
 const IMPORT_OUTIL =
   /^\s*import\s+(?:static\s+)?((?:com\s*\.\s*anthropic|com\s*\.\s*openai|com\s*\.\s*theokanning|dev\s*\.\s*langchain4j|com\s*\.\s*github\s*\.\s*copilot|[\w.\s]*\b(?:jarvis|alfred|brainiac)\b)[\w.\s*]*);/gim;
 
-/** Efface commentaires et, si demandé, littéraux Java (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

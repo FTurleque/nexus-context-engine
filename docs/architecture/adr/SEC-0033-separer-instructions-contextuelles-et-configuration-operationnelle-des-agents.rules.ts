@@ -17,7 +17,6 @@ const FORBIDDEN: { pattern: RegExp; what: string }[] = [
   { pattern: /\bio\s*\.\s*modelcontextprotocol\b/g, what: "SDK MCP (démarrage ou client d'un serveur MCP)" },
 ];
 
-/** Efface commentaires et littéraux Java (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

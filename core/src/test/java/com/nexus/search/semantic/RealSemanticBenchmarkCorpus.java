@@ -23,10 +23,10 @@ import java.util.stream.Stream;
 /**
  * Corpus et requêtes du benchmark sémantique réel (BE-0090).
  *
- * <p>Le corpus {@code full} est le snapshot NEXUS privé des documents datés ou
- * archivés (changements OpenSpec, audits, relevés d'historique, ADR remplacés) et
- * des sources de test, que les requêtes ne visent pas ; il reste le code de
- * production, la documentation courante, les ADR en vigueur et les spécifications.
+ * <p>Le corpus {@code full} est le snapshot NEXUS sans les documents datés ou archivés
+ * (changements OpenSpec, audits, relevés d'historique, ADR remplacés) ni les sources
+ * de test, que les requêtes ne visent pas. Il contient le code de production, la
+ * documentation courante, les ADR en vigueur et les spécifications.
  * Le corpus {@code pr} est un sous-ensemble déclaré plus petit : il contient tous les
  * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
  * ADR backend et data et les classes de premier niveau des paquets de contexte et de

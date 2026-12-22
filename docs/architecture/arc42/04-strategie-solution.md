@@ -4,10 +4,10 @@
 
 | Principe | Formulation | ADR |
 |----------|-------------|-----|
-| **Local-first** | Aucun appel réseau obligatoire ; l'index est entièrement local | ADR-0005 |
+| **Local-first** | Aucun appel réseau obligatoire ; l'index est entièrement local | ARCH-0005 |
 | **Ports / adaptateurs** | Le cœur Java n'a aucune dépendance vers Quarkus, MCP ou un IDE | ARCH-0076, ARCH-0075 |
 | **Source de vérité unique** | SQLite est canonique ; tout autre index est dérivé et reconstructible | DATA-0073 |
-| **Opt-in strict** | Chaque provider externe (Ollama, JDT LS, MINOS, SCIP) doit être activé explicitement | ADR-0005, ARCH-0080 |
+| **Opt-in strict** | Chaque provider externe (Ollama, JDT LS, MINOS, SCIP) doit être activé explicitement | ARCH-0005, ARCH-0080 |
 | **Déterminisme / explicabilité** | Scores, ranking et sélection doivent être reproductibles et auditables | BE-0071, BE-0072 |
 | **Budget strict** | Le ContextBundle ne peut jamais dépasser le budget déclaré | BE-0072 |
 | **Fédération isolée** | Le contexte fédéré multi-projets conserve la provenance et n'étend pas implicitement les sources natives | `docs/architecture/overview.md` Invariant 9 |
@@ -89,9 +89,9 @@ flowchart TD
 | Décision | ADR |
 |----------|-----|
 | Positionnement comme moteur de contexte indépendant | [ARCH-0077](../adr/ARCH-0077-positionner-nexus-comme-moteur-de-contexte-independant.md) |
-| Java 21 | [ADR-0002](../adr/GEN-0002-compiler-le-coeur-en-java-21.md) |
+| Java 21 | [GEN-0002](../adr/GEN-0002-compiler-le-coeur-en-java-21.md) |
 | Cœur sans framework | [ARCH-0076](../adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) |
-| Local-first et opt-in | [ADR-0005](../adr/ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) |
+| Local-first et opt-in | [ARCH-0005](../adr/ARCH-0005-adopter-un-fonctionnement-local-first-et-opt-in.md) |
 | SQLite canonique | [DATA-0073](../adr/DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md) |
 | Lucene dérivé | [DATA-0073](../adr/DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md) |
 | Ranking hybride | [BE-0071](../adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md) |

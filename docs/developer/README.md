@@ -145,4 +145,4 @@ les backslashes POSIX. `a\b.java` et `a/b.java` sont deux identités distinctes 
 POSIX. La résolution sur un autre filesystem refuse les composants qui y seraient
 réinterprétés. V007 invalide les anciens index et impose une reconstruction ; le
 fingerprint `nexus-repository-path-v2` invalide également les dérivés sémantiques
-restés désactivés pendant l'upgrade. Voir [ADR-0049](../architecture/adr/DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md).
+restés désactivés pendant l'upgrade. Voir [DATA-0049](../architecture/adr/DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md).

@@ -20,7 +20,7 @@ AGENTS.md                     instructions du projet (lues par Claude Code)
 
 ## Interaction avec NEXUS
 
-Conformément à l'ADR-0033, NEXUS sépare les sources contextuelles des configurations opérationnelles :
+Conformément à SEC-0033, NEXUS sépare les sources contextuelles des configurations opérationnelles :
 
 - `.claude/skills/*/SKILL.md` sont des sources contextuelles que NEXUS peut sélectionner dans un `ContextBundle` ; ils ne contiennent donc ni chemin local, ni secret ;
 - `.claude/settings.json`, les hooks et les commandes sont des configurations opérationnelles : NEXUS ne les injecte pas et n'exécute jamais leurs scripts ;

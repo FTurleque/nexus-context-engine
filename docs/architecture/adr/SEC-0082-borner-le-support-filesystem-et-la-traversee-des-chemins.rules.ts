@@ -27,7 +27,6 @@ const SECURITY_POLICY = "core/src/main/java/com/nexus/config/SecurityPolicy.java
 const REST_GUARD = "adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestExposureGuard.java";
 const PRODUCTION = ["core/src/main/java/**/*.java", "adapters/*/src/main/java/**/*.java"];
 
-/** Efface commentaires et littéraux Java (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

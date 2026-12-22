@@ -11,7 +11,7 @@
 //   calcule aucun score et ne reconstruit aucun `ContextBundle`. » Contrôle : les sources de
 //   adapters/rest-quarkus/src/main/java et de adapters/mcp-java/src/main/java ne nomment aucun service ni
 //   package technique du moteur : elles passent par NexusApplication.
-// - mcp-sdk-only-in-mcp-adapter et mcp-sdk-confined-to-mcp-adapter : « Le SDK MCP est une dépendance
+// - mcp-sdk-only-in-mcp-adapter : « Le SDK MCP est une dépendance
 //   d'adaptateur. Il n'apparaît ni dans `ContextRequest`, `ContextBundle`, `SearchStrategy`, ni dans les modèles
 //   métier. » Contrôle : aucune référence à io.modelcontextprotocol dans les sources Java hors de
 //   adapters/mcp-java, ni dans core/pom.xml, adapters/rest-quarkus/pom.xml et adapters/assistant-clients/pom.xml.
@@ -49,10 +49,8 @@ const STDOUT = /\bSystem\s*\.\s*out\b|\bSystem\s*\.\s*setOut\s*\(|\bFileDescript
 const TRANSPORT = /\bnew\s+StdioServerTransportProvider\s*\(/g;
 
 // SDK Java MCP officiel.
-const SOURCES_PRODUCTION = ["core/src/main/java/**/*.java", "adapters/*/src/main/java/**/*.java"];
 const ADAPTER_SOURCES = "adapters/mcp-java/src/main/java/";
 const ADAPTER_POM = "adapters/mcp-java/pom.xml";
-const SDK = /\bio\s*\.\s*modelcontextprotocol\b/g;
 const SDK_SERVER_IMPORT = /\bimport\s+io\s*\.\s*modelcontextprotocol\s*\.\s*server\s*\./;
 const SDK_DEPENDENCY = /<groupId>\s*io\.modelcontextprotocol\.sdk\s*<\/groupId>/;
 
@@ -308,25 +306,6 @@ export default {
                 fix: "Valider les arguments, appeler NexusApplication puis traduire son résultat en réponse MCP.",
               });
             }
-          }
-        }
-      },
-    },
-    "mcp-sdk-confined-to-mcp-adapter": {
-      description:
-        "Le SDK MCP (io.modelcontextprotocol) n'est référencé dans les sources de production que par adapters/mcp-java",
-      severity: "error",
-      async check(ctx) {
-        for (const chemin of (await Promise.all(SOURCES_PRODUCTION.map((motif) => ctx.glob(motif)))).flat().map((f) => f.replace(/\\/g, "/")).sort()) {
-          if (chemin.startsWith(ADAPTER_SOURCES)) continue;
-          const code = masquerJava(await ctx.readFile(chemin));
-          for (const trouve of code.matchAll(SDK)) {
-            ctx.report.violation({
-              message: "Référence au SDK MCP hors de l'adaptateur MCP : le SDK est une dépendance d'adaptateur (ARCH-0075).",
-              file: chemin,
-              line: ligne(code, trouve.index ?? 0),
-              fix: "Traduire la requête et la réponse MCP dans adapters/mcp-java et n'exposer au cœur que des types NEXUS.",
-            });
           }
         }
       },

@@ -22,7 +22,6 @@ const COUPLAGE: { motif: RegExp; quoi: string }[] = [
   { motif: /(?<![\w.])3\.5[dDfF]?\b/g, quoi: "ratio de 3,5 caractères par token codé en dur" },
 ];
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

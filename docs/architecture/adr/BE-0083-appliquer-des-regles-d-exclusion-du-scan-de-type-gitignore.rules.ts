@@ -28,7 +28,6 @@ const INTERDITS: { motif: RegExp; quoi: string }[] = [
   },
 ];
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =

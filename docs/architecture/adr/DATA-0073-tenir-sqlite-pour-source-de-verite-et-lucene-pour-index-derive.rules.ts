@@ -33,7 +33,6 @@ const ADAPTATEURS = [
 ];
 const LUCENE = /\borg\s*\.\s*apache\s*\.\s*lucene\b/g;
 
-/** Efface commentaires et littéraux (longueur et sauts de ligne conservés). */
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
