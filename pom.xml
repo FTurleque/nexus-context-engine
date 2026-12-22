@@ -40,7 +40,7 @@
         <nexus.coverage.branch.minimum>0.55</nexus.coverage.branch.minimum>
         <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
 
-        <javaparser.version>3.28.2</javaparser.version>
+        <javaparser.version>3.29.0</javaparser.version>
         <sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
         <lucene.version>10.6.1</lucene.version>
         <jgit.version>7.8.1.202611041320-r</jgit.version>
