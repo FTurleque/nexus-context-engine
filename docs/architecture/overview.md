@@ -1,6 +1,6 @@
 # Architecture de NEXUS
 
-Ce document décrit l'architecture **courante versionnée** de NEXUS 0.3.0. `main` est la seule branche d'intégration et la source des releases (GEN-0089) ; les anciens résultats d'itération restent dans les documents historiques.
+Ce document décrit l'architecture **courante versionnée** de NEXUS 0.3.1. `main` est la seule branche d'intégration et la source des releases (GEN-0089) ; les anciens résultats d'itération restent dans les documents historiques.
 
 ## Mission
 
