@@ -1,5 +1,5 @@
 ---
-description: Valide l'itération courante (contrats, build Maven complet, self-smoke) ou en mode rapide les tests ciblés
+description: Valide l'itération courante (contrats, règles ADR, build Maven complet, self-smoke) ou en mode rapide les tests ciblés
 argument-hint: "[quick|full]"
 allowed-tools: Bash(git status *) Bash(git diff *) Bash(bash .claude/scripts/contracts.sh) Bash(true)
 ---

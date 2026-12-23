@@ -3,7 +3,7 @@ paths:
   - "docs/**"
   - "README.md"
   - "AGENTS.md"
-  - ".claude/CLAUDE.md"
+  - "CLAUDE.md"
   - "openspec/**/*.md"
 ---
 

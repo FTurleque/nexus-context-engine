@@ -64,6 +64,20 @@ Assert-Command "gh pr create --body 'refuse ``sed -i`` sur ``.cmd``/``.ps1`` et 
 Assert-Command "`$body = @'`n- hooks : refus de sed -i sur mvnw.cmd et de git push --force`n'@`ngh pr create --body `$body" 'none'
 Assert-Command 'git fetch origin; git push origin main' 'deny'
 Assert-Command 'git status | sed -i s/a/b/ x.ps1' 'deny'
+Assert-Command 'rtk git push --force origin feature/x' 'deny'
+Assert-Command 'rtk proxy mvn test' 'deny'
+Assert-Command 'rtk git status' 'none'
+Assert-Command 'git -C . push --force origin feature/x' 'deny'
+Assert-Command 'git -C "a b" push origin main' 'deny'
+Assert-Command 'git -C . push origin feature/x' 'none'
+Assert-Command 'git -C . reset --hard' 'ask'
+Assert-Command 'git push origin :main' 'deny'
+Assert-Command 'git push --mirror origin' 'deny'
+Assert-Command 'git push --all origin' 'deny'
+Assert-Command 'gh pr merge 12 --merge --admin --match-head-commit abc' 'deny'
+Assert-Command 'archgate init' 'deny'
+Assert-Command 'archgate adr create' 'deny'
+Assert-Command 'archgate check' 'none'
 
 # guard-edit
 Assert-Edit 'core/src/main/resources/db/migration/V001__initial_schema.sql' 'deny'
@@ -86,12 +100,21 @@ $pom = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input =
 Assert-Equal 'rappel pom.xml' 'True' ([string]($pom -match 'contracts\.sh'))
 $adr = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'docs/architecture/adr/DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md') } }
 Assert-Equal 'rappel ADR' 'True' ([string]($adr -match 'archgate check'))
+$instructions = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'CLAUDE.md') } }
+Assert-Equal 'rappel instructions' 'True' ([string]($instructions -match 'self-smoke'))
 $plain = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/cli/NexusCli.java') } }
 Assert-Equal 'aucun rappel hors zones sensibles' 'True' ([string][string]::IsNullOrWhiteSpace($plain))
 
 # session-context
 $session = Invoke-Hook 'session-context.ps1' @{ hook_event_name = 'SessionStart' }
 Assert-Equal 'contexte de session' 'True' ([string]($session -match 'branche courante'))
+
+# instructions : en présence d'un CLAUDE.md, Claude Code ne lit AGENTS.md que par import
+$claudeMd = Get-Content -LiteralPath (Join-Path $root 'CLAUDE.md') -Encoding utf8
+Assert-Equal 'CLAUDE.md importe AGENTS.md' 'True' ([string]($claudeMd -ccontains '@AGENTS.md'))
+$nexusIgnore = Get-Content -LiteralPath (Join-Path $root '.nexusignore') -Encoding utf8
+Assert-Equal 'CLAUDE.md exclu de NEXUS' 'True' ([string]($nexusIgnore -ccontains '/CLAUDE.md'))
+Assert-Equal 'second CLAUDE.md sous .claude' 'False' ([string](Test-Path -LiteralPath (Join-Path $root '.claude/CLAUDE.md')))
 
 if ($failures -gt 0) {
     Write-Host "$failures échec(s)" -ForegroundColor Red
