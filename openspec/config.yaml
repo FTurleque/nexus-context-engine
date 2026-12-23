@@ -1,36 +1,227 @@
 schema: detailed-uml
 
-# Contraintes qui ne se déduisent pas du code. Les structures détaillées sont dans
-# openspec/schemas/detailed-uml/templates/ ; le mode d'emploi est docs/developer/openspec.md.
+# Le schéma dit comment remplir chaque artefact (openspec/schemas/detailed-uml/) ; ce fichier porte
+# ce qui est propre à NEXUS : contexte, carte des parties, vues UML exigées, règles de preuve.
+# Mode d'emploi : docs/developer/openspec.md.
+#
+# Écriture : chaque règle est un bloc `>-`. Dans un scalaire nu, un deux-points suivi d'un espace
+# crée une clé et un astérisque en tête crée un alias ; OpenSpec ignore alors les règles de
+# l'artefact, ou le fichier entier, avec un simple avertissement.
 context: |
-  Rédiger tous les artefacts en français ; les marqueurs OpenSpec (Requirement, Scenario, GIVEN/WHEN/THEN/AND, ADDED/MODIFIED/REMOVED/RENAMED, Why, What Changes, Capabilities, Impact), les identifiants de code, les commandes et les chemins restent en anglais.
+  NEXUS CONTEXT ENGINE — moteur local de contexte pour assistants de code. Il transforme des repositories enregistrés, une requête et un budget en recherche classée ou en ContextBundle minimal, explicable et borné. Il ne génère pas de réponse, ne route pas de modèle et n'exécute ni code utilisateur ni hook.
+
+  Mainteneur unique : à chaque arbitrage, la question est « une seule personne peut-elle construire ET maintenir ça ? ».
+
+  Socle : Java 21, réacteur Maven de 4 modules (core, adapters/rest-quarkus, adapters/mcp-java, adapters/assistant-clients), cœur sans framework, SQLite canonique, Lucene dérivé. Ollama, JDT LS, SCIP et MINOS sont optionnels. Les versions se lisent dans pom.xml, jamais ici.
+
+  Sources opposables, à lire et à citer sans les recopier (une copie divergerait) :
+  - règles et invariants : AGENTS.md, .claude/rules/, docs/architecture/overview.md ;
+  - décisions et matrice des dépendances entre packages : docs/architecture/adr/ (ARCH-0092 pour la matrice) ;
+  - livré et ouvert : docs/project/governance/STATUS.md et ROADMAP.md ; limites : docs/developer/current-limitations.md ;
+  - comportement exigé : openspec/specs/ ; preuves : docs/developer/openspec-traceability.md.
+  Une proposition qui enfreint un ADR accepté est fausse, sauf si elle propose explicitement l'ADR qui le remplace.
+
+  CARTE DES PARTIES. Tout changement nomme les parties qu'il touche avec ces noms ; les diagrammes les reprennent.
+  | Partie | Code | Documentation durable et vues |
+  |---|---|---|
+  | Composition et CLI | com.nexus.application, cli, config | docs/developer/architecture-implementation.md, cli.md |
+  | Projets et indexation | com.nexus.project, scan, index | docs/developer/indexing-pipeline.md |
+  | Persistance | com.nexus.persistence, db/migration | docs/developer/sqlite-write-contention.md, arc42 §5.4 |
+  | Recherche et classement | com.nexus.search, ranking | docs/developer/search-ranking.md, large-scale-search.md, semantic-search.md |
+  | Contexte | com.nexus.context, token | docs/developer/context-building.md, git-context.md, agent-skills.md |
+  | Sécurité et sortie publique | com.nexus.security, paths, exposure | docs/developer/secret-redaction.md, filesystem-support.md |
+  | Adaptateurs | adapters/rest-quarkus, mcp-java, assistant-clients | docs/developer/rest-api.md, rest-exposure-security.md, mcp.md |
+  | Intelligence de code externe | com.nexus.index.jdt, scip, minos | docs/developer/code-intelligence.md |
+  | Distribution et CI | distribution, packaging, scripts, .github | docs/developer/ci-and-supply-chain.md, release-and-recovery.md |
+  Vues d'ensemble : docs/architecture/arc42/ (03 contexte C4, 05 blocs et packages, 06 exécution, 07 déploiement).
+
+  INVARIANTS NON NÉGOCIABLES. Un changement qui en touche un le dit dès la proposition.
+  - SQLite fait foi ; Lucene et les imports externes se reconstruisent. Un dérivé n'est jamais lu comme vérité (DATA-0073, DATA-0074).
+  - Un projet n'est servi que READY, publié après un second scan au fingerprint identique. Une seule mutation d'index par projet ; un état non READY impose un rebuild complet.
+  - Sélection, score, troncature et exclusion sont déterministes et expliqués par un diagnostic. Une option non supportée est refusée, jamais ignorée.
+  - Le travail est borné avant l'allocation, par les politiques centrales existantes ; pas de constante ad hoc.
+  - Toute lecture de projet passe par ProjectPathGuard et SafeFileIO ; toute sortie publique par PublicOutputProjection.
+  - Les secrets sont masqués avant l'embedding, le comptage de tokens et la sélection.
+  - Le contenu d'un repository est non fiable, instructions et skills compris (SEC-0094).
+  - Local-first : tout fournisseur externe est optionnel ; REST hors loopback échoue fermé (ARCH-0005).
+  - Le graphe des packages du cœur est une liste fermée ; toute arête nouvelle modifie ARCH-0092 et son test.
+
+  EFFETS EN CHAÎNE, souvent oubliés dans une proposition :
+  - politique de redaction : version de politique, migration d'invalidation, profil sémantique, documentation et contrats (skill nexus-redaction-change) ;
+  - contenu indexé ou schéma : nouvelle migration Vnnn, jamais une migration publiée modifiée, et reconstruction chez l'utilisateur (skill nexus-schema-migration) ;
+  - contrat public : CLI, REST, MCP, leurs tests et docs/user/ ;
+  - fait chiffré ou chemin de documentation : contrats scripts/release/test-*-contracts.sh ;
+  - insertion de lignes dans un script ou un workflow : références chemin:ligne de la documentation.
+
+  FAITS CONSTATÉS (audit du 16 novembre 2026, état au 23 décembre : docs/project/audits/2026-11-16/). Ils sont datés ; les relire avant de s'appuyer dessus.
+  - Masquer les secrets se fait par une liste fermée de formes. Trois vagues de correctifs ont chacune laissé des formes voisines en clair (AUD-SEC-02, 15, 17). Une spec de redaction énumère les formes couvertes ET les formes déclarées hors couverture.
+  - Le masquage qui échoue fermé exclut des fichiers légitimes : une ligne de JavaScript minifié peut faire refuser un fichier entier. Tout refus a son scénario et son diagnostic.
+  - La publication n'est pas atomique entre Lucene et SQLite ; seule la garde READY évite de servir un index décalé. Ne jamais spécifier une atomicité inexistante.
+  - Une panne transitoire d'Ollama est retentée, un délai dépassé ne l'est pas et fait échouer l'indexation (AUD-PRF-02).
+  - Les trois surfaces avaient chacune leur normalisation des entrées (AUD-ARC-03) ; une règle d'entrée se spécifie une fois, pour les trois.
+  - Une montée de version s'était arrêtée avant un correctif d'urgence publié deux jours plus tôt (AUD-DEP-13) ; chercher aussi les versions en .N.
+  - Un gain de performance n'est établi que par des mesures alternées avant et après sur le même poste (AUD-PRF-03).
+  - Des tests comparant des durées ont rendu la validation Windows instable ; les scénarios portent sur des compteurs ou des états.
+
+  LIMITES ASSUMÉES, à ne pas présenter comme des défauts ni promettre de lever en passant : filesystem local seulement (SEC-0082), recherche sémantique optionnelle et qualifiée hors release (BE-0090), pas de revue humaine distincte du mainteneur. Liste complète : docs/developer/current-limitations.md.
+
+  Langue : artefacts en français ; les marqueurs OpenSpec (Requirement, Scenario, GIVEN/WHEN/THEN/AND, ADDED/MODIFIED/REMOVED/RENAMED, Why, What Changes, Capabilities, Impact), les identifiants de code, les commandes et les chemins restent en anglais.
+
   Étiqueter chaque information : [Exigence], [Existant vérifié] (avec chemin:ligne ou test), [Décision], [Proposition], [Question], [Écart]. Le code prouve l'implémentation, pas l'intention métier ; un écart entre code, tests et specs se documente, il ne se masque pas.
-  Une spec ne contient que des exigences. Les diagrammes Mermaid et l'existant vérifié vivent dans la page durable de la capacité (docs/developer/) ou dans docs/architecture/ (arc42, ADR), jamais dans un delta. Les tests et les preuves sont suivis dans docs/developer/openspec-traceability.md.
-  Les workflows OpenSpec de ce dépôt ne synchronisent ni n'archivent un comportement seulement proposé, et n'archivent jamais sans demande explicite. Les conventions du dépôt (AGENTS.md, .claude/rules/documentation.md) s'appliquent à toute documentation.
+
+  Une spec ne contient que des exigences. Les diagrammes Mermaid vivent dans le design du changement, puis dans la page durable de la capacité ou dans arc42, jamais dans un delta : l'archivage ne les reporterait pas.
+
+  Les workflows OpenSpec de ce dépôt ne synchronisent ni n'archivent un comportement seulement proposé, et n'archivent jamais sans demande explicite.
 
 rules:
   proposal:
-    - Déclarer le type de changement (fonctionnel, architectural, documentaire, outillage) et le périmètre exclu.
-    - Étiqueter chaque puce de nature ; citer la source de tout constat sur l'existant.
+    - >-
+      Déclarer le type de changement (fonctionnel, architectural, documentaire, outillage), les
+      parties touchées selon la carte des parties, et ce qui est explicitement hors périmètre.
+    - >-
+      Indiquer les surfaces concernées (CLI, REST, MCP). Une capacité exposée sur l'une a le même
+      contrat sur les autres, ou l'absence de parité est justifiée.
+    - >-
+      Étiqueter chaque puce de nature ; citer la source de tout constat sur l'existant.
+    - >-
+      Signaler dès la proposition tout effet coûteux à inverser : migration SQLite, reconstruction
+      des index, version de la politique de redaction, contrat public, nouvelle dépendance.
+
   specs:
-    - Une exigence énonce un comportement atomique, observable, en 500 caractères ou moins.
-    - Aucun seuil, règle métier ou performance sans source ; poser une [Question] à la place.
-    - Scénarios GIVEN/WHEN/THEN/AND avec résultat observable, erreur attendue et effets persistés ou leur absence.
-    - Ne jamais renommer une exigence existante hors d'un RENAMED.
+    - >-
+      Une exigence énonce un comportement atomique, observable, en 500 caractères ou moins. Une
+      exigence dont on ne sait pas écrire le scénario d'échec n'est pas une exigence.
+    - >-
+      Les scénarios suivent GIVEN/WHEN/THEN/AND, avec résultat observable, erreur attendue et effets
+      persistés ou leur absence. Ils décrivent un comportement, pas des classes, sauf quand le
+      composant est lui-même le contrat (port, test d'architecture).
+    - >-
+      Aucun seuil, règle métier ou performance sans source ; poser une [Question] dans la proposition
+      à la place. Une borne sourcée a un scénario à la borne exacte et un autre juste au-delà, avec
+      le diagnostic produit.
+    - >-
+      Avant d'écrire un ADDED, chercher les termes centraux du comportement dans openspec/specs/ et
+      dans les deltas des changements actifs. Un cas ajouté à un comportement déjà décrit MODIFIE son
+      exigence. Une exigence qui dit « un seul », « seul X » ou « liste fermée » serait contredite
+      par un ADDED voisin, sans qu'aucune validation ne le voie.
+    - >-
+      Un MODIFIED reprend le bloc entier et garde le nom de chaque scénario ; l'archivage échoue s'il
+      en manque un. Un scénario dont le sens change garde son titre et voit son contenu réécrit ; à
+      défaut, REMOVED puis ADDED sous un autre nom.
+    - >-
+      Ne jamais renommer une exigence existante hors d'un RENAMED.
+
   design:
-    - Nommer le profil (complet ou court) ; justifier en une ligne chaque section non applicable.
-    - Diagrammes Mermaid nommés par leur vrai type (UML, C4, entité-relation, organigramme), avec explication et exigences citées.
-    - Référencer les contrats exécutables existants au lieu de les copier ; ADR seulement pour une décision structurante.
+    - >-
+      Nommer le profil (complet ou court) ; justifier en une ligne chaque section non applicable.
+      Remplacer ou supprimer chaque squelette Mermaid du modèle ; aucun nom commençant par
+      « Exemple » ne reste.
+    - >-
+      Au profil complet, ouvrir « Composants et responsabilités » par un tableau « Vues du
+      changement », avec les colonnes vue, type réel, question traitée, parties montrées, exigences
+      citées, destination durable. Chaque vue exigée ci-dessous y a sa ligne, dessinée ou marquée
+      « Non applicable » avec le fait qui le justifie. Le profil court en est dispensé.
+    - >-
+      Vues toujours attendues au profil complet. (1) Une vue de composants qui situe le changement
+      parmi les parties de la carte, avec leurs dépendances (C4Component, ou flowchart à
+      sous-graphes). (2) Un sequenceDiagram UML par scénario principal, de la surface d'entrée
+      jusqu'à la persistance ou à la sortie, avec ses branches d'erreur en alt.
+    - >-
+      Vues attendues selon ce qui change. Modèle de domaine, port ou record public, un classDiagram
+      UML. Cycle de vie ou statut, un stateDiagram-v2 UML avec les transitions d'échec. Schéma
+      SQLite, un erDiagram. Dépendance entre packages, une vue de packages en flowchart confrontée à
+      ARCH-0092. Règle de décision ou pipeline à embranchements, une vue d'activité. Nouvel acteur
+      ou nouvelle commande, outil ou endpoint, une vue de cas d'utilisation. Processus, port réseau,
+      conteneur ou installateur, un C4Deployment. Système externe, un C4Context.
+    - >-
+      Mermaid n'a pas de notation UML stricte pour les cas d'utilisation, les activités et les
+      packages. Les dessiner en flowchart et écrire l'adaptation retenue sous le diagramme. Nommer
+      chaque vue par son vrai type (UML, C4, entité-relation, organigramme). Pas de PlantUML.
+    - >-
+      Chaque diagramme répond à une seule question, reprend les noms réels du code, distingue
+      l'existant de la cible (sous-graphes ou deux vues), cite les exigences couvertes et
+      s'accompagne d'une explication. Au-delà d'une quinzaine de nœuds ou de participants, le scinder
+      par partie. Un diagramme qui ne montre rien que le texte ne dise déjà est retiré.
+    - >-
+      Partir des diagrammes durables existants (page de la partie, arc42 §3 à §7) et les faire
+      évoluer ; ne pas en dessiner une seconde version concurrente.
+    - >-
+      Avant de concevoir un mécanisme à la main, chercher dans le JDK, les dépendances déjà
+      installées (Lucene, JGit, JavaParser, Quarkus, SDK MCP) et les politiques centrales du cœur.
+      Écrire ce qui a été cherché, dans quelle version, et ce qui n'y a pas été trouvé. Si la solution
+      vit dans une dépendance absente, le signaler et s'arrêter ; l'ajout est l'arbitrage du
+      mainteneur, justifié par son coût d'exploitation.
+    - >-
+      N'introduire une interface que pour une entrée-sortie du domaine ou un remplacement réel ou
+      probable ; nommer les ports existants examinés.
+    - >-
+      Référencer les contrats exécutables existants au lieu de les copier. Un ADR seulement pour une
+      décision structurante (skill nexus-adr) ; ne jamais changer le sens d'un ADR accepté.
+
   tasks:
-    - Chaque tâche cite l'exigence couverte et sa vérification ; les tests et la documentation restent dans leur groupe.
-    - Prévoir un groupe « Documentation durable » (diagrammes, page de la capacité, matrice de traçabilité).
+    - >-
+      Chaque tâche cite l'exigence couverte, les modules touchés et sa vérification, un test ou une
+      commande identifiable. « Ça compile » et « aucune exception » ne sont pas des preuves. Les tests
+      et la documentation restent dans leur groupe.
+    - >-
+      Vérifier que le module nommé sait porter la preuve demandée, en citant un test existant de même
+      nature (application REST démarrée, processus MCP, migration, architecture).
+    - >-
+      Toute assertion négative est appariée à une assertion positive qui prouve que le mécanisme
+      existe et que l'ensemble examiné n'est pas vide. Cas réel, AUD-QUA-07 : un relevé « ne renvoie
+      plus rien » venait d'un pathspec git qui ne sélectionnait aucun fichier.
+    - >-
+      La vérification ciblée couvre l'union des modules touchés depuis le début du changement, pas
+      seulement ceux du groupe courant. Un changement de core entraîne les tests des adaptateurs qui
+      le consomment.
+    - >-
+      Ajouter un composant à un record ou à un contrat partagé impose de lister tous les modules qui
+      le construisent, tests compris, par une recherche sur son constructeur.
+    - >-
+      Une tâche dont la preuve revient à deux acteurs (développement et mainteneur, local et CI) porte
+      deux cases, une par preuve.
+    - >-
+      Prévoir un groupe « Documentation durable » qui reporte chaque vue du tableau « Vues du
+      changement » à sa destination, page de la capacité ou arc42, et met à jour la matrice de
+      traçabilité. Vérifier par `bash .claude/scripts/contracts.sh` et par la syntaxe Mermaid
+      (scripts/openspec/check-mermaid.mjs, procédure dans docs/developer/openspec.md).
+    - >-
+      Terminer par la validation complète exigée par AGENTS.md, une case par commande,
+      `./mvnw clean install` puis `scripts/self-smoke.ps1`. Les tâches intermédiaires n'utilisent que
+      des tests ciblés.
+    - >-
+      Au-delà d'une quarantaine de fichiers touchés, proposer de scinder le changement ; la revue
+      devient un échantillonnage. Un contrôle mécanique reste avec le travail qu'il gouverne ; c'est
+      le travail de masse qui se scinde, par partie.
 
 operations:
   apply:
     guidance:
-      - Ne cocher une tâche qu'avec sa preuve ; signaler « test non écrit » ou « preuve manquante » sinon.
-      - Mettre à jour la traçabilité du design et docs/developer/openspec-traceability.md avec les références réelles.
+      - >-
+        Une divergence ou une décision découverte en implémentant s'écrit d'abord dans les artefacts
+        (design et tasks, specs si l'exigence change), puis dans le code. Vérifier alors les quatre
+        artefacts et les diagrammes, y compris ceux qu'on croit à jour.
+      - >-
+        Ne cocher une tâche qu'avec sa preuve ; signaler « test non écrit » ou « preuve manquante »
+        sinon. Une preuve de construction porte dans la tâche la commande, le SHA ou l'état de
+        l'arbre, la date et les décomptes de tests, sautés compris. Une modification postérieure la
+        périme.
+      - >-
+        « Vérifié » et « écarté » nomment l'observation qui les fonde. Une cause attribuée à
+        l'environnement n'est recevable qu'après reproduction hors de cet environnement.
+      - >-
+        Mettre à jour la traçabilité du design et docs/developer/openspec-traceability.md avec les
+        références réelles.
+      - >-
+        Ne commiter et ne pousser que sur demande explicite ou dans le mandat d'une campagne FURY
+        approuvée ; sinon laisser l'arbre modifié pour relecture.
   archive:
     guidance:
-      - Avant d'archiver, vérifier que les pages et diagrammes durables et la matrice de traçabilité sont à jour.
-      - Ne pas synchroniser comme livré un comportement seulement proposé.
+      - >-
+        Avant d'archiver, vérifier que les pages et diagrammes durables et la matrice de traçabilité
+        sont à jour, et que chaque ligne de « Vues du changement » a atteint sa destination.
+      - >-
+        Vérifier que toute décision prise en cours de route figure dans le design, ou dans un ADR si
+        elle est structurante.
+      - >-
+        Ne pas synchroniser comme livré un comportement seulement proposé.

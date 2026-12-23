@@ -1,4 +1,4 @@
-# Dérivé du schéma officiel spec-driven d'OpenSpec 1.14.3 (empreintes de la base dans docs/developer/openspec.md).
+# Dérivé du schéma officiel spec-driven d'OpenSpec 2.4.2 (empreintes de la base dans docs/developer/openspec.md).
 # Mode d'emploi, maintenance et comparaison avec le schéma officiel : docs/developer/openspec.md.
 name: detailed-uml
 version: 1
@@ -58,7 +58,7 @@ artifacts:
 
       Exigences atomiques. Une exigence énonce un seul comportement, au présent normatif SHALL ou MUST (pas should ni may). La description (texte entre `### Requirement:` et le premier scénario) tient en 500 caractères ou moins : au-delà, `openspec validate --strict` échoue. Déplace exemples et cas limites dans les scénarios, ou scinde en plusieurs exigences. Sous MODIFIED, ne scinde et n'abrège jamais un bloc existant sans demande explicite.
 
-      Scénarios. Choisis ceux qui couvrent les risques de l'exigence (nominal, alternative, erreur, limite) ; n'en fabrique pas par réflexe. Le nom du scénario est exactement quatre dièses : `#### Scenario: <nom>`. Chaque exigence a au moins un scénario. Structure :
+      Scénarios. Choisis ceux qui couvrent les risques de l'exigence (nominal, alternative, erreur, limite) ; n'en fabrique pas par réflexe. Le nom du scénario est exactement quatre dièses : `#### Scenario: <nom>`. Chaque exigence a au moins un scénario. Chaque scénario a un déclencheur (`WHEN`, ou `GIVEN`) et un résultat (`THEN`) : un scénario fait seulement de `AND` ou de prose passe la validation normale mais échoue avec `openspec validate --strict`. Structure :
       - `- **GIVEN**` situation initiale (omettre si triviale) ;
       - `- **WHEN**` action ou événement ;
       - `- **THEN**` résultat observable, ou erreur attendue (type, code ou message) ;
@@ -144,6 +144,9 @@ artifacts:
       - `flowchart` : processus et décisions (organigramme, pas UML) ;
       - `erDiagram` : persistance (entité-relation, pas UML) ;
       - vue de composants ou C4 : frontières architecturales (C4, pas UML ; `flowchart` avec sous-graphes ou `C4Context` / `C4Container`).
+      - cas d'utilisation, activité, packages : `flowchart`, avec l'adaptation UML écrite sous le diagramme ;
+      - déploiement : `C4Deployment` (C4, pas UML).
+      Au profil `complet`, remplis le tableau « Vues du changement » : une ligne par vue attendue par les règles du projet, dessinée ou « Non applicable » avec un fait. Les blocs Mermaid du modèle sont des squelettes : remplace chaque nom « Exemple… » par un nom réel, ou supprime le bloc.
       Nomme chaque diagramme avec son vrai type (UML, C4, entité-relation, organigramme). PlantUML n'est pas rendu par le projet : n'en utilise pas ; si une notation UML stricte manque à Mermaid, écris l'adaptation retenue sous le diagramme.
       Répartition : les diagrammes métier (comportement visible d'une capacité) appartiennent à la page durable de la capacité ; les diagrammes de conception interne appartiennent à ce design, puis à la documentation d'architecture arc42 si la structure du système change. Les deux sont repris par les tâches de « Documentation durable ».
 

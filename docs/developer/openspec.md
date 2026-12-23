@@ -51,6 +51,25 @@ Les skills OpenSpec `openspec-propose`, `openspec-apply-change`, `openspec-sync-
 
 Un changement purement documentaire ou d'outillage pose `skip_specs: true` dans son `.openspec.yaml`, déclare son type `documentaire` ou `outillage` et garde un `design.md` au profil `court` (la tâche `tasks` en dépend toujours).
 
+## Vues UML d'un changement
+
+Le modèle `design.md` porte un tableau « Vues du changement » et un squelette Mermaid par type de vue. Les règles `design` de `openspec/config.yaml` disent quelles vues sont attendues ; la carte des parties du même fichier donne les noms à y employer.
+
+| Vue | Bloc Mermaid | Attendue au profil complet |
+|---|---|---|
+| Composants | `C4Component` ou `flowchart` | toujours |
+| Séquence | `sequenceDiagram` | toujours, une par scénario principal |
+| Domaine | `classDiagram` | modèle, port ou record public modifié |
+| États | `stateDiagram-v2` | cycle de vie modifié |
+| Persistance | `erDiagram` | schéma SQLite modifié |
+| Packages | `flowchart` | dépendance entre packages modifiée |
+| Activité | `flowchart` | règle de décision ou pipeline modifié |
+| Cas d'utilisation | `flowchart` | nouvel acteur, commande, outil ou endpoint |
+| Déploiement | `C4Deployment` | processus, port, conteneur ou installateur modifié |
+| Contexte externe | `C4Context` | système externe ajouté ou modifié |
+
+Une vue attendue mais sans objet garde sa ligne, « Non applicable » avec un fait. Les squelettes emploient des noms « Exemple… », tous remplacés ou supprimés avant la revue. Le groupe de tâches « Documentation durable » reporte ensuite chaque vue à sa destination.
+
 ## Conventions des specs
 
 - Un titre d'exigence est sa clé de synchronisation ; il ne change que par un delta `RENAMED`. Aucun identifiant n'est ajouté aux titres : la référence stable d'une exigence est `capacité › titre`, d'un scénario `capacité › titre › nom`.
@@ -81,11 +100,11 @@ node "$TMPDIR/mmd/check-mermaid.mjs" docs/developer/openspec-traceability.md doc
 
 ## Maintenir le schéma et le comparer au schéma officiel
 
-`detailed-uml` est un instantané du schéma `spec-driven` d'OpenSpec 1.14.3 : il ne reçoit pas ses évolutions, et `openspec update` ne touche pas `openspec/schemas/`. Empreintes SHA-256 de la base :
+`detailed-uml` est un instantané du schéma `spec-driven` d'OpenSpec 2.4.2 : il ne reçoit pas ses évolutions, et `openspec update` ne touche pas `openspec/schemas/`. Empreintes SHA-256 de la base :
 
 | Fichier du schéma officiel | SHA-256 |
 |---|---|
-| `schema.yaml` | `b6f28f305ab7f33b061949251bba82c79de66c82424cfed60582327db3f888f2` |
+| `schema.yaml` | `70ddfd2cd0d08a3f929f5cee7f5c45d9a7e67b9d1e7d878e5f231a0fe91e7aa3` |
 | `templates/design.md` | `6ccc87f5017fb190e69e8759dd4e20d5ac3320cc4dabf152708bf8f2aa5205f8` |
 | `templates/proposal.md` | `0dd70e35db5c696ba8ac3cc3a53e2d6561865c1e4e7d49db5a1eaa3e4a6ad86e` |
 | `templates/spec.md` | `1cccfb573f031c6352bed2a879b7035ff710bc909112fc23d10bdcfcdd8d4318` |
