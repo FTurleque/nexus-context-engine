@@ -14,7 +14,7 @@
 
 ## 3. Preuve sur une vraie release
 
-- [ ] 3.1 `AUD-DEP-38` (mainteneur, après fusion) — À la prochaine release finale, consigner dans un relevé daté de `docs/project/history/` la lecture `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` (nouveau tag, `true`) et la sortie du job `publish` (lecture `immutable` imprimée avant la pose du badge) ; à une pré-version antérieure éventuelle, vérifier que le Latest n'a pas changé ; couvre les scénarios « Version finale immuable » et « Pré-version » sur l'API réelle ; vérifier : relevé cité dans `docs/developer/openspec-traceability.md`
+- [x] 3.1 `AUD-DEP-38` (mainteneur, après fusion) — À la prochaine release finale, consigner dans un relevé daté de `docs/project/history/` la lecture `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` (nouveau tag, `true`) et la sortie du job `publish` (lecture `immutable` imprimée avant la pose du badge) ; à une pré-version antérieure éventuelle, vérifier que le Latest n'a pas changé ; couvre les scénarios « Version finale immuable » et « Pré-version » sur l'API réelle ; vérifier : relevé cité dans `docs/developer/openspec-traceability.md` Preuve (2026-12-23) : `docs/project/history/release-0.3.0-immuable-2026-12-23.md` (« Version finale immuable ») et `docs/project/history/release-0.3.0-rc.1-immuable-2026-12-22.md` (« Pré-version »).
 
 ## Workflow follow-up
 
