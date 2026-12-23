@@ -51,9 +51,7 @@
       "PowerShell(gh run view *)"
     ],
     "ask": [
-      "Bash(gh pr merge *)",
       "Bash(gh pr close *)",
-      "PowerShell(gh pr merge *)",
       "PowerShell(gh pr close *)"
     ],
     "deny": [
