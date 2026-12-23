@@ -37,13 +37,13 @@ class NexusReadinessCheckTest {
                 SemanticSearchConfiguration.disabled());
                 InternalErrorLoggingTest.LogCapture capture =
                         InternalErrorLoggingTest.LogCapture.attach(NexusReadinessCheck.class.getName())) {
-            NexusReadinessCheck check = new NexusReadinessCheck();
-            check.service = new NexusApiApplicationService(new SimpleMeterRegistry(), application) {
+            NexusApiApplicationService service = new NexusApiApplicationService(new SimpleMeterRegistry(), application) {
                 @Override
                 public NexusApplication.ReadinessSnapshot readiness() {
                     throw failure;
                 }
             };
+            NexusReadinessCheck check = new NexusReadinessCheck(service);
 
             HealthCheckResponse response = check.call();
             // Sonde périodique (HEALTHCHECK) : les appels suivants pendant la même panne ne journalisent rien.
@@ -72,8 +72,7 @@ class NexusReadinessCheckTest {
                 SemanticSearchConfiguration.disabled());
                 InternalErrorLoggingTest.LogCapture capture =
                         InternalErrorLoggingTest.LogCapture.attach(NexusReadinessCheck.class.getName())) {
-            NexusReadinessCheck check = new NexusReadinessCheck();
-            check.service = new NexusApiApplicationService(new SimpleMeterRegistry(), application) {
+            NexusApiApplicationService service = new NexusApiApplicationService(new SimpleMeterRegistry(), application) {
                 @Override
                 public NexusApplication.ReadinessSnapshot readiness() {
                     RuntimeException current = failure.get();
@@ -83,6 +82,7 @@ class NexusReadinessCheckTest {
                     return super.readiness();
                 }
             };
+            NexusReadinessCheck check = new NexusReadinessCheck(service);
 
             check.call();
             check.call();

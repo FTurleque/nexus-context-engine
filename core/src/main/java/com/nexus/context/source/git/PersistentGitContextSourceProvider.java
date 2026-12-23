@@ -16,6 +16,7 @@ import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -245,12 +246,12 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
                 List<String> targets,
                 boolean cached,
                 ContextDiscoveryBudget budget) throws GitAPIException, ContextDiscoveryLimitExceededException {
-            DigestOutput output = new DigestOutput(budget);
+            MessageDigest digest = sha256();
             try {
                 git.diff()
                         .setCached(cached)
                         .setPathFilter(PathFilterGroup.createFromStrings(targets))
-                        .setOutputStream(output)
+                        .setOutputStream(new DigestOutputStream(new BudgetOutput(budget), digest))
                         .call();
             } catch (GitAPIException | RuntimeException failure) {
                 ContextDiscoveryLimitExceededException limitExceeded = discoveryLimitCause(failure);
@@ -259,7 +260,15 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
                 }
                 throw failure;
             }
-            return output.hexDigest();
+            return HexFormat.of().formatHex(digest.digest());
+        }
+
+        private static MessageDigest sha256() {
+            try {
+                return MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException("SHA-256 indisponible", impossible);
+            }
         }
 
         private static ContextDiscoveryLimitExceededException discoveryLimitCause(Throwable failure) {
@@ -274,23 +283,17 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
         }
     }
 
-    private static final class DigestOutput extends OutputStream {
-        private final MessageDigest digest;
+    /** Débite le budget sans rien conserver ; {@link DigestOutputStream} l'appelle avant de hacher les octets. */
+    private static final class BudgetOutput extends OutputStream {
         private final ContextDiscoveryBudget budget;
 
-        private DigestOutput(ContextDiscoveryBudget budget) {
+        private BudgetOutput(ContextDiscoveryBudget budget) {
             this.budget = Objects.requireNonNull(budget, "budget");
-            try {
-                digest = MessageDigest.getInstance("SHA-256");
-            } catch (NoSuchAlgorithmException impossible) {
-                throw new IllegalStateException("SHA-256 indisponible", impossible);
-            }
         }
 
         @Override
         public void write(int value) throws IOException {
             budget.bytes(CACHE_VALIDATION_WORK, 1L);
-            digest.update((byte) value);
         }
 
         @Override
@@ -300,11 +303,6 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
                 return;
             }
             budget.bytes(CACHE_VALIDATION_WORK, length);
-            digest.update(bytes, offset, length);
-        }
-
-        private String hexDigest() {
-            return HexFormat.of().formatHex(digest.digest());
         }
     }
 

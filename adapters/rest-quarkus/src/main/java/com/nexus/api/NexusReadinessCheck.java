@@ -17,11 +17,15 @@ public class NexusReadinessCheck implements HealthCheck {
 
     private static final System.Logger LOGGER = System.getLogger(NexusReadinessCheck.class.getName());
 
-    @Inject
-    NexusApiApplicationService service;
+    private final NexusApiApplicationService service;
 
     /** Vrai tant que la sonde échoue : l'échec n'est journalisé qu'à son apparition (HEALTHCHECK périodique). */
     private final AtomicBoolean failing = new AtomicBoolean();
+
+    @Inject
+    public NexusReadinessCheck(NexusApiApplicationService service) {
+        this.service = service;
+    }
 
     @Override
     public HealthCheckResponse call() {

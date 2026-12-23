@@ -27,8 +27,12 @@ public class FederatedResource {
     private static final int DEFAULT_SEARCH_LIMIT = ResultLimitPolicy.DEFAULT_RESULT_LIMIT;
     private static final int DEFAULT_TOKEN_BUDGET = ContextBudgetPolicy.DEFAULT_CONTEXT_TOKEN_BUDGET;
 
+    private final NexusApiApplicationService service;
+
     @Inject
-    NexusApiApplicationService service;
+    public FederatedResource(NexusApiApplicationService service) {
+        this.service = service;
+    }
 
     @POST
     @Path("/search")

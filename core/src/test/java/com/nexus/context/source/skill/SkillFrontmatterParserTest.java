@@ -30,6 +30,22 @@ class SkillFrontmatterParserTest {
     }
 
     @Test
+    void validatesSkillNamesAtTheirFormatAndLengthBounds() throws Exception {
+        for (String name : new String[]{"a", "0", "audit-skill", "a-1-b", "a-".repeat(31) + "ab"}) {
+            assertEquals(name, parser.parse(writeNamedSkill(name)).name());
+        }
+        for (String name : new String[]{"-a", "a-", "a--b", "A", "a_b", "a.b", "a".repeat(65), "a-".repeat(32) + "a"}) {
+            Path skill = writeNamedSkill(name);
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(skill), name);
+        }
+    }
+
+    private Path writeNamedSkill(String name) throws IOException {
+        Path skill = Files.createDirectories(temporaryDirectory.resolve(name)).resolve("SKILL.md");
+        return Files.writeString(skill, "---\nname: \"" + name + "\"\ndescription: Synthetic\n---\nBody\n");
+    }
+
+    @Test
     void rejectsNestedValuesInEveryStringFieldWithoutCallingCollectionToString() throws Exception {
         for (String field : new String[]{"license: [nested]", "compatibility: {nested: value}",
                 "metadata: {key: [nested]}", "metadata: {[nested]: value}",
