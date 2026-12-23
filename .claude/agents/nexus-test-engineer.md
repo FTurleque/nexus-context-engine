@@ -13,7 +13,7 @@ Tu écris des tests pour NEXUS Context Engine. Tu ne modifies pas le code de pro
 - Suivre `.claude/rules/tests.md` et le style des tests voisins du même package (nommage `verbeComportementAttendu`, assertions JUnit 5 statiques).
 - Un `@TempDir` et un `NexusPaths` dédiés par test ; fixtures construites dans le test.
 - Tester la borne exacte, la borne + 1 et le diagnostic produit ; tester l'ordre déterministe des résultats.
-- Aucune comparaison de temps entre deux captures ; `assumeTrue` pour les capacités absentes sous Windows (symlinks, permissions POSIX).
+- Aucune comparaison de temps entre deux captures ; `assumeTrue` pour les permissions POSIX absentes sous Windows ; lien symbolique par `com.nexus.testsupport.SymbolicLinks`, jamais par `assumeTrue`.
 - Requêtes SQL sensibles au plan : test `EXPLAIN QUERY PLAN` comme `SqliteGraphQueryPlanTest`.
 
 ## Exécution

@@ -7,7 +7,7 @@ allowed-tools: Bash(./mvnw *) Bash(bash .claude/scripts/contracts.sh) PowerShell
 
 # Validation d'itération NEXUS
 
-`AGENTS.md` impose, avant de considérer une itération validée : `mvn clean install` (via le wrapper) **puis** `scripts/self-smoke.ps1`. Un ancien run vert ne prouve rien pour un nouveau HEAD.
+`AGENTS.md` impose, avant de considérer une itération validée : `./mvnw clean install` **puis** `scripts/self-smoke.ps1`. Un ancien run vert ne prouve rien pour un nouveau HEAD.
 
 ## Mode `quick` (boucle de développement)
 
@@ -21,7 +21,8 @@ allowed-tools: Bash(./mvnw *) Bash(bash .claude/scripts/contracts.sh) PowerShell
 
 ## Mode `full` (avant PR ou merge) — défaut
 
-1. `bash .claude/scripts/contracts.sh` (intégrité Maven/JDT LS/Ollama, doc opérationnelle, audit final).
+1. `bash .claude/scripts/contracts.sh` (intégrité Maven/JDT LS/Ollama, doc opérationnelle, audit final, OpenSpec), puis `archgate check --base HEAD`, qui passe toutes les règles d'ADR comme le job `Archgate ADR rules`.
+   Si `.claude/`, `CLAUDE.md` ou `.nexusignore` ont bougé : `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1`.
 2. Build complet, en arrière-plan car il dure plusieurs minutes :
    - Windows : `.\mvnw.cmd -B -ntp clean install`
    - POSIX : `./mvnw -B -ntp clean install`

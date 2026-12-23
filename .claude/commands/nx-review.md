@@ -1,12 +1,16 @@
 ---
 description: Fait relire le diff courant (ou une PR) par l'agent nexus-reviewer, et par nexus-security-auditor si des zones sensibles sont touchées
 argument-hint: "[numéro de PR]"
-allowed-tools: Bash(git diff *) Bash(gh pr diff *) Bash(true)
+allowed-tools: Bash(git diff *) Bash(git status *) Bash(gh pr diff *) Bash(true)
 ---
 
 Fichiers concernés :
 
 !`git diff --name-only origin/main...HEAD || true`
+
+Copie de travail :
+
+!`git status --short || true`
 
 Cible : `$ARGUMENTS` (PR si un numéro est donné, sinon la branche courante contre `origin/main`, copie de travail incluse).
 
