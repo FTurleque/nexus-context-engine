@@ -10,7 +10,7 @@ main = intégration, qualification et release (tags v*)
 
 Toute PR entre sur `main` qualifiée sur son HEAD exact, et une release est un tag posé sur un SHA de `main` (GEN-0089). Le contrat de protection de `main` est décrit dans [`developer/branch-governance.md`](../../developer/branch-governance.md) et doit être appliqué dans les règles GitHub du repository.
 
-## Baseline fonctionnelle NEXUS 0.2.1
+## Baseline fonctionnelle NEXUS 0.3.0
 
 - Java 21 cible/runtime minimum ;
 - SQLite canonique, Lucene dérivé ;

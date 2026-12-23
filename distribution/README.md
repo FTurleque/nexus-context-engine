@@ -1,4 +1,4 @@
-# NEXUS Context Engine — distribution 0.2.1
+# NEXUS Context Engine — distribution 0.3.0
 
 NEXUS peut être distribué sans cloner le dépôt et sans Maven sur la machine cible.
 

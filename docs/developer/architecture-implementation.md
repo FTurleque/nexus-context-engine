@@ -1,4 +1,4 @@
-# Architecture d'implémentation — NEXUS 0.2.1
+# Architecture d'implémentation — NEXUS 0.3.0
 
 Ce chapitre décrit l'organisation concrète du code versionné après NXA3 + NXA4 et les remédiations d'audit du 7 septembre 2026. `main` reçoit l'intégration qualifiée et porte les tags de release (GEN-0089).
 
