@@ -15,7 +15,7 @@
 
 ## 3. Validation
 
-- [ ] 3.1 Rejouer la validation complète ; couvre toutes les exigences citées ; vérifier : `./mvnw -B -ntp clean install`, `scripts/self-smoke.ps1`, `archgate check`
+- [x] 3.1 Rejouer la validation complète ; couvre toutes les exigences citées ; vérifier : `./mvnw -B -ntp clean install`, `scripts/self-smoke.ps1`, `archgate check`
 
 ## Workflow follow-up
 
