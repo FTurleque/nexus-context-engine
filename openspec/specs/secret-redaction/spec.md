@@ -23,7 +23,7 @@ La redaction SHALL masquer la valeur des 19 formats retenus par l'audit : en-tê
 - **THEN** le test les épingle comme limite connue, conformément à `docs/developer/secret-redaction.md`
 
 ### Requirement: Une valeur sensible trop longue n'exclut que son fichier
-Quand la redaction refuse le contenu d'un fichier parce qu'une valeur sensible dépasse la borne de son motif (4 096 caractères pour une assignation, une option, un élément XML ou un jeton `Bearer` ; les bornes étroites de l'exigence « Les bornes étroites de redaction refusent le contenu »), NEXUS SHALL exclure ce seul fichier des index lexical et sémantique, SHALL le conserver dans l'index structurel, SHALL ajouter au rapport un diagnostic public `INDEX_REDACTION_LIMIT` sans valeur ni contenu, et SHALL poursuivre l'indexation des autres fichiers.
+Quand la redaction refuse un fichier parce qu'une valeur sensible dépasse la borne de son motif (4 096 caractères pour une assignation, une option, un élément XML ou un jeton `Bearer` ; sinon, voir « Les bornes étroites de redaction refusent le contenu »), NEXUS SHALL exclure ce seul fichier des index lexical et sémantique, le conserver dans l'index structurel, ajouter au rapport un diagnostic public `INDEX_REDACTION_LIMIT` sans valeur ni contenu, et poursuivre l'indexation des autres fichiers.
 
 #### Scenario: Indexation d'un projet
 - **WHEN** un projet de trois fichiers contient un fichier avec `password = "` suivi de 5 000 caractères
