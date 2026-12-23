@@ -35,11 +35,12 @@ public record SemanticVectorDocument(
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof SemanticVectorDocument document
-                && relativePath.equals(document.relativePath)
-                && category == document.category
-                && excerpt.equals(document.excerpt)
-                && Arrays.equals(vector, document.vector);
+        return other instanceof SemanticVectorDocument(
+                String otherPath, FileCategory otherCategory, String otherExcerpt, float[] otherVector)
+                && relativePath.equals(otherPath)
+                && category == otherCategory
+                && excerpt.equals(otherExcerpt)
+                && Arrays.equals(vector, otherVector);
     }
 
     @Override
