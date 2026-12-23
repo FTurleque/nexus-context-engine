@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -35,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -573,40 +573,21 @@ class GitContextCacheQualificationBenchmarkTest {
 
         private static String diffDigest(Git git, List<String> targets, boolean cached)
                 throws GitAPIException {
-            DigestOutput output = new DigestOutput();
+            MessageDigest digest = sha256();
             git.diff()
                     .setCached(cached)
                     .setPathFilter(PathFilterGroup.createFromStrings(targets))
-                    .setOutputStream(output)
+                    .setOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))
                     .call();
-            return output.hexDigest();
+            return HexFormat.of().formatHex(digest.digest());
         }
-    }
 
-    private static final class DigestOutput extends OutputStream {
-        private final MessageDigest digest;
-
-        private DigestOutput() {
+        private static MessageDigest sha256() {
             try {
-                digest = MessageDigest.getInstance("SHA-256");
+                return MessageDigest.getInstance("SHA-256");
             } catch (NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException("SHA-256 unavailable", impossible);
             }
-        }
-
-        @Override
-        public void write(int value) {
-            digest.update((byte) value);
-        }
-
-        @Override
-        public void write(byte[] bytes, int offset, int length) {
-            Objects.checkFromIndexSize(offset, length, bytes.length);
-            digest.update(bytes, offset, length);
-        }
-
-        private String hexDigest() {
-            return HexFormat.of().formatHex(digest.digest());
         }
     }
 

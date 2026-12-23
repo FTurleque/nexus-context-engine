@@ -19,7 +19,7 @@ class FederatedResourceScopePolicyTest {
 
     @Test
     void restRejectsOneHundredAndOneProjectsForSearchAndContextBeforeDelegation() {
-        FederatedResource resource = new FederatedResource();
+        FederatedResource resource = new FederatedResource(null);
         List<UUID> ids = uniqueIds(101);
 
         FederatedSearchRequest searchRequest = new FederatedSearchRequest(ids, "query", 10, false);
@@ -36,7 +36,7 @@ class FederatedResourceScopePolicyTest {
 
     @Test
     void federatedRestRejectsOversizedUtf8BeforeServiceDelegation() {
-        FederatedResource resource = new FederatedResource();
+        FederatedResource resource = new FederatedResource(null);
         List<UUID> ids = uniqueIds(1);
         String oversized = "é".repeat(QueryPolicy.MAX_QUERY_UTF8_BYTES / 2 + 1);
 

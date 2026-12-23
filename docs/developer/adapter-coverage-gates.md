@@ -219,7 +219,7 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 ### Comportement existant vérifié
 
 - **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` qui compte 14 méthodes `@Test` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java:38-40`). Sa Javadoc annonce « un test par endpoint public et par endpoint Quarkus attendu » (`:31-37`).
-- **[Existant vérifié]** L'adaptateur REST publie 11 endpoints applicatifs : 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:29-98`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:23-47`). Correspondance avec `NexusResourceTest` :
+- **[Existant vérifié]** L'adaptateur REST publie 11 endpoints applicatifs : 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:28-103`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:22-62`). Correspondance avec `NexusResourceTest` :
 
 | Endpoint | Test dans `NexusResourceTest` |
 |---|---|
@@ -263,7 +263,7 @@ Aucune : la correspondance endpoint → test et outil → test est donnée par l
 
 ### Écarts et limites
 
-- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:54-55`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:101-108`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
+- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:57-58`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:101-108`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
 - **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`. Le texte de l'exigence n'a pas été modifié.
 - **[Écart]** « Seul le test de cet endpoint échoue » : `POST …/search` et `POST …/context` sont chacun visés par deux méthodes (nominal et rejets) ; une régression de contrat sur l'un de ces endpoints peut donc faire échouer deux tests.
 - **[Écart]** « Ni chemin absolu de la machine » : les assertions ne cherchent que les chemins de la fixture (répertoire de classe, racine projet, home NEXUS), pas un chemin absolu quelconque ; la liste des marqueurs de modèle interne est fermée (six en REST, cinq en MCP, listes différentes).

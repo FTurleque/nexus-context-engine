@@ -2,6 +2,7 @@ package com.nexus.search.semantic;
 
 import com.nexus.index.FileCategory;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -30,5 +31,26 @@ public record SemanticVectorDocument(
     @Override
     public float[] vector() {
         return vector.clone();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof SemanticVectorDocument document
+                && relativePath.equals(document.relativePath)
+                && category == document.category
+                && excerpt.equals(document.excerpt)
+                && Arrays.equals(vector, document.vector);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(relativePath, category, excerpt, Arrays.hashCode(vector));
+    }
+
+    /** Décrit le document par ses tailles : ni l'extrait ni les composantes du vecteur n'y figurent. */
+    @Override
+    public String toString() {
+        return "SemanticVectorDocument[relativePath=" + relativePath + ", category=" + category
+                + ", excerptLength=" + excerpt.length() + ", vectorDimension=" + vector.length + "]";
     }
 }

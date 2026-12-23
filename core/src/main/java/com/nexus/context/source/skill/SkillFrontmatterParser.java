@@ -24,7 +24,7 @@ final class SkillFrontmatterParser {
     private static final String ALLOWED_TOOLS_FIELD = "allowed-tools";
     private static final String COMPATIBILITY_FIELD = "compatibility";
 
-    private static final Pattern VALID_NAME = Pattern.compile("^[a-z0-9]+(?:-[a-z0-9]+)*$");
+    private static final Pattern VALID_NAME = Pattern.compile("^[a-z0-9]++(?:-[a-z0-9]++)*+$");
     private static final int MAX_NAME_LENGTH = 64;
     private static final int MAX_DESCRIPTION_LENGTH = 1_024;
     private static final int MAX_COMPATIBILITY_LENGTH = 500;
