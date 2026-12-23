@@ -5,7 +5,7 @@ Ce répertoire contient la documentation développeur **courante** : elle suit l
 ## État courant
 
 ```text
-version      0.2.1
+version      0.3.0
 Java         >=21, release 21
 Maven        3.10.3 via wrapper vérifié
 integration  main
