@@ -247,6 +247,31 @@ Spec : [`openspec/specs/scale-benchmark-gate/spec.md`](../../openspec/specs/scal
 - **[Existant vérifié]** `scripts/tests/test_scale_budgets.py` refuse le ralentissement uniforme 20 000 / 52 000 ms sur le rapport général (`test_uniform_slowdown_fails_on_million_symbol_hard_ceiling`) et sur la courbe dédiée répétée (`test_uniform_slowdown_on_repeated_curve_fails_on_million_symbol_hard_ceiling`), vérifie la borne incluse (`test_million_symbol_hard_ceiling_is_inclusive`) et son application avec une base comparable (`test_million_symbol_hard_ceiling_also_bounds_comparable_base_runs`) ; il admet le run de release v0.2.0 (`test_slow_runner_million_symbol_population_follows_same_report_scaling`, 16 810 / 40 755 ms) et refuse la croissance plus que proportionnelle (`test_super_linear_million_symbol_slowdown_still_fails`, plafond 43 706 ms).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh` (fonction `check_population_hard_ceiling`) relit la valeur de `population_hard_ceiling` dans le script, exige que cette page l'énonce une seule fois comme plafond absolu de 1M et la reprenne dans la formule, et refuse toute affirmation que les plafonds de population sont inchangés ; son auto-test vérifie la détection d'une valeur changée dans la page, d'une valeur changée dans le script et de l'affirmation rétablie.
 
+### Vues (scale-benchmark-gate)
+
+Vue Activité (organigramme) — Quand le check mesure-t-il, et quel plafond de peuplement s'applique à 1M ? (existant)
+
+```mermaid
+flowchart TD
+    A["Check Hermetic scale benchmark"] --> B{"événement pull_request ?"}
+    B -- non --> M["Mesurer"]
+    B -- oui --> C{"le diff touche un chemin de WATCHED_PATHS ?"}
+    C -- non --> N(["Succès sans mesure, avec une notice"])
+    C -- oui --> M
+    M --> V["verify-scale-budgets.py lit les rapports"]
+    V --> P["Plafond proportionnel à 1M : max du plafond de base et du palier 500k multiplié par son ratio"]
+    P --> H["Plafond appliqué : min du plafond proportionnel et du plafond absolu"]
+    H --> D{"population 1M sous ce plafond ?"}
+    D -- non --> F(["Échec population-safety : palier, population et plafonds"])
+    D -- oui --> R{"autres budgets respectés ?"}
+    R -- non --> F2(["Échec du budget concerné"])
+    R -- oui --> OK(["Succès"])
+```
+
+Les valeurs des plafonds ne figurent pas dans la vue : la page les énonce déjà, et un contrat exige qu'elle ne le fasse qu'une fois. Le run post-merge reprend la même liste de chemins ; les contrats échouent si elles divergent.
+
+Exigences : `scale-benchmark-gate › Le check est produit sur toute PR`, `scale-benchmark-gate › Une seule liste de chemins surveillés`, `scale-benchmark-gate › Le check est requis sur main`, `scale-benchmark-gate › Le peuplement 1M est borné par un plafond absolu`.
+
 ### Écarts et limites
 
 - **[Limite]** Le comportement du check sur une PR (succès sans mesure ou mesure) ne se prouve que par un run GitHub Actions ; aucun test local ne l'exécute.

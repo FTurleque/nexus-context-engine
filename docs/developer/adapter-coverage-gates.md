@@ -192,7 +192,7 @@ La source d'autorité du PASS reste `jacoco:check` dans le lifecycle Maven ; l'i
 
 Spec : [`openspec/specs/coverage-gates/spec.md`](../../openspec/specs/coverage-gates/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
-Cette section décrit les planchers JaCoCo bloquants par classe et par paquet critique, la preuve qu'une règle de classe mord et la remesure qui les fonde. Elle ne contient pas de diagramme : le sujet est une liste de règles et de mesures, que les tableaux de la section « Seuils bloquants » portent.
+Cette section décrit les planchers JaCoCo bloquants par classe et par paquet critique, la preuve qu'une règle de classe mord et la remesure qui les fonde. Les règles et les mesures sont dans les tableaux de la section « Seuils bloquants » ; la vue montre leur enchaînement.
 
 ### Comportement existant vérifié
 
@@ -204,6 +204,31 @@ Cette section décrit les planchers JaCoCo bloquants par classe et par paquet cr
 - **[Existant vérifié]** Le même script vérifie l'écart de chaque plancher à la mesure de référence publiée et la présence d'une ligne de mesure pour chaque plancher (section « Règle d'écart ») ; ses fixtures `floor-too-low` et `floor-without-measure` sont rejetées par le même contrat.
 - **[Existant vérifié]** Le module REST ajoute ses données d'exécution à `target/jacoco.exec` (`append`) : un `verify` sans `clean` relit les données d'une exécution précédente et peut masquer la perte d'un test. La mesure et la preuve d'une règle se font après `clean`.
 
+### Vues (coverage-gates)
+
+Vue Activité (organigramme) — Qu'est-ce qui fait échouer un build sur la couverture, et à quel moment ? (existant)
+
+```mermaid
+flowchart TD
+    A["./mvnw clean install"] --> B{"jacoco:check : BUNDLE, PACKAGE et CLASS au-dessus du plancher ?"}
+    B -- non --> F1(["Build en échec : la règle nomme le module, le paquet ou la classe"])
+    B -- oui --> C["coverage_floors.py lit pom.xml, jacoco.csv et la table de référence"]
+    C --> D{"chaque règle CLASS ou PACKAGE désigne une cible compilée ?"}
+    D -- non --> F2(["Contrôle en échec : règle nommée"])
+    D -- oui --> E{"plancher publié, et au plus 3 points sous la référence ?"}
+    E -- non --> F3(["Contrôle en échec : cible, plancher et mesure"])
+    E -- oui --> G{"mesure du build proche de la mesure publiée ?"}
+    G -- non --> F4(["Contrôle en échec : table à remesurer"])
+    G -- oui --> OK(["Couverture acceptée"])
+    P["Job planifié class-floor-proof : trois tests exclus"] --> Q{"le build échoue en nommant NexusRestTransportPolicy ?"}
+    Q -- oui --> OK2(["Job vert : la règle mord"])
+    Q -- non --> F5(["Job en échec : règle inopérante"])
+```
+
+Le script cumule ses erreurs : l'ordre des losanges aide à la lecture, il n'interrompt pas les contrôles suivants. La preuve planifiée est un parcours séparé, hors des checks obligatoires.
+
+Exigences : `coverage-gates › Les classes de bornes ont un plancher de couverture par classe`, `coverage-gates › Les paquets critiques du core ont un plancher par paquet`, `coverage-gates › Un plancher de couverture suit la mesure de référence`, `coverage-gates › La page de couverture publie la mesure de référence des planchers`, `coverage-gates › La preuve qu'une règle de classe fait échouer le build est rejouée automatiquement`.
+
 ### Écarts et limites
 
 - **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : la preuve ci-dessus est une exécution locale unique, consignée dans la section « Preuves » de la tâche 6.2.
@@ -214,7 +239,7 @@ Cette section décrit les planchers JaCoCo bloquants par classe et par paquet cr
 
 Spec : [`openspec/specs/adapter-contract-tests/spec.md`](../../openspec/specs/adapter-contract-tests/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md).
 
-Cette section décrit la granularité des tests de contrat REST et MCP, les tests de bout en bout dont dépendent aussi les gates de couverture ci-dessus. Elle ne contient pas de diagramme : le sujet est une correspondance endpoint → test et outil → test, que deux tableaux rendent mieux qu'une vue.
+Cette section décrit la granularité des tests de contrat REST et MCP, les tests de bout en bout dont dépendent aussi les gates de couverture ci-dessus. Deux tableaux donnent les correspondances endpoint → test et outil → test ; la vue montre le rejeu d'un ordre aléatoire.
 
 ### Comportement existant vérifié
 
@@ -257,9 +282,47 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 - **[Existant vérifié]** Non-fuite MCP : `assertNoLeak` (méthode privée de `NexusMcpServerIntegrationTest`) inspecte la charge sérialisée et le texte décodé, avec la racine du projet, la home NEXUS, le répertoire de classe, les noms `Alice Smith` et `Build Secret`, le secret de fixture et cinq marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `ContextBundle`, `FederatedSearchHit`). Les tests d'outils l'appellent ; `listsExactlyTheExpectedTools` ne lit aucune réponse d'outil et ne l'appelle pas.
 - **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:57-75`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; le seul test mutant (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`) démarre sa propre home et son propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
 
-### Vues
+### Vues (adapter-contract-tests)
 
-Aucune : la correspondance endpoint → test et outil → test est donnée par les deux tableaux ci-dessus. Exigences : `adapter-contract-tests › Un test par endpoint REST`, `adapter-contract-tests › Un test par outil MCP`.
+La correspondance endpoint → test et outil → test est donnée par les deux tableaux ci-dessus. Exigences : `adapter-contract-tests › Un test par endpoint REST`, `adapter-contract-tests › Un test par outil MCP`.
+
+Vue Séquence (UML) — Comment un échec dû à l'ordre des tests est-il rejoué à l'identique ? (existant)
+
+```mermaid
+sequenceDiagram
+    actor M as Mainteneur
+    participant J as Job random-order
+    participant S as Surefire
+    participant U as JUnit
+    participant T as Tests MCP et REST
+    alt Lundi, ou lancement manuel sans graine
+        J->>J: graine = identifiant du run
+    else Lancement manuel avec graine
+        M->>J: seed
+    end
+    alt Graine refusée : autre chose que 1 à 18 chiffres
+        J-->>M: job en échec avant tout test
+    else Graine acceptée
+        J->>J: publie la graine et la commande de rejeu
+        J->>S: verify avec runOrder=alphabetical
+        S->>U: liste des classes dans un ordre fixe
+        U->>U: mélange classes et méthodes avec la graine
+        U->>T: exécute
+        alt Tous les tests passent
+            T-->>J: succès
+            J-->>M: job vert
+        else Un test dépend de l'ordre
+            T-->>J: échec
+            J-->>M: job en échec, graine dans le journal
+            M->>J: relance avec la même graine
+            Note over J,T: même suite de classes et de méthodes
+        end
+    end
+```
+
+L'ordre alphabétique imposé à Surefire fixe la liste que JUnit mélange. Sans lui, la même graine donnerait un ordre différent selon le système de fichiers du runner.
+
+Exigences : `adapter-contract-tests › Les tests de contrat ne dépendent pas de leur ordre`, `adapter-contract-tests › Un job planifié exécute les tests REST et MCP en ordre aléatoire`, `adapter-contract-tests › Un test REST ne laisse aucun état de processus et ne dépend d'aucun état laissé`, `adapter-contract-tests › L'ordre aléatoire rejoué à graine égale est identique d'un runner à l'autre`.
 
 ### Écarts et limites
 

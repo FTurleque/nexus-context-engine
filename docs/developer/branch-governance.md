@@ -144,6 +144,32 @@ Le dépôt public est surveillé en continu, indépendamment des PR : les gates 
 
 - **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py:541-548`.
 
+### Vues (repository-security-settings)
+
+Vue Activité (organigramme) — Que devient un secret poussé, une dépendance vulnérable ou un signalement ? (existant)
+
+```mermaid
+flowchart TD
+    P["Push contenant un secret reconnu"] --> PP{"push protection : contournement pour une fixture ?"}
+    PP -- non --> PX(["Push bloqué : retirer le secret du commit"])
+    PP -- oui --> S["Alerte de secret scanning"]
+    M["Secret déjà présent dans le dépôt"] --> S
+    S --> T{"triage sous 7 jours"}
+    T -- "secret réel, sans attendre" --> R(["Révoquer, retirer par PR, fermer : revoked"])
+    T -- "fixture de redaction" --> U(["Fermer : used_in_tests, avec le chemin"])
+    T -- "autre faux positif" --> FP(["Fermer : false_positive, avec la raison"])
+    D["Dépendance vulnérable sur main"] --> DA["Alerte Dependabot"]
+    DA --> DT{"triage sous 7 jours"}
+    DT -- "vulnérabilité atteinte" --> DC(["PR de montée de version vers main"])
+    DT -- "non atteinte, inexacte ou risque accepté" --> DF(["Fermer avec motif et preuve"])
+    V["Vulnérabilité trouvée par un tiers"] --> VP["Signalement privé GitHub"]
+    VP --> VR(["Accusé de réception sous 7 jours"])
+```
+
+`SECURITY.md` reste la procédure de référence ; la vue n'en donne que les aiguillages.
+
+Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`.
+
 ### Écarts et limites
 
 - **[Limite]** Les réglages sont modifiés à la main par le mainteneur ; aucun contrôle automatique du dépôt ne détecte leur désactivation. La vérification reste la lecture `gh api` ci-dessus.
@@ -159,6 +185,28 @@ Cette section reprend les règles des sections « Méthode d'intégration : merg
 - **[Existant vérifié]** Lecture du 2026-11-09 : `allowed_merge_methods` du ruleset 20503835 vaut `["merge"]` et `[allow_squash_merge, allow_rebase_merge]` vaut `[false,false]`.
 - **[Existant vérifié]** Lecture du 2026-11-12 : le ruleset 20503835 s'appelle « Protect main » et ne cible que `~DEFAULT_BRANCH`.
 - **[Existant vérifié]** `scripts/release/operational_doc_contracts.py:527-568` exige la politique merge commit dans cette page et dans le skill `nexus-pr-workflow`, et un propriétaire pour chaque chemin sensible de `.github/CODEOWNERS`.
+
+### Vues (repository-governance)
+
+Vue Activité (organigramme) — À quelles conditions une PR entre-t-elle dans `main` ? (existant)
+
+```mermaid
+flowchart TD
+    A["PR vers main"] --> B["GitHub affiche le code owner des fichiers sensibles, sans exiger sa revue"]
+    B --> C{"branche à jour avec main ?"}
+    C -- non --> C1["Mettre la branche à jour"] --> D
+    C -- oui --> D{"checks obligatoires verts sur ce HEAD ?"}
+    D -- non --> D1["Corriger et pousser"] --> C
+    D -- oui --> E{"conversations de revue résolues ?"}
+    E -- non --> E1["Résoudre les conversations"] --> C
+    E -- oui --> F{"méthode d'intégration"}
+    F -- "squash ou rebase" --> X(["Refusé : ruleset et réglages du dépôt"])
+    F -- "merge commit" --> G(["Intégrée dans main"])
+```
+
+Le contournement `Repository admin`, limité au mode `pull_request`, n'est pas représenté. La liste des checks obligatoires reste dans « État GitHub effectif ».
+
+Exigences : `repository-governance › Seul le merge commit est accepté`, `repository-governance › Les fichiers sensibles ont un propriétaire déclaré`.
 
 ### Écarts et limites (repository-governance)
 
