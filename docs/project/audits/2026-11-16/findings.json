@@ -15,32 +15,26 @@
    "ouverts": []
   },
   "Qualité": {
-   "note": 99,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
     "Moyenne": 0,
-    "Faible": 1,
+    "Faible": 0,
     "Info": 0
    },
-   "ouverts": [
-    "AUD-QUA-07"
-   ]
+   "ouverts": []
   },
   "Sécurité": {
-   "note": 97,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
     "Moyenne": 0,
-    "Faible": 3,
+    "Faible": 0,
     "Info": 0
    },
-   "ouverts": [
-    "AUD-SEC-15",
-    "AUD-SEC-16",
-    "AUD-SEC-17"
-   ]
+   "ouverts": []
   },
   "Tests": {
    "note": 100,
@@ -54,30 +48,26 @@
    "ouverts": []
   },
   "Performance": {
-   "note": 99,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
     "Moyenne": 0,
-    "Faible": 1,
+    "Faible": 0,
     "Info": 0
    },
-   "ouverts": [
-    "AUD-PRF-03"
-   ]
+   "ouverts": []
   },
   "Dépendances": {
-   "note": 99,
+   "note": 100,
    "compte": {
     "Critique": 0,
     "Élevée": 0,
     "Moyenne": 0,
-    "Faible": 1,
+    "Faible": 0,
     "Info": 0
    },
-   "ouverts": [
-    "AUD-DEP-13"
-   ]
+   "ouverts": []
   }
  },
  "constats": [
@@ -627,14 +617,14 @@
     "AUD-QUA-02"
    ],
    "bloque": [],
-   "statut": "Partiel",
-   "changement": "Sprint 7 (PR #436) : PublicDiagnosticPolicy.causeMessage et com.nexus.security.Closeables.closeSuppressing remplacent les safeMessage/closeQuietly ; proxy SQLite confié à la classe nommée ThreadBoundConnectionHandler ; FQN remplacés par des imports dans le cœur.",
+   "statut": "Fermé",
+   "changement": "Change audit-1116-s7-suite-noms-qualifies (PR #460) : les 11 noms pleinement qualifiés des adaptateurs remplacés par des imports ; relevés du suivi S7 refaits sur un ensemble non vide.",
    "verification": {
-    "verdict": "désaccord",
-    "preuve": "`git grep -n 'safeMessage\\|closeQuietly' -- core/src/main ':(glob)adapters/*/src/main/**'` : 0. Closeables.java:22 utilisé par ProjectIndexLockManager.java:177,207,236, IndexDocumentPublisher.java:77, SqliteFileWriter.java:184, LuceneSearchIndex.java:115 ; PublicDiagnosticPolicy.java:54 utilisé par NexusCli.java:68 ; SqliteDatabase.java:63-66,101. Mais relevé des noms pleinement qualifiés hors import/commentaire/chaîne (script /home/claude/audit/verif2/tools-s67/fqn.py) : 11 FQN com.nexus/java subsistent dans les adaptateurs — NexusRestExposureGuard.java:29,59,92 (`com.nexus.config.SecurityPolicy.…`), NexusApiApplicationService.java:44,45,48,54 (`java.nio.file.*`), ApiMapper.java:22 (`java.util.List` ×2), McpProjectResolver.java:49 (`java.util.LinkedHashSet`) — aucun justifié par une collision. Le suivi S7 (tasks.md, preuve 2.3) affirme que la commande sur `core/src/main/java` et `adapters/*/src/main/java` « ne renvoie plus rien » : faux pour les adaptateurs ; un pathspec git `adapters/*/src/main/java` sans `:(glob)…/**` ne sélectionne aucun fichier (`git ls-files 'adapters/*/src/main/java' | wc -l` → 0), d'où le relevé vide. Deux de ces lignes viennent d'après l'audit (NexusApiApplicationService.java:45,54 : commit 64fc826e du 18/12).",
-    "reserve": "Écart déclaré exact : LocalGitContextSourceProvider.java:265-268 garde failureDescription (type + message brut), la matrice ARCH-0092:45 n'autorisant pas context.source.git → security ; il y a donc toujours deux formes de message de cause dans le main.",
-    "date": "2026-12-19",
-    "commit": "fd790670"
+    "verdict": "accord",
+    "preuve": "find adapters -path '*/src/main/java/*.java' : 26 fichiers lus, 0 nom com.nexus.* pleinement qualifié hors import et package (à 1f4309fe, après la PR #473).",
+    "reserve": "",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
    }
   },
   {
@@ -870,10 +860,17 @@
    "sprint": 8,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert",
+   "statut": "Fermé avec réserve",
    "lien_audit_precedent": "",
    "releve": "2026-12-19",
-   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+   "changement": "Change audit-1116-s8-redaction-v13 (PR #460) : concaténation et appels Nom(…) suivis jusqu'à la fin de l'expression, sur plusieurs lignes ; POLICY_VERSION secret-redaction-v13, content-v12, migration V025.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Rejeu sur les classes compilées depuis 1f4309fe : les 4 formes de la preuve (dont LF, CRLF) masquées, plus v1 « prefix + \"…\" + suffix + \"…\" » et String.join. SecretRedactionProbeTest 91/0, SensitiveContentRedactorTest 329/0, SchemaMigratorConcatenationFormUpgradeTest 2/0 (build Windows). Linéarité : 1 Mio en 0,5 s, 4 Mio en 1,0 s.",
+    "reserve": "Formes déclarées en limite v13 (docs/developer/secret-redaction.md:362) : opérande lambda ou générique, littéral derrière une ligne vide ou un commentaire, clé constante avec $ ou associée par to, etc. Rejoué : props.computeIfAbsent(\"password\", k -> \"…\") reste en clair, couvert par la limite « lambda ». Nouvelle conséquence documentée du fail-closed : une concaténation de plus de 4 096 caractères fait refuser le fichier, et une ligne de JavaScript minifié peut exclure un fichier que la v12 indexait.",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
+   }
   },
   {
    "id": "AUD-SEC-16",
@@ -890,10 +887,17 @@
    "sprint": 8,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert",
+   "statut": "Fermé",
    "lien_audit_precedent": "",
    "releve": "2026-12-19",
-   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+   "changement": "Change audit-1116-s8-redaction-v13 (PR #460) : utilisateur vide admis dans URI_CREDENTIAL et son pendant de refus.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Rejeu : redis://:…@host, https://:…@host, postgres://:…@db et amqp://%3A:…@host masqués ; redis://host:6379/0 intact. 4 Mio de « redis://: » en 1,6 s.",
+    "reserve": "",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
+   }
   },
   {
    "id": "AUD-SEC-17",
@@ -910,10 +914,17 @@
    "sprint": 8,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert",
+   "statut": "Fermé avec réserve",
    "lien_audit_precedent": "",
    "releve": "2026-12-19",
-   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+   "changement": "Change audit-1116-s8-redaction-v13 (PR #460) : SET PASSWORD, PASSWORD E'…', putIfAbsent, Map.entry, to, clés constantes et put sur deux lignes.",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "Rejeu : les 8 formes de la preuve masquées, plus SET PASSWORD = '…', put(SECRET, …), setProperty(PWD_PROP, …), listOf(\"password\" to …), Map.entry sur deux lignes ; map.put(\"username\", \"alice\") intact.",
+    "reserve": "Formes déclarées en limite v13 (docs/developer/secret-redaction.md:362) : opérande lambda ou générique, littéral derrière une ligne vide ou un commentaire, clé constante avec $ ou associée par to, etc. Rejoué : props.computeIfAbsent(\"password\", k -> \"…\") reste en clair, couvert par la limite « lambda ». Nouvelle conséquence documentée du fail-closed : une concaténation de plus de 4 096 caractères fait refuser le fichier, et une ligne de JavaScript minifié peut exclure un fichier que la v12 indexait.",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
+   }
   },
   {
    "id": "AUD-TST-04",
@@ -1018,14 +1029,14 @@
     "AUD-QUA-02"
    ],
    "bloque": [],
-   "statut": "Partiel",
-   "changement": "PR #430 (commit 0234472f) : RedactedText (marque construite par le seul SensitiveContentRedactor.redactMarked), SearchDocument.redacted/safeContent ; les sessions lexicale et sémantique ne repassent plus dans le redacteur un contenu marqué à la version courante.",
+   "statut": "Fermé avec réserve",
+   "changement": "Change audit-1116-s5-suite-mesure-redaction (PR #460) : relevé avant/après 0234472f, docs/project/history/redaction-unique-indexation-measures-2026-12-22.md.",
    "verification": {
     "verdict": "accord",
-    "preuve": "Comptage sur le chemin d'indexation à fd790670 : IndexDocumentPublisher.java:181,205-207 → 1 appel `redactMarked` par fichier, qui boucle `redact` jusqu'à stabilité, ≤ 3 passes (SensitiveContentRedactor.java:24,263-273) : 1 appel `redact` pour un contenu sans secret, 2 (parfois 3) pour un contenu masqué ; LuceneSearchIndex.java:253 et SemanticIndexingService.java:212 appellent `safeContent()`, qui rend le contenu tel quel si la marque est courante (SearchDocument.java:61-66) → 0 appel ; seul point de construction `SearchDocument.redacted(` en main : IndexDocumentPublisher.java:188 (`rg -n 'new SearchDocument\\(|SearchDocument\\.redacted\\('`). À 7ec5c5dc : 3 appels par fichier (éditeur IndexDocumentPublisher.java:214, LuceneSearchIndex, SemanticIndexingService.redactOnce). Tests : LuceneSearchIndexTest.java:71, SemanticIndexingServiceTest.java:51, ProjectIndexingBatchingTest.java:78, RedactedTextTest, SensitiveContentRedactorIdempotenceTest. Surefire : LuceneSearchIndexTest 11/11, SemanticIndexingServiceTest 23/23, ProjectIndexingBatchingTest 2/2, RedactedTextTest 7/7, SensitiveContentRedactorIdempotenceTest 143/143 verts.",
-    "reserve": "Le volet « le gain apparaît dans portfolio.totalFullIndexMs » de CS5 n'est pas tenu : le suivi (tasks.md 8.4, case non cochée) ne fournit qu'une mesure locale non concluante (médianes 21498 → 20770 ms, plages qui se recouvrent), aucun relevé daté dans docs/project/history/, verify-scale-budgets.py non rejoué. Pas de compteur d'appels au redacteur (écart déclaré 8.3, preuve structurelle seulement). redactMarked ne garantit pas un point fixe au-delà de 3 passes (déclaré).",
-    "date": "2026-12-19",
-    "commit": "fd790670"
+    "preuve": "Relevé du mainteneur : 10 paires alternées sur 1 168 fichiers indexés, 9 paires plus rapides après, médiane 42,4 s → 36,1 s, différence médiane 4,5 s ; médianes et décompte recalculés à partir du tableau du relevé (42 413,5 / 36 052 / 4 547,5 ms, 9 sur 10).",
+    "reserve": "Mesure du mainteneur, non rejouée ici, sur un poste qui n'était pas au repos ; chemin lexical seul (sémantique désactivé). portfolio.totalFullIndexMs, la mesure citée par l'audit, est trop petite pour trancher : le relevé le dit.",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
    }
   },
   {
@@ -1241,10 +1252,17 @@
    "sprint": 8,
    "depends_on": [],
    "bloque": [],
-   "statut": "Ouvert",
+   "statut": "Fermé",
    "lien_audit_precedent": "",
    "releve": "2026-12-19",
-   "changement": "Relevé à la vérification du 19/12 sur fd790670."
+   "changement": "Change audit-1116-s8-quarkus-4-0-2-1 (PR #460) : quarkus.platform.version 4.0.2.1 ; skill nexus-dependency-bump complété (lire les versions d'urgence .N, pas seulement <latest>).",
+   "verification": {
+    "verdict": "accord",
+    "preuve": "pom.xml:62 <quarkus.platform.version>4.0.2.1 ; .claude/skills/nexus-dependency-bump/SKILL.md:14 ; build Windows de 1f4309fe vert.",
+    "reserve": "",
+    "date": "2026-12-23",
+    "commit": "1f4309fe"
+   }
   },
   {
    "id": "AUD-ARC-06",
@@ -1949,6 +1967,14 @@
    "Tests": 100,
    "Performance": 99,
    "Dépendances": 99
+  },
+  "2026-12-23": {
+   "Architecture": 100,
+   "Qualité": 100,
+   "Sécurité": 100,
+   "Tests": 100,
+   "Performance": 100,
+   "Dépendances": 100
   }
  },
  "verifications": [
@@ -1966,14 +1992,22 @@
    "commits_depuis_verification_precedente": "4 merges (PR #453, #454, #458, #459)",
    "build": "mvnw.cmd -B -ntp verify sur b74e284a (Windows) : BUILD SUCCESS 5 min 48 s ; core 1 512 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
    "resultat": "Aucun fichier de src/main modifié ; montées de dépendances (sqlite-jdbc 3.55.0.0, Lucene 10.6.1, MCP SDK 2.2.1, Jackson 3.3.1, Micrometer 1.18.1, reactor-core 3.9.1 géré) et d'actions (CodeQL 4.39.7, OSV 2.8.0), gabarits d'ADR. Aucun statut ne change ; le sprint 8 reste ouvert (Quarkus toujours 4.0.2)."
+  },
+  {
+   "date": "2026-12-23",
+   "commit": "1f4309fe",
+   "base": "origin/main",
+   "commits_depuis_verification_precedente": "10 merges (PR #460 à #473)",
+   "build": "mvnw.cmd -B -ntp verify sur 1f4309fe (Windows) : BUILD SUCCESS ; core 1 608 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
+   "resultat": "Les 6 constats non fermés le 22/12 sont fermés (3 avec réserve). Les 42 constats actionnables sont fermés : 13 sans réserve, 29 avec réserve. Aucun nouveau constat."
   }
  ],
  "verification": {
-  "date": "2026-12-22",
-  "commit": "b74e284a",
+  "date": "2026-12-23",
+  "commit": "1f4309fe",
   "base": "origin/main",
-  "commits_depuis_verification_precedente": "4 merges (PR #453, #454, #458, #459)",
-  "build": "mvnw.cmd -B -ntp verify sur b74e284a (Windows) : BUILD SUCCESS 5 min 48 s ; core 1 512 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
-  "resultat": "Aucun fichier de src/main modifié ; montées de dépendances (sqlite-jdbc 3.55.0.0, Lucene 10.6.1, MCP SDK 2.2.1, Jackson 3.3.1, Micrometer 1.18.1, reactor-core 3.9.1 géré) et d'actions (CodeQL 4.39.7, OSV 2.8.0), gabarits d'ADR. Aucun statut ne change ; le sprint 8 reste ouvert (Quarkus toujours 4.0.2)."
+  "commits_depuis_verification_precedente": "10 merges (PR #460 à #473)",
+  "build": "mvnw.cmd -B -ntp verify sur 1f4309fe (Windows) : BUILD SUCCESS ; core 1 608 tests (26 ignorés), REST 127, MCP 66, assistant 24, 0 échec",
+  "resultat": "Les 6 constats non fermés le 22/12 sont fermés (3 avec réserve). Les 42 constats actionnables sont fermés : 13 sans réserve, 29 avec réserve. Aucun nouveau constat."
  }
 }

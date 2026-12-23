@@ -4,6 +4,10 @@
 
 **Preuves d'exécution.** `mvnw.cmd -B -ntp verify` sur ta machine Windows, au même commit : BUILD SUCCESS en 3 min 51 s, 1 159 tests (core 997, REST 95, MCP 43, assistant 24), 0 échec, 26 ignorés. Couverture du core : 87,15 % des lignes et 72,82 % des branches. CoreArchitectureTest passe (31/0). Les fuites de redaction ont été rejouées sur les classes v11 compilées par ce build.
 
+## État au 23 décembre 2026
+
+Vérification sur origin/main @ `1f4309fe` ([etat-2026-12-23.md](etat-2026-12-23.md)). **Les 42 constats actionnables sont fermés**, dont 29 avec réserve, et la vérification n'en relève aucun nouveau. Toutes les notes valent 100 : le plan est exécuté, mais les réserves écrites restent à garder en tête.
+
 ## État au 22 décembre 2026
 
 Contrôle sur origin/main @ `b74e284a` ([etat-2026-12-22.md](etat-2026-12-22.md)) : 4 merges de dépendances et de documentation, aucun code de production modifié. Build vert (1 729 tests), aucun statut ne change, et le sprint 8 reste ouvert.
@@ -87,3 +91,4 @@ Charge totale : 17,75 à 60 jours. C'est une enveloppe, hors revue, CI et décis
 - [architecture.md](architecture.md) : le découpage observé
 - [etat-2026-12-19.md](etat-2026-12-19.md) : la vérification du 19 décembre
 - [etat-2026-12-22.md](etat-2026-12-22.md) : le contrôle du 22 décembre
+- [etat-2026-12-23.md](etat-2026-12-23.md) : la vérification du 23 décembre, clôture
