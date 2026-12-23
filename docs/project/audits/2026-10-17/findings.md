@@ -1862,7 +1862,7 @@ gh api …/releases/tags/v0.2.0 → immutable: false. Ruleset « Protect tags »
 
 - **Axe** : Dépendances, Sécurité · **Effort** : S · **Sprint** : S15 · Suites de la vérification du 12 novembre
 - **Dépend de** : aucun · **Débloque** : aucun
-- **Statut** : Fermé avec réserve · **Changement** : Corrigé par la PR #388 · **Vérification du 2026-11-15** (`7ec5c5dc`) : Tient (fichier cité modifié, correction intacte) — release-and-recovery.md : ajouts seuls (V022, avis Docker Desktop) ; section code 79/badge non touchée. Réserve : Réserve antérieure inchangée.
+- **Statut** : Fermé · **Changement** : Corrigé par la PR #388 · **Fermeture du 2026-12-23** (`c0c5a516`) : release réelle `v0.3.0`, badge Latest posé après la lecture de `immutable` ([relevé](../../history/release-0.3.0-immuable-2026-12-23.md)) · **Vérification du 2026-11-15** (`7ec5c5dc`) : Tient (fichier cité modifié, correction intacte) — release-and-recovery.md : ajouts seuls (V022, avis Docker Desktop) ; section code 79/badge non touchée. Réserve : Réserve antérieure inchangée.
 
 **Preuve**
 

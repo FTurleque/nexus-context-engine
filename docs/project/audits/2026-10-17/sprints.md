@@ -355,7 +355,7 @@ Les sprints 1 à 16 sont clôturés : aucun constat actionnable n'est ouvert.
 
 | Ordre | ID | Sévérité | Effort | Statut | Constat |
 |---:|---|---|---|---|---|
-| 1 | `AUD-DEP-38` | Faible | S | Fermé avec réserve | Code 79 posé après la publication : une version finale non immuable reçoit déjà le badge Latest GitHub, contrairement à release-and-recovery.md |
+| 1 | `AUD-DEP-38` | Faible | S | Fermé | Code 79 posé après la publication : une version finale non immuable reçoit déjà le badge Latest GitHub, contrairement à release-and-recovery.md |
 | 2 | `AUD-QUA-29` | Faible | S | Fermé avec réserve | L'assistant refuse « ^ » dans NEXUS_HOME, y compris sur la page Runtime sautée : un profil Windows contenant ^ bloque le mode Docker (installation silencieuse figée sur une MsgBox) |
 | 3 | `AUD-QUA-30` | Faible | S | Fermé | Le guide de reproduction et le pipeline d'indexation prescrivent encore `mvn` direct (Maven non ancré) alors que le dépôt impose le wrapper |
 | 4 | `AUD-SEC-26` | Faible | S | Fermé avec réserve | Un marqueur « -----BEGIN » incomplet placé avant une clé privée fait sauter le vrai bloc : la clé reste en clair |
