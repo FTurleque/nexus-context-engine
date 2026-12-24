@@ -39,7 +39,7 @@ ECHO [NEXUS] Telechargement de Maven %MAVEN_VERSION% via Maven Central...
 WHERE curl.exe >NUL 2>NUL
 IF ERRORLEVEL 1 GOTO DOWNLOAD_POWERSHELL
 
-curl.exe --fail --location --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --output "%ARCHIVE%" "%MAVEN_DIST_URL%"
+curl.exe --fail --location --silent --show-error --retry 8 --retry-max-time 300 --retry-all-errors --output "%ARCHIVE%" "%MAVEN_DIST_URL%"
 IF ERRORLEVEL 1 (
   IF EXIST "%ARCHIVE%" DEL /F /Q "%ARCHIVE%" >NUL 2>NUL
   ECHO [NEXUS] curl.exe indisponible pour Maven Central, tentative Windows PowerShell...
