@@ -221,8 +221,8 @@ fi
 
 # mvnw retries a Maven Central download refused with HTTP 429 or a transient error,
 # like mvnw.cmd does with curl.exe --retry.
-grep -q 'curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors' "$ROOT/mvnw"
-grep -q 'wget -q --tries=5 --waitretry=5 --retry-on-http-error=429' "$ROOT/mvnw"
+grep -q 'curl -fsSL --retry 8 --retry-max-time 300 --retry-all-errors' "$ROOT/mvnw"
+grep -q 'wget -q --tries=24 --waitretry=60 --retry-on-http-error=429' "$ROOT/mvnw"
 
 # Windows installer prerequisites (AUD-DEP-07): config/tool-integrity.properties is the only place
 # that writes their SHA-256. scripts/ and packaging/ read it; distribution/README.md may quote it.
@@ -320,5 +320,29 @@ for workflow in ci codeql osv-scanner scale-benchmark windows-installer docker-d
 done
 grep -B 2 'uses: actions/cache@' "$DEPENDENCY_CACHE" | grep -qF "if: \${{ !startsWith(github.ref, 'refs/tags/') }}"
 grep -qF 'rm -rf -- "$HOME/.m2/repository/io/github/fturleque"' "$DEPENDENCY_CACHE"
+
+# A Maven Central HTTP 429 lasted at least 165 s on a release runner: both wrappers and Maven itself
+# wait longer than that. curl backs off exponentially (1 + 2 + ... + 128 s) and obeys Retry-After,
+# unless --retry-delay fixes the interval.
+grep -q 'curl.exe .*--retry 8 --retry-max-time 300 --retry-all-errors' "$ROOT/mvnw.cmd"
+if grep -q -- '--retry-delay' "$ROOT/mvnw" "$ROOT/mvnw.cmd"; then
+  echo 'the Maven wrappers must keep the exponential backoff of curl (no --retry-delay)' >&2
+  exit 1
+fi
+maven_retry_window_seconds() {
+  # Resolver waits interval x attempt number before each retry; prints the total for one artifact.
+  tr -d '\r' < "$1" | awk -F= '
+    $1 == "-Daether.transport.http.retryHandler.count" { count = $2 }
+    $1 == "-Daether.transport.http.retryHandler.interval" { interval = $2 }
+    END { printf "%d\n", interval * count * (count + 1) / 2 / 1000 }'
+}
+test "$(maven_retry_window_seconds "$ROOT/.mvn/maven.config")" -ge 300 || {
+  echo '.mvn/maven.config must keep retrying a refused artifact for at least 300 s' >&2
+  exit 1
+}
+# Negative fixture: the defaults of Maven (3 retries, 5 s) are below the required window.
+printf '%s\n' '-Daether.transport.http.retryHandler.count=3' \
+  '-Daether.transport.http.retryHandler.interval=5000' > "$TMP/maven.config"
+test "$(maven_retry_window_seconds "$TMP/maven.config")" = 30
 
 printf 'Pinned tool integrity anchor tests passed\n'

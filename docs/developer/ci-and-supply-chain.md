@@ -114,7 +114,7 @@ Le contrat `scripts/release/test-final-audit-contracts.sh` (bloc « Sprint 9 : s
 NXA7 a également durci le bootstrap `mvnw.cmd` après qu'un runner Windows a reçu un HTTP 403 via `Invoke-WebRequest` sur Maven Central. Le wrapper :
 
 1. conserve Maven **3.10.3** comme version de bootstrap ;
-2. préfère `curl.exe` avec suivi des redirections et retries (le wrapper Unix `mvnw` retente aussi, par `curl --retry` ou `wget --retry-on-http-error`, un téléchargement refusé en HTTP 429 par Maven Central) ;
+2. préfère `curl.exe` avec suivi des redirections et retries (le wrapper Unix `mvnw` retente aussi, par `curl --retry` ou `wget --retry-on-http-error`, un téléchargement refusé en HTTP 429 par Maven Central ; durées dans [Reprises sur un refus HTTP 429](#reprises-sur-un-refus-http-429)) ;
 3. bascule vers Windows PowerShell avec un User-Agent explicite si `curl.exe` est absent ou échoue ;
 4. refuse toujours l'archive si son SHA-512 ne correspond pas à l'ancre versionnée dans `config/tool-integrity.properties` ;
 5. conserve cette archive vérifiée comme ancre locale et l'extrait par la classe .NET `System.IO.Compression.ZipFile`, après avoir retiré un arbre partiel (`Expand-Archive` échoue sous Windows PowerShell 5.1 sur les images `windows-2025` récentes ; contrat de fin de `scripts/release/test-tool-integrity-anchors.sh`) ;
@@ -261,7 +261,7 @@ Maven Central limite le débit des runners (HTTP 429, au-delà des reprises de `
 Une PR lit les entrées de `main` et les siennes ; ce qu'elle écrit n'est pas lu par `main`. Trois limites :
 
 - le build Windows signé (`require_authenticode: true`) ne lit aucun cache partagé et télécharge Maven ;
-- le build de l'image Docker lance le wrapper dans le conteneur, hors de portée de ce cache ;
+- le build de l'image Docker lance le wrapper dans le conteneur, hors de portée de ce cache : il télécharge Maven et ses dépendances, avec les reprises décrites plus bas ;
 - les dépendances (`~/.m2/repository`) relèvent d'une autre action, décrite ci-dessous.
 
 ### Cache GitHub Actions des dépendances
@@ -271,7 +271,24 @@ Maven Central refuse aussi des dépendances en HTTP 429. Les qualifications et b
 - clé `nexus-maven-deps-<OS>-<scope>-<année-mois>-<empreinte des pom>`, avec `scope` égal à `core` ou `adapters`. Après un changement de pom, l'entrée la plus récente du même mois est reprise et seul l'écart est téléchargé ; le mois borne l'accumulation d'anciennes versions ;
 - les modules NEXUS (`io/github/fturleque`) sont supprimés après restauration : un module installé par un autre commit n'est jamais utilisé.
 
-Ces artefacts n'ont pas d'ancre versionnée, contrairement à l'archive Maven. Les checks obligatoires de `main` et l'installateur Windows n'appellent donc pas l'action, et elle ne restaure ni n'enregistre rien sur un tag : ces builds prouvent que les dépendances restent téléchargeables, et peuvent encore échouer en 429. Le contrat `scripts/release/test-tool-integrity-anchors.sh` refuse l'action dans leurs workflows.
+Ces artefacts n'ont pas d'ancre versionnée, contrairement à l'archive Maven. Les checks obligatoires de `main` et l'installateur Windows n'appellent donc pas l'action, et elle ne restaure ni n'enregistre rien sur un tag : ces builds prouvent que les dépendances restent téléchargeables, et ne comptent que sur les reprises ci-dessous face à un 429. Le contrat `scripts/release/test-tool-integrity-anchors.sh` refuse l'action dans leurs workflows.
+
+### Reprises sur un refus HTTP 429
+
+Lors de la release 0.3.1 (run `51467819704`, tentative 1), Maven Central a refusé un runner pendant au moins 165 s, sans en-tête `Retry-After`. Les reprises couvrent donc plusieurs minutes, sans cache ni miroir supplémentaire :
+
+| Téléchargement | Réglage | Attente maximale |
+|---|---|---|
+| archive Maven, `mvnw` et `mvnw.cmd` avec `curl` | `--retry 8 --retry-max-time 300`, attente doublée à chaque essai | 255 s |
+| archive Maven, `mvnw` avec `wget` | `--tries=24 --waitretry=60` | 276 s |
+| POM, plugins et dépendances | `.mvn/maven.config` : 8 reprises, 10 s de plus à chaque essai | 360 s par artefact |
+
+- `curl` et Maven respectent un `Retry-After` ; `wget` l'ignore. `curl` abandonne si l'attente demandée dépasse sa borne de 300 s. Dans les wrappers, il retente toute erreur (`--retry-all-errors`) : un premier build hors ligne, ou un 403 avant le repli PowerShell de `mvnw.cmd`, attend donc jusqu'à 255 s, chaque échec étant affiché.
+- Maven lit `.mvn/maven.config` dans tous les builds du dépôt, y compris celui de l'image Docker et les builds locaux. Ces attentes ne concernent que les réponses 429 et 503 : un artefact absent (404) échoue aussitôt.
+- Les vérifications ne changent pas : l'archive reste comparée à l'ancre SHA-512 après téléchargement.
+- Le `timeout-minutes` du job reste la borne finale. Un blocage plus long que ces attentes fait encore échouer le job ; relancer alors les jobs échoués, sans toucher au tag.
+
+Le contrat `scripts/release/test-tool-integrity-anchors.sh` refuse un retour à des attentes plus courtes.
 
 `scripts/install-jdtls.ps1` conserve l'archive JDT LS sous le cache NEXUS, la re-hashe contre **l'ancre versionnée dans le repository**, puis reconstruit un staging propre à chaque invocation avant de remplacer l'installation existante. Un simple dossier `plugins/` préexistant n'est donc plus une preuve d'intégrité.
 
@@ -724,7 +741,7 @@ Cette section décrit ce que `scripts/release/test-operational-doc-contracts.sh`
 | [Existant vérifié] | Les documents courants (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md` et `docs/**/*.md` hors `docs/architecture/adr/`, `docs/project/audits/`, `docs/project/history/`, `docs/project/rapport-supervisor/`) n'écrivent `mvn` ni `mvn.cmd` en position de commande dans un bloc de code non Mermaid ou un code en ligne. Le périmètre est parcouru par motif : une nouvelle page est couverte sans édition du contrat. Une violation échoue avec `<document>:<ligne>: calls Maven directly instead of ./mvnw or .\mvnw.cmd`. | `scripts/release/maven_doc_contracts.py:7-133` (périmètre `:10-16` et `:44-50`, grammaire `:33-41` et `:53-82`, parcours `:117-131`) |
 | [Existant vérifié] | Position de commande : début du texte, après une invite facultative `PS…>`, `$ ` ou `> `, ou après `&&`, `\|\|`, `;`, `\|`, `&`, `(`, `{`. Une invite est suivie d'un blanc : `$mvn` (une variable) n'est pas une commande. Dans un bloc, le jeton est suivi d'un blanc ou de la fin de ligne ; dans un code en ligne, d'un blanc, si bien que `` `mvn` `` ou `` `mvn.cmd` `` seuls désignent l'outil sans être signalés. `mvnw`, `.mvn/`, `./mvnw` et `.\mvnw.cmd` ne correspondent pas au jeton. | `scripts/release/maven_doc_contracts.py:33-38` |
 | [Existant vérifié] | Une commande Maven du wrapper (`./mvnw`, `.\mvnw.cmd`, `mvnw`, `mvnw.cmd`) qui lance `exec:java` sélectionne `core` par `-pl core` ou `--projects core` ; sinon le contrat échoue avec `<document>:<ligne>: exec:java must select the core module (-pl core)`. Le POM racine est un agrégateur (`pom.xml:10`) et seul `core/pom.xml:232-235` configure `exec-maven-plugin` avec `com.nexus.cli.NexusCli`. | `scripts/release/maven_doc_contracts.py:39`, `:78-80` |
-| [Existant vérifié] | `MAVEN_DOC_EXCEPTIONS` liste, par document et texte exact de ligne, les trois lignes de `docs/developer/ci-and-supply-chain.md:500-502` qui citent les fixtures de `DIRECT_MAVEN_CALL`. Une exception dont la ligne a disparu ou changé échoue avec `obsolete Maven exception <document>: <ligne>`. | `scripts/release/maven_doc_contracts.py:17-31`, `:128-129` |
+| [Existant vérifié] | `MAVEN_DOC_EXCEPTIONS` liste, par document et texte exact de ligne, les trois lignes de `docs/developer/ci-and-supply-chain.md:652-654` qui citent les fixtures de `DIRECT_MAVEN_CALL`. Une exception dont la ligne a disparu ou changé échoue avec `obsolete Maven exception <document>: <ligne>`. | `scripts/release/maven_doc_contracts.py:17-31`, `:128-129` |
 | [Existant vérifié] | L'auto-test en mémoire exige que chacune de douze formes soit détectée une fois, avec le bon type (dont `mvn.cmd` avec arguments, un appel Maven après `cd core &&` ou après `{`, une invite `PS>`, un code en ligne à trois accents graves en début de ligne, qui n'ouvre pas de bloc, un bloc indenté dans une liste, un bloc `~~~`, un `exec:java` du wrapper sans `-pl core`) et l'absence de signalement de dix autres (wrapper, `` `mvn` `` seul, bloc Mermaid, prose hors code, `.mvn/wrapper/…`, une variable `$mvn`, `-pl core` et `--projects core`, `cmd /c mvnw.cmd`). | `scripts/release/maven_doc_contracts.py:84-115` |
 | [Existant vérifié] | L'étape 9 du self-smoke vérifie que le contexte construit sur le dépôt retient le `AGENTS.md` natif. | `scripts/self-smoke.ps1:166` |
 | [Existant vérifié] | La documentation courante nomme `quarkus.platform.version` et `mcp.sdk.version` du `pom.xml` ; le contrat lit ces propriétés, refuse leur valeur et tout littéral `Quarkus x.y.z` ou `SDK MCP x.y.z` dans les documents contrôlés. | `scripts/release/operational_doc_contracts.py:17-37`, `scripts/release/operational_doc_contracts.py:125-162` |
@@ -766,7 +783,7 @@ Lecture : la prose hors code n'est jamais examinée ; une exception listée dont
 - Aucun contrôle permanent ne vérifie l'absence d'un type `ProjectGraph` dans le code : la recherche `git grep` a été exécutée à la livraison du sprint 11.
 - **Limite** Le contrat du wrapper ne lit que le code (blocs et code en ligne) : une commande Maven écrite en prose hors code passe.
 - **Limite** Une affectation (`$output = mvn …`) n'est pas en position de commande pour la grammaire documentaire ; cette forme propre aux scripts relève de `DIRECT_MAVEN_CALL`.
-- **Limite** Les exceptions de `docs/developer/ci-and-supply-chain.md:500-502` portent sur le texte exact de ligne : toute réécriture de ces lignes fait échouer le contrat en nommant l'exception, qu'il faut alors mettre à jour.
+- **Limite** Les exceptions de `docs/developer/ci-and-supply-chain.md:652-654` portent sur le texte exact de ligne : toute réécriture de ces lignes fait échouer le contrat en nommant l'exception, qu'il faut alors mettre à jour.
 - **Limite** Le contrôle `exec:java` ne voit que les commandes en position de commande : un appel par `cmd /c` ou une commande coupée sur plusieurs lignes n'est pas vérifié.
 - **Limite** Seul le jeton nu `mvn` ou `mvn.cmd` en position de commande est reconnu : un chemin vers Maven, un préfixe (`VAR=…`, `sudo`, `cmd /c`), un appel cité (`& 'mvn'`), un bloc de code indenté sans délimiteur ou un bloc HTML ne sont pas lus comme des commandes.
 
