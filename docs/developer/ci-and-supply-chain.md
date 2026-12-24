@@ -283,8 +283,8 @@ Lors de la release 0.3.1 (run `51467819704`, tentative 1), Maven Central a refus
 | archive Maven, `mvnw` avec `wget` | `--tries=24 --waitretry=60` | 276 s |
 | POM, plugins et dépendances | `.mvn/maven.config` : 8 reprises, 10 s de plus à chaque essai | 360 s par artefact |
 
-- `curl` et Maven respectent un `Retry-After` ; `wget` l'ignore. `curl` abandonne si l'attente demandée dépasse sa borne de 300 s.
-- Maven lit `.mvn/maven.config` dans tous les builds du dépôt, y compris celui de l'image Docker et les builds locaux. Ces reprises ne concernent que les réponses 429 et 503 et les coupures réseau : un artefact absent (404) échoue aussitôt.
+- `curl` et Maven respectent un `Retry-After` ; `wget` l'ignore. `curl` abandonne si l'attente demandée dépasse sa borne de 300 s. Dans les wrappers, il retente toute erreur (`--retry-all-errors`) : un premier build hors ligne, ou un 403 avant le repli PowerShell de `mvnw.cmd`, attend donc jusqu'à 255 s, chaque échec étant affiché.
+- Maven lit `.mvn/maven.config` dans tous les builds du dépôt, y compris celui de l'image Docker et les builds locaux. Ces attentes ne concernent que les réponses 429 et 503 : un artefact absent (404) échoue aussitôt.
 - Les vérifications ne changent pas : l'archive reste comparée à l'ancre SHA-512 après téléchargement.
 - Le `timeout-minutes` du job reste la borne finale. Un blocage plus long que ces attentes fait encore échouer le job ; relancer alors les jobs échoués, sans toucher au tag.
 
