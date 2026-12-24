@@ -25,6 +25,7 @@ Résultats d'itération, de benchmark et de qualification, figés à leur date. 
 | pré-version `0.2.1-rc.1` publiée immuable, `latest` inchangé (2026-11-11) | [Pré-version 0.2.1-rc.1 immuable](release-0.2.1-rc.1-immuable-2026-11-11.md) |
 | pré-version `0.3.0-rc.1` publiée immuable, badge Latest et image `latest` inchangés (2026-12-22) | [Pré-version 0.3.0-rc.1 immuable](release-0.3.0-rc.1-immuable-2026-12-22.md) |
 | version finale `0.3.0` publiée immuable, badge Latest posé après le contrôle (2026-12-23) | [Version 0.3.0 immuable](release-0.3.0-immuable-2026-12-23.md) |
+| version finale `0.3.1` publiée immuable après relance sur HTTP 429 de Maven Central (2026-12-24) | [Version 0.3.1 immuable](release-0.3.1-immuable-2026-12-24.md) |
 | passes de jetons à préfixe de la redaction et pré-filtre par préfixe littéral (2026-11-11) | [Passes de jetons de la redaction](redaction-token-passes-measures-2026-11-11.md) |
 | seuils des bancs de redaction, de heap, Lucene, Git et scanner (2026-12-17) | [Seuils des bancs de performance secondaires](performance-benchmark-thresholds-measures-2026-12-17.md) |
 | redaction unique à l'indexation, avant et après (2026-12-22) | [Redaction unique à l'indexation](redaction-unique-indexation-measures-2026-12-22.md) |
