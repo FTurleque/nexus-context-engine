@@ -130,5 +130,5 @@ Les poids et signaux changent sans migration ; changer de stockage demande une r
 - Changement OpenSpec : aucun.
 - Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md), [section 6, vue d'exécution](../arc42/06-vue-execution.md).
 - Étude ou PR : [recherche et ranking](../../developer/search-ranking.md) ; [Aider Repository Map](https://aider.chat/docs/repomap.html) ; décision liée [ARCH-0080](ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md).
-- Complété par : [BE-0087](BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) (obtention du voisinage du graphe, proposée).
+- Complété par : [BE-0087](BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) (obtention du voisinage du graphe), [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) (arêtes d'héritage, d'implémentation et d'appel).
 - Remplace : [BE-0010](../../project/history/adr/BE-0010-adopter-un-ranking-hybride-deterministe-et-explicable.md), [BE-0024](../../project/history/adr/BE-0024-combiner-lucene-et-sqlite-pour-la-recherche-de-candidats.md), [BE-0025](../../project/history/adr/BE-0025-normaliser-les-signaux-et-calculer-un-score-compose-explicable.md), [BE-0026](../../project/history/adr/BE-0026-construire-un-graphe-minimal-de-fichiers-a-partir-des-imports.md) · Remplacé par : —

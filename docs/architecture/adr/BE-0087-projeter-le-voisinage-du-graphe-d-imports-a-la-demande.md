@@ -30,7 +30,7 @@ Analyse du 2026-12-22, d'après les alternatives étudiées à l'époque.
 
 ## Decision
 
-**Statut : proposée (2026-11-09).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-25).** Responsable : propriétaire du dépôt.
 
 Le voisinage du graphe d'imports est projeté à la demande depuis SQLite, pour les seuls chemins demandés et sous une borne globale d'arêtes. Il n'est ni matérialisé en entier ni mis en cache. Ce choix borne la mémoire sans état à invalider.
 
@@ -99,4 +99,5 @@ Rien n'est persisté : la projection se remplace derrière `GraphNeighborhoodPro
 - Vues arc42 : [section 6, vue d'exécution](../arc42/06-vue-execution.md).
 - Étude ou PR : audit du 2026-10-17 (AUD-QUA-02, AUD-PRF-16) ; [recherche et ranking](../../developer/search-ranking.md) ; décision liée [DATA-0073](DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md).
 - Complète : [BE-0071](BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
+- Complété par : [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) (arêtes d'héritage, d'implémentation et d'appel).
 - Remplace : — · Remplacé par : —
