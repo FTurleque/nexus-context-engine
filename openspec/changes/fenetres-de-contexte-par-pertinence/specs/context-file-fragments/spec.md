@@ -56,7 +56,7 @@ Un terme de la requête qui appartient à la liste fermée des mots vides du cœ
 
 #### Scenario: Requête faite seulement de mots vides
 - **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient `the`
-- **WHEN** ses fragments sont construits pour la requête `the of`
+- **WHEN** ses fragments sont construits pour la requête `the an`
 - **THEN** un fragment est produit, des lignes 95 à 105
 
 #### Scenario: Mot vide inclus dans un identifiant

@@ -83,7 +83,7 @@ class QueryStopWordsTest {
 
     @Test
     void aQueryMadeOnlyOfStopWordsKeepsThemAll() {
-        assertEquals(List.of("the", "of"), QueryStopWords.retainedTerms(List.of("the", "of", "the")));
+        assertEquals(List.of("the", "an"), QueryStopWords.retainedTerms(List.of("the", "an", "the")));
     }
 
     @Test
@@ -96,9 +96,8 @@ class QueryStopWordsTest {
         assertEquals(List.of("index"), QueryStopWords.retainedTerms(List.of("être", "etre", "ÊTRE", "Le", "index")));
     }
 
-    /** {@code of} est exigé par le scénario « Requête faite seulement de mots vides ». */
     @Test
-    void noStopWordIsAReservedWordExceptTheOneNamedByTheSpecification() {
+    void noStopWordIsAReservedWord() {
         Set<String> reserved = Stream.of(LANGUAGE_KEYWORDS, SQL_KEYWORDS)
                 .flatMap(words -> Stream.of(words.split("\\s+")))
                 .collect(Collectors.toSet());
@@ -107,6 +106,6 @@ class QueryStopWordsTest {
                 .filter(word -> reserved.contains(word) || SourceVersion.isKeyword(word))
                 .collect(Collectors.toCollection(TreeSet::new));
 
-        assertEquals(Set.of("of"), conflicts);
+        assertEquals(Set.of(), conflicts);
     }
 }

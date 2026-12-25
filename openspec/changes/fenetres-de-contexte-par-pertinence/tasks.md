@@ -7,7 +7,7 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné et 
 ## 1. Mots vides
 
 - [x] 1.1 Arrêter la liste fermée des mots vides français et anglais. Couvre `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`. Preuve : décision du mainteneur du 25/12/2026, `design.md` (Décisions).
-- [x] 1.2 Écrire `QueryStopWords` dans `com.nexus.search` et son test `QueryStopWordsTest` : un mot de la liste est écarté, un identifiant qui le contient (`deploy` pour `de`) est gardé, une requête faite seulement de mots vides les garde tous, l'ordre des termes retenus est stable. Couvre la même exigence. Vérifier : `TEST(QueryStopWordsTest,CoreArchitectureTest)` ; `CoreArchitectureTest` prouve qu'aucune arête de package n'est ajoutée. Preuve : 6 et 39 tests verts ; `to`, `at` et `are` retirés comme mots réservés SQL, `of` gardé pour la spec (`design.md`, Décisions, point à confirmer).
+- [x] 1.2 Écrire `QueryStopWords` dans `com.nexus.search` et son test `QueryStopWordsTest` : un mot de la liste est écarté, un identifiant qui le contient (`deploy` pour `de`) est gardé, une requête faite seulement de mots vides les garde tous, l'ordre des termes retenus est stable. Couvre la même exigence. Vérifier : `TEST(QueryStopWordsTest,CoreArchitectureTest)` ; `CoreArchitectureTest` prouve qu'aucune arête de package n'est ajoutée. Preuve : 6 et 39 tests verts ; `of`, `to`, `at` et `are` retirés comme mots réservés SQL (`design.md`, Décisions).
 
 ## 2. Choix des fenêtres
 

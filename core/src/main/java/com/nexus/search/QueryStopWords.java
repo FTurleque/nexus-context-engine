@@ -13,9 +13,8 @@ import java.util.stream.Stream;
 /**
  * Liste fermée des mots vides français et anglais d'une requête.
  *
- * <p>Un mot réservé de langage n'y entre pas : il peut être le terme recherché. La seule exception est
- * {@code of}, mot réservé de la norme SQL, que la capacité OpenSpec {@code context-file-fragments} nomme
- * comme mot vide. Un mot accentué est reconnu avec et sans ses signes diacritiques.</p>
+ * <p>Un mot réservé de langage n'y entre pas : il peut être le terme recherché.
+ * Un mot accentué est reconnu avec et sans ses signes diacritiques.</p>
  */
 public final class QueryStopWords {
 
@@ -30,7 +29,7 @@ public final class QueryStopWords {
             """;
 
     private static final String ENGLISH = """
-            the a an of was were be been being have had that these those
+            the a an was were be been being have had that these those
             it its their our your which what how who does did
             """;
 

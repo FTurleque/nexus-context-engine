@@ -219,7 +219,7 @@ class ContextFragmentFactoryFileWindowsTest {
     void aQueryMadeOnlyOfStopWordsKeepsItsTerms() throws IOException {
         Path source = write("OnlyStopWords.txt", content(200, FILLER, Map.of(100, "the")));
 
-        List<ContextFragment> fragments = fragments(source, "the of", BUDGET);
+        List<ContextFragment> fragments = fragments(source, "the an", BUDGET);
 
         assertEquals(1, fragments.size());
         assertRange(fragments.getFirst(), 95, 105);
