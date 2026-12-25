@@ -3,6 +3,9 @@ package com.nexus.index;
 /** Raised when the process-wide indexing concurrency budget is exhausted. */
 public final class IndexingCapacityExceededException extends IllegalStateException {
 
+    /** Message public commun aux adaptateurs REST et MCP. */
+    public static final String PUBLIC_MESSAGE = "Capacité d'indexation temporairement saturée";
+
     private final int limit;
 
     public IndexingCapacityExceededException(int limit) {

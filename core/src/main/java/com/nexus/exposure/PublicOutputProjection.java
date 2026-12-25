@@ -4,6 +4,7 @@ import com.nexus.context.ContextBundle;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.model.ContextItem;
 import com.nexus.index.CodeSymbol;
+import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
@@ -202,6 +203,18 @@ public final class PublicOutputProjection {
 
     public static PublicOutput.IndexStatistics statistics(IndexStatistics statistics) {
         return new PublicOutput.IndexStatistics(statistics.files(), statistics.symbols(), statistics.relations());
+    }
+
+    public static PublicOutput.Freshness freshness(
+            ProjectDescriptor project, IndexFreshness freshness, long durationMs) {
+        return new PublicOutput.Freshness(
+                project(project),
+                freshness.stale(),
+                freshness.addedFiles(),
+                freshness.changedFiles(),
+                freshness.removedFiles(),
+                freshness.lastIndexedAt() == null ? null : freshness.lastIndexedAt().toString(),
+                durationMs);
     }
 
     public static PublicOutput.Index index(ProjectDescriptor project, IndexingReport report) {

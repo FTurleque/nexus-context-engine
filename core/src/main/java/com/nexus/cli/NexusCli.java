@@ -26,6 +26,9 @@ public final class NexusCli {
 
     private static final String CONTEXT_COMMAND = "context";
     private static final String FEDERATED_CONTEXT_COMMAND = "context-federated";
+    private static final String FRESHNESS_COMMAND = "freshness";
+    private static final String SYMBOLS_COMMAND = "symbols";
+    private static final String USAGES_COMMAND = "usages";
 
     static final int EXIT_SUCCESS = 0;
     static final int EXIT_RUNTIME_ERROR = 1;
@@ -33,7 +36,7 @@ public final class NexusCli {
 
     private static final Set<String> COMMANDS = Set.of(
             "project", "index", "minos-import", "search", "search-federated",
-            CONTEXT_COMMAND, FEDERATED_CONTEXT_COMMAND, "inspect");
+            CONTEXT_COMMAND, FEDERATED_CONTEXT_COMMAND, "inspect", FRESHNESS_COMMAND, SYMBOLS_COMMAND, USAGES_COMMAND);
 
     private static final System.Logger LOGGER = System.getLogger(NexusCli.class.getName());
 
@@ -93,6 +96,9 @@ public final class NexusCli {
                 case CONTEXT_COMMAND -> handleContext(args, application, renderer);
                 case FEDERATED_CONTEXT_COMMAND -> handleFederatedContext(args, application, renderer);
                 case "inspect" -> handleInspect(args, application, renderer);
+                case FRESHNESS_COMMAND -> handleFreshness(args, application, renderer);
+                case SYMBOLS_COMMAND -> handleSymbols(args, application, renderer);
+                case USAGES_COMMAND -> handleUsages(args, application, renderer);
                 default -> throw new IllegalStateException("Commande validée mais non routée : " + args[0]);
             }
         }
@@ -101,7 +107,7 @@ public final class NexusCli {
     private static void handleProject(String[] args, NexusApplication application, CliRenderer renderer)
             throws IOException {
         if (args.length < 2) {
-            throw new IllegalArgumentException("Commande attendue : project add|list");
+            throw new IllegalArgumentException("Commande attendue : project add|list|remove");
         }
         switch (args[1]) {
             case "add" -> {
@@ -116,6 +122,13 @@ public final class NexusCli {
                     throw new IllegalArgumentException("Usage : nexus project list [--json]");
                 }
                 renderer.renderProjects(application.listProjects());
+            }
+            case "remove" -> {
+                if (args.length != 3) {
+                    throw new IllegalArgumentException("Usage : nexus project remove <id-ou-nom> [--json]");
+                }
+                ProjectDescriptor project = application.resolveProject(args[2]);
+                renderer.renderRemovedProject(application.removeProject(project.id()));
             }
             default -> throw new IllegalArgumentException("Commande project inconnue : " + args[1]);
         }
@@ -237,7 +250,52 @@ public final class NexusCli {
         renderer.renderInspect(project, application.inspect(project.id()));
     }
 
+    private static void handleFreshness(String[] args, NexusApplication application, CliRenderer renderer)
+            throws IOException {
+        if (args.length != 2) {
+            throw new IllegalArgumentException("Usage : nexus freshness <id-ou-nom> [--json]");
+        }
+        ProjectDescriptor project = application.resolveProject(args[1]);
+        NexusApplication.FreshnessOperation operation = application.freshness(project.id());
+        renderer.renderFreshness(operation.project(), operation.freshness(), operation.durationMs());
+    }
+
+    private static void handleSymbols(String[] args, NexusApplication application, CliRenderer renderer)
+            throws IOException {
+        if (args.length < 3) {
+            throw new IllegalArgumentException("Usage : nexus symbols <id-ou-nom> <requête> [--limit N] [--json]");
+        }
+        ProjectDescriptor project = application.resolveProject(args[1]);
+        ParsedLookup parsed = parseLookup(args, 2, SYMBOLS_COMMAND, "La requête de symboles ne peut pas être vide");
+        renderer.renderSymbols(project, parsed.text(),
+                application.findSymbols(project.id(), parsed.text(), parsed.limit()));
+    }
+
+    private static void handleUsages(String[] args, NexusApplication application, CliRenderer renderer)
+            throws IOException {
+        if (args.length < 3) {
+            throw new IllegalArgumentException("Usage : nexus usages <id-ou-nom> <symbole> [--limit N] [--json]");
+        }
+        ProjectDescriptor project = application.resolveProject(args[1]);
+        ParsedLookup parsed = parseLookup(args, 2, USAGES_COMMAND, "Le symbole recherché ne peut pas être vide");
+        renderer.renderUsages(project, parsed.text(),
+                application.findUsages(project.id(), parsed.text(), parsed.limit()));
+    }
+
+    /** Texte et {@code --limit} : {@code --explain} n'a pas de sens pour une recherche de symboles ou d'usages. */
+    private static ParsedLookup parseLookup(String[] args, int start, String command, String emptyMessage) {
+        if (Arrays.asList(args).subList(start, args.length).contains("--explain")) {
+            throw new IllegalArgumentException("Option inconnue pour " + command + " : --explain");
+        }
+        ParsedSearch parsed = parseSearch(args, start, command, emptyMessage);
+        return new ParsedLookup(parsed.query(), parsed.limit());
+    }
+
     private static ParsedSearch parseSearch(String[] args, int start, String command) {
+        return parseSearch(args, start, command, "La requête de recherche ne peut pas être vide");
+    }
+
+    private static ParsedSearch parseSearch(String[] args, int start, String command, String emptyMessage) {
         int limit = ResultLimitPolicy.DEFAULT_RESULT_LIMIT;
         boolean explain = false;
         List<String> queryParts = new ArrayList<>();
@@ -255,7 +313,7 @@ public final class NexusCli {
                 queryParts.add(args[index]);
             }
         }
-        return new ParsedSearch(query(queryParts, "La requête de recherche ne peut pas être vide"), limit, explain);
+        return new ParsedSearch(query(queryParts, emptyMessage), limit, explain);
     }
 
     private static ParsedContext parseContext(String[] args, int start, String command) {
@@ -337,6 +395,9 @@ public final class NexusCli {
     }
 
     private record ParsedSearch(String query, int limit, boolean explain) {
+    }
+
+    private record ParsedLookup(String text, int limit) {
     }
 
     private record ParsedContext(String query, int budget, boolean explain) {
