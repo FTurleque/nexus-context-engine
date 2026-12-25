@@ -1,0 +1,187 @@
+# Design
+
+**Profil :** complet (changement fonctionnel).
+
+## Contexte
+
+- [Existant vérifié] `ContextFragmentFactory.fileFragments` sert le fichier entier sous le seuil `max(120, min(800, tokenBudget / 4))` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:242`), sinon appelle `queryRanges` (`:256`).
+- [Existant vérifié] `queryRanges` (`:273-290`) parcourt les lignes dans l'ordre, ouvre une fenêtre de ±5 lignes (`QUERY_WINDOW_LINES`, `:47`) par ligne qui contient un terme, et s'arrête à quatre fenêtres (`MAX_QUERY_WINDOWS`, `:48`). Sans correspondance, il rend les 40 premières lignes (`FALLBACK_HEAD_LINES`, `:49`, `:288`).
+- [Existant vérifié] `queryTerms` (`:293-300`) découpe la requête par `QUERY_TERM_SEPARATOR` (`:50`), met en minuscules et garde les termes d'au moins 2 caractères.
+- [Existant vérifié] `mergeRanges` (`:303`) fusionne les fenêtres qui se chevauchent ou se touchent.
+- [Existant vérifié] Chaque fragment reprend les raisons du candidat classé (`:253`, `:268`) ; rien n'indique combien de lignes ont été écartées.
+- [Existant vérifié] `ContextFragmentFactoryFileWindowsTest` couvre les scénarios de la spec avec un estimateur d'un token par caractère (`docs/developer/context-building.md`, section `## OpenSpec context-file-fragments`).
+
+## Objectifs / Hors objectifs
+
+**Objectifs :**
+- Servir les lignes les plus pertinentes d'un gros fichier (`context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre`).
+- Neutraliser les mots vides (`context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`).
+- Rendre le choix explicable (`context-file-fragments › Le choix des fenêtres est expliqué`).
+
+**Hors objectifs :**
+- Pondérer un terme par sa rareté dans le projet : cela demanderait une lecture de l'index pendant la matérialisation.
+- Changer la largeur ou le nombre des fenêtres.
+
+## Composants et responsabilités
+
+### Vues du changement
+
+| Vue | Type réel | Question traitée | Parties montrées | Exigences (`capacité › titre`) | Destination durable |
+|---|---|---|---|---|---|
+| Composants | organigramme à sous-graphes | Où vit la liste de mots vides et qui la lit ? | Contexte, Recherche et classement | `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | `docs/developer/context-building.md#openspec-context-file-fragments` |
+| Séquence nominale et erreurs | UML | Comment une demande de contexte arrive-t-elle au choix des fenêtres ? | Adaptateurs, Composition et CLI, Contexte | `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre`, `› Le choix des fenêtres est expliqué` | `docs/developer/context-building.md#openspec-context-file-fragments` |
+| Domaine | UML | Non applicable : aucun record ni port public ne change ; `ContextFragment` garde ses composantes (`ContextFragmentFactory.java:245-253`). | | | |
+| États | UML | Non applicable : la matérialisation d'un fragment n'a pas de cycle de vie persistant. | | | |
+| Persistance | entité-relation | Non applicable : aucune table ni migration ; le calcul lit le fichier déjà matérialisé. | | | |
+| Packages | organigramme | Non applicable : `context` dépend déjà de `search` (`docs/architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md:45`) ; aucune arête nouvelle. | | | |
+| Activité | organigramme | Quelles lignes d'un gros fichier ouvrent une fenêtre ? | Contexte | les quatre exigences modifiées ou ajoutées | `docs/developer/context-building.md#openspec-context-file-fragments` (remplace l'organigramme existant) |
+| Cas d'utilisation | organigramme | Non applicable : aucun acteur, commande, outil ou endpoint n'est ajouté. | | | |
+| Déploiement | C4 | Non applicable : aucun processus, port ou conteneur ne change. | | | |
+| Contexte externe | C4 | Non applicable : aucun système externe n'intervient. | | | |
+
+### Vue de composants (organigramme à sous-graphes)
+
+```mermaid
+flowchart LR
+    subgraph contexte["Contexte (com.nexus.context)"]
+        factory["ContextFragmentFactory"]
+        merger["FragmentMerger"]
+        selector["BudgetedContextSelector"]
+    end
+    subgraph recherche["Recherche et classement (com.nexus.search)"]
+        stopwords["QueryStopWords (cible)"]
+        searchtext["SearchText (existant)"]
+    end
+    factory -->|existant| merger
+    merger -->|existant| selector
+    factory -.->|cible : termes retenus| stopwords
+```
+
+Trait plein : dépendance existante ; pointillé : appel ajouté. `QueryStopWords` est une classe finale sans état, à côté de `SearchText`.
+
+## Modèle de domaine et invariants
+
+- [Décision] Note d'une ligne : nombre de termes retenus distincts contenus dans la ligne mise en minuscules. Les répétitions d'un même terme ne comptent pas.
+- [Décision] Ordre de sélection : note décroissante, puis numéro de ligne croissant. Les lignes choisies sont ensuite triées par numéro de ligne avant fusion, pour que `mergeRanges` reste inchangé.
+- Invariant conservé : au plus quatre fenêtres avant fusion ; sortie déterministe à contenu et requête identiques.
+
+## Traitements et interactions
+
+### Séquence (UML)
+
+```mermaid
+sequenceDiagram
+    actor Client as Assistant ou utilisateur
+    participant Surface as CLI / REST / MCP
+    participant App as NexusApplication
+    participant Builder as DefaultContextBuilder
+    participant Factory as ContextFragmentFactory
+    participant Stop as QueryStopWords
+    Client->>Surface: contexte(requête, budget, explain)
+    Surface->>App: context(...)
+    App->>Builder: build(ContextRequest)
+    Builder->>Factory: fragments du fichier candidat
+    alt fichier sous le seuil plein
+        Factory-->>Builder: un fragment, fichier entier
+    else fichier au-dessus du seuil
+        Factory->>Stop: termes retenus(requête)
+        Stop-->>Factory: termes sans mots vides
+        alt au moins une ligne correspondante
+            Factory-->>Builder: fenêtres des 4 lignes les mieux notées, raison si explain
+        else aucune ligne correspondante
+            Factory-->>Builder: lignes 1 à 40
+        end
+    end
+    Builder-->>App: ContextBundle
+    App-->>Surface: résultat
+    Surface-->>Client: sortie projetée
+```
+
+### Activité (organigramme, adaptation UML)
+
+```mermaid
+flowchart TD
+    A["fichier sans candidat symbole"] --> B{"estimation ≤ seuil plein ?"}
+    B -- oui --> C["un fragment : fichier entier"]
+    B -- non --> D["termes ≥ 2 caractères de la requête"]
+    D --> E{"tous sont des mots vides ?"}
+    E -- oui --> F["termes retenus : tous"]
+    E -- non --> G["termes retenus : sans mots vides"]
+    F --> H["noter chaque ligne : nombre de termes retenus distincts"]
+    G --> H
+    H --> I{"au moins une ligne notée ≥ 1 ?"}
+    I -- non --> J["un fragment : lignes 1 à min(40, n)"]
+    I -- oui --> K["garder les 4 mieux notées, à égalité la plus haute"]
+    K --> L["fenêtres n-5 à n+5, fusion, raison si explain"]
+```
+
+Adaptation : un organigramme tient lieu de diagramme d'activité UML. Cette vue remplace l'organigramme de `docs/developer/context-building.md` (section « Vues » de la capacité).
+
+## États et transitions
+
+Non applicable : aucun état persistant.
+
+## Contrats d'interface
+
+- [Décision] Aucun champ de sortie nouveau. La raison ajoutée avec `explain=true` entre dans la liste `reasons` déjà projetée par `PublicOutputProjection` ; elle est rédigée en français (`AGENTS.md`, « Messages destinés à l'utilisateur en français »).
+- [Proposition] Libellé : `fenêtres : <retenues> ligne(s) retenue(s) sur <correspondantes>`.
+
+## Persistance et intégrité
+
+Non applicable : rien n'est persisté.
+
+## Transactions, concurrence et idempotence
+
+Non applicable : calcul pur sur le contenu déjà lu, sans état partagé.
+
+## Sécurité et isolation
+
+- [Existant vérifié] Le contenu est redigé avant la construction des fragments (`docs/developer/context-building.md:58`). La note est calculée sur le contenu servi ; l'ordre « redaction puis fenêtres » n'est pas modifié.
+- [Décision] La raison ajoutée ne contient ni terme de la requête ni extrait de ligne : seulement deux nombres.
+
+## Erreurs et reprise
+
+Aucune erreur nouvelle. Une requête sans terme retenu suit le repli existant (40 premières lignes).
+
+## Observabilité
+
+La raison `explain` est le seul signal ajouté.
+
+## Performance et mesure
+
+- [Décision] Le parcours ne s'arrête plus à la quatrième correspondance : toutes les lignes du fichier sont notées. Le fichier est déjà entièrement en mémoire et borné par `MAX_MATERIALIZED_SOURCE_LINES` (`ContextFragmentFactory.java:51`) et par le budget de matérialisation (`docs/developer/context-building.md:141`).
+- [Décision] La sélection des quatre meilleures lignes se fait en un passage, sans trier toutes les lignes.
+- Mesure : rapport du corpus de référence avant et après (`corpus-de-reference-qualite-recherche`), familles en langage naturel.
+
+## Compatibilité, migration et retour arrière
+
+Aucune donnée persistée. Retour arrière : rétablir l'arrêt à la quatrième correspondance et retirer l'appel à `QueryStopWords`.
+
+## Décisions
+
+- [Décision] Note par nombre de termes distincts, sans pondération par rareté. Alternative écartée : IDF lu dans Lucene, qui couplerait la matérialisation à l'index dérivé et à son verrou.
+- [Décision] Liste de mots vides propre au cœur. Cherché : JDK 21 (aucune liste), `lucene-core` 10.6.1 (`pom.xml:45`) qui ne fournit que `StandardAnalyzer` sans liste française ; `lucene-analysis-common`, qui porte les listes par langue, n'est pas une dépendance (`core/pom.xml:32-37`). Une liste courte et relue vaut mieux qu'une dépendance ajoutée pour elle seule.
+- [Décision] Aucun ADR : BE-0072 fixe le budget et la sélection, pas le choix des fenêtres ; le changement reste local à `ContextFragmentFactory`.
+
+## Risques / Compromis
+
+- [Risque] Un mot vide est aussi un identifiant recherché (`in`, `for`) → liste arrêtée par le mainteneur ; la règle « requête faite seulement de mots vides » garde ces termes quand ils sont seuls.
+- [Risque] Une ligne longue qui contient beaucoup de termes l'emporte sur plusieurs lignes ciblées → compromis accepté : la fenêtre de ±5 lignes couvre le voisinage.
+- [Risque] Les contextes changent pour des requêtes existantes → mesure avant et après sur le corpus de référence, et `scripts/self-smoke.ps1`.
+
+## Stratégie de vérification
+
+- Tests existants à garder verts : `ContextFragmentFactoryFileWindowsTest` (12 tests).
+- Tests à écrire : ligne mieux notée plus bas, terme répété, trois scénarios de mots vides, raison `explain`, test unitaire de `QueryStopWords`.
+- Commande : `./mvnw -B -ntp -pl core test -Dtest=ContextFragmentFactoryFileWindowsTest,QueryStopWordsTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
+- Diagrammes : `scripts/openspec/check-mermaid.mjs` (procédure de `docs/developer/openspec.md`).
+
+## Traçabilité
+
+| Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
+|---|---|---|---|---|
+| `context-file-fragments › Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre` | Terme au milieu du fichier ; Termes près des bords ; Terme d'un seul caractère | Activité | 2.3 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
+| `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre` | Cinq occurrences éloignées ; Occurrences proches comptées avant fusion | Activité | 2.3 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
+| `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre` | Ligne mieux notée plus bas dans le fichier ; Même terme répété sur une ligne | Modèle de domaine, Activité | 2.1, 2.2 | test non écrit |
+| `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | Requête en français avec mots vides ; Requête faite seulement de mots vides ; Mot vide inclus dans un identifiant | Composants, Activité | 1.2, 2.1, 2.2 | test non écrit |
+| `context-file-fragments › Le choix des fenêtres est expliqué` | Lignes écartées ; Sans explication | Séquence, Contrats d'interface | 3.1, 3.2 | test non écrit |
