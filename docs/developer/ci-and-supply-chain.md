@@ -192,6 +192,8 @@ Un test de `src/test` désactivé par défaut par une propriété système a un 
 | `RedactionThroughputBenchmarkTest` | job `benchmark` de `redaction-throughput-benchmark.yml` (`-Dtest=RedactionThroughputBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`) | PR vers `main` qui touche `core/src/main/java/com/nexus/security/**`, le banc, le script de seuils ou le workflow ; `workflow_dispatch` | JDK `21.0.12+101.0.LTS`, `ubuntu-24.04` |
 | `IndexingHeapPeakBenchmarkTest` | job `benchmark` de `indexing-heap-benchmark.yml` (`-Dtest=IndexingHeapPeakBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`, profil `ci`) | chaque lundi 04:23 UTC ; `workflow_dispatch` ; PR qui touche le workflow | JDK `21.0.12+101.0.LTS`, `ubuntu-24.04` |
 
+`RepositoryReferenceCorpusTest` n'a pas de lanceur : sa mesure se lance sur le poste, dans les changements qui touchent la recherche ([search-ranking.md](search-ranking.md#openspec-search-quality-reference-corpus)).
+
 En CI, les baselines mesurent le snapshot NEXUS lui-même : elles vérifient que l'outil de mesure fonctionne et produisent un rapport de référence, sans seuil. Les deux bancs de redaction et de heap, eux, font échouer leur job sous un seuil versionné. La mesure sur un portefeuille de dépôts externes reste locale, par les scripts `scripts/measure-iteration-16-*.ps1` et `scripts/measure-iteration-17-*.ps1` (voir [`large-scale-baseline-runbook.md`](large-scale-baseline-runbook.md)). Ces scripts restent actifs et importent `scripts/lib/NexusScript.psm1` ; seuls les runners `validate-iteration-*.ps1` sont archivés.
 
 ### Vector API
