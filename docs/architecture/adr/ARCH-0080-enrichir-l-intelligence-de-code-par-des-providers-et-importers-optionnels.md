@@ -10,7 +10,7 @@ files: ["core/src/main/java/com/nexus/index/*.java", "**/src/main/java/**", "cor
 
 ## Context
 
-JavaParser analyse le Java dans NEXUS ([BE-0008](BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.md)) et les autres langages sont indexés lexicalement ([BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md)). Cette base locale donne la structure d'un fichier, mais pas les références résolues, les implémentations, les hiérarchies ni le classpath Maven ou Gradle.
+JavaParser analyse le Java dans NEXUS ([BE-0008](BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.md)) et les autres langages sont indexés lexicalement ([BE-0096](BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md)). Cette base locale donne la structure d'un fichier, mais pas les références résolues, les implémentations, les hiérarchies ni le classpath Maven ou Gradle.
 
 Des outils matures produisent ces faits, chacun avec ses contraintes :
 
