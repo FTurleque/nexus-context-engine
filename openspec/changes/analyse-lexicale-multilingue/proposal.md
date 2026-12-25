@@ -51,7 +51,7 @@ Aucune. Les specs existantes ne décrivent ni l'analyseur ni la coordination des
 
 - Code : `core/src/main/java/com/nexus/search/lucene/LuceneSearchIndex.java`, `PersistentLuceneSearchIndex.java` (lecture avec le même analyseur), nouveau filtre et nouvel analyseur dans `com.nexus.search.lucene`.
 - Tests : `core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java`, `LuceneFileSearchStrategyLocaleTest.java`, corpus de démonstration et de référence.
-- Schéma : une migration d'invalidation `core/src/main/resources/db/migration/V0NN__invalidate_lexical_analysis_indexes.sql` (nom indicatif), enregistrée dans `core/src/main/java/com/nexus/persistence/sqlite/SchemaMigrator.java` après `V025` (`:45`).
+- Schéma : une migration d'invalidation `core/src/main/resources/db/migration/V026__invalidate_lexical_analysis_indexes.sql`, enregistrée dans `core/src/main/java/com/nexus/persistence/sqlite/SchemaMigrator.java` après `V025` (`:45`).
 - Effet coûteux à inverser : **tous les projets repassent à `NOT_INDEXED` à la mise à jour** et doivent être réindexés (index lexical et, s'il est activé, index sémantique reconstruits) ; c'est le même effet que les migrations `V023` et `V025`.
 - Documentation durable : `docs/developer/search-ranking.md` (section « Recherche Lucene », `:35`), `docs/developer/current-limitations.md`, `docs/developer/openspec-traceability.md`, note de version utilisateur.
 - Dépendance entre changes : après `corpus-de-reference-qualite-recherche`.
