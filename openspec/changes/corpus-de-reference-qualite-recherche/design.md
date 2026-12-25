@@ -68,7 +68,7 @@ Le rapport de `core/target/search-quality/` est le seul produit ; NEXUS CI peut 
 
 ## Performance et mesure
 
-- La mesure tourne à la demande, hors du build par défaut ; `RepositoryReferenceCorpusTest` dure 46 s sur le poste Windows du mainteneur (indexation du dépôt et 50 requêtes), 50 s avec Maven (25/12/2026).
+- La mesure tourne à la demande, hors du build par défaut ; `RepositoryReferenceCorpusTest` dure de 46 à 96 s sur le poste Windows du mainteneur selon sa charge (indexation du dépôt et 50 requêtes, trois mesures du 25/12/2026).
 
 ## Compatibilité, migration et retour arrière
 
