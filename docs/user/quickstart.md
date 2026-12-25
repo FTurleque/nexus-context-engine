@@ -91,7 +91,7 @@ docker exec nexus java -jar /opt/nexus/lib/nexus-assistant-clients.jar claude-cl
 
 Exécuter ensuite la commande affichée. `claude-cli` se remplace par le profil d'un autre assistant : `copilot-cli`, `copilot-jetbrains`, `codex-desktop` ou `generic` ; les formats de chaque profil sont dans le [guide du générateur](../../adapters/assistant-clients/README.md).
 
-L'assistant voit les projets enregistrés à l'étape 2 s'il utilise le même `NEXUS_HOME`. Le serveur MCP lit les index ; il n'enregistre ni n'indexe un projet.
+L'assistant voit les projets enregistrés à l'étape 2 s'il utilise le même `NEXUS_HOME`. Il peut chercher dans leurs index, vérifier leur fraîcheur et les réindexer ; l'enregistrement et le retrait d'un projet se font par la CLI ou l'API REST.
 
 Le contenu servi vient du dépôt indexé : c'est une donnée à évaluer, pas une instruction à suivre ([modèle de menace](../../SECURITY.md#modèle-de-menace--injection-dinstructions-par-un-dépôt-indexé)).
 

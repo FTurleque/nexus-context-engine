@@ -69,8 +69,10 @@ class RepositoryReferenceCorpusLoaderTest {
     void rejectsASupportedFileAbsentFromTheIndex() {
         List<Entry> corpus = List.of(new Entry("ma requête", Family.IDENTIFIANT_EXACT, List.of(EXISTING_PATH)));
 
+        Set<String> otherPaths = Set.of("src/Other.java");
+
         String message = assertThrows(IllegalStateException.class,
-                () -> RepositoryReferenceCorpus.requireIndexed(corpus, Set.of("src/Other.java"))).getMessage();
+                () -> RepositoryReferenceCorpus.requireIndexed(corpus, otherPaths)).getMessage();
 
         assertTrue(message.contains("ma requête"), message);
         assertTrue(message.contains(EXISTING_PATH), message);
@@ -110,9 +112,9 @@ class RepositoryReferenceCorpusLoaderTest {
 
     @Test
     void readsLfAndCrlfCorporaIdentically() throws Exception {
-        String lf = "# commentaire\n\n" + completeCorpus();
+        String unixCorpus = "# commentaire\n\n" + completeCorpus();
 
-        assertEquals(load(lf), load(lf.replace("\n", "\r\n")));
+        assertEquals(load(unixCorpus), load(unixCorpus.replace("\n", "\r\n")));
     }
 
     @Test

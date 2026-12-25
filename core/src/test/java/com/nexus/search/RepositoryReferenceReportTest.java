@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,11 +48,14 @@ class RepositoryReferenceReportTest {
 
     @Test
     void acceptsEqualAndHigherValues() {
-        String equal = report().toBaselineTsv();
+        RepositoryReferenceReport report = report();
+        String equal = report.toBaselineTsv();
+        String windowsLineEndings = equal.replace("\n", "\r\n");
+        String lowerBaseline = equal.replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.499999");
 
-        report().requireAtLeast(equal);
-        report().requireAtLeast(equal.replace("\n", "\r\n"));
-        report().requireAtLeast(equal.replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.499999"));
+        assertDoesNotThrow(() -> report.requireAtLeast(equal));
+        assertDoesNotThrow(() -> report.requireAtLeast(windowsLineEndings));
+        assertDoesNotThrow(() -> report.requireAtLeast(lowerBaseline));
     }
 
     @Test
@@ -97,6 +101,7 @@ class RepositoryReferenceReportTest {
     }
 
     private static String failure(String baseline) {
-        return assertThrows(AssertionError.class, () -> report().requireAtLeast(baseline)).getMessage();
+        RepositoryReferenceReport report = report();
+        return assertThrows(AssertionError.class, () -> report.requireAtLeast(baseline)).getMessage();
     }
 }
