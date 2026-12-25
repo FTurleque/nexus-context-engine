@@ -27,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Les migrations d'index (V012 : index par fichier de symbol_relations ; V013 : suppression des index
  * préfixes redondants ; V015 : préfiltre approché des symboles scopé par fichier ; V016 : pagination des
- * fichiers en attente ; V017 : préfiltre approché global d'un projet dominant) créent ou suppriment des
+ * fichiers en attente ; V017 : préfiltre approché global d'un projet dominant ; V027 : lectures
+ * structurelles du graphe) créent ou suppriment des
  * index sans toucher aux faits canoniques ni au statut d'indexation des projets (AUD-PRF-01, AUD-PRF-15,
  * AUD-PRF-09, AUD-PRF-27, AUD-PRF-29).
  */
@@ -148,6 +149,27 @@ class SchemaMigratorFileIndexUpgradeTest {
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));
             assertTrue(appliedVersions(connection).contains(17));
+        }
+    }
+
+    @Test
+    void v027IndexesStructuralGraphReadsWithoutTouchingCanonicalFactsOrProjectStatus() throws Exception {
+        String relationIndex = "idx_symbol_relations_file_kind_target";
+        String symbolIndex = "idx_symbols_file_qualified_name";
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            buildPopulatedBase(connection, 26);
+            assertFalse(indexNames(connection, "symbol_relations").contains(relationIndex));
+            assertFalse(indexNames(connection, "symbols").contains(symbolIndex));
+            List<String> before = canonicalSnapshot(connection);
+
+            SchemaMigrator.migrate(connection);
+
+            assertEquals(List.of("file_id", "kind", "target_ref"), indexColumns(connection, relationIndex));
+            assertEquals(List.of("file_id", "qualified_name"), indexColumns(connection, symbolIndex));
+            assertEquals(before, canonicalSnapshot(connection));
+            assertEquals("READY", projectStatus(connection));
+            assertEquals(7L, projectGeneration(connection));
+            assertTrue(appliedVersions(connection).contains(27));
         }
     }
 

@@ -90,7 +90,7 @@ class SchemaMigratorSymbolRangeUpgradeTest {
             connection.setAutoCommit(true);
             assertDoesNotThrow(() -> SchemaMigrator.migrate(connection));
         }
-        assertMigrationCount(upgraded, 26L);
+        assertMigrationCount(upgraded, 27L);
     }
 
     @Test

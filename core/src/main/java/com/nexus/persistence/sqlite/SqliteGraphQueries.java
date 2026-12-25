@@ -25,9 +25,12 @@ final class SqliteGraphQueries {
     /** Liste fermée des genres de relation qui créent une arête du graphe (BE-0098). */
     static final List<RelationKind> GRAPH_RELATION_KINDS = List.of(
             RelationKind.IMPORTS, RelationKind.EXTENDS, RelationKind.IMPLEMENTS, RelationKind.CALLS);
-    /** Genres structurels du graphe, en tableau JSON : les imports ont leurs propres requêtes. */
-    static final String STRUCTURAL_KINDS = serializePaths(GRAPH_RELATION_KINDS.stream()
+    /** Genres structurels du graphe, dans l'ordre de service : les imports ont leurs propres requêtes. */
+    private static final List<RelationKind> STRUCTURAL_RELATION_KINDS = GRAPH_RELATION_KINDS.stream()
             .filter(kind -> kind != RelationKind.IMPORTS)
+            .toList();
+    /** Mêmes genres, en tableau JSON. */
+    static final String STRUCTURAL_KINDS = serializePaths(STRUCTURAL_RELATION_KINDS.stream()
             .map(RelationKind::name)
             .toList());
 
@@ -103,26 +106,22 @@ final class SqliteGraphQueries {
             LIMIT ?5
             """;
 
-    // The bearer is file_id: source_ref is a symbol name for these relations. The key is the
-    // DISTINCT row, as for imports. A target that the bearer defines itself is an internal
-    // relation, dropped here so that it neither fills a page nor resolves to a homonym elsewhere.
+    // One file and one kind at a time: the index delivers target_ref in order, so a page resumes by a
+    // seek strictly after the last target, without sorting or reading a relation twice. The bearer is
+    // file_id: source_ref is a symbol name for these relations. A target that the bearer defines
+    // itself is an internal relation, dropped here so that it never resolves to a homonym elsewhere.
     static final String STRUCTURAL_OUTGOING_SQL = """
-            WITH requested(path) AS (
-                SELECT value FROM json_each(?1)
-            )
-            SELECT DISTINCT f.relative_path AS seed_path, r.target_ref, r.kind
-            FROM requested q
-            CROSS JOIN indexed_files f
-            CROSS JOIN symbol_relations r INDEXED BY idx_symbol_relations_file_provider
-            WHERE f.project_id = ?2 AND f.relative_path = q.path
-              AND r.file_id = f.id AND r.project_id = ?2
-              AND r.kind IN (SELECT value FROM json_each(?3))
-              AND (?4 IS NULL OR (f.relative_path, r.target_ref, r.kind) > (?4, ?5, ?6))
+            SELECT DISTINCT r.target_ref
+            FROM indexed_files f
+            CROSS JOIN symbol_relations r INDEXED BY idx_symbol_relations_file_kind_target
+            WHERE f.project_id = ?1 AND f.relative_path = ?2
+              AND r.file_id = f.id AND r.kind = ?3 AND r.target_ref > ?4
+              AND r.project_id = ?1
               AND NOT EXISTS (
-                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_qualified_name
-                  WHERE own.qualified_name = r.target_ref AND own.file_id = r.file_id)
-            ORDER BY f.relative_path, r.target_ref, r.kind
-            LIMIT ?7
+                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_file_qualified_name
+                  WHERE own.file_id = r.file_id AND own.qualified_name = r.target_ref)
+            ORDER BY r.target_ref
+            LIMIT ?5
             """;
 
     static final String TARGET_SYMBOL_OWNERS_SQL = """
@@ -190,12 +189,11 @@ final class SqliteGraphQueries {
             FROM incoming i
             CROSS JOIN indexed_files bearer
             WHERE bearer.id = i.bearer_id AND bearer.project_id = ?2
-              AND (?4 IS NULL OR (i.seed_path, bearer.relative_path) > (?4, ?5))
               AND NOT EXISTS (
-                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_qualified_name
-                  WHERE own.qualified_name = i.target_ref AND own.file_id = i.bearer_id)
+                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_file_qualified_name
+                  WHERE own.file_id = i.bearer_id AND own.qualified_name = i.target_ref)
             ORDER BY i.seed_path, bearer.relative_path
-            LIMIT ?6
+            LIMIT ?4
             """;
 
     private final SqliteDatabase database;
@@ -215,38 +213,47 @@ final class SqliteGraphQueries {
             return Map.of();
         }
 
-        String requestedPaths = serializePaths(relativePaths.stream().sorted().toList());
-        Map<String, Set<String>> neighbors = new LinkedHashMap<>();
-
         try (Connection connection = database.openConnection()) {
-            int projectedEdges = projectOutgoingNeighbors(
-                    connection,
-                    projectId,
-                    requestedPaths,
-                    maxEdges,
-                    neighbors);
-            projectedEdges += projectIncomingNeighbors(
-                    connection,
-                    projectId,
-                    requestedPaths,
-                    maxEdges - projectedEdges,
-                    neighbors);
-            projectedEdges += projectStructuralOutgoingNeighbors(
-                    connection,
-                    projectId,
-                    requestedPaths,
-                    maxEdges - projectedEdges,
-                    neighbors);
-            projectStructuralIncomingNeighbors(
-                    connection,
-                    projectId,
-                    requestedPaths,
-                    maxEdges - projectedEdges,
-                    neighbors);
-            return immutableNeighbors(neighbors);
+            return projectNeighbors(connection, projectId, relativePaths, maxEdges);
         } catch (SQLException exception) {
             throw persistence("Impossible de projeter le voisinage graphe du projet " + projectId, exception);
         }
+    }
+
+    static Map<String, Set<String>> projectNeighbors(
+            Connection connection,
+            UUID projectId,
+            Set<String> relativePaths,
+            int maxEdges) throws SQLException {
+        List<String> sortedPaths = relativePaths.stream().sorted().toList();
+        String requestedPaths = serializePaths(sortedPaths);
+        Map<String, Set<String>> neighbors = new LinkedHashMap<>();
+        int projectedEdges = projectOutgoingNeighbors(
+                connection,
+                projectId,
+                requestedPaths,
+                maxEdges,
+                neighbors);
+        projectedEdges += projectIncomingNeighbors(
+                connection,
+                projectId,
+                requestedPaths,
+                maxEdges - projectedEdges,
+                neighbors);
+        projectedEdges += projectStructuralOutgoingNeighbors(
+                connection,
+                projectId,
+                sortedPaths,
+                maxEdges - projectedEdges,
+                neighbors);
+        projectStructuralIncomingNeighbors(
+                connection,
+                projectId,
+                requestedPaths,
+                projectedEdges,
+                maxEdges,
+                neighbors);
+        return immutableNeighbors(neighbors);
     }
 
     private static int projectOutgoingNeighbors(
@@ -255,7 +262,7 @@ final class SqliteGraphQueries {
             String requestedPaths,
             int maxEdges,
             Map<String, Set<String>> neighbors) throws SQLException {
-        int pageSize = scanPageSize(maxEdges);
+        int pageSize = Math.min(OUTGOING_SCAN_PAGE_SIZE, Math.max(MIN_OUTGOING_SCAN_PAGE_SIZE, maxEdges));
         GraphImportTarget lastRead = null;
         int projectedEdges = 0;
         boolean exhausted = false;
@@ -279,10 +286,6 @@ final class SqliteGraphQueries {
                     neighbors);
         }
         return projectedEdges;
-    }
-
-    private static int scanPageSize(int edgeBudget) {
-        return Math.min(OUTGOING_SCAN_PAGE_SIZE, Math.max(MIN_OUTGOING_SCAN_PAGE_SIZE, edgeBudget));
     }
 
     private static List<GraphImportTarget> loadOutgoingRelations(
@@ -363,54 +366,63 @@ final class SqliteGraphQueries {
         return projectedEdges;
     }
 
+    /**
+     * Lit chaque relation structurelle des fichiers demandés une fois au plus, par pages de taille
+     * fixe ; une page réduite au reste de la borne multiplierait les résolutions.
+     */
     private static int projectStructuralOutgoingNeighbors(
             Connection connection,
             UUID projectId,
-            String requestedPaths,
+            List<String> sortedPaths,
             int edgeBudget,
             Map<String, Set<String>> neighbors) throws SQLException {
-        int pageSize = scanPageSize(edgeBudget);
-        StructuralTarget lastRead = null;
-        int projectedEdges = 0;
-        boolean exhausted = false;
-        while (projectedEdges < edgeBudget && !exhausted) {
-            List<StructuralTarget> page = loadStructuralTargets(
-                    connection, projectId, requestedPaths, pageSize, lastRead);
-            exhausted = page.size() < pageSize;
-            if (!page.isEmpty()) {
-                lastRead = page.getLast();
-            }
-            List<GraphEdge> edges = resolveStructuralTargets(connection, projectId, page);
-            projectedEdges += addEdges(neighbors, edges, edgeBudget - projectedEdges);
+        if (edgeBudget <= 0) {
+            return 0;
         }
-        return projectedEdges;
+        int projectedEdges = 0;
+        List<StructuralTarget> page = new ArrayList<>();
+        try (PreparedStatement outgoing = connection.prepareStatement(STRUCTURAL_OUTGOING_SQL)) {
+            outgoing.setString(1, projectId.toString());
+            for (String seedPath : sortedPaths) {
+                outgoing.setString(2, seedPath);
+                for (RelationKind kind : STRUCTURAL_RELATION_KINDS) {
+                    outgoing.setString(3, kind.name());
+                    String lastTarget = "";
+                    while (lastTarget != null) {
+                        lastTarget = readStructuralTargets(outgoing, seedPath, kind, lastTarget, page);
+                        if (page.size() == OUTGOING_SCAN_PAGE_SIZE) {
+                            projectedEdges += addEdges(
+                                    neighbors,
+                                    resolveStructuralTargets(connection, projectId, page),
+                                    edgeBudget - projectedEdges);
+                            page.clear();
+                        }
+                        if (projectedEdges == edgeBudget) {
+                            return projectedEdges;
+                        }
+                    }
+                }
+            }
+        }
+        return projectedEdges + addEdges(
+                neighbors, resolveStructuralTargets(connection, projectId, page), edgeBudget - projectedEdges);
     }
 
-    private static List<StructuralTarget> loadStructuralTargets(
-            Connection connection,
-            UUID projectId,
-            String requestedPaths,
-            int pageSize,
-            StructuralTarget after) throws SQLException {
-        try (PreparedStatement outgoing = connection.prepareStatement(STRUCTURAL_OUTGOING_SQL)) {
-            outgoing.setString(1, requestedPaths);
-            outgoing.setString(2, projectId.toString());
-            outgoing.setString(3, STRUCTURAL_KINDS);
-            outgoing.setString(4, after == null ? null : after.seedPath());
-            outgoing.setString(5, after == null ? null : after.targetRef());
-            outgoing.setString(6, after == null ? null : after.kind().name());
-            outgoing.setInt(7, pageSize);
-            try (ResultSet resultSet = outgoing.executeQuery()) {
-                List<StructuralTarget> targets = new ArrayList<>();
-                while (resultSet.next()) {
-                    targets.add(new StructuralTarget(
-                            resultSet.getString(SEED_PATH_COLUMN),
-                            resultSet.getString("target_ref"),
-                            RelationKind.valueOf(resultSet.getString("kind"))));
-                }
-                return targets;
+    /** Complète la page ; rend la dernière cible lue si la page est pleine, {@code null} si le genre est épuisé. */
+    private static String readStructuralTargets(
+            PreparedStatement outgoing,
+            String seedPath,
+            RelationKind kind,
+            String after,
+            List<StructuralTarget> page) throws SQLException {
+        outgoing.setString(4, after);
+        outgoing.setInt(5, OUTGOING_SCAN_PAGE_SIZE - page.size());
+        try (ResultSet resultSet = outgoing.executeQuery()) {
+            while (resultSet.next()) {
+                page.add(new StructuralTarget(seedPath, resultSet.getString("target_ref"), kind));
             }
         }
+        return page.size() == OUTGOING_SCAN_PAGE_SIZE ? page.getLast().targetRef() : null;
     }
 
     /** Une cible sans fichier dans le projet est écartée : elle ne consomme pas la borne. */
@@ -450,52 +462,35 @@ final class SqliteGraphQueries {
         return separator < 0 ? targetRef : targetRef.substring(0, separator);
     }
 
+    /**
+     * Une arête déjà fondée revient ici sans consommer la borne. Il y en a au plus {@code projectedEdges} :
+     * une lecture limitée à {@code maxEdges} suffit donc à remplir la borne, sans page suivante.
+     */
     private static void projectStructuralIncomingNeighbors(
             Connection connection,
             UUID projectId,
             String requestedPaths,
-            int edgeBudget,
+            int projectedEdges,
+            int maxEdges,
             Map<String, Set<String>> neighbors) throws SQLException {
-        int pageSize = scanPageSize(edgeBudget);
-        GraphEdge lastRead = null;
-        int projectedEdges = 0;
-        boolean exhausted = false;
-        // Une arête déjà fondée par un import revient ici sans consommer la borne : sans page
-        // suivante, elle prendrait la place d'une arête nouvelle.
-        while (projectedEdges < edgeBudget && !exhausted) {
-            List<GraphEdge> page = loadStructuralBearers(
-                    connection, projectId, requestedPaths, pageSize, lastRead);
-            exhausted = page.size() < pageSize;
-            if (!page.isEmpty()) {
-                lastRead = page.getLast();
-            }
-            projectedEdges += addEdges(neighbors, page, edgeBudget - projectedEdges);
+        if (projectedEdges >= maxEdges) {
+            return;
         }
-    }
-
-    private static List<GraphEdge> loadStructuralBearers(
-            Connection connection,
-            UUID projectId,
-            String requestedPaths,
-            int pageSize,
-            GraphEdge after) throws SQLException {
+        List<GraphEdge> edges = new ArrayList<>();
         try (PreparedStatement incoming = connection.prepareStatement(STRUCTURAL_INCOMING_SQL)) {
             incoming.setString(1, requestedPaths);
             incoming.setString(2, projectId.toString());
             incoming.setString(3, STRUCTURAL_KINDS);
-            incoming.setString(4, after == null ? null : after.seedPath());
-            incoming.setString(5, after == null ? null : after.neighborPath());
-            incoming.setInt(6, pageSize);
+            incoming.setInt(4, maxEdges);
             try (ResultSet resultSet = incoming.executeQuery()) {
-                List<GraphEdge> edges = new ArrayList<>();
                 while (resultSet.next()) {
                     edges.add(new GraphEdge(
                             resultSet.getString(SEED_PATH_COLUMN),
                             resultSet.getString("neighbor_path")));
                 }
-                return edges;
             }
         }
+        addEdges(neighbors, edges, maxEdges - projectedEdges);
     }
 
     /** Ajoute les arêtes dans l'ordre reçu, sous la borne ; rend le nombre d'arêtes nouvelles. */

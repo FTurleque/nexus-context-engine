@@ -43,7 +43,8 @@ final class SchemaMigrator {
             new Migration(23, "db/migration/V023__invalidate_assignment_form_indexes.sql"),
             new Migration(24, "db/migration/V024__index_symbols_by_lower_name.sql"),
             new Migration(25, "db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql"),
-            new Migration(26, "db/migration/V026__invalidate_lexical_analysis_indexes.sql"));
+            new Migration(26, "db/migration/V026__invalidate_lexical_analysis_indexes.sql"),
+            new Migration(27, "db/migration/V027__index_structural_graph_reads.sql"));
 
     private SchemaMigrator() {
     }

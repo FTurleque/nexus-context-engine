@@ -22,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteGraphQueryPlanTest {
 
+    private static final String OWN_SYMBOL_SEEK =
+            "idx_symbols_file_qualified_name (file_id=? AND qualified_name=?)";
+
     @TempDir
     Path tempDir;
 
@@ -64,23 +67,24 @@ class SqliteGraphQueryPlanTest {
     void structuralPlansSeekRelationsByFileAndByTarget() throws Exception {
         SqliteDatabase database = new SqliteDatabase(new NexusPaths(tempDir.resolve("structural-plan-home")));
         insertRelationsOfSeveralProjects(database);
-        String requested = "[\"src/Seed.java\"]";
 
-        for (String after : new String[] {null, "src/Seed.java"}) {
-            String outgoing = queryPlan(
-                    database, SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL,
-                    requested, "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, after, "demo.Last", "CALLS", 64);
-            assertSeeksByIndex(outgoing, "r");
-            assertTrue(outgoing.contains("idx_symbol_relations_file_provider (file_id=?)"), outgoing);
-            assertTrue(outgoing.contains("idx_symbols_qualified_name (qualified_name=?)"), outgoing);
+        String outgoing = queryPlan(
+                database, SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL,
+                "project-0", "src/Seed.java", "CALLS", "demo.Last", 64);
+        assertSeeksByIndex(outgoing, "r");
+        assertTrue(outgoing.contains(
+                "idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)"), outgoing);
+        assertTrue(outgoing.contains(OWN_SYMBOL_SEEK), outgoing);
+        // Sans tri temporaire, une page s'arrête à sa limite et la suivante reprend par une recherche.
+        assertFalse(outgoing.contains("TEMP B-TREE"), outgoing);
 
-            String incoming = queryPlan(
-                    database, SqliteGraphQueries.STRUCTURAL_INCOMING_SQL,
-                    requested, "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, after, "src/Last.java", 64);
-            assertSeeksByIndex(incoming, "r");
-            assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
-            assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
-        }
+        String incoming = queryPlan(
+                database, SqliteGraphQueries.STRUCTURAL_INCOMING_SQL,
+                "[\"src/Seed.java\"]", "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, 64);
+        assertSeeksByIndex(incoming, "r");
+        assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
+        assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
+        assertTrue(incoming.contains(OWN_SYMBOL_SEEK), incoming);
 
         String owners = queryPlan(
                 database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");

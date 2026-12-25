@@ -6,6 +6,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.sqlite.ProgressHandler;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -520,7 +523,7 @@ class SqliteGraphNeighborhoodProjectionTest {
 
     @Test
     void anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes() throws SQLException {
-        // 70 fichiers importent et implémentent le contrat : plus d'une page d'arêtes déjà connues.
+        // 70 fichiers importent et implémentent le contrat : les arêtes déjà connues ne prennent pas la place de la nouvelle.
         for (int index = 0; index < 70; index++) {
             String path = String.format("src/Known%02d.java", index);
             file(structuralProjectId, path);
@@ -570,6 +573,76 @@ class SqliteGraphNeighborhoodProjectionTest {
         // Sources triées, puis cibles triées : pay.InvoiceWriter passe avant pay.PaymentGateway.
         assertEquals(Map.of(CALLER, Set.of(WRITER, CONTRACT)), first);
         assertEquals(first, neighbors(2, CALLER, STRIPE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {STRIPE, CONTRACT})
+    void theWorkStaysProportionalWithManyHomonyms(String requested) throws SQLException {
+        // N relations vers un nom que N symboles du contrat partagent : le produit donnerait N * N lectures.
+        addHomonymousSupertypes(0, 400);
+        long small = virtualMachineSteps(2, requested);
+        addHomonymousSupertypes(400, 800);
+        long doubled = virtualMachineSteps(2, requested);
+
+        assertTrue(doubled < 3 * small, requested + " : " + small + " puis " + doubled);
+    }
+
+    @Test
+    void callsThatRepeatAnImportAreReadOnce() throws SQLException {
+        // Aucun de ces appels ne donne d'arête nouvelle : la borne n'arrête pas la lecture.
+        relation(structuralProjectId, CALLER, RelationKind.IMPORTS, CALLER, WRITER_TYPE);
+        addCallsToTheWriter(0, 4_000);
+        long small = virtualMachineSteps(2, CALLER);
+        addCallsToTheWriter(4_000, 8_000);
+        long doubled = virtualMachineSteps(2, CALLER);
+
+        assertTrue(doubled < 3 * small, small + " puis " + doubled);
+        assertEquals(Map.of(CALLER, Set.of(WRITER)), neighbors(2, CALLER));
+    }
+
+    @Test
+    void aNewEdgeIsFoundAfterSeveralPagesOfKnownOnes() throws SQLException {
+        relation(structuralProjectId, CALLER, RelationKind.IMPORTS, CALLER, WRITER_TYPE);
+        addCallsToTheWriter(0, 4_000);
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, CONTRACT_TYPE + "#pay()");
+
+        assertEquals(Map.of(CALLER, Set.of(WRITER, CONTRACT)), neighbors(2, CALLER));
+    }
+
+    private void addHomonymousSupertypes(int from, int until) throws SQLException {
+        structuralConnection.setAutoCommit(false);
+        for (int index = from; index < until; index++) {
+            symbol(structuralProjectId, CONTRACT, CLASS, "pay.Homonym");
+            relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, "pay.Child" + index, "pay.Homonym");
+        }
+        structuralConnection.setAutoCommit(true);
+    }
+
+    private void addCallsToTheWriter(int from, int until) throws SQLException {
+        structuralConnection.setAutoCommit(false);
+        for (int index = from; index < until; index++) {
+            relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD,
+                    WRITER_TYPE + "#write" + index + "()");
+        }
+        structuralConnection.setAutoCommit(true);
+    }
+
+    /** Travail de SQLite en pas de sa machine virtuelle : un compte qui ne dépend pas du poste. */
+    private long virtualMachineSteps(int maxEdges, String... paths) throws SQLException {
+        long[] calls = new long[1];
+        ProgressHandler.setHandler(structuralConnection, 10, new ProgressHandler() {
+            @Override
+            protected int progress() {
+                calls[0]++;
+                return 0;
+            }
+        });
+        try {
+            SqliteGraphQueries.projectNeighbors(structuralConnection, structuralProjectId, Set.of(paths), maxEdges);
+        } finally {
+            ProgressHandler.clearHandler(structuralConnection);
+        }
+        return calls[0];
     }
 
     private Map<String, Set<String>> neighbors(int maxEdges, String... paths) {
