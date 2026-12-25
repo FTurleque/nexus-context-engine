@@ -18,16 +18,22 @@ class NexusMcpToolSchemaContractTest {
 
     @Test
     void preservesEveryToolNameParameterAndRequiredField() throws Exception {
-        Map<String, Set<String>> expected = Map.of(
-                "list_projects", Set.of(),
-                "search_code", Set.of("project", "query", "limit", "explain"),
-                "search_across_projects", Set.of("projects", "query", "limit", "explain"),
-                "find_symbol", Set.of("project", "query", "limit"),
-                "find_usages", Set.of("project", "symbol", "limit"),
-                "build_context", Set.of("project", "query", "tokenBudget", "requestedSources", "constraints"),
-                "explain_context", Set.of("project", "query", "tokenBudget", "requestedSources", "constraints"),
-                "build_context_across_projects", Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints"),
-                "explain_context_across_projects", Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints"));
+        Map<String, Set<String>> expected = Map.ofEntries(
+                Map.entry("list_projects", Set.of()),
+                Map.entry("index_project", Set.of("project", "rebuild", "deepJava")),
+                Map.entry("inspect_index", Set.of("project")),
+                Map.entry("check_index_freshness", Set.of("project")),
+                Map.entry("search_code", Set.of("project", "query", "limit", "explain")),
+                Map.entry("search_across_projects", Set.of("projects", "query", "limit", "explain")),
+                Map.entry("find_symbol", Set.of("project", "query", "limit")),
+                Map.entry("find_usages", Set.of("project", "symbol", "limit")),
+                Map.entry("build_context", Set.of("project", "query", "tokenBudget", "requestedSources", "constraints")),
+                Map.entry("explain_context", Set.of("project", "query", "tokenBudget", "requestedSources", "constraints")),
+                Map.entry("build_context_across_projects",
+                        Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints")),
+                Map.entry("explain_context_across_projects",
+                        Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints")));
+        Set<String> projectOnly = Set.of("index_project", "inspect_index", "check_index_freshness");
         var mapper = new ObjectMapper();
         try (var application = NexusApplication.create(new NexusPaths(temporary))) {
             var tools = new NexusMcpTools(application, mapper).specifications();
@@ -45,6 +51,7 @@ class NexusMcpToolSchemaContractTest {
                 Set<String> required = new HashSet<>();
                 schema.path("required").forEach(value -> required.add(value.asText()));
                 assertEquals(name.equals("list_projects") ? Set.of()
+                        : projectOnly.contains(name) ? Set.of("project")
                         : Set.of(name.contains("across_projects") ? "projects" : "project",
                                 name.equals("find_usages") ? "symbol" : "query"), required, name);
             }

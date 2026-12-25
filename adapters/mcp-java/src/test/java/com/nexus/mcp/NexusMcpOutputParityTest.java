@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Parité des outils MCP avec le contrat de {@link PublicOutputSchema}, sur la même fixture que
- * {@code CliOutputParityTest} et {@code NexusRestOutputParityTest}. MCP n'a aucune clé d'enveloppe ;
- * {@code find_symbol} et {@code find_usages} sont ses seuls outils sans équivalent CLI/REST.
+ * {@code CliOutputParityTest} et {@code NexusRestOutputParityTest}. MCP n'a aucune clé d'enveloppe et
+ * aucun outil sans équivalent CLI et REST ; l'ajout et le retrait d'un projet n'y sont pas exposés.
  */
 class NexusMcpOutputParityTest {
 
@@ -123,16 +123,37 @@ class NexusMcpOutputParityTest {
     }
 
     @Test
-    void symbolToolsAreTheDeclaredMcpOnlyOperationsAndMatchTheContract() throws Exception {
-        List<String> mcpOnly = PublicOutputSchema.MCP_ONLY_OPERATIONS;
-        assertEquals(List.of("find_symbol", "find_usages"), mcpOnly);
+    void symbolToolsMatchThePublicContract() throws Exception {
         Map<?, ?> symbols = call("find_symbol", Map.of("project", "first", "query", "OrderService"));
         assertFalse(((List<?>) symbols.get("symbols")).isEmpty());
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.SymbolSearch.class, symbols, List.of()));
         Map<?, ?> usages = call("find_usages", Map.of("project", "first", "symbol", "OrderService"));
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Usages.class, usages, List.of()));
-        assertTrue(tools.specifications().stream().map(spec -> spec.tool().name()).toList()
-                .containsAll(PublicOutputSchema.MCP_ONLY_OPERATIONS));
+    }
+
+    @Test
+    void theToolsAreExactlyTheDeclaredOperationsWithoutRegistrationNorRemoval() {
+        List<String> names = tools.specifications().stream().map(spec -> spec.tool().name()).toList();
+        assertEquals(List.of(), PublicOutputSchema.undeclaredOperations(PublicOutputSchema.Channel.MCP, names));
+        assertTrue(names.containsAll(List.of("index_project", "inspect_index", "check_index_freshness")));
+        for (String name : names) {
+            assertFalse(name.contains("remove") || name.contains("add") || name.contains("register")
+                    || name.contains("delete"), name);
+        }
+    }
+
+    @Test
+    void indexToolsMatchThePublicContract() throws Exception {
+        Map<?, ?> index = call("index_project", Map.of("project", "first"));
+        assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Index.class, index, List.of()));
+        assertEquals(0, ((Map<?, ?>) index.get("report")).get("changedFiles"));
+        Map<?, ?> rebuilt = call("index_project", Map.of("project", "first", "rebuild", true));
+        assertEquals(1, ((Map<?, ?>) rebuilt.get("report")).get("changedFiles"));
+        Map<?, ?> statistics = call("inspect_index", Map.of("project", "first"));
+        assertEquals(List.of(),
+                PublicOutputSchema.divergences(PublicOutput.IndexStatistics.class, statistics, List.of()));
+        Map<?, ?> freshness = call("check_index_freshness", Map.of("project", "first"));
+        assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Freshness.class, freshness, List.of()));
     }
 
     @Test

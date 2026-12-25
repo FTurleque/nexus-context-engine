@@ -7,6 +7,7 @@ import com.nexus.application.NexusApplication;
 import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.IndexedSymbol;
+import com.nexus.index.IndexingCapacityExceededException;
 import com.nexus.index.SymbolRelation;
 import com.nexus.index.lock.ProjectIndexBusyException;
 import com.nexus.project.ProjectDescriptor;
@@ -36,6 +37,8 @@ final class NexusMcpTools {
     private static final String PROJECTS_ARGUMENT = "projects";
     private static final String EXPLAIN_ARGUMENT = "explain";
     private static final String SYMBOL_ARGUMENT = "symbol";
+    private static final String REBUILD_ARGUMENT = "rebuild";
+    private static final String DEEP_JAVA_ARGUMENT = "deepJava";
     /**
      * Mise en garde ajoutée à la description des outils de contexte : le contenu servi vient du dépôt
      * indexé, dont l'auteur n'est pas l'utilisateur (capacité {@code context-content-provenance}).
@@ -65,6 +68,9 @@ final class NexusMcpTools {
     List<McpServerFeatures.SyncToolSpecification> specifications() {
         return List.of(
                 listProjects(),
+                indexProject(),
+                inspectIndex(),
+                checkIndexFreshness(),
                 searchCode(),
                 searchAcrossProjects(),
                 findSymbol(),
@@ -81,6 +87,52 @@ final class NexusMcpTools {
                 "Liste les projets enregistrés dans NEXUS avec leur état d'indexation.",
                 objectSchema(Map.of(), List.of()),
                 arguments -> PublicOutputProjection.projectList(application.listProjects()));
+    }
+
+    private McpServerFeatures.SyncToolSpecification indexProject() {
+        return tool(
+                "index_project",
+                "Met à jour l'index NEXUS d'un projet enregistré, de façon incrémentale par défaut. N'écrit rien dans"
+                        + " le dépôt ; refusé si une indexation est déjà en cours.",
+                objectSchema(
+                        Map.of(
+                                PROJECT_ARGUMENT, projectProperty(),
+                                REBUILD_ARGUMENT, booleanProperty("Reconstruire tout l'index, false par défaut"),
+                                DEEP_JAVA_ARGUMENT, booleanProperty(
+                                        "Analyse Java par JDT LS, false par défaut ; exige une racine approuvée par"
+                                                + " l'opérateur du serveur")),
+                        List.of(PROJECT_ARGUMENT)),
+                arguments -> {
+                    ProjectDescriptor project = projects.resolveProject(arguments);
+                    NexusApplication.IndexOperation operation = application.index(
+                            project.id(),
+                            booleanValue(arguments, REBUILD_ARGUMENT, false),
+                            booleanValue(arguments, DEEP_JAVA_ARGUMENT, false));
+                    return PublicOutputProjection.index(operation.project(), operation.report());
+                });
+    }
+
+    private McpServerFeatures.SyncToolSpecification inspectIndex() {
+        return tool(
+                "inspect_index",
+                "Retourne le nombre de fichiers, de symboles et de relations de l'index d'un projet READY.",
+                objectSchema(Map.of(PROJECT_ARGUMENT, projectProperty()), List.of(PROJECT_ARGUMENT)),
+                arguments -> PublicOutputProjection.statistics(
+                        application.inspect(projects.resolveProject(arguments).id())));
+    }
+
+    private McpServerFeatures.SyncToolSpecification checkIndexFreshness() {
+        return tool(
+                "check_index_freshness",
+                "Compare les fichiers courants d'un projet READY à son index, sans rien écrire : fichiers ajoutés,"
+                        + " modifiés et supprimés. Coûte un parcours complet du projet.",
+                objectSchema(Map.of(PROJECT_ARGUMENT, projectProperty()), List.of(PROJECT_ARGUMENT)),
+                arguments -> {
+                    NexusApplication.FreshnessOperation operation =
+                            application.freshness(projects.resolveProject(arguments).id());
+                    return PublicOutputProjection.freshness(
+                            operation.project(), operation.freshness(), operation.durationMs());
+                });
     }
 
     private McpServerFeatures.SyncToolSpecification searchCode() {
@@ -345,6 +397,7 @@ final class NexusMcpTools {
             case IllegalArgumentException invalid -> invalidRequestMessage(invalid);
             case ProjectNotReadyException notReady -> "Le projet n'est pas prêt pour cette opération";
             case ProjectIndexBusyException busy -> "Une mutation d'index est déjà en cours pour ce projet";
+            case IndexingCapacityExceededException saturated -> IndexingCapacityExceededException.PUBLIC_MESSAGE;
             case IllegalStateException unavailable -> "Opération NEXUS indisponible dans l'état courant";
             default -> "Erreur interne NEXUS";
         };
