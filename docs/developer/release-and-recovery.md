@@ -500,8 +500,12 @@ et vérifie la génération, le statut, les faits conservés, le refus de la rec
 reconstruction et la migration unique.
 
 La version d'analyse est aussi écrite dans les données de commit Lucene
-(`nexus.lexical.analysis`) : un index lexical restauré ou copié d'une autre version est
-reconstruit entièrement par l'indexation suivante, même si le projet est `READY`.
+(`nexus.lexical.analysis`). Un projet `READY` dont l'index lexical porte une autre version, ou
+aucune, n'est pas servi : recherche, contexte et fédération le refusent comme un projet non prêt,
+avec un message qui demande de réindexer. L'indexation suivante reconstruit entièrement cet index.
+Le cas se présente après la restauration du seul dossier d'index, ou quand un binaire antérieur a
+réindexé un projet avant une nouvelle mise à niveau : V026, déjà appliquée, ne s'exécute pas une
+seconde fois, et ce contrôle la remplace.
 
 Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation de chaque
 projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
@@ -509,13 +513,33 @@ projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
 
 Héritage Java : une indexation lancée sur un projet `NOT_INDEXED` réanalyse tous ses fichiers ;
 elle enregistre donc aussi les supertypes ([code-intelligence.md](code-intelligence.md#supertypes-java)).
-Un projet resté `READY` au schéma V026, indexé par un binaire qui n'enregistrait pas les
+Un projet resté `READY`, indexé par un binaire qui n'enregistrait pas les
 supertypes, ne les gagne que pour ses fichiers modifiés : lancer `nexus index <projet> --rebuild`.
 
 Retour arrière : V026 ne change pas le schéma et un binaire antérieur ouvre la base, mais il
 ne contrôle pas la version d'analyse : sur un projet déjà reconstruit, une requête accentuée ne
 trouverait plus les termes pliés. Restaurer la sauvegarde de `NEXUS_HOME` prise avant la mise à
-niveau, ou lancer `nexus index <projet> --rebuild` avec le binaire antérieur.
+niveau, ou lancer `nexus index <projet> --rebuild` avec le binaire antérieur. Au retour à la
+version courante, ce projet est refusé jusqu'à `nexus index <projet>`.
+
+## Mise à niveau V027 — index du voisinage structurel
+
+`V027__index_structural_graph_reads.sql` ajoute deux index pour les relations d'héritage,
+d'implémentation et d'appel du graphe ([search-ranking.md](search-ranking.md#openspec-structural-relation-graph)) :
+`idx_symbol_relations_file_kind_target` sur `symbol_relations(file_id, kind, target_ref)`, qui donne
+les relations d'un fichier dans l'ordre de lecture, et `idx_symbols_file_qualified_name` sur
+`symbols(file_id, qualified_name)`, qui dit si un fichier définit lui-même une cible. La migration est
+une évolution de schéma, pas une invalidation : aucune génération n'est incrémentée, aucun projet ne
+repasse `NOT_INDEXED` et aucun dérivé n'est reconstruit. V001 à V026 et leurs empreintes restent
+inchangées. `SchemaMigratorFileIndexUpgradeTest` migre une base V026 et vérifie les deux index, la
+conservation des projets, des symboles et des relations, et la migration unique.
+
+Coût : le premier démarrage crée les deux index, en un temps proportionnel au nombre de symboles et
+de relations. Chaque écriture de symbole ou de relation maintient un index de plus.
+
+Retour arrière : V027 ne change aucune donnée et un binaire antérieur ouvre la base. Les deux index
+restent, sans effet sur ses requêtes, et alourdissent ses écritures. Pour les retirer, restaurer la
+sauvegarde de `NEXUS_HOME` prise avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration
 

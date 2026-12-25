@@ -70,6 +70,7 @@ def main() -> int:
         "core/src/main/resources/db/migration/V023__invalidate_assignment_form_indexes.sql", "core/src/main/resources/db/migration/V024__index_symbols_by_lower_name.sql",
         "core/src/main/resources/db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql",
         "core/src/main/resources/db/migration/V026__invalidate_lexical_analysis_indexes.sql",
+        "core/src/main/resources/db/migration/V027__index_structural_graph_reads.sql",
         "core/src/test/java/com/nexus/application/NexusApplicationSemanticConfigurationTest.java",
     ):
         if not (root / path).is_file():
@@ -80,7 +81,7 @@ def main() -> int:
             raise SystemExit(f"core layout drift: core/pom.xml still contains {stale!r}")
 
     migrations = sorted((root / "core/src/main/resources/db/migration").glob("V*.sql"))
-    if not migrations or migrations[-1].name != "V026__invalidate_lexical_analysis_indexes.sql":
+    if not migrations or migrations[-1].name != "V027__index_structural_graph_reads.sql":
         raise SystemExit(f"schema contract drift: latest migration is {migrations[-1].name if migrations else 'none'}")
     require("docs/developer/release-and-recovery.md", "V005__enforce_symbol_range_constraints.sql")
     require("docs/developer/release-and-recovery.md", "V006__invalidate_unredacted_lexical_indexes.sql")
@@ -263,6 +264,7 @@ def main() -> int:
     require("docs/developer/release-and-recovery.md", "V023__invalidate_assignment_form_indexes.sql")
     require("docs/developer/release-and-recovery.md", "V025__invalidate_concatenation_and_call_form_indexes.sql")
     require("docs/developer/release-and-recovery.md", "V026__invalidate_lexical_analysis_indexes.sql")
+    require("docs/developer/release-and-recovery.md", "V027__index_structural_graph_reads.sql")
     require("docs/developer/current-limitations.md", "INDEX_REDACTION_LIMIT")
 
     # NXA4 + audit follow-up: lexical content is redacted before Lucene tokenization.

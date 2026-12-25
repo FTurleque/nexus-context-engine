@@ -66,9 +66,11 @@ flowchart LR
 
 ## Modèle de domaine et invariants
 
-- [Décision] Pliage : décomposition canonique `java.text.Normalizer.Form.NFD`, suppression des caractères de catégorie Unicode `M` (marques), puis recomposition inutile (les marques sont retirées). Les caractères sans décomposition (`œ`, `æ`, `ß`, `ø`) restent tels quels.
+- [Décision] Pliage : décomposition canonique `java.text.Normalizer.Form.NFD`, suppression des caractères de catégorie Unicode `M` (marques), sans recomposition. Une syllabe hangul reste donc décomposée en jamos, qui sont des lettres et non des marques : le terme est plus long, mais l'index et la requête subissent la même transformation et rendent le même terme. Les caractères sans décomposition (`œ`, `æ`, `ß`, `ø`) restent tels quels.
+- [Décision] `identifierSearchText` découpe la forme composée (NFC) du texte : dans la forme décomposée, une marque séparée de sa lettre couperait un nom camelCase.
+- [Décision] La règle de pliage est `com.nexus.search.DiacriticFolding`, partagée avec le choix des fenêtres de contexte ; `DiacriticFoldingFilter` l'applique aux jetons.
 - [Décision] Un jeton fait seulement de marques garde sa forme : un terme vide ne se cherche pas.
-- [Décision] Version d'analyse : constante `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION` (`lexical-analysis-v1`), écrite dans les données de commit sous la clé `nexus.lexical.analysis`, à côté de `nexus.redaction.policy`. `isPresent` exige les deux.
+- [Décision] Version d'analyse : constante `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION` (`lexical-analysis-v1`), écrite dans les données de commit sous la clé `nexus.lexical.analysis`, à côté de `nexus.redaction.policy`. `isPresent` exige les deux, et `LuceneSearchIndex.search` les vérifie à chaque lecture.
 - Invariant : l'analyseur d'écriture et celui de requête sont la même classe ; un test le vérifie en comparant les termes produits des deux côtés.
 
 ## Traitements et interactions
@@ -92,15 +94,21 @@ sequenceDiagram
         App->>Service: search(...)
         Service->>Strategy: search(projet, requête, limite)
         Strategy->>Index: search(projet, requête, limite)
-        Index->>Index: requête coordonnée, deux termes au moins
-        opt aucun document et requête de plusieurs termes
-            Index->>Index: requête de repli, un terme au moins
+        alt index lexical d'une autre version
+            Index-->>App: ProjectNotReadyException
+            App-->>Surface: ProjectNotReadyException
+            Surface-->>Client: erreur project_not_ready, réindexer
+        else version courante
+            Index->>Index: requête coordonnée, deux termes au moins
+            opt aucun document et requête de plusieurs termes
+                Index->>Index: requête de repli, un terme au moins
+            end
+            Index-->>Strategy: résultats, marqués si repli
+            Strategy-->>Service: candidats
+            Service-->>App: résultats classés, raison de repli si explain
+            App-->>Surface: résultat
+            Surface-->>Client: sortie projetée
         end
-        Index-->>Strategy: résultats, marqués si repli
-        Strategy-->>Service: candidats
-        Service-->>App: résultats classés, raison de repli si explain
-        App-->>Surface: résultat
-        Surface-->>Client: sortie projetée
     end
 ```
 
@@ -139,7 +147,7 @@ Les états sont ceux de `IndexStatus` (`core/src/main/java/com/nexus/project/Ind
 
 - [Décision] Aucun champ de sortie nouveau. La raison de repli entre dans `reasons`, en français : `repli lexical : un seul terme de la requête trouvé`.
 - [Décision] Le port `com.nexus.search.SearchIndex` (`search(UUID, String, int)`) garde sa forme. `LexicalSearchHit` gagne `singleTermFallback` : le repli porte sur tous les résultats d'une recherche, mais un booléen par résultat évite un type d'enveloppe et ne touche ni `PersistentLuceneSearchIndex` ni les doubles de test. `LuceneFileSearchStrategy` en fait le signal `SearchSignals.LEXICAL_FALLBACK`, sans poids (BE-0071 inchangé), que la fusion des candidats conserve ; `DeterministicContextRanker` en fait la raison. Implémentations recensées par `git grep -n "implements SearchIndex"` : `LuceneSearchIndex`, `PersistentLuceneSearchIndex` et le double `ProjectIndexingBatchingTest.CapturingSearchIndex`, sans changement.
-- [Décision] Les résultats lexicaux sont triés par score, puis par chemin.
+- [Décision] Les résultats lexicaux sont triés par score, puis par chemin, par Lucene (`Sort` sur le score et le champ `path_order`, un `SortedDocValuesField`). Un tri fait après la recherche laisserait la limite couper une égalité dans l'ordre d'indexation. Les scores sont ceux du tri par défaut.
 - [Existant vérifié] La recherche fédérée appelle `SearchService.search` projet par projet : le repli, sa borne et sa raison y sont ceux d'un projet (`FederatedSearchServiceIntegrationTest#theFallbackIsDecidedAndExplainedPerProject`). Limite : le score lexical est normalisé par projet, donc un résultat de repli peut égaler un résultat à deux termes d'un autre projet.
 
 ## Persistance et intégrité
@@ -160,6 +168,8 @@ Les états sont ceux de `IndexStatus` (`core/src/main/java/com/nexus/project/Ind
 ## Erreurs et reprise
 
 - Projet non réindexé : `ProjectNotReadyException`, déjà projetée en `project_not_ready` par MCP et par `ProjectNotReadyExceptionMapper` en REST.
+- Index lexical d'une autre version, d'analyse ou de redaction, sur un projet `READY` : `LuceneSearchIndex.search` lit les données de commit du lecteur déjà ouvert, sans en ouvrir un autre, et lève la même `ProjectNotReadyException`, avec un message qui demande `nexus index`. Le statut enregistré reste `READY`. REST et MCP gardent leur message public générique. En fédération, un seul projet dans ce cas fait refuser la demande, comme un projet non prêt.
+- Index lexical absent : liste vide, comportement conservé (`LuceneSearchIndexTest#deleteClosesTheCachedReaderAndLeavesTheOtherProjects`).
 - Aucune erreur nouvelle pour le repli : une liste vide reste une réponse valide.
 
 ## Observabilité
@@ -230,7 +240,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 
 ## Stratégie de vérification
 
-- Tests ajoutés : `DiacriticFoldingFilterTest`, cas d'accents, de repli et de version dans `LuceneSearchIndexTest`, `SchemaMigratorLexicalAnalysisUpgradeTest`, index restauré dans `ProjectIndexingPublicationTest`, raison du repli dans `SearchServiceIntegrationTest`, `FederatedSearchServiceIntegrationTest` et `SemanticHybridContextRankerTest`.
+- Tests ajoutés : `DiacriticFoldingFilterTest`, cas d'accents, de repli et de version dans `LuceneSearchIndexTest`, `SchemaMigratorLexicalAnalysisUpgradeTest`, index restauré dans `ProjectIndexingPublicationTest`, refus d'une autre version puis reprise dans `NexusApplicationLexicalVersionTest`, raison du repli dans `SearchServiceIntegrationTest`, `FederatedSearchServiceIntegrationTest` et `SemanticHybridContextRankerTest`.
 - Tests existants à garder verts : `LuceneSearchIndexTest`, `LuceneSearchIndexSessionTest`, `LuceneFileSearchStrategyLocaleTest`, `GoldenSearchCorpusTest`, `FederatedGoldenSearchCorpusTest`, tests de parité des adaptateurs.
 - Diagrammes : `scripts/openspec/check-mermaid.mjs`.
 
@@ -238,11 +248,12 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `lexical-text-analysis › La casse et les signes diacritiques ne distinguent pas deux termes` | Requête sans accent, document accentué ; Requête accentuée, document sans accent ; Chemin accentué ; Caractère sans décomposition | Composants, Modèle de domaine | 2.1, 2.2, 2.3 | `DiacriticFoldingFilterTest`, `LuceneSearchIndexTest` |
+| `lexical-text-analysis › La casse et les signes diacritiques ne distinguent pas deux termes` | Requête sans accent, document accentué ; Requête accentuée, document sans accent ; Chemin accentué ; Caractère sans décomposition ; Identifiant en forme décomposée | Composants, Modèle de domaine | 2.1, 2.2, 2.3, 2.4 | `DiacriticFoldingFilterTest`, `LuceneSearchIndexTest` |
 | `lexical-text-analysis › Une requête de plusieurs termes sans document à deux termes retombe sur un terme` | Un seul terme existe dans le projet ; Un document contient deux termes ; Aucun terme n'existe | Activité, Séquence | 3.1, 3.2 | `LuceneSearchIndexTest` |
 | `lexical-text-analysis › Le repli à un terme est expliqué` | Résultat du repli ; Résultat sans repli | Contrats d'interface | 3.3 | `SearchServiceIntegrationTest` |
 | `lexical-text-analysis › Un projet indexé avec une autre version d'analyse n'est pas servi` | Projet indexé avant la mise à jour ; Réindexation après la mise à jour | États, Persistance et intégrité | 1.2 | `SchemaMigratorLexicalAnalysisUpgradeTest` |
 | `lexical-text-analysis › Un projet indexé avec une autre version d'analyse n'est pas servi` | Index restauré d'une autre version ; Index à la version courante | Modèle de domaine | 1.3 | `ProjectIndexingPublicationTest` |
+| `lexical-text-analysis › Un projet indexé avec une autre version d'analyse n'est pas servi` | Lecture d'un index d'une autre version | Séquence, Erreurs et reprise | 1.4 | `NexusApplicationLexicalVersionTest` |
 
 ### Lignes de matrice
 
@@ -259,6 +270,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 | La casse et les signes diacritiques ne distinguent pas deux termes | Requête accentuée, document sans accent | VUE | ARCHIVE › 2.3 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#anAccentedQueryFindsTheUnaccentedDocumentWhateverTheCase | couvert |
 | La casse et les signes diacritiques ne distinguent pas deux termes | Chemin accentué | VUE | ARCHIVE › 2.3 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#anUnaccentedQueryFindsTheAccentedPath | couvert |
 | La casse et les signes diacritiques ne distinguent pas deux termes | Caractère sans décomposition | VUE | ARCHIVE › 2.3 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#aCharacterWithoutDecompositionIsNotFolded<br>core/src/test/java/com/nexus/search/lucene/DiacriticFoldingFilterTest.java#keepsCharactersWithoutCanonicalDecomposition | couvert |
+| La casse et les signes diacritiques ne distinguent pas deux termes | Identifiant en forme décomposée | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#aDecomposedIdentifierIsSplitLikeItsComposedForm | couvert |
 | Une requête de plusieurs termes sans document à deux termes retombe sur un terme | Un seul terme existe dans le projet | VUE | ARCHIVE › 3.2 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#fallsBackToOneTermWhenNoDocumentHoldsTwo | couvert |
 | Une requête de plusieurs termes sans document à deux termes retombe sur un terme | Un document contient deux termes | VUE | ARCHIVE › 3.2 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#doesNotFallBackWhenADocumentHoldsTwoTerms | couvert |
 | Une requête de plusieurs termes sans document à deux termes retombe sur un terme | Aucun terme n'existe | VUE | ARCHIVE › 3.2 | core/src/test/java/com/nexus/search/lucene/LuceneSearchIndexTest.java#returnsNothingWhenNoTermExists | couvert |
@@ -267,6 +279,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 | Un projet indexé avec une autre version d'analyse n'est pas servi | Projet indexé avant la mise à jour | VUE | ARCHIVE › 1.2 | core/src/test/java/com/nexus/persistence/sqlite/SchemaMigratorLexicalAnalysisUpgradeTest.java#refusesAProjectIndexedBeforeV026ThenRebuildsIt | couvert |
 | Un projet indexé avec une autre version d'analyse n'est pas servi | Réindexation après la mise à jour | VUE | ARCHIVE › 1.2 | core/src/test/java/com/nexus/persistence/sqlite/SchemaMigratorLexicalAnalysisUpgradeTest.java#refusesAProjectIndexedBeforeV026ThenRebuildsIt<br>core/src/test/java/com/nexus/index/ProjectIndexingPublicationTest.java#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing | couvert |
 | Un projet indexé avec une autre version d'analyse n'est pas servi | Index restauré d'une autre version | VUE | ARCHIVE › 1.3 | core/src/test/java/com/nexus/index/ProjectIndexingPublicationTest.java#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing | couvert |
+| Un projet indexé avec une autre version d'analyse n'est pas servi | Lecture d'un index d'une autre version | VUE | ARCHIVE › 1.4 | core/src/test/java/com/nexus/application/NexusApplicationLexicalVersionTest.java#aReadyProjectWithAnotherVersionIsRefusedThenServedAfterIndexing<br>core/src/test/java/com/nexus/application/NexusApplicationLexicalVersionTest.java#aCommandLineApplicationRefusesTheSameIndex | couvert |
 | Un projet indexé avec une autre version d'analyse n'est pas servi | Index à la version courante | VUE | ARCHIVE › 1.3 | core/src/test/java/com/nexus/index/ProjectIndexingPublicationTest.java#anIndexAtTheCurrentAnalysisVersionIsNotRewrittenWithoutChange | couvert |
 ```
 

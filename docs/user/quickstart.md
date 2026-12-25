@@ -112,7 +112,7 @@ nexus project list
 nexus index mon-app
 ```
 
-Le projet reste enregistré et ses fichiers ne sont pas modifiés.
+Le projet reste enregistré et ses fichiers ne sont pas modifiés. Si une commande répond que l'index d'un projet `READY` vient d'une autre version de NEXUS, par exemple après la restauration d'une sauvegarde, la même commande `nexus index` le remet en service.
 
 Cette réindexation enregistre aussi les liens d'héritage entre classes Java, qui rapprochent une implémentation de son interface dans les résultats. Un projet Java resté `READY` ne les gagne que pour les fichiers modifiés depuis ; pour les avoir tous, reconstruire son index :
 

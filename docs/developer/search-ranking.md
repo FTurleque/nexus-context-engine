@@ -30,7 +30,7 @@ retrievalLimit = min(500, max(20, limit * 3))
 
 ## Gate de cohérence
 
-Les surfaces applicatives passent par `NexusApplication` et exigent désormais `IndexStatus.READY` avant recherche, symboles/usages, contexte ou fédération. Un index dérivé partiellement mis à jour n'est donc pas servi pendant `INDEXING`/`FAILED`.
+Les surfaces applicatives passent par `NexusApplication` et exigent `IndexStatus.READY` avant recherche, symboles/usages, contexte ou fédération. Un index dérivé partiellement mis à jour n'est donc pas servi pendant `INDEXING`/`FAILED`. Un projet `READY` dont l'index lexical vient d'une autre version est refusé de la même façon ([version d'analyse](#openspec-lexical-text-analysis)).
 
 ## Recherche Lucene
 
@@ -85,7 +85,7 @@ Le graphe relie deux fichiers du projet par une relation résolue de genre `IMPO
 2. imports entrants : fichiers qui importent un type défini dans le fichier (nom qualifié exact ou membre imbriqué du type) ;
 3. relations structurelles sortantes et 4. entrantes : héritage, implémentation et appel, [ci-dessous](#openspec-structural-relation-graph).
 
-`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par index dans `symbol_relations` : `(project_id, kind, source_ref)`, `(project_id, kind, target_ref)` et `(file_id, source_provider)`.
+`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par index dans `symbol_relations` : `(project_id, kind, source_ref)`, `(project_id, kind, target_ref)` et `(file_id, kind, target_ref)`.
 
 `GraphCandidateEnricher` part des candidats directs (meilleur signal parmi lexical, symbole exact, symbole approché et chemin), charge uniquement les `IndexedFile` des voisins et ajoute `graphScore` sur deux sauts :
 
@@ -184,16 +184,19 @@ Cette section décrit l'analyse du texte de l'index lexical et de la requête, l
 | Étiquette | Fait | Source |
 |---|---|---|
 | [Existant vérifié] | `NexusTextAnalyzer` est le seul analyseur de l'index lexical, à l'écriture et à la requête, sur les cinq champs de recherche : `StandardTokenizer`, `LowerCaseFilter`, `DiacriticFoldingFilter`. | `NexusTextAnalyzer` ; `LuceneSearchIndexTest#theIndexHoldsTheTermsThatTheQueryAnalysisProduces` |
-| [Existant vérifié] | Le pliage décompose le terme (NFD) et retire les marques Unicode. Un jeton ASCII n'est ni copié ni modifié ; la position et les offsets d'un jeton ne changent pas. | `DiacriticFoldingFilter` ; `DiacriticFoldingFilterTest` |
+| [Existant vérifié] | Le pliage décompose le terme (NFD) et retire les marques Unicode. Un jeton ASCII n'est ni copié ni modifié ; la position et les offsets d'un jeton ne changent pas. | `DiacriticFolding`, partagé avec le [choix des fenêtres de contexte](context-building.md#openspec-context-file-fragments), `DiacriticFoldingFilter` ; `DiacriticFoldingFilterTest` |
+| [Existant vérifié] | Le découpage des identifiants lit la forme composée (NFC) : un nom écrit avec des marques séparées se découpe comme sa forme composée. | `LuceneSearchIndex.identifierSearchText` ; `LuceneSearchIndexTest#aDecomposedIdentifierIsSplitLikeItsComposedForm` |
 | [Existant vérifié] | Le pliage reçoit un contenu déjà redigé. | `SearchDocument.safeContent()` |
 | [Existant vérifié] | Une requête garde au plus 128 termes analysés uniques, comptés après pliage, pour la requête coordonnée comme pour le repli. | `LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS` ; `LuceneSearchIndexTest#theFallbackKeepsTheBoundOnQueryTerms` |
 | [Existant vérifié] | La seconde requête n'est exécutée que si la première ne rend rien et que la requête a plusieurs termes. Le lecteur en cache des serveurs passe par le même code. | `LuceneSearchIndex.search` ; `LuceneSearchIndexTest#theCachedReaderAppliesTheSameAnalysisAndFallback` |
 | [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'au signal de candidat `SearchSignals.LEXICAL_FALLBACK`, qui n'a pas de poids. Avec `explain=true`, le ranker en fait une raison sans citer la requête ; la fusion sémantique la conserve, préfixée par `baseline:`. | `LuceneFileSearchStrategy`, `DeterministicContextRanker` ; `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `SemanticHybridContextRankerTest#theLexicalFallbackStaysExplainedAfterTheFusion` |
-| [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin. | `LuceneSearchIndexTest#tiedFallbackHitsAreOrderedByPath` |
+| [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin, dans Lucene même (`path_order`) : quand la limite coupe une égalité, elle garde les premiers chemins, quel que soit l'ordre d'indexation. | `LuceneSearchIndexTest#theLimitCutsATieByPathWhateverTheIndexingOrder`, `#tiedFallbackHitsAreOrderedByPath` |
 | [Existant vérifié] | Le commit Lucene porte la version d'analyse (`nexus.lexical.analysis`) à côté de la politique de redaction. `isPresent` exige les deux : une version absente ou différente impose une reconstruction complète à l'indexation suivante. | `LuceneSearchIndex.hasCurrentVersions` ; `ProjectIndexingPublicationTest#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing` |
+| [Existant vérifié] | Chaque recherche lexicale lit ces deux versions dans le lecteur déjà ouvert. Si l'une diffère, elle lève `ProjectNotReadyException`, même pour un projet `READY` : recherche, contexte et fédération sont refusés jusqu'à la réindexation. | `LuceneSearchIndex.search` ; `NexusApplicationLexicalVersionTest` |
+| [Existant vérifié] | Un index lexical absent ne se refuse pas : la recherche lexicale rend une liste vide. | `LuceneSearchIndexTest#deleteClosesTheCachedReaderAndLeavesTheOtherProjects` |
 | [Existant vérifié] | La migration `V026` repasse chaque projet à `NOT_INDEXED` et conserve ses fichiers, symboles et relations. | `SchemaMigratorLexicalAnalysisUpgradeTest` ; [mise à niveau V026](release-and-recovery.md#mise-à-niveau-v026--analyse-lexicale-sans-signes-diacritiques) |
 
-Changer une règle d'analyse impose de changer `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION` et d'ajouter une migration d'invalidation : la version seule n'empêche pas la lecture d'un projet resté `READY`.
+Changer une règle d'analyse impose de changer `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION`, qui suffit à refuser la lecture d'un ancien index, et d'ajouter une migration d'invalidation, pour que l'état du projet annonce la réindexation avant la première recherche.
 
 ### Vues (lexical-text-analysis)
 
@@ -238,15 +241,21 @@ sequenceDiagram
         App->>Service: search(...)
         Service->>Strategy: search(projet, requête, limite)
         Strategy->>Index: search(projet, requête, limite)
-        Index->>Index: requête coordonnée, deux termes au moins
-        opt aucun document et requête de plusieurs termes
-            Index->>Index: requête de repli, un terme au moins
+        alt index lexical d'une autre version
+            Index-->>App: ProjectNotReadyException
+            App-->>Surface: ProjectNotReadyException
+            Surface-->>Client: erreur project_not_ready, réindexer
+        else version courante
+            Index->>Index: requête coordonnée, deux termes au moins
+            opt aucun document et requête de plusieurs termes
+                Index->>Index: requête de repli, un terme au moins
+            end
+            Index-->>Strategy: résultats, marqués si repli
+            Strategy-->>Service: candidats
+            Service-->>App: résultats classés, raison de repli si explain
+            App-->>Surface: résultat
+            Surface-->>Client: sortie projetée
         end
-        Index-->>Strategy: résultats, marqués si repli
-        Strategy-->>Service: candidats
-        Service-->>App: résultats classés, raison de repli si explain
-        App-->>Surface: résultat
-        Surface-->>Client: sortie projetée
     end
 ```
 
@@ -272,6 +281,7 @@ flowchart TD
 - Limite : `à` et `a` sont le même terme, y compris dans un chemin. Les mots vides comptent parmi les termes de la requête : deux d'entre eux suffisent à satisfaire la requête coordonnée, donc à écarter le repli.
 - Limite : le signal de chemin (`pathScore`) et la recherche de symboles SQLite comparent le texte sans pliage.
 - Limite : en recherche fédérée, le repli se décide projet par projet. Le score lexical étant normalisé dans chaque projet, un résultat de repli d'un projet peut égaler un résultat à deux termes d'un autre ; `explain` les distingue.
+- Limite : le message public de REST et de MCP pour un projet non prêt est le même dans tous les cas ; seule la CLI affiche la demande de réindexation propre à une autre version.
 - Aucune racinisation : `index` et `indexation` sont deux termes.
 
 ## OpenSpec structural-relation-graph
@@ -287,7 +297,8 @@ Cette section décrit les relations d'héritage, d'implémentation et d'appel qu
 | [Existant vérifié] | Un appel vers un membre qu'aucun fournisseur n'a défini comme symbole est rattaché au type nommé avant `#` ou `.`. Ce repli ne vaut pas pour un supertype. | `SqliteGraphNeighborhoodProjectionTest#aCallToAMethodThatIsNotIndexedFallsBackToItsOwnerType`, `#theOwnerFallbackDoesNotApplyToASupertype` |
 | [Existant vérifié] | Une relation dont le porteur définit lui-même la cible ne crée aucune arête, même si un autre fichier définit le même nom. | `SqliteGraphNeighborhoodProjectionTest#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` |
 | [Existant vérifié] | Deux fichiers liés par plusieurs relations comptent pour une seule arête ; une arête déjà fondée par un import ne prend pas la place d'une arête nouvelle. | `SqliteGraphNeighborhoodProjectionTest#severalRelationsBetweenTwoFilesCountAsOneEdge`, `#anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes` |
-| [Existant vérifié] | Ordre de service : sortantes par (chemin, cible, genre), puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
+| [Existant vérifié] | Ordre de service : sortantes par (chemin, genre, cible), les genres dans l'ordre `EXTENDS`, `IMPLEMENTS`, `CALLS`, puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
+| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Le nombre de définitions homonymes d'une cible ne multiplie pas ce travail. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce` (pas de la machine SQLite comptés) |
 | [Existant vérifié] | Porteur, cible et voisin sont lus dans le seul projet demandé. | `SqliteGraphNeighborhoodProjectionTest#anotherProjectIsNeverRead` |
 | [Existant vérifié] | Un voisin structurel reçoit les mêmes facteurs de saut et la même raison `explain` qu'un voisin d'import. | `SearchServiceIntegrationTest#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport` |
 
@@ -335,12 +346,12 @@ sequenceDiagram
         Repo->>Queries: projection sous la borne M
         Queries->>Store: imports sortants, par pages
         Queries->>Store: imports entrants, dans le reste de M
-        loop reste de M et page pleine
-            Queries->>Store: page de relations structurelles sortantes
+        loop par fichier et par genre, reste de M et page pleine
+            Queries->>Store: page de cibles, après la dernière lue
             Queries->>Store: fichiers qui définissent les cibles
         end
-        loop reste de M et page pleine
-            Queries->>Store: page de porteurs de relations structurelles entrantes
+        opt reste de M
+            Queries->>Store: porteurs de relations structurelles entrantes, une lecture
         end
         Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
         Repo-->>Projection: voisinage
@@ -376,13 +387,13 @@ erDiagram
     }
 ```
 
-Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider`, le sens entrant par `idx_symbol_relations_project_kind_target`. Les deux index sont imposés par `INDEXED BY` : sans cette clause, SQLite choisit pour le sens sortant un parcours de toutes les relations du projet pour chaque genre.
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_kind_target`, déjà triées par cible ; le sens entrant par `idx_symbol_relations_project_kind_target`. `idx_symbols_file_qualified_name` écarte une relation interne par une seule recherche. Ces index sont imposés par `INDEXED BY` ; deux d'entre eux viennent de la [migration V027](release-and-recovery.md#mise-à-niveau-v027--index-du-voisinage-structurel).
 
 ### Écarts et limites (structural-relation-graph)
 
 - Limite : `REFERENCES`, `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` ne créent aucune arête. SCIP ne fournit pas d'appel : un projet enrichi par SCIP seul gagne des arêtes d'implémentation, pas d'appel.
 - Limite : sur un index riche en appels, la borne peut se remplir d'appels ; les imports gardent la priorité, l'héritage et l'implémentation n'en ont pas sur les appels.
-- Limite : chaque page sortante relit toutes les relations des fichiers demandés, `REFERENCES` comprises, avant de trier.
+- Limite : le travail suit le nombre de relations des fichiers demandés, pas seulement la borne d'arêtes. Des appels qui doublonnent tous un import sont lus jusqu'au dernier sans donner d'arête.
 - Limite : `explain` nomme le signal de graphe sans dire quel fichier ni quel genre de relation l'a fondé.
 
 ## OpenSpec search-quality-reference-corpus

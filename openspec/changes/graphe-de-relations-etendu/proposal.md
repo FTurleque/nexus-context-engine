@@ -52,10 +52,10 @@ Aucune. `query-path-performance › Le voisinage sortant est paginé par clé` p
 ## Impact
 
 - Code : `SqliteGraphQueries.java`, `IndexRepository.findGraphNeighbors` (signature inchangée), `JavaParserLanguageAnalyzer.java`, tests de plan et de projection.
-- Schéma : une migration d'index **seulement si** le plan des nouvelles requêtes l'exige (voir Questions ouvertes) ; index existants candidats : `idx_symbol_relations_project_kind_source`, `idx_symbol_relations_project_kind_target` (`V003`), `idx_symbol_relations_file_provider` (`V012`).
+- Schéma : migration `V027`, deux index, sans invalidation ; preuves dans `design.md` (« Plans et décision »).
 - Effets coûteux à inverser : le classement change pour les projets qui ont des relations structurelles ; les projets Java déjà indexés n'acquièrent l'héritage qu'après une reconstruction (`index --rebuild`), car un fichier inchangé n'est pas réanalysé.
 - ADR : ADR `BE-0098`, accepté, qui complète BE-0071 et BE-0087.
-- Documentation durable : `docs/developer/search-ranking.md` (section « Graphe d'imports projeté à la demande », `:78`), `docs/developer/code-intelligence.md`, `docs/developer/openspec-traceability.md`, arc42 §5.4 si une migration est ajoutée.
+- Documentation durable : `docs/developer/search-ranking.md` (section « Graphe d'imports projeté à la demande », `:78`), `docs/developer/code-intelligence.md`, `docs/developer/openspec-traceability.md`, arc42 §5.4, `docs/developer/release-and-recovery.md`.
 - Dépendance entre changes : après `corpus-de-reference-qualite-recherche`.
 
 ## Questions ouvertes

@@ -63,7 +63,7 @@ Les fichiers sont lus via les frontières filesystem durcies. Les ressources de 
 
 - un chemin qui a des candidats symboles ne produit que des fragments symboliques : plage AST `startLine..endLine` élargie de 2 lignes de chaque côté ;
 - sinon, le fichier entier est retenu si son estimation ne dépasse pas `max(120, min(800, tokenBudget / 4))` tokens ;
-- au-delà, jusqu'à 4 fenêtres de ±5 lignes, fusionnées entre elles, autour des lignes qui contiennent le plus de termes distincts de la requête (à égalité, la plus haute) ; sans correspondance, les 40 premières lignes. Les termes comptent au moins 2 caractères ; les mots vides français et anglais (`QueryStopWords`) sont ignorés, sauf si la requête n'en contient pas d'autres. Avec `explain=true`, chaque fenêtre porte la raison `fenêtres : <retenues> ligne(s) retenue(s) sur <correspondantes>`.
+- au-delà, jusqu'à 4 fenêtres de ±5 lignes, fusionnées entre elles, autour des lignes qui contiennent le plus de termes distincts de la requête (à égalité, la plus haute) ; sans correspondance, les 40 premières lignes. Lignes et termes sont comparés sans tenir compte de la casse ni des signes diacritiques ; le texte servi est l'original. Les termes comptent au moins 2 caractères ; les mots vides français et anglais (`QueryStopWords`) sont ignorés, sauf si la requête n'en contient pas d'autres. Seuls les 128 premiers termes distincts comptent : au-delà, `taskMaterializationDiagnostics` porte `CONTEXT_QUERY_TERM_LIMIT`. Avec `explain=true`, chaque fenêtre porte la raison `fenêtres : <retenues> ligne(s) retenue(s) sur <correspondantes>`.
 
 `FragmentMerger` fusionne ensuite, par fichier, les plages qui se chevauchent ou se touchent : le fragment fusionné garde le score et les composantes du mieux classé, les raisons et symboles des deux sont dédupliqués.
 
@@ -148,7 +148,7 @@ NEXUS_MAX_CONTEXT_MATERIALIZATION_FILES   10000 par défaut    100000 maximum
 NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS  30000 par défaut    300000 maximum
 ```
 
-Le plafond de fichiers est consommé avant chaque ouverture physique, y compris pour un fichier vide. La deadline est contrôlée avant l'ouverture et pendant la lecture par blocs ; elle borne donc le travail cumulé et empêche qu'un grand nombre de petits fichiers échappe au seul budget d'octets.
+Le plafond de fichiers est consommé avant chaque ouverture physique, y compris pour un fichier vide. La deadline est contrôlée avant l'ouverture, pendant la lecture par blocs et à chaque ligne notée pour le choix des fenêtres ; elle borne donc le travail cumulé et empêche qu'un grand nombre de petits fichiers échappe au seul budget d'octets.
 
 En contexte fédéré, une seule instance de `ContextMaterializationBudget` est partagée par tous les projets : augmenter le nombre de projets ne multiplie ni le volume maximal lu, ni le nombre maximal d'ouvertures, ni la durée de matérialisation autorisée.
 
@@ -160,36 +160,43 @@ Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand
 
 ### Comportement vérifié
 
-- **[Existant vérifié]** Seuil plein : `max(120, min(800, tokenBudget / 4))` tokens ; sous ce seuil, un seul fragment couvre les lignes 1 à la dernière (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:242`).
-- **[Existant vérifié]** Au-delà, une ligne correspond quand elle contient, sans tenir compte de la casse, au moins un terme retenu ; sa note est le nombre de termes retenus distincts qu'elle contient, sans compter les répétitions. `queryRanges` note toutes les lignes et `keepBest` garde les quatre meilleures, comptées avant fusion ; à note égale, la ligne la plus proche du début l'emporte (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:287`, `:316`). Chacune ouvre une fenêtre de `n - 5` à `n + 5`, bornée au fichier ; sans correspondance, un fragment couvre les lignes 1 à `min(40, nombre de lignes)` (constantes `:47-49`).
-- **[Existant vérifié]** `queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:327`, `core/src/main/java/com/nexus/search/QueryStopWords.java:50`). Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL.
-- **[Existant vérifié]** `windowReasons` ajoute aux fragments issus d'une fenêtre le nombre de lignes retenues et le nombre de lignes correspondantes, sans terme de la requête ni extrait (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:278`) ; `BudgetedContextSelector` ne sert les raisons qu'avec `explain=true` (`core/src/main/java/com/nexus/context/BudgetedContextSelector.java:140`).
-- **[Existant vérifié]** `mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1` (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:333`).
-- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (20 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment` (`core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java`). `QueryStopWordsTest` couvre la liste de mots vides (`core/src/test/java/com/nexus/search/QueryStopWordsTest.java`).
+- **[Existant vérifié]** Seuil plein : `max(120, min(800, tokenBudget / 4))` tokens ; sous ce seuil, un seul fragment couvre les lignes 1 à la dernière (`ContextFragmentFactory.fileFragments`).
+- **[Existant vérifié]** Au-delà, une ligne correspond quand elle contient, sans tenir compte de la casse ni des signes diacritiques, au moins un terme retenu ; sa note est le nombre de termes retenus distincts qu'elle contient, sans compter les répétitions. `QueryWindowSelector.select` note toutes les lignes et `keepBest` garde les quatre meilleures, comptées avant fusion ; à note égale, la ligne la plus proche du début l'emporte (`core/src/main/java/com/nexus/context/QueryWindowSelector.java`). Chacune ouvre une fenêtre de `n - 5` à `n + 5`, bornée au fichier ; sans correspondance, un fragment couvre les lignes 1 à `min(40, nombre de lignes)`.
+- **[Existant vérifié]** Ligne et termes passent par `DiacriticFolding.fold`, la règle de l'index lexical ([search-ranking.md](search-ranking.md#openspec-lexical-text-analysis)) : `redaction` ouvre une fenêtre sur `rédaction`, et l'inverse. Les mots vides sont écartés avant ce pliage : `sûr` reste un terme, comparé ensuite comme `sur`. Seule la comparaison est pliée ; le fragment garde le texte d'origine (`core/src/main/java/com/nexus/search/DiacriticFolding.java`).
+- **[Existant vérifié]** Une ligne est comparée à 128 termes au plus (`QueryWindowSelector.MAX_SCORED_TERMS`, même valeur que la requête lexicale) : les premiers termes distincts, dans l'ordre de la requête. Au-delà, un seul diagnostic `CONTEXT_QUERY_TERM_LIMIT` donne le nombre de termes ignorés, sans les citer. Le délai de matérialisation est contrôlé à chaque ligne ; quand il est écoulé, le fichier est écarté avec le diagnostic `CONTEXT_READ_REFUSED`.
+- **[Existant vérifié]** `QueryWindowSelector.queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus (`core/src/main/java/com/nexus/search/QueryStopWords.java`). Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL.
+- **[Existant vérifié]** `windowReasons` ajoute aux fragments issus d'une fenêtre le nombre de lignes retenues et le nombre de lignes correspondantes, sans terme de la requête ni extrait (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java`) ; `BudgetedContextSelector` ne sert les raisons qu'avec `explain=true` (`core/src/main/java/com/nexus/context/BudgetedContextSelector.java:140`).
+- **[Existant vérifié]** `mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1` (`core/src/main/java/com/nexus/context/QueryWindowSelector.java`).
+- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (29 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment` (`core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java`). `QueryStopWordsTest` couvre la liste de mots vides (`core/src/test/java/com/nexus/search/QueryStopWordsTest.java`).
 
 ### Vues
 
-Composants (organigramme à sous-graphes) — où vit la liste de mots vides et qui la lit ?
+Composants (organigramme à sous-graphes) — où vivent la liste de mots vides et la règle de pliage, et qui les lit ?
 
 ```mermaid
 flowchart LR
     subgraph contexte["Contexte (com.nexus.context)"]
         factory["ContextFragmentFactory"]
+        windows["QueryWindowSelector"]
         merger["FragmentMerger"]
         selector["BudgetedContextSelector"]
     end
     subgraph recherche["Recherche et classement (com.nexus.search)"]
         stopwords["QueryStopWords"]
-        searchtext["SearchText"]
+        folding["DiacriticFolding"]
+        filter["DiacriticFoldingFilter (search.lucene)"]
     end
     factory --> merger
     merger --> selector
-    factory -->|termes retenus| stopwords
+    factory --> windows
+    windows -->|termes retenus| stopwords
+    windows -->|lignes et termes| folding
+    filter -->|index et requête lexicale| folding
 ```
 
-`QueryStopWords` est une classe finale sans état ; la dépendance de `context` vers `search` est permise par [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md).
+`QueryStopWords` et `DiacriticFolding` sont des classes finales sans état ; la dépendance de `context` vers `search` est permise par [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md).
 
-Exigence : `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`.
+Exigences : `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`, `› Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre`.
 
 Séquence (UML) — comment une demande de contexte arrive-t-elle au choix des fenêtres ?
 
@@ -233,15 +240,16 @@ flowchart TD
     D --> E{"tous sont des mots vides ?"}
     E -- oui --> F["termes retenus : tous"]
     E -- non --> G["termes retenus : sans mots vides"]
-    F --> H["noter chaque ligne : nombre de termes retenus distincts"]
-    G --> H
+    F --> P["pliage sans accents, 128 premiers termes distincts"]
+    G --> P
+    P --> H["noter chaque ligne pliée : nombre de termes contenus"]
     H --> I{"au moins une ligne notée ≥ 1 ?"}
     I -- non --> J["un fragment : lignes 1 à min(40, n)"]
     I -- oui --> K["garder les 4 mieux notées, à égalité la plus haute"]
     K --> L["fenêtres n-5 à n+5, fusion, raison si explain"]
 ```
 
-Exigences : `context-file-fragments › Un fichier sous le seuil plein est servi entier`, `› Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre`, `› Les fenêtres qui se chevauchent ou se touchent sont fusionnées`, `› Au plus quatre lignes correspondantes ouvrent une fenêtre`, `› Un mot vide de la requête n'est pas un terme retenu`, `› Le choix des fenêtres est expliqué`, `› Sans correspondance, les quarante premières lignes sont servies`.
+Exigences : `context-file-fragments › Un fichier sous le seuil plein est servi entier`, `› Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre`, `› Les fenêtres qui se chevauchent ou se touchent sont fusionnées`, `› Au plus quatre lignes correspondantes ouvrent une fenêtre`, `› Un mot vide de la requête n'est pas un terme retenu`, `› Le travail de notation des lignes est borné`, `› Le choix des fenêtres est expliqué`, `› Sans correspondance, les quarante premières lignes sont servies`.
 
 ### Écarts et limites
 

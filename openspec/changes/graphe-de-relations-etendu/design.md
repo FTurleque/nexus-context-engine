@@ -73,7 +73,7 @@ Trait plein : existant ; pointillé : ajouté. Le changement est contenu dans `S
 - [Décision] Cible : le fichier qui définit un symbole, de n'importe quel genre, dont le nom qualifié est `target_ref`. JDT LS et SCIP rendent aussi des `IMPLEMENTS` entre méthodes : les limiter aux types contredirait l'exigence, qui relie le porteur au fichier qui définit la cible. Pour `CALLS`, à défaut de symbole, le type dont `target_ref` est un membre ; le séparateur est `.`, comme pour les imports, ou `#`, employé par JDT LS et l'analyseur embarqué.
 - [Décision] Une relation dont le porteur définit lui-même la cible est interne : elle est écartée dans la requête, avant la pagination et la résolution. Sans cela, un homonyme dans un autre module créerait une arête fausse.
 - [Décision] Genres du graphe : `IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`. Liste fermée, portée par une constante unique, `SqliteGraphQueries.GRAPH_RELATION_KINDS` (mainteneur, 25/12/2026). `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` n'y entrent pas.
-- Invariants : une arête relie deux fichiers distincts du même projet ; un couple de fichiers ne compte qu'une fois quel que soit le nombre de relations qui le fondent ; ordre de service `IMPORTS` sortant, `IMPORTS` entrant, puis structurel sortant, puis structurel entrant. Les sens sortants sont triés par chemin source puis cible (puis genre pour le structurel), clé de leur pagination ; les sens entrants par chemin source puis chemin voisin.
+- Invariants : une arête relie deux fichiers distincts du même projet ; un couple de fichiers ne compte qu'une fois quel que soit le nombre de relations qui le fondent ; ordre de service `IMPORTS` sortant, `IMPORTS` entrant, puis structurel sortant, puis structurel entrant. Les imports sortants sont triés par chemin source puis cible ; les relations structurelles sortantes par chemin source, genre (`EXTENDS`, `IMPLEMENTS`, `CALLS`) puis cible ; les sens entrants par chemin source puis chemin voisin.
 
 ## Traitements et interactions
 
@@ -95,9 +95,9 @@ sequenceDiagram
         Queries->>Store: imports sortants, par pages
         Queries->>Store: imports entrants, dans le reste de M
         opt reste de M > 0
-            Queries->>Store: relations structurelles sortantes, par pages
+            Queries->>Store: relations structurelles sortantes, par fichier, genre et page
             Queries->>Store: propriétaires des cibles
-            Queries->>Store: relations structurelles entrantes, par pages, dans le reste de M
+            Queries->>Store: relations structurelles entrantes, en une lecture
         end
         Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
         Repo-->>Projection: voisinage
@@ -120,14 +120,14 @@ flowchart TD
     B -- non --> D{"le fichier a un import à la demande ?"}
     D -- oui --> N
     D -- non --> E["relation vers package du fichier + nom"]
-    R --> F{"total des relations ≤ borne par fichier ?"}
+    R --> F{"référence et bornes par fichier respectées ?"}
     R2 --> F
     E --> F
     F -- oui --> G["relation enregistrée, portée par le fichier"]
-    F -- non --> H["analyse refusée, message existant"]
+    F -- non --> H["supertype omis, diagnostic"]
 ```
 
-- [Décision] Un type membre d'un type englobant, ou local au bloc englobant, masque les imports et le package : le nom ne désigne pas un type du package, aucune relation n'est enregistrée. Un `Base` imbriqué ne crée donc pas de lien vers un `Base` homonyme du package.
+- [Décision] Un type membre d'un corps englobant (classe, corps de classe anonyme, constante d'énumération), ou local au bloc ou au `switch` englobant, masque les imports et le package : le nom ne désigne pas un type du package, aucune relation n'est enregistrée. Un `Base` imbriqué ne crée donc pas de lien vers un `Base` homonyme du package.
 - [Décision] Un nom à plusieurs segments est écrit en toutes lettres quand le premier ne commence pas par une majuscule ; sinon, c'est un type membre (`Map.Entry`), résolu par son premier segment.
 - [Décision] Un import statique à la demande compte comme import à la demande : il peut importer des types membres.
 
@@ -171,22 +171,24 @@ erDiagram
     }
 ```
 
-Schéma existant, non modifié. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
+Tables et colonnes existantes ; `V027` ajoute deux index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
 ### Plans et décision (tâche 1.1)
 
-- [Décision] Aucune migration. `V026` reste la dernière : les plans des deux requêtes cherchent par des index existants, sans parcours de `symbol_relations`.
+- [Décision] Migration `V027__index_structural_graph_reads.sql`, index seulement : `symbol_relations(file_id, kind, target_ref)` et `symbols(file_id, qualified_name)`. Aucune génération ni aucun statut ne change.
 
 | Requête | Accès à `symbol_relations` | Autres accès |
 |---|---|---|
-| `STRUCTURAL_OUTGOING_SQL` | `SEARCH r USING INDEX idx_symbol_relations_file_provider (file_id=?)` (`V012`) | `indexed_files` par son index unique `(project_id, relative_path)` ; `idx_symbols_qualified_name` pour écarter une relation interne |
+| `STRUCTURAL_OUTGOING_SQL`, par fichier et par genre | `SEARCH r USING INDEX idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)` (`V027`), sans tri temporaire | `indexed_files` par son index unique `(project_id, relative_path)` ; `idx_symbols_file_qualified_name (file_id=? AND qualified_name=?)` (`V027`) pour écarter une relation interne |
 | `STRUCTURAL_INCOMING_SQL`, égalité | `SEARCH r USING INDEX idx_symbol_relations_project_kind_target (project_id=? AND kind=? AND target_ref=?)` (`V003`) | symboles des chemins demandés par `file_id` ; porteur par clé primaire |
 | `STRUCTURAL_INCOMING_SQL`, préfixes `.` et `#` | même index, `(project_id=? AND kind=? AND target_ref>? AND target_ref<?)` | idem |
 | `TARGET_SYMBOL_OWNERS_SQL` | aucun | `idx_symbols_qualified_name (qualified_name=?)` |
 
-- `INDEXED BY` est nécessaire au sens sortant : sans lui, SQLite choisit `idx_symbol_relations_project_kind_target (project_id=? AND kind=?)` et relit toutes les relations du projet pour chaque genre.
-- `idx_symbol_relations_file_provider` ne porte ni `kind` ni `target_ref` : chaque page relit les relations des fichiers demandés, `REFERENCES` comprises, puis trie. Un index `(file_id, kind, target_ref)` l'éviterait ; la mesure ci-dessous ne le justifie pas.
-- Preuve : `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, sur trois projets, tous les genres et des statistiques `ANALYZE`, première page et suivantes.
+- Sans `V027`, deux coûts se multiplient. La recherche d'une définition interne par `idx_symbols_qualified_name` relit toutes les définitions homonymes pour chaque relation ; chaque page sortante relit et trie toutes les relations des fichiers demandés. Mesure en pas de la machine SQLite : quand relations et définitions homonymes doublent, le travail est multiplié par 3,9 dans les deux sens ; quand doublent les appels qui répètent un import, par 4,0.
+- Sens sortant : une page de `OUTGOING_SCAN_PAGE_SIZE` cibles reprend par une recherche après la dernière cible lue. Le travail maximal est une lecture de chaque relation structurelle des fichiers demandés, une recherche de définition interne par relation et une résolution des cibles distinctes par page. Rien n'est tronqué avant la borne d'arêtes.
+- Sens entrant : une seule lecture, limitée à `M` porteurs. Les arêtes déjà projetées sont au plus `M` : il n'y a pas de page suivante, donc pas de page qui rétrécit. Le travail suit le nombre de relations qui visent les symboles des fichiers demandés.
+- Ordre des colonnes de l'index de `symbols` : `(file_id, qualified_name)`, et non `(qualified_name, file_id)`. La recherche est la même, par égalité sur les deux colonnes ; l'autre ordre ferait de `idx_symbols_qualified_name` un préfixe strict, que `SqliteGraphQueryPlanTest#noIndexIsAStrictPrefixOfAnotherIndexOfTheSameTable` refuse, alors que `SqliteSymbolSearch` nomme cet index (`INDEXED BY`). Il est donc conservé.
+- Preuve : `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, sur trois projets, tous les genres et des statistiques `ANALYZE` ; travail borné par `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms` et `#callsThatRepeatAnImportAreReadOnce`, qui comptent les pas de la machine SQLite et non une durée.
 
 ### Relations d'un même fait par plusieurs fournisseurs (tâche 2.3)
 
@@ -203,9 +205,10 @@ Lectures seules sur une connexion, sous le verrou partagé de lecture existant ;
 
 ## Erreurs et reprise
 
-Aucune erreur nouvelle. Le refus d'analyse au-delà de la borne de relations par fichier existe déjà et s'applique au total imports et supertypes.
-
-[Écart] Un fichier dont les imports tiennent dans la borne (10 000) et dont les supertypes la dépassent est refusé, et ce refus fait échouer l'indexation du projet : ses imports ne sont alors pas enregistrés. L'exigence « Borne de relations par fichier » le demande. Seul un fichier de près de 10 000 imports et supertypes est concerné ; aucun import n'est écarté en silence.
+- [Décision du pilote, 26/12/2026] Un supertype ne fait pas échouer l'indexation d'un projet que ses imports laissent passer. Trop d'imports restent un refus. Les supertypes, eux, s'arrêtent à la borne de relations par fichier (10 000, imports compris) ; une référence trop longue pour `SymbolRelation` est omise seule.
+- [Décision] Volume cumulé des supertypes : 1 048 576 caractères par fichier (`AnalysisLimits.DEFAULT_MAX_SUPERTYPE_CHARACTERS_PER_FILE`), sources et cibles comprises. Un import de 16 000 caractères repris par 10 000 supertypes donnerait sinon 160 millions de caractères. Aucune limite existante ne convient : celle de 64 MiB porte sur un snapshot entier.
+- [Décision] Canal : `AnalysisResult.diagnostics`, repris par le rapport d'indexation sous la forme `INDEX_SUPERTYPE_LIMIT: héritage incomplet : <chemin relatif> (<raison>)`. Le nom du supertype n'y figure pas.
+- Une source trop longue ne se rencontre pas seule : le symbole du même nom qualifié est refusé avant elle, comportement antérieur au change.
 
 ## Observabilité
 
@@ -275,7 +278,8 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 - [Risque] Sur un projet indexé avec JDT, les appels saturent la borne et évincent des arêtes plus utiles → les imports sont servis d'abord ; mesure sur le corpus de référence ; la liste des genres est réductible par une constante.
 - [Risque] Résolution par package erronée quand une classe imbriquée ou héritée porte le même nom simple → la cible nommée n'existe alors pas comme type du projet et aucune arête n'est créée ; au pire une arête manque, jamais une arête fausse vers un fichier sans rapport, sauf homonyme réel dans le même package.
 - [Risque] Plan de requête dégradé sur une grande base → test de plan bloquant et banc d'échelle.
-- [Risque] Plus de relations par fichier Java : la borne par fichier est atteinte plus tôt → comportement existant, documenté.
+- [Risque] Héritage incomplet sur un fichier hors norme → diagnostic dans le rapport d'indexation, imports conservés.
+- [Risque] Deux index de plus à maintenir à l'écriture → mesure du peuplement ci-dessus, et facteur du « Scale Benchmark » sur la pull request.
 
 ## Stratégie de vérification
 
@@ -291,8 +295,9 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | `structural-relation-graph › Une relation non résolue ne crée pas d'arête et ne consomme pas la borne` | Superclasse externe ; Relations externes avant une relation résolue | Séquence | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
 | `structural-relation-graph › Les autres genres de relation ne créent pas d'arête` | Référence simple | Modèle de domaine | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
 | `structural-relation-graph › La borne d'arêtes du voisinage est commune à tous les genres` | À la borne ; Au-delà de la borne ; Deux projections identiques | Séquence, Modèle de domaine | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
-| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête | Persistance | 1.1, 3.3 | `SqliteGraphQueryPlanTest` |
-| `structural-relation-graph › L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté` | Import explicite ; Même package ; Import à la demande ; Borne de relations par fichier | Activité | 2.1, 2.2 | `JavaParserLanguageAnalyzerTest` |
+| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête ; Cible aux nombreuses définitions homonymes ; Appels qui doublonnent un import | Persistance | 1.1, 3.3, 3.5 | `SqliteGraphQueryPlanTest`, `SqliteGraphNeighborhoodProjectionTest` |
+| `structural-relation-graph › L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté` | Import explicite ; Même package ; Import à la demande ; Borne de relations par fichier | Activité | 2.1, 2.2, 2.4 | `JavaParserLanguageAnalyzerTest` |
+| `structural-relation-graph › Un supertype hors borne est omis sans faire refuser le fichier` | Imports au-delà de la borne ; Référence de supertype trop longue ; Volume cumulé des supertypes ; Projet avec un supertype omis | Activité, Erreurs et reprise | 2.4 | `JavaParserLanguageAnalyzerTest`, `EmbeddedSupertypeRelationsTest` |
 
 ### Lignes de matrice
 
@@ -316,10 +321,16 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | La borne d'arêtes du voisinage est commune à tous les genres | Au-delà de la borne | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theBoundIsReachedExactlyThenKeepsTheImportFirst | couvert |
 | La borne d'arêtes du voisinage est commune à tous les genres | Deux projections identiques | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theSameNeighborhoodIsProjectedTwice | couvert |
 | Le voisinage structurel est lu par index, sans parcours complet | Plan de requête | VUE | ARCHIVE › 3.3 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphQueryPlanTest.java#structuralPlansSeekRelationsByFileAndByTarget | couvert |
+| Le voisinage structurel est lu par index, sans parcours complet | Cible aux nombreuses définitions homonymes | VUE | ARCHIVE › 3.5 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theWorkStaysProportionalWithManyHomonyms | couvert |
+| Le voisinage structurel est lu par index, sans parcours complet | Appels qui doublonnent un import | VUE | ARCHIVE › 3.5 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#callsThatRepeatAnImportAreReadOnce | couvert |
 | L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Import explicite | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#anExplicitImportResolvesTheImplementedInterface | couvert |
 | L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Même package | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#theFilePackageResolvesASupertypeThatIsNotImported | couvert |
 | L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Import à la demande | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#anOnDemandImportLeavesTheSimpleNameUnresolved | couvert |
-| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Borne de relations par fichier | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#refusesImportsAndSupertypesAboveTheRelationLimit<br>core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#acceptsImportsAndSupertypesUpToTheRelationLimit | couvert |
+| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Borne de relations par fichier | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#supertypesAboveTheRelationLimitAreOmittedAndTheImportsStay<br>core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#acceptsImportsAndSupertypesUpToTheRelationLimit | couvert |
+| Un supertype hors borne est omis sans faire refuser le fichier | Imports au-delà de la borne | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#refusesImportsAboveTheRelationLimit | couvert |
+| Un supertype hors borne est omis sans faire refuser le fichier | Référence de supertype trop longue | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#aSupertypeReferenceIsKeptUpToItsLengthBoundAndOmittedBeyond | couvert |
+| Un supertype hors borne est omis sans faire refuser le fichier | Volume cumulé des supertypes | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#theVolumeOfSupertypeReferencesIsBoundedPerFile | couvert |
+| Un supertype hors borne est omis sans faire refuser le fichier | Projet avec un supertype omis | VUE | ARCHIVE › 2.4 | core/src/test/java/com/nexus/index/EmbeddedSupertypeRelationsTest.java#anOmittedSupertypeIsReportedAndTheProjectStaysIndexed | couvert |
 ```
 
 ## Questions ouvertes

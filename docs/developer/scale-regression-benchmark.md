@@ -72,7 +72,7 @@ Exécution locale Windows :
 
 ### Graphe riche en appels
 
-Le graphe des profils `ci` et `full` ne porte que des imports. `-Dnexus.scale.benchmark.callPercent=<0 à 100>` remplace cette part des relations par des `CALLS`, pour mesurer à la demande les requêtes structurelles de [search-ranking.md](search-ranking.md#openspec-structural-relation-graph). Aucun budget ne porte sur cette variante.
+Le graphe des profils `ci` et `full` ne porte que des imports. `-Dnexus.scale.benchmark.callPercent=<0 à 100>` remplace cette part des relations par des `CALLS`, pour mesurer à la demande les requêtes structurelles de [search-ranking.md](search-ranking.md#openspec-structural-relation-graph). `-Dnexus.scale.benchmark.callsRepeatImports=true` donne à chaque appel la cible d'un import du même fichier : la projection lit alors tous les appels sans y trouver d'arête nouvelle, son cas le plus coûteux. Aucun budget ne porte sur ces variantes.
 
 ```bash
 ./mvnw -B -ntp -pl core test -Dtest=GraphScaleRegressionBenchmarkTest -Dnexus.scale.benchmark.enabled=true -Dnexus.scale.benchmark.callPercent=90 -Djacoco.skip=true

@@ -164,6 +164,8 @@ start_line >= 1
 end_line >= start_line
 ```
 
+V027 ajoute les index `symbol_relations(file_id, kind, target_ref)` et `symbols(file_id, qualified_name)` : le voisinage structurel du graphe ([BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)) lit les relations d'un fichier dans l'ordre, sans relecture ni tri.
+
 ## 5.5 Frontières de sécurité des blocs
 
 - `ProjectPathGuard` : chemins projet canoniques, traversal/symlinks refusés.

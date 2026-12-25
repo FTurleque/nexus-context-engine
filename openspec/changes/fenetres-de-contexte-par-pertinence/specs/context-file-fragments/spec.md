@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre
-Pour un fichier au-dessus du seuil plein, une ligne qui contient, sans tenir compte de la casse, un terme retenu de la requête SHALL être une ligne correspondante, et une ligne correspondante qui ouvre une fenêtre SHALL l'ouvrir de la ligne `n - 5` à la ligne `n + 5`, bornée à la première et à la dernière ligne du fichier. Un terme d'un seul caractère SHALL être ignoré, ainsi qu'un mot vide dans les conditions de l'exigence qui les définit.
+Pour un fichier au-dessus du seuil plein, une ligne qui contient, sans tenir compte de la casse ni des signes diacritiques, un terme retenu de la requête SHALL être une ligne correspondante, et une ligne correspondante qui ouvre une fenêtre SHALL l'ouvrir de la ligne `n - 5` à la ligne `n + 5`, bornée à la première et à la dernière ligne du fichier. Un terme d'un seul caractère SHALL être ignoré, ainsi qu'un mot vide dans les conditions de l'exigence qui les définit.
 
 #### Scenario: Terme au milieu du fichier
 - **GIVEN** un fichier de 200 lignes au-dessus du seuil dont seule la ligne 100 contient `refreshToken`
@@ -19,6 +19,16 @@ Pour un fichier au-dessus du seuil plein, une ligne qui contient, sans tenir com
 - **GIVEN** un fichier au-dessus du seuil où le caractère `x` apparaît sur de nombreuses lignes et où aucune ligne ne contient `zz`
 - **WHEN** ses fragments sont construits pour la requête `x zz`
 - **THEN** le résultat est celui d'une requête sans correspondance
+
+#### Scenario: Terme sans accent, ligne accentuée
+- **GIVEN** un fichier de 200 lignes au-dessus du seuil dont seule la ligne 100 contient `rédaction`
+- **WHEN** ses fragments sont construits pour la requête `redaction`
+- **THEN** un seul fragment est produit, des lignes 95 à 105, et il contient `rédaction`
+
+#### Scenario: Terme accentué, ligne sans accent
+- **GIVEN** un fichier de 200 lignes au-dessus du seuil dont seule la ligne 100 contient `redaction`
+- **WHEN** ses fragments sont construits pour la requête `RÉDACTION`
+- **THEN** un seul fragment est produit, des lignes 95 à 105
 
 ### Requirement: Au plus quatre lignes correspondantes ouvrent une fenêtre
 Seules les quatre lignes correspondantes les mieux notées SHALL ouvrir une fenêtre, avant fusion ; les autres lignes correspondantes SHALL NOT produire de fragment. La note d'une ligne est le nombre de termes retenus distincts qu'elle contient ; à note égale, la ligne la plus proche du début du fichier l'emporte.
@@ -63,6 +73,30 @@ Un terme de la requête qui appartient à la liste fermée des mots vides du cœ
 - **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient `deploy`
 - **WHEN** ses fragments sont construits pour la requête `de deploy`
 - **THEN** un seul fragment est produit, des lignes 95 à 105, ouvert par le terme `deploy`
+
+#### Scenario: Terme accentué proche d'un mot vide
+- **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient `sûr`
+- **WHEN** ses fragments sont construits pour la requête `sûr absent`
+- **THEN** un fragment est produit, des lignes 95 à 105
+
+### Requirement: Le travail de notation des lignes est borné
+Une ligne SHALL être comparée à 128 termes retenus distincts au plus, les premiers dans l'ordre de la requête. Quand des termes sont ignorés pour choisir une fenêtre, le contexte SHALL porter un diagnostic qui donne leur nombre sans les citer. Le délai de matérialisation SHALL s'appliquer aussi pendant la notation des lignes.
+
+#### Scenario: Requête à la borne
+- **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient le 128e terme de la requête
+- **WHEN** ses fragments sont construits pour une requête de 128 termes distincts
+- **THEN** un fragment est produit, des lignes 95 à 105, sans diagnostic
+
+#### Scenario: Requête au-delà de la borne
+- **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient le 129e terme de la requête
+- **WHEN** ses fragments sont construits pour une requête de 129 termes distincts
+- **THEN** le résultat est celui d'une requête sans correspondance
+- **AND** un diagnostic indique qu'un terme a été ignoré
+
+#### Scenario: Délai écoulé pendant la notation
+- **GIVEN** un fichier au-dessus du seuil et un délai de matérialisation qui s'écoule après sa lecture
+- **WHEN** ses lignes sont notées
+- **THEN** aucun fragment de ce fichier n'est produit et un diagnostic le signale
 
 ### Requirement: Le choix des fenêtres est expliqué
 Avec `explain=true`, un fragment issu d'une fenêtre SHALL porter une raison qui donne le nombre de lignes correspondantes du fichier et le nombre de lignes qui ont ouvert une fenêtre. Sans `explain`, cette raison SHALL NOT être ajoutée.
