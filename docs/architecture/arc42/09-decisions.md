@@ -47,6 +47,7 @@ l'[historique du projet](../../project/history/adr/README.md).
 | [ARCH-0093](../adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | Acceptée | 2026-12-17 |
 | [SEC-0094](../adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | Acceptée | 2026-12-18 |
 | [GEN-0095](../adr/GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | Acceptée | 2026-12-22 |
+| [BE-0097](../adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | Acceptée | 2026-12-25 |
 | [BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | Acceptée | 2026-12-25 |
 
 ## Regroupements thématiques
@@ -64,7 +65,7 @@ migrations, SHA-256, identité repository, règles d'exclusion du scan.
 
 ### Recherche, ranking et contexte
 
-BE-0071, BE-0087, BE-0098, BE-0072, BE-0090, BE-0091 — recherche de candidats et score composé, voisinage du
+BE-0071, BE-0087, BE-0098, BE-0072, BE-0090, BE-0091, BE-0097 — recherche de candidats et score composé, voisinage du
 graphe projeté à la demande et étendu aux relations structurelles, ContextBundle sous budget, recherche sémantique optionnelle et sa
 qualification.
 

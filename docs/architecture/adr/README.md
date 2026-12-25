@@ -34,7 +34,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 
 ## Index
 
-37 ADR : architecture 10, backend 12, data 7, general 4, security 4.
+38 ADR : architecture 10, backend 13, data 7, general 4, security 4.
 
 | ADR | Décision | Date | Statut |
 |---|---|---|---|
@@ -74,4 +74,5 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | 2026-12-17 | Acceptée |
 | [SEC-0094](SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | 2026-12-18 | Acceptée |
 | [GEN-0095](GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | 2026-12-22 | Acceptée |
+| [BE-0097](BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | 2026-12-25 | Acceptée |
 | [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | 2026-12-25 | Acceptée |
