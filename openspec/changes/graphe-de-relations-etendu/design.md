@@ -237,11 +237,11 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | Famille | Relevé | precision@3 | rappel@3 | ndcg@3 | ndcg@10 |
 |---|---|---|---|---|---|
 | langage-naturel-francais | départ | 0,366667 | 0,330238 | 0,437851 | 0,518138 |
-| langage-naturel-francais | code et documentation | 0,400000 | 0,344524 | 0,461315 | 0,522734 |
+| langage-naturel-francais | code et documentation | 0,400000 | 0,344524 | 0,461315 | 0,524791 |
 | ensemble | départ | 0,240000 | 0,386048 | 0,403534 | 0,440239 |
-| ensemble | code et documentation | 0,246667 | 0,388905 | 0,408227 | 0,441158 |
+| ensemble | code et documentation | 0,246667 | 0,388905 | 0,408227 | 0,441570 |
 
-- La référence versionnée reçoit ces hausses, comme le demande sa règle de mise à jour. Elles viennent du contenu du dépôt, pas du classement.
+- La référence versionnée reçoit ces huit hausses, comme le demande sa règle de mise à jour. Elles viennent du contenu du dépôt, pas du classement. Sur une copie où le change est archivé, `ndcg@10` monte encore (0,525352 et 0,441682) et aucune valeur ne passe sous la référence relevée.
 
 ### Coût du voisinage (25 et 26/12/2026, même poste, autres travaux en cours)
 
