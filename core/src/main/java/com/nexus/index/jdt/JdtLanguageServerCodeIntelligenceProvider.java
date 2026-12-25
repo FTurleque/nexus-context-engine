@@ -17,7 +17,6 @@ import com.nexus.index.scan.ProjectScanner;
 import com.nexus.security.SafeFileIO;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -31,7 +30,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Provider Java profond basé sur un processus Eclipse JDT Language Server externe.
@@ -122,7 +120,7 @@ public final class JdtLanguageServerCodeIntelligenceProvider implements CodeInte
                 DEFAULT_MAX_SYMBOLS, MAX_SYMBOLS);
         return Optional.of(new Configuration(
                 Path.of(configuredHome),
-                paths.home().resolve("jdtls-workspaces"),
+                paths.jdtWorkspacesDirectory(),
                 javaCommand,
                 Duration.ofSeconds(timeoutSeconds),
                 maxSymbols,
@@ -132,6 +130,11 @@ public final class JdtLanguageServerCodeIntelligenceProvider implements CodeInte
     @Override
     public String sourceProvider() {
         return SOURCE_PROVIDER;
+    }
+
+    @Override
+    public void requireAuthorized(Path projectRoot) {
+        BoundedJdtProcessBuilder.requireAuthorized(projectRoot, configuration.trustedProjectRoots());
     }
 
     @Override
@@ -350,9 +353,7 @@ public final class JdtLanguageServerCodeIntelligenceProvider implements CodeInte
             }
             NexusPaths storagePaths = new NexusPaths(storageHome);
             PrivateStoragePolicy.ensurePrivateDirectory(storagePaths, workspaceRoot);
-            String id = UUID.nameUUIDFromBytes(
-                    projectRoot.toAbsolutePath().normalize().toString().getBytes(StandardCharsets.UTF_8)).toString();
-            Path workspace = workspaceRoot.resolve(id);
+            Path workspace = workspaceRoot.resolve(NexusPaths.jdtWorkspaceName(projectRoot));
             PrivateStoragePolicy.ensurePrivateDirectory(storagePaths, workspace);
             return workspace;
         }

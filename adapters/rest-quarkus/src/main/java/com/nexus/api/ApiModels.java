@@ -17,6 +17,12 @@ public final class ApiModels {
     public record SearchRequest(String query, Integer limit, Boolean explain) {
     }
 
+    public record SymbolsRequest(String query, Integer limit) {
+    }
+
+    public record UsagesRequest(String symbol, Integer limit) {
+    }
+
     public record FederatedSearchRequest(
             List<UUID> projectIds,
             String query,

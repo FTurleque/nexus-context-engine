@@ -11,8 +11,11 @@ import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.exposure.PublicOutputSchema;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexStatistics;
+import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
+import com.nexus.index.SymbolRelation;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.FederatedSearchHit;
@@ -58,6 +61,15 @@ final class CliRenderer {
             return;
         }
         printProject(project);
+    }
+
+    void renderRemovedProject(ProjectDescriptor project) throws IOException {
+        PublicOutput.Project removed = PublicOutputProjection.project(project);
+        if (json) {
+            writeJson(out, command("project.remove", Map.of(PROJECT_FIELD, removed)));
+            return;
+        }
+        out.printf("Projet retiré : %s (%s)%n", human(removed.name()), removed.id());
     }
 
     void renderProjects(List<ProjectDescriptor> projects) throws IOException {
@@ -223,10 +235,49 @@ final class CliRenderer {
                 statistics.files(), statistics.symbols(), statistics.relations());
     }
 
+    void renderFreshness(ProjectDescriptor project, IndexFreshness freshness, long durationMs) throws IOException {
+        PublicOutput.Freshness projected = PublicOutputProjection.freshness(project, freshness, durationMs);
+        if (json) {
+            writeJson(out, command("freshness", projected));
+            return;
+        }
+        out.printf("Index %s pour %s : %d ajouté(s), %d modifié(s), %d supprimé(s) depuis %s, %d ms%n",
+                projected.stale() ? "périmé" : "à jour", human(projected.project().name()),
+                projected.addedFiles(), projected.changedFiles(), projected.removedFiles(),
+                projected.lastIndexedAt(), projected.durationMs());
+    }
+
+    void renderSymbols(ProjectDescriptor project, String query, List<IndexedSymbol> symbols) throws IOException {
+        PublicOutput.SymbolSearch search = PublicOutputProjection.symbolSearch(project, query, symbols);
+        if (json) {
+            writeJson(out, command("symbols", search));
+            return;
+        }
+        out.printf("Symboles '%s' : %d résultat(s)%n", human(search.query()), search.symbols().size());
+        for (PublicOutput.IndexedSymbol indexed : search.symbols()) {
+            PublicOutput.Symbol symbol = indexed.symbol();
+            out.printf("%-12s %s:%d %s%n", symbol.kind(), human(indexed.path()), symbol.startLine(),
+                    human(symbol.qualifiedName()));
+        }
+    }
+
+    void renderUsages(ProjectDescriptor project, String symbol, List<SymbolRelation> relations) throws IOException {
+        PublicOutput.Usages usages = PublicOutputProjection.usages(project, symbol, relations);
+        if (json) {
+            writeJson(out, command("usages", usages));
+            return;
+        }
+        out.printf("Usages de '%s' : %d relation(s)%n", human(usages.symbol()), usages.relations().size());
+        for (PublicOutput.Relation relation : usages.relations()) {
+            out.printf("%-12s %s -> %s%n", relation.kind(), human(relation.source()), human(relation.target()));
+        }
+    }
+
     void renderUsage() throws IOException {
         List<String> commands = List.of(
                 "project add <chemin> [nom] [--json]",
                 "project list [--json]",
+                "project remove <id-ou-nom> [--json]",
                 "index <id-ou-nom> [--rebuild] [--deep-java] [--json]",
                 "minos-import <id-ou-nom> < export-minos.json [--json]",
                 "search <id-ou-nom> <requête> [--limit N] [--explain] [--json]",
@@ -234,6 +285,9 @@ final class CliRenderer {
                 "context <id-ou-nom> <requête> [--budget N] [--explain] [--json]",
                 "context-federated <projet1,projet2,...> <requête> [--budget N] [--explain] [--json]",
                 "inspect <id-ou-nom> [--json]",
+                "freshness <id-ou-nom> [--json]",
+                "symbols <id-ou-nom> <requête> [--limit N] [--json]",
+                "usages <id-ou-nom> <symbole> [--limit N] [--json]",
                 "--help",
                 "--version");
         if (json) {

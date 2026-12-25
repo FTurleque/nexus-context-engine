@@ -1,6 +1,7 @@
 package com.nexus.cli;
 
 import com.nexus.index.CodeSymbol;
+import com.nexus.index.IndexedSymbol;
 import com.nexus.index.SymbolKind;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
@@ -50,6 +51,8 @@ class CliRendererSymbolRedactionTest {
                 renderer.renderSearch(project, "TOKEN", 5, true, 1, List.of(ranked));
                 renderer.renderFederatedSearch(List.of(project), "TOKEN", 5, true, 1,
                         List.of(new FederatedSearchHit(project, ranked)));
+                renderer.renderSymbols(project, "TOKEN",
+                        List.of(new IndexedSymbol("src/Config.java", symbol)));
             });
             assertFalse(output.contains(GITHUB_TOKEN), output);
             assertFalse(output.contains(PASSWORD), output);

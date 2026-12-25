@@ -45,8 +45,12 @@ Listener applicatif :
 GET  /api/v1/projects
 POST /api/v1/projects
 GET  /api/v1/projects/{projectId}
+DELETE /api/v1/projects/{projectId}
 POST /api/v1/projects/{projectId}/index
 GET  /api/v1/projects/{projectId}/index
+GET  /api/v1/projects/{projectId}/freshness
+POST /api/v1/projects/{projectId}/symbols
+POST /api/v1/projects/{projectId}/usages
 POST /api/v1/projects/{projectId}/search
 POST /api/v1/projects/{projectId}/context
 POST /api/v1/federated/search
@@ -64,6 +68,21 @@ GET  /q/metrics
 Les endpoints `/q/*` ne sont pas servis par le listener applicatif. Cette séparation évite de publier accidentellement les métriques/health lorsqu'un reverse proxy expose l'API métier.
 
 Les lectures indexées exigent un projet `READY`. C'est le cas de `GET /api/v1/projects/{projectId}/index` (statistiques de l'index) : sur un projet qui n'est pas `READY`, il répond `409` avec l'erreur `project_not_ready`.
+
+`GET …/freshness` compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS. Deux vérifications au plus s'exécutent à la fois, une seule par projet : au-delà, la réponse est `503` `indexing_busy` avec `Retry-After: 1`. `POST …/symbols` (corps `query`, `limit`) et `POST …/usages` (corps `symbol`, `limit`) appliquent la limite par défaut et le maximum de la recherche.
+
+`POST …/index?deepJava=true` sur une racine absente de `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` répond `400` `bad_request` et ne change pas l'état du projet.
+
+`DELETE /api/v1/projects/{projectId}` retire le projet du registre et supprime ses index et son workspace JDT LS, sans toucher aux fichiers du dépôt, et répond `204`. Il prend une place de `NEXUS_MAX_CONCURRENT_INDEXING` pendant le retrait. Mêmes jeton et racines autorisées que les autres endpoints : un projet dont la racine n'existe plus est refusé quand `NEXUS_REST_ALLOWED_PROJECT_ROOTS` est défini ; il se retire par la CLI.
+
+| Cas du `DELETE` | Réponse |
+|---|---|
+| projet inconnu, ou hors des racines autorisées | `400` `bad_request` |
+| jeton absent ou invalide | `401` `UNAUTHORIZED` |
+| indexation ou lecture en cours sur le projet, vérification de fraîcheur comprise | `409` `project_index_busy`, `Retry-After: 1`, rien n'est modifié |
+| capacité d'indexation saturée | `503` `indexing_busy`, `Retry-After: 1`, rien n'est modifié |
+| un répertoire d'index ou de workspace est symbolique | `500` `io_error`, rien n'est modifié |
+| un fichier dérivé ne peut pas être supprimé | `500` `io_error` ; le projet est déjà retiré, le répertoire d'index restant est signalé au démarrage suivant |
 
 ## Contrat de sortie
 
@@ -217,17 +236,17 @@ Spec : [`openspec/specs/public-output-projection/spec.md`](../../openspec/specs/
 
 | Fait | Nature | Source |
 |---|---|---|
-| Une seule classe construit les structures publiques (projets, symboles, résultats classés, recherche, recherche fédérée, contexte, contexte fédéré, usages, index) ; les adaptateurs les sérialisent sans les recomposer. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:40-206`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:10-16` |
-| Les trois canaux appellent cette projection : REST par `ApiMapper`, MCP par `NexusMcpTools`, CLI par `CliRenderer`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiMapper.java:21-52`, `adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:83,104,128,150,170,195,222`, `core/src/main/java/com/nexus/cli/CliRenderer.java:62,71,116,136,156,175` |
-| L'ordre des clés JSON est l'ordre des composantes des records de `PublicOutput`. Le contrat de clés se lit sur ces records. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:14,30-32` |
-| Deux divergences sont déclarées : la clé `command` ajoutée en tête des objets JSON de la CLI, et les outils MCP `find_symbol` et `find_usages`, sans équivalent CLI ni REST. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:21,24`, `core/src/main/java/com/nexus/cli/CliRenderer.java:302-306` |
-| Les chemins passent par `PublicProjectPathPolicy.expose` pour les résultats classés, les symboles indexés et les éléments de contexte ; un chemin hors de la racine lève `IllegalStateException("Le chemin du résultat sort de la racine du projet")`. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:87,167,206`, `core/src/main/java/com/nexus/security/PublicProjectPathPolicy.java:26-51`, `core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:52-57` |
+| Une seule classe construit les structures publiques (projets, symboles, résultats classés, recherche, recherche fédérée, contexte, contexte fédéré, usages, index) ; les adaptateurs les sérialisent sans les recomposer. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:10-16` |
+| Les trois canaux appellent cette projection : REST par `ApiMapper`, MCP par `NexusMcpTools`, CLI par `CliRenderer`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiMapper.java`, `adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java`, `core/src/main/java/com/nexus/cli/CliRenderer.java` |
+| L'ordre des clés JSON est l'ordre des composantes des records de `PublicOutput`. Le contrat de clés se lit sur ces records. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputSchema.java#keys` |
+| Les divergences sont déclarées : la clé `command` ajoutée en tête des objets JSON de la CLI, l'absence d'option de sources demandées en CLI, `project add` et `project remove` absents de MCP, `minos-import` propre à la CLI. Aucune opération n'est propre à MCP. `PublicOutputSchema.OPERATIONS` porte les noms de chaque opération par canal. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputSchema.java`, `core/src/test/java/com/nexus/exposure/PublicOutputSchemaTest.java` |
+| Les chemins passent par `PublicProjectPathPolicy.expose` pour les résultats classés, les symboles indexés et les éléments de contexte ; un chemin hors de la racine lève `IllegalStateException("Le chemin du résultat sort de la racine du projet")`. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java#rankedResult`, `#symbolSearch`, `#contextItem`, `core/src/main/java/com/nexus/security/PublicProjectPathPolicy.java:26-51`, `core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:52-57` |
 | Le record `Project` n'a pas de racine : aucune clé `rootPath` n'est exposée. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutput.java:23-30`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java:58` |
-| `scoreComponents` est copié dans un `TreeMap` par la projection et trié de nouveau par les constructeurs des records ; les `metadata` de contexte sont des records typés (voir « Métadonnées de contexte typées »). | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:90,212,223-239`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:60,106,194-196` |
-| `qualifiedName` et `signature` (symbole) puis `source` et `target` (relation) passent par `SensitiveContentRedactor.redactField` ; `id` et `excerpt` d'un résultat classé aussi. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:74-75,80,83,181-182` |
+| `scoreComponents` est copié dans un `TreeMap` par la projection et trié de nouveau par les constructeurs des records ; les `metadata` de contexte sont des records typés (voir « Métadonnées de contexte typées »). | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java#rankedResult`, `#contextItem`, `core/src/main/java/com/nexus/exposure/ContextMetadataProjection.java`, `core/src/main/java/com/nexus/exposure/PublicOutput.java:60,106,194-196` |
+| `qualifiedName` et `signature` (symbole) puis `source` et `target` (relation) passent par `SensitiveContentRedactor.redactField` ; `id` et `excerpt` d'un résultat classé aussi. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicOutputProjection.java#symbol`, `#rankedResult`, `#relation` |
 | `redactField` renvoie `[REDACTED]` quand la redaction refuse la valeur (`OversizedSecretException`), sans faire échouer la réponse. | [Existant vérifié] | `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java:282-291`, `core/src/test/java/com/nexus/exposure/PublicOutputProjectionTest.java#anOversizedExternalSignatureIsMaskedWithoutFailingTheResponse` |
-| Le rendu humain de la CLI lit la signature de la structure déjà projetée, donc redigée. | [Existant vérifié] | `core/src/main/java/com/nexus/cli/CliRenderer.java:247-249`, `core/src/test/java/com/nexus/cli/CliRendererSymbolRedactionTest.java#externalSignaturesAreRedactedOnEveryCliOutput` |
-| Le service REST renvoie les records `NexusApplication.*Operation` ; `ApiModels` ne contient que des DTO de requête et `ErrorResponse`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/NexusApiApplicationService.java:61,75,86,101,120`, `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiModels.java:13-43` |
+| Le rendu humain de la CLI lit la signature de la structure déjà projetée, donc redigée. | [Existant vérifié] | `core/src/main/java/com/nexus/cli/CliRenderer.java#renderSymbols`, `#target`, `core/src/test/java/com/nexus/cli/CliRendererSymbolRedactionTest.java#externalSignaturesAreRedactedOnEveryCliOutput` |
+| Le service REST renvoie les records `NexusApplication.*Operation` ; `ApiModels` ne contient que des DTO de requête et `ErrorResponse`. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/NexusApiApplicationService.java`, `adapters/rest-quarkus/src/main/java/com/nexus/api/ApiModels.java` |
 | Une `IllegalStateException` qui n'est ni `ProjectNotReadyException` ni `ProjectIndexBusyException` devient un HTTP 500 `internal_state_error` côté REST, journalisé avec un `correlationId` (voir « Erreurs internes et identifiant de corrélation ») ; le mapper ne lit plus le texte du message. | [Existant vérifié] | `adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalStateExceptionMapper.java`, `adapters/rest-quarkus/src/test/java/com/nexus/api/IllegalStateExceptionMapperTest.java` |
 
 ### Vues
@@ -289,7 +308,12 @@ classDiagram
     class PublicOutputSchema {
         <<utility>>
         +String CLI_COMMAND_FIELD
+        +List OPERATIONS
         +List MCP_ONLY_OPERATIONS
+        +List OPERATIONS_ABSENT_FROM_MCP
+        +List CLI_ONLY_OPERATIONS
+        +undeclaredOperations(Channel, Collection) List
+        +undeclaredDivergences(List) List
         +keys(Class) List
         +divergences(Class, Object, List) List
     }
@@ -396,9 +420,9 @@ Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre tes
 - [Écart] Le scénario « Élément de contexte » attend `path` = `src/main/java/App.java` sur les trois canaux. La valeur est vérifiée sur la projection (`PublicOutputProjectionTest#contextIsExposedWithRelativePathsAndSortedComponents`) et, pour la CLI, par l'absence de chemin absolu (`core/src/test/java/com/nexus/cli/NexusCliTest.java:144`) ; les tests REST et MCP ne comparent pas cette valeur.
 - [Écart] Le scénario « Signature externe porteuse d'un secret » cite SCIP, MINOS et JDT et trois sorties (`find_symbol`, `search_code`, recherche REST). Le test MCP n'injecte que MINOS (`NexusMcpOutputParityTest#externalSymbolSignaturesAreRedactedBySymbolAndSearchTools`) ; le test REST appelle `ApiMapper.search` avec un symbole `scip` sans passer par HTTP (`NexusRestOutputParityTest#searchResponseRedactsExternalSymbolSignatures`) ; les trois fournisseurs ne sont couverts qu'au niveau de la projection (`PublicOutputProjectionTest#symbolMetadataFromExternalProducersIsRedacted`) et de la CLI (`CliRendererSymbolRedactionTest`).
 - [Écart] Le scénario « Ajout d'un champ côté cœur » n'a pas de test. Le code est conforme au jour du relevé (aucun record d'opération dans `adapters/rest-quarkus/src/main`, hors `ApiModels`) ; la vérification archivée est une commande `git grep` ponctuelle (changement `2026-10-31-sprint-04-sortie-publique-et-redaction`, tâche 1.1), pas un test.
-- [Écart] `docs/developer/rest-api.md` liste `POST /api/v1/projects/{projectId}/search` et `/context` mais pas les endpoints `/explain/search` et `/explain/context`, qui existent (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:85,99`) et servent aux tests de parité. La liste existante n'est pas modifiée ici.
-- Limite : la parité couvre, côté CLI, `search`, `search-federated`, `context`, `context-federated` et `index` ; les sorties JSON de `project add`, `minos-import`, `inspect`, `--help` et `--version` sont construites comme des maps ad hoc, avec ou sans morceaux projetés (`core/src/main/java/com/nexus/cli/CliRenderer.java:55,96,193,217,228`), et ne sont pas dans le test de parité.
-- Limite : `Symbol.name` et `Symbol.sourceProvider` ne passent pas par `redactField` (`core/src/main/java/com/nexus/exposure/PublicOutputProjection.java:73,73`) ; la spec ne les liste pas. Le symbole d'un élément de contexte passe par `PublicDiagnosticPolicy.text`, avec repli `[REDACTED]` (`core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:62-67`).
+- [Écart] `docs/developer/rest-api.md` liste `POST /api/v1/projects/{projectId}/search` et `/context` mais pas les endpoints `/explain/search` et `/explain/context`, qui existent (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java`) et servent aux tests de parité. La liste existante n'est pas modifiée ici.
+- Limite : la parité couvre, côté CLI, `search`, `search-federated`, `context`, `context-federated`, `index`, `symbols`, `usages` et `freshness` ; les sorties JSON de `project add`, `project remove`, `minos-import`, `inspect`, `--help` et `--version` sont construites comme des maps ad hoc, avec ou sans morceaux projetés (`core/src/main/java/com/nexus/cli/CliRenderer.java#renderProject`, `#renderRemovedProject`, `#renderMinosImport`, `#renderInspect`, `#renderUsage`, `#renderVersion`), et ne sont pas dans le test de parité.
+- Limite : `Symbol.name` et `Symbol.sourceProvider` ne passent pas par `redactField` (`core/src/main/java/com/nexus/exposure/PublicOutputProjection.java#symbol`) ; la spec ne les liste pas. Le symbole d'un élément de contexte passe par `PublicDiagnosticPolicy.text`, avec repli `[REDACTED]` (`core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:62-67`).
 - Limite : le comportement des canaux face à un chemin hors racine n'est pas spécifié. Par lecture, REST renvoie HTTP 500 `internal_state_error` ; le comportement CLI et MCP n'a pas été relevé.
 
 ### Propositions et questions ouvertes

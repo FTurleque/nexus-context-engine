@@ -124,6 +124,11 @@ class ProjectIndexingBatchingTest {
         private final List<List<SearchDocument>> batches = new ArrayList<>();
 
         @Override
+        public void delete(UUID projectId) {
+            throw new UnsupportedOperationException("Suppression non attendue dans ce test");
+        }
+
+        @Override
         public SearchIndexSession openSession(UUID projectId, boolean rebuild) {
             if (rebuild) {
                 rebuildSessions++;

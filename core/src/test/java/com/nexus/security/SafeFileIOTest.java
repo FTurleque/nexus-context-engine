@@ -1,6 +1,7 @@
 package com.nexus.security;
 
 import com.nexus.testsupport.SymbolicLinks;
+import com.nexus.testsupport.WindowsJunctions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -125,7 +126,7 @@ class SafeFileIOTest {
         IOException refusal = assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(
                 candidate, false, true, path -> {
                     Files.move(directory, temporaryDirectory.resolve("saved-junction"));
-                    createJunction(directory, outside);
+                    WindowsJunctions.create(directory, outside);
                     opened[0] = open(path);
                     return opened[0];
                 }));
@@ -143,13 +144,13 @@ class SafeFileIOTest {
         Files.writeString(directory.resolve("data"), "safe");
         Files.writeString(outside.resolve("data"), "outside");
         Path entry = temporaryDirectory.resolve("entry");
-        createJunction(entry, real);
+        WindowsJunctions.create(entry, real);
         Path candidate = entry.resolve("selected").resolve("data");
         SeekableByteChannel[] opened = new SeekableByteChannel[1];
 
         assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(candidate, false, true, path -> {
             Files.move(directory, real.resolve("saved-selected"));
-            createJunction(directory, outside);
+            WindowsJunctions.create(directory, outside);
             opened[0] = open(path);
             return opened[0];
         }));
@@ -166,13 +167,13 @@ class SafeFileIOTest {
         Path outside = Files.createDirectory(temporaryDirectory.resolve("retarget-outside"));
         Files.writeString(outside.resolve("data"), "outside");
         Path entry = temporaryDirectory.resolve("retarget-entry");
-        createJunction(entry, real);
+        WindowsJunctions.create(entry, real);
         SeekableByteChannel[] opened = new SeekableByteChannel[1];
 
         IOException refusal = assertThrows(IOException.class, () -> SafeFileIO.openReadNoFollow(
                 entry.resolve("data"), false, true, path -> {
                     Files.delete(entry);
-                    createJunction(entry, outside);
+                    WindowsJunctions.create(entry, outside);
                     opened[0] = open(path);
                     return opened[0];
                 }));
@@ -187,48 +188,13 @@ class SafeFileIOTest {
         Path real = Files.createDirectory(temporaryDirectory.resolve("real-ancestor"));
         Files.writeString(real.resolve("data"), "safe");
         Path junction = temporaryDirectory.resolve("junction-ancestor");
-        createJunction(junction, real);
+        WindowsJunctions.create(junction, real);
 
         try (var channel = SafeFileIO.openReadNoFollow(
                 junction.resolve("data"), false, true, SafeFileIOTest::open)) {
             ByteBuffer bytes = ByteBuffer.allocate(4);
             assertEquals(4, channel.read(bytes));
             assertEquals("safe", new String(bytes.array(), java.nio.charset.StandardCharsets.UTF_8));
-        }
-    }
-
-    /** Chemin absolu de l'interpréteur Windows : {@code ComSpec}, sinon {@code %SystemRoot%\\System32\\cmd.exe}. */
-    private static Path windowsCommandInterpreter() {
-        String comSpec = System.getenv("ComSpec");
-        Path interpreter = comSpec != null && !comSpec.isBlank()
-                ? Path.of(comSpec)
-                : Path.of(System.getenv("SystemRoot"), "System32", "cmd.exe");
-        if (!interpreter.isAbsolute() || !Files.isRegularFile(interpreter)) {
-            throw new AssertionError("Interpréteur de commandes Windows introuvable : " + interpreter);
-        }
-        return interpreter;
-    }
-
-    /** Crée une jonction Windows ({@code mklink /J}, sans droit d'administrateur) ; un échec échoue le test. */
-    private static void createJunction(Path link, Path target) throws IOException {
-        Process process = new ProcessBuilder(
-                windowsCommandInterpreter().toString(), "/c", "mklink", "/J", link.toAbsolutePath().toString(), target.toAbsolutePath().toString())
-                .redirectErrorStream(true)
-                .start();
-        String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        int exit;
-        try {
-            if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new AssertionError("mklink /J n'a pas rendu la main en 30 s : " + link);
-            }
-            exit = process.exitValue();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Création de la jonction interrompue : " + link, interrupted);
-        }
-        if (exit != 0) {
-            throw new AssertionError("mklink /J a échoué (code " + exit + ") : " + output);
         }
     }
 

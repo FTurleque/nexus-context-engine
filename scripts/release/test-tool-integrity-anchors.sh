@@ -26,6 +26,9 @@ if "$VERIFY" sha512 "00000000000000000000000000000000000000000000000000000000000
   exit 1
 fi
 
+# mvnw reads this file inside a Linux container: a CRLF checkout would append a
+# carriage return to every hash and break the Docker build.
+tr -d '\r' < "$ROOT/.gitattributes" | grep -qxF '/config/tool-integrity.properties text eol=lf'
 grep -Eq '^maven\.3\.10\.3\.sha512=[0-9a-f]{128}$' "$INTEGRITY"
 grep -Eq '^jdtls\.1\.60\.0-202606262232\.sha256=[0-9a-f]{64}$' "$INTEGRITY"
 grep -Eq '^ollama\.0\.33\.3\.linux-amd64\.sha256=[0-9a-f]{64}$' "$INTEGRITY"

@@ -20,4 +20,11 @@ public interface ProjectRepository {
     Optional<ProjectDescriptor> findByRootPath(Path rootPath);
 
     List<ProjectDescriptor> findAll();
+
+    /**
+     * Retire le projet et tous ses faits canoniques, en une transaction.
+     *
+     * @return {@code false} si aucun projet ne porte cet identifiant
+     */
+    boolean delete(UUID projectId);
 }

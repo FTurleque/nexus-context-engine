@@ -44,6 +44,12 @@ final class DisabledSemanticSearchIndex implements SemanticSearchIndex {
     }
 
     @Override
+    public void delete(UUID projectId) {
+        Objects.requireNonNull(projectId, "projectId");
+        // Aucun index composé : rien à supprimer par ce port.
+    }
+
+    @Override
     public void close() {
         // Aucune ressource ouverte.
     }

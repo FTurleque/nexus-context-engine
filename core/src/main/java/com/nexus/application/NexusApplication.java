@@ -8,6 +8,7 @@ import com.nexus.context.ContextRequest;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextService;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
@@ -68,6 +69,8 @@ public final class NexusApplication implements AutoCloseable {
     private final FederatedContextService federatedContextService;
     private final SearchIndex searchIndex;
     private final SemanticSearchIndex semanticSearchIndex;
+    private final DerivedIndexStorage derivedIndexStorage;
+    private final FreshnessCapacityGate freshnessCapacityGate = new FreshnessCapacityGate();
     /** Projets dont le dernier contrôle de l'index dérivé a échoué : la panne n'est journalisée qu'à son apparition. */
     private final Set<UUID> unavailableDerivedIndexes = ConcurrentHashMap.newKeySet();
 
@@ -82,7 +85,8 @@ public final class NexusApplication implements AutoCloseable {
             ContextBuilder contextBuilder,
             FederatedContextService federatedContextService,
             SearchIndex searchIndex,
-            SemanticSearchIndex semanticSearchIndex) {
+            SemanticSearchIndex semanticSearchIndex,
+            DerivedIndexStorage derivedIndexStorage) {
         this.projectRepository = Objects.requireNonNull(projectRepository, "projectRepository");
         this.indexRepository = Objects.requireNonNull(indexRepository, "indexRepository");
         this.projectRegistry = Objects.requireNonNull(projectRegistry, "projectRegistry");
@@ -94,6 +98,7 @@ public final class NexusApplication implements AutoCloseable {
         this.federatedContextService = Objects.requireNonNull(federatedContextService, "federatedContextService");
         this.searchIndex = Objects.requireNonNull(searchIndex, "searchIndex");
         this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
+        this.derivedIndexStorage = Objects.requireNonNull(derivedIndexStorage, "derivedIndexStorage");
     }
 
     /** Compose NEXUS avec les opt-ins opérationnels explicitement présents dans l'environnement. */
@@ -136,6 +141,34 @@ public final class NexusApplication implements AutoCloseable {
     public ProjectDescriptor getProject(UUID projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("Projet NEXUS introuvable : " + projectId));
+    }
+
+    /**
+     * Retire un projet du registre avec ses faits canoniques et ses données dérivées. Aucun fichier du
+     * dépôt n'est touché : seuls sont supprimés la ligne SQLite du projet et les répertoires que
+     * {@link NexusPaths} calcule pour son identifiant.
+     *
+     * <p>Le verrou exclusif du projet est pris sans attente. Un répertoire d'index symbolique est
+     * refusé avant toute suppression. SQLite passe en premier : dès sa transaction validée, le projet
+     * n'est plus servi, et un arrêt avant la fin ne laisse que des répertoires sans effet, signalés
+     * au démarrage suivant.</p>
+     *
+     * @return le projet tel qu'il était enregistré
+     * @throws IllegalArgumentException si le projet est inconnu
+     * @throws com.nexus.index.lock.ProjectIndexBusyException si l'index du projet est lu ou modifié
+     * @throws IOException si un répertoire d'index est refusé ou ne peut pas être supprimé
+     */
+    public ProjectDescriptor removeProject(UUID projectId) throws IOException {
+        getProject(projectId);
+        try (ProjectIndexLockManager.LockHandle ignored = projectIndexLockManager.acquire(projectId)) {
+            ProjectDescriptor project = getProject(projectId);
+            derivedIndexStorage.requireRemovable(project);
+            projectRepository.delete(projectId);
+            unavailableDerivedIndexes.remove(projectId);
+            derivedIndexStorage.remove(project, projectRepository);
+            LOGGER.log(System.Logger.Level.INFO, "Projet retiré : " + projectId);
+            return project;
+        }
     }
 
     public ProjectDescriptor resolveProject(String selector) {
@@ -201,6 +234,24 @@ public final class NexusApplication implements AutoCloseable {
 
     public IndexStatistics inspect(UUID projectId) {
         return readProject(projectId, (reads, project) -> indexRepository.statistics(projectId));
+    }
+
+    /**
+     * Compare les fichiers courants d'un projet READY à son index, sous le verrou de lecture et les
+     * bornes du scan d'indexation. Ni l'index ni l'état du projet ne changent.
+     *
+     * @throws com.nexus.index.IndexingCapacityExceededException si une vérification de ce projet est
+     *         en cours ou si {@value FreshnessCapacityGate#MAX_CONCURRENT_CHECKS} vérifications le sont
+     */
+    public FreshnessOperation freshness(UUID projectId) throws IOException {
+        long startedAt = System.nanoTime();
+        requireReadyProject(projectId);
+        try (FreshnessCapacityGate.Permit ignored = freshnessCapacityGate.acquire(projectId)) {
+            return readProject(projectId, (reads, project) -> {
+                IndexFreshness freshness = indexingService.freshness(project);
+                return new FreshnessOperation(project, freshness, elapsedMillis(startedAt));
+            });
+        }
     }
 
     public SearchOperation search(UUID projectId, String query, int limit, boolean explain) throws IOException {
@@ -494,6 +545,9 @@ public final class NexusApplication implements AutoCloseable {
     }
 
     public record IndexOperation(ProjectDescriptor project, IndexingReport report) {
+    }
+
+    public record FreshnessOperation(ProjectDescriptor project, IndexFreshness freshness, long durationMs) {
     }
 
     public record SearchOperation(

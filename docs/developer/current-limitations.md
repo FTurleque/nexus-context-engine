@@ -49,13 +49,15 @@ Limite résiduelle : sur les providers Java ne fournissant pas `SecureDirectoryS
 - les limites publiques REST utilisent les politiques centrales de résultats et de budget contexte ;
 - une requête Lucene analysée est bornée à **128 termes uniques** avant expansion sur les cinq champs de recherche ;
 - la recherche fuzzy de symboles réutilise une seule projection bornée à **8 termes** de **128 caractères maximum** pour la collecte, le scoring exact/fuzzy et le score de chemin ;
-- REST/MCP conservent des readers/searchers Lucene bornés entre requêtes, avec writers toujours operation-scoped afin de préserver les verrous inter-processus.
+- REST/MCP conservent des readers/searchers Lucene bornés entre requêtes, avec writers toujours operation-scoped afin de préserver les verrous inter-processus ;
+- un projet retiré par un autre processus n'est plus servi, mais un serveur REST/MCP qui a déjà interrogé ce projet garde son lecteur Lucene en cache jusqu'à son éviction ou l'arrêt du serveur ; sous Windows, ses fichiers restent verrouillés et le retrait signale le répertoire à supprimer.
 
 Le champ `constraints` existe encore dans certains contrats DTO/records pour compatibilité, mais aucune sémantique n'est implémentée : une map non vide est rejetée explicitement.
 
 ### Code Intelligence externe
 
 - JDT LS reste opt-in ;
+- un échec de JDT LS (démarrage, délai, protocole) sur une racine approuvée fait passer le projet en `FAILED`, quel que soit le canal, `index_project` avec `deepJava` par MCP compris ; ses recherches sont refusées jusqu'à une indexation réussie, que l'indexation standard suffit à rétablir ;
 - `--deep-java` exige désormais que la racine canonique exacte du repository figure dans `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` avant le démarrage du subprocess ; une racine parente n'approuve pas implicitement ses descendants ;
 - cette frontière de confiance est distincte de l'authentification REST : un appel REST autorisé ne peut pas forcer JDT LS à démarrer sur un repository qui n'est pas localement approuvé ;
 - les tâches externes sont bornées en temps et à **8 workers actifs maximum** à l'échelle JVM ;

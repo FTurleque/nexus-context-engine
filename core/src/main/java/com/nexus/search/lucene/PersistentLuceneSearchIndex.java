@@ -88,6 +88,13 @@ public final class PersistentLuceneSearchIndex implements SearchIndex {
     }
 
     @Override
+    public void delete(UUID projectId) throws IOException {
+        // Le reader est fermé d'abord : Windows refuse de supprimer un fichier encore mappé.
+        readers.invalidate(projectId);
+        operationScoped.delete(projectId);
+    }
+
+    @Override
     public void close() throws IOException {
         readers.close();
     }

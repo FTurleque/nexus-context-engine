@@ -176,6 +176,10 @@ final class NexusApplicationFactory {
                 configuration.contextMaterializationLimits(),
                 configuration.contextDiscoveryLimits());
 
+        DerivedIndexStorage derivedIndexStorage =
+                new DerivedIndexStorage(paths, searchIndex, semantic.searchIndex());
+        derivedIndexStorage.reportOrphans(projectRepository);
+
         return new NexusApplication(
                 projectRepository,
                 indexRepository,
@@ -187,7 +191,8 @@ final class NexusApplicationFactory {
                 contextBuilder,
                 federatedContextService,
                 searchIndex,
-                semantic.searchIndex());
+                semantic.searchIndex(),
+                derivedIndexStorage);
     }
 
     private static ProjectIndexingService indexingService(

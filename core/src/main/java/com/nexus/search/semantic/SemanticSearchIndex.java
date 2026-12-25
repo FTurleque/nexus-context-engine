@@ -56,6 +56,12 @@ public interface SemanticSearchIndex extends AutoCloseable {
             boolean rebuild) throws IOException;
 
     /**
+     * Supprime l'index du projet et ferme ses ressources en cache. L'appelant tient le verrou exclusif
+     * du projet ; un index absent n'est pas une erreur, et aucun lien n'est suivi.
+     */
+    void delete(UUID projectId) throws IOException;
+
+    /**
      * Recherche les documents sémantiquement les plus proches pour un projet.
      */
     List<SemanticSearchHit> search(UUID projectId, float[] queryVector, int limit) throws IOException;

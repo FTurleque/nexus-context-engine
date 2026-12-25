@@ -1,5 +1,6 @@
 package com.nexus.search.semantic.lucene;
 
+import com.nexus.security.PrivateStorageDeletion;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
@@ -324,6 +325,11 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
             document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
             return document;
         }
+    }
+
+    @Override
+    public void delete(UUID projectId) throws IOException {
+        PrivateStorageDeletion.deleteDirectory(paths, paths.projectSemanticLuceneIndex(projectId));
     }
 
     @Override

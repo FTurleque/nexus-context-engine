@@ -1,3 +1,4 @@
 /mvnw text eol=lf
 /distribution/bin/nexus text eol=lf
 *.sh text eol=lf
+/config/tool-integrity.properties text eol=lf

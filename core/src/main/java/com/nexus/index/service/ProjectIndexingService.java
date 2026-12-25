@@ -6,6 +6,7 @@ import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.ExternalCodeIntelligencePayloadImporter;
 import com.nexus.index.FileCategory;
+import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexingReport;
@@ -139,6 +140,17 @@ public final class ProjectIndexingService {
     }
 
     /**
+     * Compare les fichiers courants du projet à son index, avec le scanner et les bornes de
+     * l'indexation, sans rien écrire. L'appelant tient le verrou de lecture du projet.
+     */
+    public IndexFreshness freshness(ProjectDescriptor project) throws IOException {
+        Objects.requireNonNull(project, "project");
+        ProjectScanResult scanResult = scanner.scanWithDiagnostics(project.rootPath());
+        return IndexFreshness.compare(
+                scanResult.files(), indexRepository.findFiles(project.id()), project.lastIndexedAt());
+    }
+
+    /**
      * Import d'un export MINOS fourni explicitement : même point d'entrée
      * d'écriture que l'indexation, donc même verrou single-flight JVM puis même
      * verrou inter-processus, et même diagnostic en cas d'indexation concurrente.
@@ -201,6 +213,10 @@ public final class ProjectIndexingService {
         if (includeCodeIntelligenceProviders && codeIntelligenceProviders.isEmpty()) {
             throw new IllegalArgumentException(
                     "Aucun CodeIntelligenceProvider actif. Pour JDT LS, configurez NEXUS_JDTLS_HOME avant --deep-java.");
+        }
+        if (includeCodeIntelligenceProviders) {
+            // Un refus de confiance précède tout changement d'état : le projet reste interrogeable.
+            codeIntelligenceProviders.forEach(provider -> provider.requireAuthorized(project.rootPath()));
         }
 
         // Tout état persistant non READY, y compris INDEXING après crash, impose

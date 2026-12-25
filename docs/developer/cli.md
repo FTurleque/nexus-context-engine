@@ -7,6 +7,7 @@ Ce document décrit la CLI Phase 6. Le contrat historique MVP reste dans [`cli-m
 ```text
 nexus project add <chemin> [nom] [--json]
 nexus project list [--json]
+nexus project remove <id-ou-nom> [--json]
 nexus index <id-ou-nom> [--rebuild] [--deep-java] [--json]
 nexus minos-import <id-ou-nom> < export-minos.json [--json]
 nexus search <id-ou-nom> <requête> [--limit N] [--explain] [--json]
@@ -14,17 +15,26 @@ nexus search-federated <projet1,projet2,...> <requête> [--limit N] [--explain] 
 nexus context <id-ou-nom> <requête> [--budget N] [--explain] [--json]
 nexus context-federated <projet1,projet2,...> <requête> [--budget N] [--explain] [--json]
 nexus inspect <id-ou-nom> [--json]
+nexus freshness <id-ou-nom> [--json]
+nexus symbols <id-ou-nom> <requête> [--limit N] [--json]
+nexus usages <id-ou-nom> <symbole> [--limit N] [--json]
 nexus --help [--json]
 nexus --version [--json]
 ```
 
 `--json` est global. `stdout` porte les résultats, `stderr` les erreurs.
 
-`inspect` lit les statistiques de l'index et exige un projet `READY` : sur un projet non indexé, en cours d'indexation ou en échec, la commande échoue en erreur runtime (code 1).
+`inspect` lit les statistiques de l'index et exige un projet `READY` : sur un projet non indexé, en cours d'indexation ou en échec, la commande échoue en erreur runtime (code 1). `freshness`, `symbols` et `usages` ont la même exigence.
+
+`freshness` compare les fichiers courants du projet à son index, par chemin et par SHA-256, sans rien écrire : elle rend le nombre de fichiers ajoutés, modifiés et supprimés et la date de la dernière indexation, jamais un nom de fichier. « À jour » porte sur les seuls fichiers du projet que le scan retient : le résultat ne dit rien d'un import externe (MINOS, SCIP), d'une analyse `--deep-java`, ni d'un changement de version ou de configuration de NEXUS. La commande coûte un parcours complet du projet, sous les bornes du scan.
+
+`symbols` et `usages` appliquent la limite par défaut et le maximum de `search` ; `--explain` y est refusé (code 2).
+
+`project remove` retire le projet du registre de NEXUS et supprime ses index et son workspace JDT LS ; aucun fichier du dépôt n'est touché. Une indexation ou une lecture en cours, vérification de fraîcheur comprise, fait échouer la commande sans rien modifier. Un répertoire symbolique la fait échouer aussi, avant toute suppression. Si un processus NEXUS encore ouvert empêche la suppression d'un fichier, le projet est retiré quand même et l'erreur (code 1) nomme ce qui reste à supprimer, `NEXUS_HOME/indexes/<id>` en général ([détail](indexing-pipeline.md#openspec-project-lifecycle-operations)).
 
 Les réponses sont construites par la projection publique du cœur, `com.nexus.exposure.PublicOutputProjection` ([ARCH-0085](../architecture/adr/ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md)), commune à la CLI, REST et MCP : mêmes clés, dans le même ordre, sur les trois canaux. Chemins relatifs au projet, aucune clé `rootPath`, `rank`, `id` et `excerpt` redigé sur chaque résultat classé, `qualifiedName`, `signature`, `source` et `target` redigés, `scoreComponents` et `metadata` triés par clé, `languages` et `technologies` en listes triées ; la liste des projets est triée par nom sans tenir compte de la casse, puis par identifiant, et une portée fédérée garde l'ordre demandé. Les résultats fédérés imbriquent `project` et `result` (recherche) ou `project` et `item` (contexte). Les tests `*OutputParityTest` des trois modules comparent chaque canal au contrat de `PublicOutputSchema`.
 
-En JSON, la CLI ajoute la clé `command` en tête de chaque objet de premier niveau : c'est la seule divergence de forme de ce canal. Autre divergence déclarée : `context` et `context-federated` n'ont pas d'option de sources demandées (`PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES`). Le rendu humain lit les mêmes structures, signatures redigées comprises.
+En JSON, la CLI ajoute la clé `command` en tête de chaque objet de premier niveau : c'est la seule divergence de forme de ce canal. Autre divergence déclarée : `context` et `context-federated` n'ont pas d'option de sources demandées (`PublicOutputSchema.CLI_COMMANDS_WITHOUT_REQUESTED_SOURCES`). `minos-import` n'existe que dans la CLI (`PublicOutputSchema.CLI_ONLY_OPERATIONS`), et `project add` et `project remove` n'existent pas en MCP (`PublicOutputSchema.OPERATIONS_ABSENT_FROM_MCP`). Le rendu humain lit les mêmes structures, signatures redigées comprises.
 
 | Code | Sens |
 |---:|---|

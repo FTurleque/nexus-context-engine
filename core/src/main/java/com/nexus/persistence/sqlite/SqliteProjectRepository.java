@@ -140,6 +140,33 @@ public final class SqliteProjectRepository implements ProjectRepository {
         }
     }
 
+    /**
+     * Les clés étrangères en cascade suppriment les faits du projet. Les triggers de V008 ne font que
+     * mettre en attente ses entrées FTS5 jusqu'à la prochaine génération d'index : le signal les purge
+     * dans la même transaction, sans attendre l'indexation d'un autre projet.
+     */
+    @Override
+    public boolean delete(UUID projectId) {
+        Objects.requireNonNull(projectId, "projectId");
+        try {
+            return database.writeTransaction("delete project " + projectId, connection -> {
+                try (PreparedStatement deletion = connection.prepareStatement(
+                             "DELETE FROM projects WHERE id = ?");
+                     PreparedStatement projectionFlush = connection.prepareStatement(
+                             "UPDATE search_projection_flush_signal SET sequence = sequence + 1 WHERE id = 1")) {
+                    deletion.setString(1, projectId.toString());
+                    if (deletion.executeUpdate() == 0) {
+                        return false;
+                    }
+                    projectionFlush.executeUpdate();
+                    return true;
+                }
+            });
+        } catch (SQLException exception) {
+            throw new PersistenceException("Impossible de retirer le projet " + projectId, exception);
+        }
+    }
+
     private Optional<ProjectDescriptor> findOne(String sql, String value) {
         try (Connection connection = database.openConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

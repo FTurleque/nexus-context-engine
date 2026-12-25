@@ -59,6 +59,11 @@ class NexusApiApplicationServiceAuthorizationTest {
             assertDenied(() -> service.getProject(denied.id()));
             assertDenied(() -> service.index(denied.id(), false, false));
             assertDenied(() -> service.inspect(denied.id()));
+            assertDenied(() -> service.freshness(denied.id()));
+            assertDenied(() -> service.findSymbols(denied.id(), "query", 1));
+            assertDenied(() -> service.findUsages(denied.id(), "symbol", 1));
+            assertDenied(() -> service.removeProject(denied.id()));
+            assertEquals(denied.id(), application.getProject(denied.id()).id());
             assertDenied(() -> service.search(denied.id(), "query", 1, false));
             assertDenied(() -> service.searchAcrossProjects(List.of(denied.id()), "query", 1, false));
             assertDenied(() -> service.context(denied.id(), "query", 100, List.of(), Map.of(), false));

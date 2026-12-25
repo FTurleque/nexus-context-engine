@@ -18,7 +18,7 @@ public class IndexingCapacityExceededExceptionMapper
                 .type(MediaType.APPLICATION_JSON)
                 .entity(new ErrorResponse(
                         "indexing_busy",
-                        "Capacité d'indexation temporairement saturée"))
+                        IndexingCapacityExceededException.PUBLIC_MESSAGE))
                 .build();
     }
 }

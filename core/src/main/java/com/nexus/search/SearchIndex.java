@@ -15,6 +15,12 @@ public interface SearchIndex extends AutoCloseable {
      */
     SearchIndexSession openSession(UUID projectId, boolean rebuild) throws IOException;
 
+    /**
+     * Supprime l'index du projet et ferme ses ressources en cache. L'appelant tient le verrou exclusif
+     * du projet ; un index absent n'est pas une erreur, et aucun lien n'est suivi.
+     */
+    void delete(UUID projectId) throws IOException;
+
     /** Indique si l'index dérivé existe et peut être ouvert pour le projet. */
     default boolean isPresent(UUID projectId) throws IOException {
         return true;

@@ -124,6 +124,11 @@ class SemanticQueryVectorKeyTest {
         }
 
         @Override
+        public void delete(UUID projectId) {
+            throw new UnsupportedOperationException("Suppression non attendue dans ce test");
+        }
+
+        @Override
         public SemanticIndexSession openSession(
                 UUID projectId,
                 SemanticIndexProvenance provenance,

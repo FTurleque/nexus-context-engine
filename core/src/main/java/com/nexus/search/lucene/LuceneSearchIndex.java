@@ -1,6 +1,7 @@
 package com.nexus.search.lucene;
 
 import com.nexus.security.Closeables;
+import com.nexus.security.PrivateStorageDeletion;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
@@ -137,6 +138,11 @@ public final class LuceneSearchIndex implements SearchIndex {
                 return search(new IndexSearcher(reader), query, limit);
             }
         }
+    }
+
+    @Override
+    public void delete(UUID projectId) throws IOException {
+        PrivateStorageDeletion.deleteDirectory(paths, paths.projectLuceneIndex(projectId));
     }
 
     @Override

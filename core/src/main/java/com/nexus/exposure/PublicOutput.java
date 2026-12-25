@@ -455,6 +455,20 @@ public final class PublicOutput {
     public record IndexStatistics(long files, long symbols, long relations) {
     }
 
+    /**
+     * Fraîcheur d'un index par rapport aux fichiers courants : des nombres, aucun chemin. {@code stale} est
+     * vrai si et seulement si au moins un nombre est non nul.
+     */
+    public record Freshness(
+            Project project,
+            boolean stale,
+            int addedFiles,
+            int changedFiles,
+            int removedFiles,
+            String lastIndexedAt,
+            long durationMs) {
+    }
+
     public record IndexReport(
             int scannedFiles,
             int changedFiles,

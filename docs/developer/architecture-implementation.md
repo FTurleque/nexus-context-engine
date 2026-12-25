@@ -49,6 +49,39 @@ FederatedContextService
 
 CLI, REST et MCP délèguent à cette façade.
 
+Vue de composants (organigramme à sous-graphes) — quelles opérations de cycle de vie chaque canal appelle-t-il ?
+
+```mermaid
+flowchart LR
+    subgraph adaptateurs["Adaptateurs"]
+        cli["NexusCli : project add, project remove, index, inspect, freshness"]
+        rest["NexusResource : POST et DELETE projects, index, freshness"]
+        mcp["NexusMcpTools : index_project, inspect_index, check_index_freshness"]
+    end
+    subgraph composition["Composition"]
+        app["NexusApplication"]
+        storage["DerivedIndexStorage"]
+    end
+    subgraph coeur["Projets, indexation et persistance"]
+        indexing["ProjectIndexingService"]
+        scanner["ProjectScanner"]
+        projects["ProjectRepository"]
+        derived["SearchIndex et SemanticSearchIndex"]
+        deletion["PrivateStorageDeletion"]
+    end
+    cli --> app
+    rest --> app
+    mcp --> app
+    app -->|index, fraîcheur| indexing
+    indexing --> scanner
+    app -->|retrait| projects
+    app -->|retrait| storage
+    storage --> derived
+    storage --> deletion
+```
+
+Le retrait est détaillé dans [indexing-pipeline.md](indexing-pipeline.md#openspec-project-lifecycle-operations).
+
 ### Configuration résolue en composition root
 
 `NexusApplicationFactory` est la seule classe de `core/src/main` qui lit l'environnement du processus ([ARCH-0086](../architecture/adr/ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md), complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)). Elle résout les variables `NEXUS_*` du cœur en un record `NexusConfiguration` depuis une `Map<String, String>` (l'environnement en production, une table en test), puis passe à chaque composant sa part par constructeur :
