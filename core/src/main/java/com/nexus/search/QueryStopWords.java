@@ -1,12 +1,10 @@
 package com.nexus.search;
 
-import java.text.Normalizer;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -17,8 +15,6 @@ import java.util.stream.Stream;
  * Un mot accentué est reconnu avec et sans ses signes diacritiques.</p>
  */
 public final class QueryStopWords {
-
-    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
 
     private static final String FRENCH = """
             le la les l un une des du de d au aux et ou ni mais donc que qui quoi dont
@@ -36,7 +32,7 @@ public final class QueryStopWords {
     /** Mots de la liste, en minuscules. */
     static final Set<String> WORDS = Stream.of(FRENCH, ENGLISH)
             .flatMap(words -> words.lines().flatMap(line -> Stream.of(line.split(" "))))
-            .flatMap(word -> Stream.of(word, withoutDiacritics(word)))
+            .flatMap(word -> Stream.of(word, DiacriticFolding.fold(word)))
             .collect(Collectors.toUnmodifiableSet());
 
     private QueryStopWords() {
@@ -52,9 +48,5 @@ public final class QueryStopWords {
                 .filter(term -> !WORDS.contains(term.toLowerCase(Locale.ROOT)))
                 .toList();
         return retained.isEmpty() ? List.copyOf(distinct) : retained;
-    }
-
-    private static String withoutDiacritics(String word) {
-        return DIACRITICS.matcher(Normalizer.normalize(word, Normalizer.Form.NFD)).replaceAll("");
     }
 }

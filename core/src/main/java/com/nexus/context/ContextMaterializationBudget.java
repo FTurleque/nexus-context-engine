@@ -112,7 +112,8 @@ public final class ContextMaterializationBudget {
         openedFiles++;
     }
 
-    private void checkpoint(Path path) throws ContextMaterializationLimitExceededException {
+    /** Refuse la suite du travail sur {@code path} quand le délai de matérialisation est écoulé. */
+    synchronized void checkpoint(Path path) throws ContextMaterializationLimitExceededException {
         long elapsed = elapsedMillis(nanoClock.getAsLong());
         if (elapsed >= limits.maxDurationMillis()) {
             throw new ContextMaterializationLimitExceededException(

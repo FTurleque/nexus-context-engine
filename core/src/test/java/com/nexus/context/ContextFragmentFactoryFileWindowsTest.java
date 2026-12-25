@@ -8,17 +8,20 @@ import com.nexus.project.ProjectSourceType;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.token.TokenEstimator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -265,6 +268,116 @@ class ContextFragmentFactoryFileWindowsTest {
         assertEquals(List.of("fixture"), fragments(fallback, TERM, BUDGET).getFirst().reasons());
     }
 
+    @Test
+    void aTermWithoutDiacriticsOpensTheWindowOfAnAccentedLineServedAsWritten() throws IOException {
+        assertWindowAround100("La Rédaction des secrets", "redaction");
+    }
+
+    @Test
+    void anAccentedTermOpensTheWindowOfALineWithoutDiacritics() throws IOException {
+        assertWindowAround100("La redaction des secrets", "RÉDACTION");
+    }
+
+    @Test
+    void composedAndDecomposedFormsOpenTheSameWindow() throws IOException {
+        String composed = "rédaction";
+        String decomposed = Normalizer.normalize(composed, Normalizer.Form.NFD);
+
+        assertWindowAround100(decomposed, composed);
+        assertWindowAround100(composed, decomposed);
+    }
+
+    /** « sûr » n'est pas le mot vide « sur » : la requête garde ce terme, puis le compare sans accent. */
+    @Test
+    void anAccentedTermIsNotDroppedAsTheStopWordItFoldsTo() throws IOException {
+        assertWindowAround100("un canal sûr", "sûr absent");
+    }
+
+    @Test
+    void twoFormsOfTheSameTermCountOnce() throws IOException {
+        Path source = write("Forms.txt", content(300, FILLER,
+                Map.of(20, TOKEN, 60, TOKEN, 100, TOKEN, 140, TOKEN, 250, "dépôt")));
+
+        List<ContextFragment> fragments = fragments(source, "token dépôt depot", BUDGET);
+
+        assertRange(fragments.getLast(), 135, 145);
+    }
+
+    @Test
+    void theHundredAndTwentyEighthTermIsScoredWithoutDiagnostic() throws IOException {
+        Path source = write("Terms.txt", content(200, FILLER, Map.of(100, "term128x")));
+
+        var result = materialize(source, distinctTerms(128), text -> text.length(), unlimited());
+
+        assertRange(result.fragments().getFirst(), 95, 105);
+        assertEquals(List.of(), result.diagnostics());
+    }
+
+    @Test
+    void termsBeyondTheLimitAreIgnoredWithOneDiagnostic() throws IOException {
+        Path source = write("Terms.txt", content(200, FILLER, Map.of(100, "term129x")));
+
+        var result = materialize(source, distinctTerms(129), text -> text.length(), unlimited());
+
+        assertRange(result.fragments().getFirst(), 1, 40);
+        assertEquals(List.of("CONTEXT_QUERY_TERM_LIMIT: fenêtres choisies avec les 128 premiers termes de la requête,"
+                + " 1 terme(s) ignoré(s)"), result.diagnostics());
+    }
+
+    @Test
+    void theTermLimitIsNotReportedWhenNoWindowIsChosen() throws IOException {
+        Path source = write("Short.txt", FILLER);
+
+        assertEquals(List.of(),
+                materialize(source, distinctTerms(129), text -> text.length(), unlimited()).diagnostics());
+    }
+
+    @Test
+    void theMaterializationDeadlineStopsTheScoringOfLines() throws IOException {
+        Path source = write("Deadline.txt", lines(200, Set.of(100), FILLER));
+        AtomicLong clock = new AtomicLong();
+        ContextMaterializationBudget budget = new ContextMaterializationBudget(
+                new ContextMaterializationLimits(1_000_000L, 10, 5L), clock::get);
+
+        // L'estimation du fichier entier précède la notation : elle consomme ici tout le délai.
+        var result = materialize(source, TERM, text -> {
+            clock.addAndGet(5_000_000L);
+            return text.length();
+        }, budget);
+
+        assertEquals(List.of(), result.fragments());
+        assertEquals(1, result.diagnostics().size());
+        assertTrue(result.diagnostics().getFirst().startsWith("CONTEXT_READ_REFUSED"),
+                result.diagnostics().getFirst());
+    }
+
+    private void assertWindowAround100(String line, String query) throws IOException {
+        Path source = write("Accents.txt", content(200, FILLER, Map.of(100, line)));
+
+        List<ContextFragment> fragments = fragments(source, query, BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 95, 105);
+        assertTrue(fragments.getFirst().content().contains(line), "le texte servi est l'original");
+    }
+
+    /** Le suffixe évite qu'un terme soit contenu dans un autre. */
+    private static String distinctTerms(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(index -> "term" + index + "x")
+                .collect(Collectors.joining(" "));
+    }
+
+    private static ContextMaterializationBudget unlimited() {
+        return ContextMaterializationLimits.defaults().newBudget();
+    }
+
+    private ContextFragmentFactory.MaterializationResult materialize(
+            Path source, String query, TokenEstimator estimator, ContextMaterializationBudget budget)
+            throws IOException {
+        return new ContextFragmentFactory(estimator)
+                .materialize(project(), query, List.of(candidate(source)), BUDGET, budget);
+    }
+
     private List<ContextFragment> sevenMatches() throws IOException {
         Path source = write("Seven.txt", lines(300, Set.of(20, 60, 100, 140, 180, 220, 260), "padding"));
         return fragments(source, TERM, BUDGET);
@@ -275,10 +388,14 @@ class ContextFragmentFactoryFileWindowsTest {
     }
 
     private List<ContextFragment> fragments(Path source, String query, int tokenBudget) throws IOException {
+        return new ContextFragmentFactory(text -> text.length())
+                .create(project(), query, List.of(candidate(source)), tokenBudget);
+    }
+
+    private static RankedCandidate candidate(Path source) {
         SearchCandidate searchCandidate = new SearchCandidate(
                 source.toString(), CandidateType.FILE, source, null, "", Map.of());
-        RankedCandidate ranked = new RankedCandidate(searchCandidate, 1.0d, Map.of(), List.of("fixture"));
-        return new ContextFragmentFactory(text -> text.length()).create(project(), query, List.of(ranked), tokenBudget);
+        return new RankedCandidate(searchCandidate, 1.0d, Map.of(), List.of("fixture"));
     }
 
     private ProjectDescriptor project() {
