@@ -4,6 +4,8 @@ import com.nexus.application.NexusApplication;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.IndexStatistics;
+import com.nexus.index.IndexedSymbol;
+import com.nexus.index.SymbolRelation;
 import com.nexus.project.ProjectDescriptor;
 
 import java.util.List;
@@ -31,6 +33,18 @@ final class ApiMapper {
 
     static PublicOutput.Index index(NexusApplication.IndexOperation operation) {
         return PublicOutputProjection.index(operation.project(), operation.report());
+    }
+
+    static PublicOutput.Freshness freshness(NexusApplication.FreshnessOperation operation) {
+        return PublicOutputProjection.freshness(operation.project(), operation.freshness(), operation.durationMs());
+    }
+
+    static PublicOutput.SymbolSearch symbols(ProjectDescriptor project, String query, List<IndexedSymbol> symbols) {
+        return PublicOutputProjection.symbolSearch(project, query, symbols);
+    }
+
+    static PublicOutput.Usages usages(ProjectDescriptor project, String symbol, List<SymbolRelation> relations) {
+        return PublicOutputProjection.usages(project, symbol, relations);
     }
 
     static PublicOutput.Search search(NexusApplication.SearchOperation operation) {

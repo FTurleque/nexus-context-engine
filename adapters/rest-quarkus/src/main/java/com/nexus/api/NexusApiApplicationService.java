@@ -3,7 +3,9 @@ package com.nexus.api;
 import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
 import com.nexus.index.IndexStatistics;
+import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
+import com.nexus.index.SymbolRelation;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.candidate.RequestedSourcesPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -78,6 +80,26 @@ public class NexusApiApplicationService {
     public IndexStatistics inspect(UUID projectId) {
         requireAllowedProject(projectId);
         return application.inspect(projectId);
+    }
+
+    public NexusApplication.FreshnessOperation freshness(UUID projectId) throws IOException {
+        requireAllowedProject(projectId);
+        return measured("freshness", () -> application.freshness(projectId));
+    }
+
+    public List<IndexedSymbol> findSymbols(UUID projectId, String query, int limit) {
+        requireAllowedProject(projectId);
+        return measured("symbols", () -> application.findSymbols(projectId, query, limit));
+    }
+
+    public List<SymbolRelation> findUsages(UUID projectId, String symbol, int limit) {
+        requireAllowedProject(projectId);
+        return measured("usages", () -> application.findUsages(projectId, symbol, limit));
+    }
+
+    public void removeProject(UUID projectId) throws IOException {
+        requireAllowedProject(projectId);
+        measured("project_remove", () -> application.removeProject(projectId));
     }
 
     public NexusApplication.SearchOperation search(UUID projectId, String query, int limit, boolean explain) throws IOException {

@@ -3,12 +3,16 @@ package com.nexus.api;
 import com.nexus.api.ApiModels.ContextRequestDto;
 import com.nexus.api.ApiModels.CreateProjectRequest;
 import com.nexus.api.ApiModels.SearchRequest;
+import com.nexus.api.ApiModels.SymbolsRequest;
+import com.nexus.api.ApiModels.UsagesRequest;
 import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.exposure.PublicOutput;
+import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.QueryPolicy;
 import com.nexus.config.ResultLimitPolicy;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -59,6 +63,13 @@ public class NexusResource {
         return ApiMapper.project(service.getProject(projectId));
     }
 
+    /** Retire le projet du registre et supprime ses index ; aucun fichier du dépôt n'est touché. Répond 204. */
+    @DELETE
+    @Path("/{projectId}")
+    public void removeProject(@PathParam("projectId") UUID projectId) throws IOException {
+        service.removeProject(projectId);
+    }
+
     @POST
     @Path("/{projectId}/index")
     public PublicOutput.Index index(
@@ -72,6 +83,34 @@ public class NexusResource {
     @Path("/{projectId}/index")
     public PublicOutput.IndexStatistics inspect(@PathParam("projectId") UUID projectId) {
         return ApiMapper.statistics(service.inspect(projectId));
+    }
+
+    @GET
+    @Path("/{projectId}/freshness")
+    public PublicOutput.Freshness freshness(@PathParam("projectId") UUID projectId) throws IOException {
+        return ApiMapper.freshness(service.freshness(projectId));
+    }
+
+    @POST
+    @Path("/{projectId}/symbols")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public PublicOutput.SymbolSearch symbols(@PathParam("projectId") UUID projectId, SymbolsRequest request) {
+        requireRequest(request, "Le corps de la requête de symboles est obligatoire");
+        String query = QueryPolicy.normalize(request.query());
+        int limit = resultLimit(request.limit());
+        ProjectDescriptor project = service.getProject(projectId);
+        return ApiMapper.symbols(project, query, service.findSymbols(projectId, query, limit));
+    }
+
+    @POST
+    @Path("/{projectId}/usages")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public PublicOutput.Usages usages(@PathParam("projectId") UUID projectId, UsagesRequest request) {
+        requireRequest(request, "Le corps de la requête d'usages est obligatoire");
+        String symbol = QueryPolicy.normalize(request.symbol());
+        int limit = resultLimit(request.limit());
+        ProjectDescriptor project = service.getProject(projectId);
+        return ApiMapper.usages(project, symbol, service.findUsages(projectId, symbol, limit));
     }
 
     @POST
@@ -105,9 +144,7 @@ public class NexusResource {
     private PublicOutput.Search search(UUID projectId, SearchRequest request, Boolean forceExplain) throws IOException {
         requireRequest(request, "Le corps de la requête de recherche est obligatoire");
         String query = QueryPolicy.normalize(request.query());
-        int limit = request.limit() == null
-                ? DEFAULT_SEARCH_LIMIT
-                : ResultLimitPolicy.validate(request.limit());
+        int limit = resultLimit(request.limit());
         boolean explain = forceExplain != null ? forceExplain : Boolean.TRUE.equals(request.explain());
         return ApiMapper.search(service.search(projectId, query, limit, explain));
     }
@@ -128,6 +165,10 @@ public class NexusResource {
                 requestedSources,
                 constraints,
                 explain));
+    }
+
+    private static int resultLimit(Integer requested) {
+        return requested == null ? DEFAULT_SEARCH_LIMIT : ResultLimitPolicy.validate(requested);
     }
 
     private static <T> T requireRequest(T request, String message) {
