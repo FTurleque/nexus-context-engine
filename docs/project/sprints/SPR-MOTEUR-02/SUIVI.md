@@ -5,4 +5,4 @@ Suivi local déclaré par le pilote. CI et fusion non vérifiées.
 
 | Change | Vague | Tâches | État |
 |---|---:|---:|---|
-| fraicheur-et-cycle-de-vie-des-projets | 1 | 2/22 | Prêt |
+| fraicheur-et-cycle-de-vie-des-projets | 1 | 21/23 | Prêt |
