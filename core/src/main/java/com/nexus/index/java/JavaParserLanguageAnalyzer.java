@@ -5,6 +5,7 @@ import com.nexus.paths.RepositoryPath;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
@@ -13,6 +14,8 @@ import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
+import com.github.javaparser.ast.nodeTypes.NodeWithImplements;
+import com.github.javaparser.ast.type.ClassOrInterfaceType;
 import com.nexus.index.AnalysisLimits;
 import com.nexus.index.AnalysisResult;
 import com.nexus.index.CodeSymbol;
@@ -25,8 +28,10 @@ import com.nexus.security.SafeFileIO;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
@@ -74,6 +79,7 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
                 .orElse("");
 
         List<CodeSymbol> symbols = new ArrayList<>();
+        List<SymbolRelation> relations = new ArrayList<>();
         try {
             unit.walk(TypeDeclaration.class, type -> type.getRange().ifPresent(range -> {
                 requireSymbolCapacity(file, symbols);
@@ -111,22 +117,17 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
                         range.begin.line,
                         range.end.line));
             }));
+
+            String relationSource = RepositoryPath.encode(projectRoot.relativize(file));
+            for (ImportDeclaration declaration : unit.getImports()) {
+                addRelation(file, relations, RelationKind.IMPORTS, relationSource, declaration.getNameAsString());
+            }
+            JavaSupertypeResolver resolver = new JavaSupertypeResolver(unit, packageName);
+            unit.walk(TypeDeclaration.class, type ->
+                    collectSupertypes(file, packageName, type, resolver, relations));
         } catch (AnalysisLimitExceededException exceeded) {
             throw new IOException(exceeded.getMessage(), exceeded);
         }
-
-        if (unit.getImports().size() > limits.maxRelationsPerFile()) {
-            throw new IOException(
-                    "Analyse Java refusée pour " + file + " : plus de "
-                            + limits.maxRelationsPerFile() + " relations par fichier");
-        }
-        String relationSource = RepositoryPath.encode(projectRoot.relativize(file));
-        List<SymbolRelation> relations = unit.getImports().stream()
-                .map(importDeclaration -> new SymbolRelation(
-                        RelationKind.IMPORTS,
-                        relationSource,
-                        importDeclaration.getNameAsString()))
-                .toList();
 
         return new AnalysisResult(file, "java", symbols, relations);
     }
@@ -137,6 +138,44 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
                     "Analyse Java refusée pour " + file + " : plus de "
                             + limits.maxSymbolsPerFile() + " symboles par fichier");
         }
+    }
+
+    private void collectSupertypes(
+            Path file,
+            String packageName,
+            TypeDeclaration<?> type,
+            JavaSupertypeResolver resolver,
+            List<SymbolRelation> relations) {
+        supertypes(type).forEach((kind, declaredTypes) -> declaredTypes.forEach(declared ->
+                resolver.resolve(type, declared).ifPresent(target ->
+                        addRelation(file, relations, kind, qualifiedOwner(packageName, type), target))));
+    }
+
+    /** Supertypes déclarés par genre de relation, dans l'ordre EXTENDS puis IMPLEMENTS. */
+    private static Map<RelationKind, List<ClassOrInterfaceType>> supertypes(TypeDeclaration<?> type) {
+        Map<RelationKind, List<ClassOrInterfaceType>> supertypes = new EnumMap<>(RelationKind.class);
+        if (type instanceof ClassOrInterfaceDeclaration declaration) {
+            supertypes.put(RelationKind.EXTENDS, declaration.getExtendedTypes());
+        }
+        if (type instanceof NodeWithImplements<?> declaration) {
+            supertypes.put(RelationKind.IMPLEMENTS, declaration.getImplementedTypes());
+        }
+        return supertypes;
+    }
+
+    /** La borne couvre imports et supertypes ensemble ; elle est vérifiée avant chaque ajout. */
+    private void addRelation(
+            Path file,
+            List<SymbolRelation> relations,
+            RelationKind kind,
+            String source,
+            String target) {
+        if (relations.size() >= limits.maxRelationsPerFile()) {
+            throw new AnalysisLimitExceededException(
+                    "Analyse Java refusée pour " + file + " : plus de "
+                            + limits.maxRelationsPerFile() + " relations par fichier");
+        }
+        relations.add(new SymbolRelation(kind, source, target));
     }
 
     private static SymbolKind symbolKind(TypeDeclaration<?> type) {
