@@ -73,7 +73,7 @@ public final class PersistentLuceneSearchIndex implements SearchIndex {
         return readers.search(
                 projectId,
                 indexPath,
-                searcher -> LuceneSearchIndex.search(searcher, query, limit),
+                searcher -> LuceneSearchIndex.search(projectId, searcher, query, limit),
                 () -> operationScoped.search(projectId, query, limit));
     }
 

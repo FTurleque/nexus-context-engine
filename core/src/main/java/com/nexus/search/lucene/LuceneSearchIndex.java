@@ -7,6 +7,7 @@ import com.nexus.security.PrivateStoragePolicy;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.CodeSymbol;
 import com.nexus.index.FileCategory;
+import com.nexus.project.ProjectNotReadyException;
 import com.nexus.search.LexicalSearchHit;
 import com.nexus.index.SearchDocument;
 import com.nexus.search.SearchIndex;
@@ -18,6 +19,7 @@ import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
+import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
 import org.apache.lucene.index.DirectoryReader;
@@ -30,19 +32,23 @@ import org.apache.lucene.queryparser.classic.QueryParser;
 import org.apache.lucene.queryparser.classic.QueryParserBase;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.FieldDoc;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
-import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.Sort;
+import org.apache.lucene.search.SortField;
+import org.apache.lucene.search.TopFieldDocs;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.BytesRef;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +73,7 @@ public final class LuceneSearchIndex implements SearchIndex {
 
     private static final String FIELD_DOCUMENT_KEY = "document_key";
     private static final String FIELD_PATH = "path";
+    private static final String FIELD_PATH_ORDER = "path_order";
     private static final String FIELD_PATH_TEXT = "path_text";
     private static final String FIELD_LANGUAGE = "language";
     private static final String FIELD_CATEGORY = "category";
@@ -77,10 +84,9 @@ public final class LuceneSearchIndex implements SearchIndex {
     private static final String COMMIT_REDACTION_POLICY = "nexus.redaction.policy";
     private static final String COMMIT_LEXICAL_ANALYSIS = "nexus.lexical.analysis";
 
-    /** Score décroissant, puis chemin : deux documents de même score gardent un ordre stable. */
-    private static final Comparator<LexicalSearchHit> HIT_ORDER = Comparator
-            .comparingDouble(LexicalSearchHit::score).reversed()
-            .thenComparing(LexicalSearchHit::relativePath);
+    /** Score décroissant, puis chemin : la limite coupe elle-même une égalité dans cet ordre. */
+    private static final Sort HIT_ORDER = new Sort(
+            SortField.FIELD_SCORE, new SortField(FIELD_PATH_ORDER, SortField.Type.STRING));
 
     private static final Pattern LOWER_OR_DIGIT_TO_UPPER =
             Pattern.compile("(?<=[\\p{Ll}\\p{Nd}])(?=\\p{Lu})");
@@ -144,7 +150,7 @@ public final class LuceneSearchIndex implements SearchIndex {
                 return List.of();
             }
             try (DirectoryReader reader = DirectoryReader.open(directory)) {
-                return search(new IndexSearcher(reader), query, limit);
+                return search(projectId, new IndexSearcher(reader), query, limit);
             }
         }
     }
@@ -201,11 +207,21 @@ public final class LuceneSearchIndex implements SearchIndex {
         }
     }
 
+    /** Le statut {@code READY} ne prouve pas la version d'un index restauré ou écrit par un autre binaire. */
+    private static void requireCurrentVersions(UUID projectId, IndexSearcher searcher) throws IOException {
+        if (searcher.getIndexReader() instanceof DirectoryReader reader
+                && !hasCurrentVersions(reader.getIndexCommit().getUserData())) {
+            throw ProjectNotReadyException.incompatibleLexicalIndex(projectId);
+        }
+    }
+
     /**
      * Une requête de plusieurs termes exige deux termes par document. Si aucun document ne les
      * porte, une seconde requête retombe sur un seul terme et marque ses résultats.
      */
-    static List<LexicalSearchHit> search(IndexSearcher searcher, String query, int limit) throws IOException {
+    static List<LexicalSearchHit> search(UUID projectId, IndexSearcher searcher, String query, int limit)
+            throws IOException {
+        requireCurrentVersions(projectId, searcher);
         List<Query> termQueries = parseTermQueries(query);
         if (termQueries.isEmpty()) {
             return List.of();
@@ -225,7 +241,7 @@ public final class LuceneSearchIndex implements SearchIndex {
             Query query,
             int limit,
             boolean singleTermFallback) throws IOException {
-        TopDocs topDocs = searcher.search(query, limit);
+        TopFieldDocs topDocs = searcher.search(query, limit, HIT_ORDER);
         List<LexicalSearchHit> hits = new ArrayList<>(topDocs.scoreDocs.length);
         for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
             Document document = searcher.storedFields().document(scoreDoc.doc);
@@ -233,10 +249,10 @@ public final class LuceneSearchIndex implements SearchIndex {
                     document.get(FIELD_PATH),
                     document.get(FIELD_LANGUAGE),
                     FileCategory.valueOf(document.get(FIELD_CATEGORY)),
-                    scoreDoc.score,
+                    ((Float) ((FieldDoc) scoreDoc).fields[0]).floatValue(),
                     singleTermFallback));
         }
-        return hits.stream().sorted(HIT_ORDER).toList();
+        return List.copyOf(hits);
     }
 
     private static Query atLeast(int minimumTerms, List<Query> termQueries) {
@@ -298,6 +314,7 @@ public final class LuceneSearchIndex implements SearchIndex {
                 Field.Store.NO));
         document.add(new StringField("project_id", projectId.toString(), Field.Store.NO));
         document.add(new StringField(FIELD_PATH, source.relativePath(), Field.Store.YES));
+        document.add(new SortedDocValuesField(FIELD_PATH_ORDER, new BytesRef(source.relativePath())));
         document.add(new TextField(FIELD_PATH_TEXT, source.relativePath(), Field.Store.NO));
         document.add(new StringField(FIELD_LANGUAGE, source.language(), Field.Store.YES));
         document.add(new StringField(FIELD_CATEGORY, source.category().name(), Field.Store.YES));
@@ -321,8 +338,10 @@ public final class LuceneSearchIndex implements SearchIndex {
         return document;
     }
 
+    /** Le découpage lit la forme composée : dans la forme décomposée, une marque séparerait deux lettres. */
     private static String identifierSearchText(String value) {
-        String normalized = LOWER_OR_DIGIT_TO_UPPER.matcher(value).replaceAll(" ");
+        String composed = Normalizer.normalize(value, Normalizer.Form.NFC);
+        String normalized = LOWER_OR_DIGIT_TO_UPPER.matcher(composed).replaceAll(" ");
         normalized = ACRONYM_TO_WORD.matcher(normalized).replaceAll(" ");
         return NON_ALPHANUMERIC.matcher(normalized).replaceAll(" ").trim();
     }

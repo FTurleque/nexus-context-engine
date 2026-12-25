@@ -19,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -345,6 +346,35 @@ class LuceneSearchIndexTest {
     void tiedFallbackHitsAreOrderedByPath() throws Exception {
         assertEquals(List.of("a.md", "b.md", "c.md"), pathsFoundBy("order timeout",
                 document("c.md", "order"), document("a.md", "order"), document("b.md", "order")));
+    }
+
+    @Test
+    void theLimitCutsATieByPathWhateverTheIndexingOrder() throws Exception {
+        LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve(HOME)));
+        UUID projectId = UUID.randomUUID();
+        SearchIndexWrites.rebuild(index, projectId, List.of(
+                document("best.md", "order order order"),
+                document("d.md", "order"), document("c.md", "order"),
+                document("a.md", "order"), document("b.md", "order")));
+
+        assertEquals(List.of("best.md", "a.md", "b.md"), index.search(projectId, "order", 3).stream()
+                .map(LexicalSearchHit::relativePath).toList());
+    }
+
+    @Test
+    void aDecomposedIdentifierIsSplitLikeItsComposedForm() throws Exception {
+        String decomposed = Normalizer.normalize("créerDépôt", Normalizer.Form.NFD);
+
+        assertEquals(List.of("decomposed.md"), pathsFoundBy("depot",
+                document("decomposed.md", decomposed), document("other.md", "unrelated")));
+    }
+
+    @Test
+    void composedAndDecomposedHangulAreTheSameTerm() throws Exception {
+        String decomposed = Normalizer.normalize("한국어", Normalizer.Form.NFD);
+
+        assertEquals(List.of("composed.md", "decomposed.md"), pathsFoundBy(decomposed,
+                document("composed.md", "한국어"), document("decomposed.md", decomposed)));
     }
 
     @Test
