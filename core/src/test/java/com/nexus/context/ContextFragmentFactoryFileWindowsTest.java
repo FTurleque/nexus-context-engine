@@ -1,6 +1,7 @@
 package com.nexus.context;
 
 import com.nexus.context.model.ContextFragment;
+import com.nexus.context.model.ContextItem;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +39,9 @@ class ContextFragmentFactoryFileWindowsTest {
 
     private static final int BUDGET = 1_000;
     private static final String TERM = "needle";
+    private static final String FILLER = "padding";
+    private static final String TOKEN = "token";
+    private static final String TOKEN_ROTATION_QUERY = "token rotation";
 
     @TempDir
     Path temporaryDirectory;
@@ -170,6 +175,105 @@ class ContextFragmentFactoryFileWindowsTest {
         assertRange(fragments.getFirst(), 1, 40);
     }
 
+    @Test
+    void aBetterScoredLineFurtherDownReplacesTheLowestTiedLine() throws IOException {
+        Path source = write("Better.txt", content(300, FILLER,
+                Map.of(20, TOKEN, 40, TOKEN, 60, TOKEN, 80, TOKEN, 250, "token rotation")));
+
+        List<ContextFragment> fragments = fragments(source, TOKEN_ROTATION_QUERY, BUDGET);
+
+        assertEquals(4, fragments.size());
+        assertRange(fragments.get(0), 15, 25);
+        assertRange(fragments.get(1), 35, 45);
+        assertRange(fragments.get(2), 55, 65);
+        assertRange(fragments.get(3), 245, 255);
+    }
+
+    @Test
+    void repeatingATermDoesNotRaiseTheScoreOfALine() throws IOException {
+        String repeated = "token token token";
+        Path source = write("Repeated.txt", content(300, FILLER,
+                Map.of(20, repeated, 60, repeated, 100, repeated, 140, repeated, 250, "rotation token")));
+
+        List<ContextFragment> fragments = fragments(source, TOKEN_ROTATION_QUERY, BUDGET);
+
+        assertEquals(4, fragments.size());
+        assertRange(fragments.get(2), 95, 105);
+        assertRange(fragments.get(3), 245, 255);
+    }
+
+    @Test
+    void frenchStopWordsDoNotOpenAWindow() throws IOException {
+        Map<Integer, String> marked = new HashMap<>(IntStream.rangeClosed(1, 10).boxed()
+                .collect(Collectors.toMap(line -> line, line -> line % 2 == 0 ? "de" : "le")));
+        marked.put(150, "budget");
+        Path source = write("French.txt", content(300, FILLER, marked));
+
+        List<ContextFragment> fragments = fragments(source, "le budget de contexte", BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 145, 155);
+    }
+
+    @Test
+    void aQueryMadeOnlyOfStopWordsKeepsItsTerms() throws IOException {
+        Path source = write("OnlyStopWords.txt", content(200, FILLER, Map.of(100, "the")));
+
+        List<ContextFragment> fragments = fragments(source, "the of", BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 95, 105);
+    }
+
+    /** Chaque ligne de remplissage contient {@code de} : seul le terme {@code deploy} peut ouvrir la fenêtre. */
+    @Test
+    void anIdentifierThatContainsAStopWordStillOpensItsWindow() throws IOException {
+        Path source = write("Identifier.txt", content(200, "code", Map.of(100, "deploy")));
+
+        List<ContextFragment> fragments = fragments(source, "de deploy", BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 95, 105);
+    }
+
+    @Test
+    void explainedWindowsGiveTheMatchingAndRetainedLineCounts() throws IOException {
+        List<ContextItem> items = selectedItems(sevenMatches(), true);
+
+        assertEquals(4, items.size());
+        for (ContextItem item : items) {
+            assertEquals(List.of("fixture", "fenêtres : 4 ligne(s) retenue(s) sur 7"), item.reasons());
+        }
+    }
+
+    @Test
+    void windowsAreNotExplainedWithoutExplain() throws IOException {
+        List<ContextItem> items = selectedItems(sevenMatches(), false);
+
+        assertEquals(4, items.size());
+        for (ContextItem item : items) {
+            assertEquals(List.of(), item.reasons());
+        }
+    }
+
+    @Test
+    void aFragmentThatIsNotAWindowCarriesNoWindowReason() throws IOException {
+        Path whole = write("Whole.txt", lines(10, Set.of(5), "short"));
+        Path fallback = write("Fallback.txt", lines(200, Set.of(), "padding"));
+
+        assertEquals(List.of("fixture"), fragments(whole, TERM, 4_000).getFirst().reasons());
+        assertEquals(List.of("fixture"), fragments(fallback, TERM, BUDGET).getFirst().reasons());
+    }
+
+    private List<ContextFragment> sevenMatches() throws IOException {
+        Path source = write("Seven.txt", lines(300, Set.of(20, 60, 100, 140, 180, 220, 260), "padding"));
+        return fragments(source, TERM, BUDGET);
+    }
+
+    private static List<ContextItem> selectedItems(List<ContextFragment> fragments, boolean explain) {
+        return new BudgetedContextSelector(CharSequence::length).select(fragments, BUDGET, explain).items();
+    }
+
     private List<ContextFragment> fragments(Path source, String query, int tokenBudget) throws IOException {
         SearchCandidate searchCandidate = new SearchCandidate(
                 source.toString(), CandidateType.FILE, source, null, "", Map.of());
@@ -203,6 +307,13 @@ class ContextFragmentFactoryFileWindowsTest {
     private static String lines(int count, Set<Integer> matching, String filler, String term) {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(line -> matching.contains(line) ? filler + " " + term + " " + line : filler + " " + line)
+                .collect(Collectors.joining("\n"));
+    }
+
+    /** Fichier de {@code count} lignes de remplissage, sauf celles de {@code marked}, prises telles quelles. */
+    private static String content(int count, String filler, Map<Integer, String> marked) {
+        return IntStream.rangeClosed(1, count)
+                .mapToObj(line -> marked.getOrDefault(line, filler))
                 .collect(Collectors.joining("\n"));
     }
 

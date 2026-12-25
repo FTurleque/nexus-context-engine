@@ -4,6 +4,7 @@ import com.nexus.context.model.ContextFragment;
 import com.nexus.index.CodeSymbol;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
+import com.nexus.search.QueryStopWords;
 import com.nexus.security.OversizedSecretException;
 import com.nexus.security.ProjectPathGuard;
 import com.nexus.security.PublicDiagnosticPolicy;
@@ -15,12 +16,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -37,7 +36,8 @@ import java.util.regex.Pattern;
  *
  * <p>Les symboles utilisent leurs bornes AST. Les candidats fichier servent de
  * repli : le fichier complet est conservé lorsqu'il est court, sinon des
- * fenêtres lexicales sont extraites autour des termes de la requête. Les secrets
+ * fenêtres lexicales sont extraites autour des lignes qui contiennent le plus de
+ * termes distincts de la requête, mots vides exclus. Les secrets
  * à forte confiance sont expurgés avant la construction des fragments retournés.</p>
  */
 public final class ContextFragmentFactory {
@@ -253,9 +253,10 @@ public final class ContextFragmentFactory {
                     candidate.reasons()));
         }
 
-        List<LineRange> ranges = queryRanges(lines, query);
-        List<ContextFragment> fragments = new ArrayList<>(ranges.size());
-        for (LineRange range : ranges) {
+        WindowSelection windows = queryRanges(lines, query);
+        List<String> reasons = windowReasons(candidate.reasons(), windows);
+        List<ContextFragment> fragments = new ArrayList<>(windows.ranges().size());
+        for (LineRange range : windows.ranges()) {
             fragments.add(new ContextFragment(
                     candidate.candidate().type(),
                     relativePath,
@@ -265,39 +266,68 @@ public final class ContextFragmentFactory {
                     joinLines(lines, range.startLine(), range.endLine()),
                     candidate.score(),
                     candidate.components(),
-                    candidate.reasons()));
+                    reasons));
         }
         return List.copyOf(fragments);
     }
 
-    private static List<LineRange> queryRanges(List<String> lines, String query) {
-        Set<String> terms = queryTerms(query);
-        List<LineRange> ranges = new ArrayList<>();
-        for (int index = 0; index < lines.size() && ranges.size() < MAX_QUERY_WINDOWS; index++) {
-            String normalizedLine = lines.get(index).toLowerCase(Locale.ROOT);
-            boolean matches = terms.stream().anyMatch(normalizedLine::contains);
-            if (matches) {
-                int line = index + 1;
-                ranges.add(new LineRange(
-                        Math.max(1, line - QUERY_WINDOW_LINES),
-                        Math.min(lines.size(), line + QUERY_WINDOW_LINES)));
-            }
+    /**
+     * Ajoute le décompte des lignes, sans terme de la requête ni extrait. Comme les autres raisons, il n'est
+     * servi qu'avec {@code explain} : {@link BudgetedContextSelector} retire les raisons sinon.
+     */
+    private static List<String> windowReasons(List<String> candidateReasons, WindowSelection windows) {
+        if (windows.matchingLines() == 0) {
+            return candidateReasons;
         }
-
-        if (ranges.isEmpty()) {
-            return List.of(new LineRange(1, Math.min(lines.size(), FALLBACK_HEAD_LINES)));
-        }
-        return mergeRanges(ranges);
+        List<String> reasons = new ArrayList<>(candidateReasons);
+        reasons.add("fenêtres : " + windows.retainedLines() + " ligne(s) retenue(s) sur " + windows.matchingLines());
+        return List.copyOf(reasons);
     }
 
-    private static Set<String> queryTerms(String query) {
-        Set<String> terms = new LinkedHashSet<>();
-        for (String term : QUERY_TERM_SEPARATOR.split(query.toLowerCase(Locale.ROOT))) {
-            if (term.length() >= 2) {
-                terms.add(term);
+    private static WindowSelection queryRanges(List<String> lines, String query) {
+        List<String> terms = queryTerms(query);
+        List<ScoredLine> best = new ArrayList<>(MAX_QUERY_WINDOWS + 1);
+        int matchingLines = 0;
+        for (int index = 0; index < lines.size(); index++) {
+            String normalizedLine = lines.get(index).toLowerCase(Locale.ROOT);
+            long score = terms.stream().filter(normalizedLine::contains).count();
+            if (score > 0) {
+                matchingLines++;
+                keepBest(best, new ScoredLine(index + 1, score));
             }
         }
-        return Set.copyOf(terms);
+
+        if (best.isEmpty()) {
+            return new WindowSelection(
+                    List.of(new LineRange(1, Math.min(lines.size(), FALLBACK_HEAD_LINES))), 0, 0);
+        }
+        List<LineRange> ranges = best.stream()
+                .map(scored -> new LineRange(
+                        Math.max(1, scored.line() - QUERY_WINDOW_LINES),
+                        Math.min(lines.size(), scored.line() + QUERY_WINDOW_LINES)))
+                .toList();
+        return new WindowSelection(mergeRanges(ranges), matchingLines, best.size());
+    }
+
+    /**
+     * Garde les {@link #MAX_QUERY_WINDOWS} meilleures lignes, par note décroissante. Les lignes arrivent dans
+     * l'ordre du fichier : à note égale, la nouvelle se place après, donc la plus haute l'emporte.
+     */
+    private static void keepBest(List<ScoredLine> best, ScoredLine candidate) {
+        int position = best.size();
+        while (position > 0 && best.get(position - 1).score() < candidate.score()) {
+            position--;
+        }
+        best.add(position, candidate);
+        if (best.size() > MAX_QUERY_WINDOWS) {
+            best.removeLast();
+        }
+    }
+
+    private static List<String> queryTerms(String query) {
+        return QueryStopWords.retainedTerms(QUERY_TERM_SEPARATOR.splitAsStream(query.toLowerCase(Locale.ROOT))
+                .filter(term -> term.length() >= 2)
+                .toList());
     }
 
     private static List<LineRange> mergeRanges(List<LineRange> ranges) {
@@ -333,5 +363,13 @@ public final class ContextFragmentFactory {
     }
 
     private record LineRange(int startLine, int endLine) {
+    }
+
+    /** Ligne correspondante et sa note : nombre de termes retenus distincts qu'elle contient. */
+    private record ScoredLine(int line, long score) {
+    }
+
+    /** Plages à servir, nombre de lignes correspondantes et nombre de lignes qui ont ouvert une fenêtre. */
+    private record WindowSelection(List<LineRange> ranges, int matchingLines, int retainedLines) {
     }
 }
