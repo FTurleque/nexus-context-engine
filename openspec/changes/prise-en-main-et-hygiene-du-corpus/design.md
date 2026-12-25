@@ -28,6 +28,7 @@
 - [Décision] `docs/user/quickstart.md` : prérequis (Java 21 ou distribution autonome), obtention de NEXUS par l'un des trois canaux, enregistrement et indexation d'un projet, première recherche, premier contexte avec et sans `--explain`, branchement d'un assistant par MCP (renvoi à `adapters/assistant-clients`), réindexation après modification, et où trouver `NEXUS_HOME`.
 - [Décision] `.nexusignore` : trois lignes ajoutées, sous un commentaire qui en donne la raison.
 - [Décision] `docs/developer/claude-code.md` : section « Utiliser NEXUS sur ce dépôt ».
+- [Décision] `docs/project/sprints/` reçoit le contenu de `docs/sprints/` par `git mv` ; seuls les liens et les index changent. La phrase du manifeste `audit-1116-s5-s7-s8.json` qui cite `docs/sprints/` reste : c'est une décision datée.
 
 Vues : non applicable au profil court (règles `design` de `openspec/config.yaml`).
 
@@ -70,7 +71,37 @@ Non applicable.
 
 ## Performance et mesure
 
-Nombre de fichiers indexés du dépôt NEXUS avant et après l'exclusion, relevé par `inspect` (tâche 2.2) ; aucun seuil.
+Aucun seuil propre à ce change. Relevés du 25/12/2026 sous Windows.
+
+### Index du dépôt (`inspect`)
+
+| Arbre indexé | Fichiers | Symboles | Relations |
+|---|---:|---:|---:|
+| point de départ (`d0e34e75`) | 1 242 | 5 420 | 6 927 |
+| `.nexusignore` seul modifié | 886 | 5 393 | 6 870 |
+| avec la documentation ajoutée | 887 | 5 393 | 6 870 |
+
+La réindexation après `.nexusignore` annonce 356 fichiers supprimés et 0 modifié.
+
+- Assertion positive : `search nexus "recherche symbole bornée Levenshtein normalisé seuil fuzzy trigram"` rend `docs/developer/search-ranking.md` au rang 1 après l'exclusion.
+- Assertion négative : `search nexus "préflight GHCR docker manifest inspect relevé 0.2.0"` rend `docs/project/history/provenance-ghcr-0.2.0-2026-11-11.md` et `docs/project/history/preflight-ghcr-0.2.0-2026-11-10.md` aux rangs 1 et 2 avant l'exclusion ; après, aucun chemin exclu parmi 100 résultats demandés.
+
+### Corpus de référence (`RepositoryReferenceCorpusTest`)
+
+Aucune requête du corpus ne cite un chemin exclu ni `docs/sprints/`. Le relevé du point de départ est égal à la référence versionnée.
+
+| Famille | Mesure | Départ | `.nexusignore` seul | Avec la documentation |
+|---|---|---:|---:|---:|
+| `identifiant-exact` | nDCG@3 / nDCG@10 | 0,963093 / 0,963093 | 0,963093 / 0,963093 | 0,963093 / 0,963093 |
+| `langage-naturel-anglais` | nDCG@3 / nDCG@10 | 0,246928 / 0,285951 | 0,293856 / 0,328538 | 0,293856 / 0,328538 |
+| `langage-naturel-francais` | nDCG@3 / nDCG@10 | 0,355170 / 0,397384 | 0,431707 / 0,512184 | 0,431707 / 0,513223 |
+| `fichier-hors-java-et-markdown` | nDCG@3 / nDCG@10 | 0,063093 / 0,063093 | 0,063093 / 0,063093 | 0,063093 / 0,063093 |
+| `contenu-au-dela-de-la-fenetre` | nDCG@3 / nDCG@10 | 0,029608 / 0,176963 | 0,242456 / 0,318471 | 0,242456 / 0,318471 |
+| `ensemble` | nDCG@3 / nDCG@10 | 0,331578 / 0,377297 | 0,398841 / 0,437076 | 0,398841 / 0,437284 |
+
+- Effet de `.nexusignore` : aucune des 48 valeurs de la référence ne baisse. Les archives occupaient des rangs devant la documentation courante ; `docs/developer/immutable-release-publishing.md` passe par exemple du rang 11 au rang 1 pour « publish the exact Docker image qualified by release gates ». Deux chemins reculent d'un rang au-delà de K = 10, sans effet sur la mesure (`ContextDiscoveryLimits.java`, 13 à 14 ; `ProjectIndexingService.java`, 15 à 16).
+- Effet des documents ajoutés ou corrigés : un seul rang change, `docs/developer/scale-regression-benchmark.md`, de 6 à 5 pour « requêtes courtes de symboles par égalité et préfixe ».
+- La référence versionnée est relevée aux valeurs mesurées, sans changement de requête ni de jugement.
 
 ## Compatibilité, migration et retour arrière
 
@@ -94,11 +125,34 @@ Aucune migration. L'exclusion ne concerne que le dépôt NEXUS ; les projets des
 - Exécution réelle, sur un projet d'exemple, de chaque commande du démarrage rapide.
 - `scripts/self-smoke.ps1` après la modification de `.nexusignore`.
 
+### Commandes du démarrage rapide exécutées
+
+Relevé du 25/12/2026 sur un projet d'exemple de trois fichiers (une classe Java, une page Markdown, un `AGENTS.md`), JAR construits au commit `d0e34e75` (code de production inchangé depuis), `NEXUS_HOME` temporaire. Trois environnements : ZIP de distribution sous Windows ; le même ZIP dans `eclipse-temurin:21-jre-noble` ; image `ghcr.io/fturleque/nexus-context-engine:0.3.1` où les JAR construits remplacent ceux de l'image. Code de sortie 0 partout.
+
+| Commande | Première ligne utile du résultat |
+|---|---|
+| `nexus --version` (dont `.\bin\nexus.cmd` et `sh ./bin/nexus`) | `NEXUS Context Engine 0.3.1` |
+| `nexus project add <chemin> mon-app` | `<uuid> mon-app NOT_INDEXED [repository]` |
+| `nexus index mon-app` | `Projet mon-app : 3 scannés, 3 modifiés, …, 3 fichiers / 2 symboles / 3 relations, … (reconstruction complète)` |
+| `nexus inspect mon-app` | `<uuid> mon-app READY [repository]` |
+| `nexus project list` | `<uuid> mon-app READY [repository]` |
+| `nexus search mon-app "total de la facture" --limit 5` | `Recherche 'total de la facture' : 3 résultat(s), …` |
+| la même avec `--explain` | même ligne, puis les raisons (`correspondance exacte de symbole: 1.000 -> +0.300`) |
+| `nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000` | `Contexte '…' : 3 item(s), 120/2000 tokens estimés, …` (118 sous Linux) |
+| la même avec `--explain` | même ligne, puis la raison de chaque élément |
+| `nexus index mon-app`, sans modification | `Projet mon-app : 3 scannés, 0 modifiés, …` |
+| `nexus index mon-app --rebuild` | `Projet mon-app : 3 scannés, 3 modifiés, … (reconstruction complète)` |
+| `nexus-assistant-clients.cmd claude-cli native … command` (Windows) | `claude mcp add --scope user nexus -- <java.exe> --enable-native-access=ALL-UNNAMED -jar <nexus-mcp.jar>` |
+| `java -jar /opt/nexus/lib/nexus-assistant-clients.jar claude-cli docker nexus command` (image) | `claude mcp add --scope user nexus -- docker exec -i nexus java … -jar /opt/nexus/lib/nexus-mcp.jar` |
+
+Les profils `copilot-cli`, `copilot-jetbrains`, `codex-desktop` et `generic` rendent aussi 0. Limites : le dossier d'installation Windows est reconstitué (lanceur extrait de `scripts/release/build-windows-distribution.ps1`, JDK du poste à la place du runtime embarqué) ; dans l'image, les commandes sont lancées par `docker run` et non par `docker exec` ; la commande `claude mcp add` affichée n'est pas exécutée, car elle modifierait la configuration du poste.
+
 ## Traçabilité
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| Aucune (`skip_specs: true`) : lien vrai de `docs/user/README.md` | — | Composants et responsabilités | 1.1, 1.2 | preuve manquante |
-| Aucune : commandes du démarrage rapide exécutables | — | Stratégie de vérification | 1.3 | preuve manquante |
-| Aucune : archives hors de l'index du dépôt | — | Composants et responsabilités | 2.1, 2.2 | preuve manquante |
-| Aucune : usage sur le dépôt documenté | — | Composants et responsabilités | 3.1 | preuve manquante |
+| Aucune (`skip_specs: true`) : lien vrai de `docs/user/README.md` | — | Composants et responsabilités | 1.1, 1.2 | `bash .claude/scripts/contracts.sh` |
+| Aucune : commandes du démarrage rapide exécutables | — | Stratégie de vérification | 1.3 | « Commandes du démarrage rapide exécutées » |
+| Aucune : archives hors de l'index du dépôt | — | Composants et responsabilités | 2.1, 2.2, 2.3 | « Performance et mesure » ; self-smoke : tâche 4.2 |
+| Aucune : usage sur le dépôt documenté | — | Composants et responsabilités | 3.1 | commandes de la section exécutées ; `bash .claude/scripts/contracts.sh` |
+| Aucune : suivi des campagnes sous `docs/project/sprints/` | — | Composants et responsabilités | 3.3 | `git grep -n "docs/sprints"` ; `Test-Hooks.ps1` |
