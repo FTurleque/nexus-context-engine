@@ -2,7 +2,10 @@ package com.nexus.security;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.testsupport.SymbolicLinks;
+import com.nexus.testsupport.WindowsJunctions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -14,6 +17,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,6 +76,69 @@ class PrivateStorageDeletionTest {
         assertTrue(Files.isSymbolicLink(linked));
         assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS));
         assertEquals("precious", Files.readString(outside.resolve("precious.txt")));
+    }
+
+    @Test
+    void theFallbackDeletesTheTreeAndNeverFollowsALinkInsideIt() throws Exception {
+        NexusPaths paths = paths();
+        Path outside = Files.createDirectories(temporaryDirectory.resolve("outside"));
+        Files.writeString(outside.resolve("precious.txt"), "precious");
+        Path tree = Files.createDirectories(paths.indexesDirectory().resolve("tree/lucene")).getParent();
+        Files.writeString(tree.resolve("lucene/segments_1"), "segment");
+        SymbolicLinks.createOrSkip(tree.resolve("inner"), outside);
+
+        assertNull(PrivateStorageDeletion.deleteTree(tree, Files::newDirectoryStream));
+
+        assertFalse(Files.exists(tree, LinkOption.NOFOLLOW_LINKS));
+        assertEquals("precious", Files.readString(outside.resolve("precious.txt")));
+    }
+
+    /** Le répertoire contrôlé devient un lien juste avant son ouverture : rien n'est supprimé hors de NEXUS. */
+    @Test
+    void theFallbackRefusesADirectoryReplacedByALinkBetweenTheCheckAndItsOpening() throws Exception {
+        assertSubstitutionRefused(SymbolicLinks::createOrSkip);
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void theFallbackRefusesADirectoryReplacedByAJunctionBetweenTheCheckAndItsOpening() throws Exception {
+        assertSubstitutionRefused(WindowsJunctions::create);
+    }
+
+    private void assertSubstitutionRefused(LinkCreator link) throws Exception {
+        NexusPaths paths = paths();
+        Path outside = Files.createDirectories(temporaryDirectory.resolve("outside"));
+        Files.writeString(outside.resolve("precious.txt"), "precious");
+        Path index = Files.createDirectories(paths.indexesDirectory().resolve("index"));
+        Files.writeString(index.resolve("segments_1"), "segment");
+        Path saved = temporaryDirectory.resolve("saved");
+
+        IOException refusal = PrivateStorageDeletion.deleteTree(index, directory -> {
+            Files.move(directory, saved);
+            link.create(directory, outside);
+            return Files.newDirectoryStream(directory);
+        });
+
+        assertNotNull(refusal);
+        assertTrue(refusal.getMessage().contains("remplacé"), refusal.getMessage());
+        assertEquals("precious", Files.readString(outside.resolve("precious.txt")));
+        assertEquals("segment", Files.readString(saved.resolve("segments_1")));
+    }
+
+    @FunctionalInterface
+    private interface LinkCreator {
+        void create(Path link, Path target) throws IOException;
+    }
+
+    @Test
+    void refusalsNameTheDirectoryRelativelyToTheHome() throws Exception {
+        NexusPaths paths = paths();
+        Files.writeString(Files.createDirectories(paths.indexesDirectory()).resolve("file"), "x");
+
+        IOException refusal = assertThrows(IOException.class,
+                () -> PrivateStorageDeletion.requireDeletable(paths, paths.indexesDirectory().resolve("file/child")));
+
+        assertEquals("Répertoire NEXUS attendu : NEXUS_HOME/indexes/file", refusal.getMessage());
     }
 
     private NexusPaths paths() throws IOException {

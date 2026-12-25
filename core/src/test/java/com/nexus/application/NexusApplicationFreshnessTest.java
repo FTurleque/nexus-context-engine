@@ -3,6 +3,7 @@ package com.nexus.application;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.IndexingCapacityExceededException;
 import com.nexus.index.scan.ProjectScanLimits;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
@@ -122,6 +123,41 @@ class NexusApplicationFreshnessTest {
             assertTrue(failure.getMessage().startsWith("Corpus d'indexation trop volumineux"), failure.getMessage());
             assertEquals(project, application.getProject(id));
             assertEquals(indexesBefore, DirectorySnapshots.of(paths.indexesDirectory()));
+        }
+    }
+
+    @Test
+    void refusesOneMoreCheckThanTheCapacityAndASecondCheckOfTheSameProject() throws Exception {
+        try (NexusApplication application = application(paths())) {
+            UUID id = indexedProject(application).id();
+            FreshnessCapacityGate gate = field(application, "freshnessCapacityGate", FreshnessCapacityGate.class);
+
+            try (FreshnessCapacityGate.Permit first = gate.acquire(UUID.randomUUID())) {
+                assertFalse(application.freshness(id).freshness().stale(), "une place reste libre");
+                try (FreshnessCapacityGate.Permit second = gate.acquire(UUID.randomUUID())) {
+                    assertThrows(IndexingCapacityExceededException.class, () -> application.freshness(id));
+                }
+                assertFalse(application.freshness(id).freshness().stale(), "la place est rendue");
+            }
+            try (FreshnessCapacityGate.Permit sameProject = gate.acquire(id)) {
+                assertThrows(IndexingCapacityExceededException.class, () -> application.freshness(id));
+                // Les places de fraîcheur ne consomment pas celles de l'indexation.
+                application.index(id, false, false);
+            }
+            assertFalse(application.freshness(id).freshness().stale());
+        }
+    }
+
+    @Test
+    void aFailedCheckReturnsItsPlace() throws Exception {
+        try (NexusApplication application = application(paths())) {
+            ProjectDescriptor project = indexedProject(application);
+            Files.move(root(), temporaryDirectory.resolve("moved"));
+            for (int attempt = 0; attempt <= FreshnessCapacityGate.MAX_CONCURRENT_CHECKS; attempt++) {
+                assertThrows(IOException.class, () -> application.freshness(project.id()));
+            }
+            Files.move(temporaryDirectory.resolve("moved"), root());
+            assertFalse(application.freshness(project.id()).freshness().stale());
         }
     }
 

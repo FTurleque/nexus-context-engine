@@ -214,6 +214,10 @@ public final class ProjectIndexingService {
             throw new IllegalArgumentException(
                     "Aucun CodeIntelligenceProvider actif. Pour JDT LS, configurez NEXUS_JDTLS_HOME avant --deep-java.");
         }
+        if (includeCodeIntelligenceProviders) {
+            // Un refus de confiance précède tout changement d'état : le projet reste interrogeable.
+            codeIntelligenceProviders.forEach(provider -> provider.requireAuthorized(project.rootPath()));
+        }
 
         // Tout état persistant non READY, y compris INDEXING après crash, impose
         // une reconstruction complète. La concurrence active est gérée par les

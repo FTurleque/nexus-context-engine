@@ -14,6 +14,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,7 +24,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Répertoires d'index dérivés des projets sous {@code NEXUS_HOME} : retrait et signalement des
+ * Répertoires dérivés des projets sous {@code NEXUS_HOME} (index, workspace JDT LS) : retrait et signalement des
  * orphelins. Les chemins viennent toujours de {@link NexusPaths} et d'un identifiant de projet.
  */
 final class DerivedIndexStorage {
@@ -41,27 +42,68 @@ final class DerivedIndexStorage {
         this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
     }
 
-    /** Refuse avant toute suppression un répertoire d'index symbolique ; ne modifie rien. */
-    void requireRemovable(UUID projectId) throws IOException {
-        PrivateStorageDeletion.requireDeletable(paths, paths.projectLuceneIndex(projectId));
-        PrivateStorageDeletion.requireDeletable(paths, paths.projectSemanticLuceneIndex(projectId));
+    /** Refuse avant toute suppression un répertoire dérivé symbolique ; ne modifie rien. */
+    void requireRemovable(ProjectDescriptor project) throws IOException {
+        try {
+            PrivateStorageDeletion.requireDeletable(paths, paths.projectLuceneIndex(project.id()));
+            PrivateStorageDeletion.requireDeletable(paths, paths.projectSemanticLuceneIndex(project.id()));
+            PrivateStorageDeletion.requireDeletable(paths, jdtWorkspace(project));
+        } catch (IOException refusal) {
+            throw new IOException("Le projet " + project.id() + " n'est pas retiré et rien n'est supprimé : "
+                    + refusal.getMessage(), refusal);
+        }
     }
 
     /**
-     * Ferme les readers en cache et supprime les index dérivés du projet. Le répertoire du projet est
-     * supprimé en dernier : il peut contenir un index sémantique construit par une exécution
+     * Ferme les readers en cache et supprime les index dérivés du projet, puis son workspace JDT LS
+     * si aucun projet de {@code remaining} n'a la même racine canonique. Le répertoire du projet est
+     * supprimé après ses index : il peut contenir un index sémantique construit par une exécution
      * antérieure alors que la recherche sémantique est maintenant désactivée. Chaque étape est
-     * tentée ; le premier échec est levé, les suivants lui sont attachés.
+     * tentée.
+     *
+     * @throws IOException si une étape échoue : le message nomme les répertoires qui restent, relatifs
+     *         à {@code NEXUS_HOME}, la cause est le premier échec
      */
-    void remove(UUID projectId) throws IOException {
-        IOException failure = null;
-        failure = attempt(failure, () -> searchIndex.delete(projectId));
-        failure = attempt(failure, () -> semanticSearchIndex.delete(projectId));
-        failure = attempt(failure,
-                () -> PrivateStorageDeletion.deleteDirectory(paths, paths.projectIndexDirectory(projectId)));
-        if (failure != null) {
-            throw failure;
+    void remove(ProjectDescriptor project, List<ProjectDescriptor> remaining) throws IOException {
+        UUID projectId = project.id();
+        Path indexes = paths.projectIndexDirectory(projectId);
+        Path workspace = jdtWorkspace(project);
+        IOException indexFailure = null;
+        indexFailure = attempt(indexFailure, () -> searchIndex.delete(projectId));
+        indexFailure = attempt(indexFailure, () -> semanticSearchIndex.delete(projectId));
+        indexFailure = attempt(indexFailure, () -> PrivateStorageDeletion.deleteDirectory(paths, indexes));
+        IOException workspaceFailure = null;
+        if (remaining.stream().map(this::jdtWorkspace).noneMatch(workspace::equals)) {
+            workspaceFailure = attempt(null, () -> PrivateStorageDeletion.deleteDirectory(paths, workspace));
         }
+        if (indexFailure == null && workspaceFailure == null) {
+            return;
+        }
+        List<String> left = new ArrayList<>();
+        if (indexFailure != null) {
+            left.add(PrivateStorageDeletion.publicName(paths, indexes));
+        }
+        if (workspaceFailure != null) {
+            left.add(PrivateStorageDeletion.publicName(paths, workspace));
+        }
+        IOException first = indexFailure == null ? workspaceFailure : indexFailure;
+        if (first != workspaceFailure && workspaceFailure != null) {
+            first.addSuppressed(workspaceFailure);
+        }
+        throw new IOException("Le projet " + projectId + " est retiré, mais une partie de ses données dérivées"
+                + " n'a pas pu être supprimée : fermez les processus NEXUS qui les lisent, puis supprimez "
+                + String.join(" et ", left), first);
+    }
+
+    /** Le lanceur JDT LS nomme le workspace d'après le chemin réel de la racine ; une racine absente garde le sien. */
+    private Path jdtWorkspace(ProjectDescriptor project) {
+        Path root = project.rootPath();
+        try {
+            root = root.toRealPath();
+        } catch (IOException missing) {
+            // La racine enregistrée est déjà le chemin réel relevé à l'enregistrement.
+        }
+        return paths.jdtWorkspacesDirectory().resolve(NexusPaths.jdtWorkspaceName(root));
     }
 
     private static IOException attempt(IOException previous, IoOperation operation) {

@@ -2,6 +2,7 @@ package com.nexus.index.jdt;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -94,6 +95,24 @@ final class BoundedJdtProcessBuilder {
     static void sanitizeEnvironment(Map<String, String> environment) {
         environment.keySet().removeIf(name ->
                 !ALLOWED_ENVIRONMENT_VARIABLES.contains(name.toUpperCase(Locale.ROOT)));
+    }
+
+    /**
+     * Même contrôle que {@link #requireTrustedProjectDirectory} avant tout démarrage, avec un refus
+     * publiable. Une racine absente n'est pas jugée ici : le scan la signale.
+     */
+    static void requireAuthorized(Path projectRoot, String configuredRoots) {
+        if (!Files.isDirectory(projectRoot)) {
+            return;
+        }
+        try {
+            requireTrustedProjectDirectory(projectRoot.toFile(), configuredRoots);
+        } catch (IOException refusal) {
+            throw new IllegalArgumentException(
+                    "Analyse JDT LS refusée : la racine du projet n'est pas approuvée. L'opérateur ajoute sa"
+                            + " racine canonique exacte à " + TRUSTED_PROJECT_ROOTS_ENVIRONMENT_VARIABLE
+                            + " uniquement s'il fait confiance à ses fichiers de build Maven/Gradle.", refusal);
+        }
     }
 
     static void requireTrustedProjectDirectory(File directory, String configuredRoots) throws IOException {

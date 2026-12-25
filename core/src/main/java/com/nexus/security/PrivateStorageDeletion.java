@@ -9,8 +9,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.SecureDirectoryStream;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /**
  * Suppression d'un répertoire persistant sous {@code NEXUS_HOME}, sans jamais suivre de lien.
@@ -18,6 +22,16 @@ import java.util.Objects;
  * <p>Le chemin est revalidé composant par composant comme par {@link PrivateStoragePolicy} : un
  * composant symbolique ou une jonction Windows est refusé avant toute suppression. Un lien rencontré
  * dans l'arborescence est supprimé comme lien ; sa cible n'est ni lue ni modifiée.</p>
+ *
+ * <p>Quand le provider de fichiers expose {@link SecureDirectoryStream}, le parcours et les
+ * suppressions sont relatifs à des descripteurs de répertoire ouverts sans suivre de lien : une
+ * substitution concurrente ne les redirige pas. Sinon (Windows NTFS), l'identité du répertoire et de
+ * ses ancêtres est relevée avant l'ouverture, puis revalidée après l'ouverture et avant chaque entrée
+ * supprimée. Ce repli reste best-effort, comme celui de {@link SafeFileIO} (SEC-0082) : une
+ * substitution faite entre la dernière revalidation et la suppression, ou restaurée avant la
+ * revalidation (ABA), n'est pas détectée.</p>
+ *
+ * <p>Les messages nomment un répertoire relativement à {@code NEXUS_HOME}, sans chemin absolu.</p>
  */
 public final class PrivateStorageDeletion {
 
@@ -37,22 +51,35 @@ public final class PrivateStorageDeletion {
             throw new IOException("Refus de supprimer NEXUS_HOME");
         }
         if (Files.isSymbolicLink(home)) {
-            throw new IOException("Refus d'un répertoire NEXUS symbolique : " + home);
+            throw new IOException("Refus d'un répertoire NEXUS symbolique : NEXUS_HOME");
         }
         Path current = home;
         for (Path segment : home.relativize(normalized)) {
             current = current.resolve(segment);
-            BasicFileAttributes attributes = attributesOrNull(current);
+            BasicFileAttributes attributes;
+            try {
+                attributes = attributesOrNull(current);
+            } catch (IOException unreadable) {
+                throw new IOException("Répertoire NEXUS illisible : " + publicName(paths, current), unreadable);
+            }
             if (attributes == null) {
                 return;
             }
             if (attributes.isSymbolicLink() || attributes.isOther()) {
-                throw new IOException("Refus d'un répertoire NEXUS symbolique : " + current);
+                throw new IOException("Refus d'un répertoire NEXUS symbolique : " + publicName(paths, current));
             }
             if (!attributes.isDirectory()) {
-                throw new IOException("Répertoire NEXUS attendu : " + current);
+                throw new IOException("Répertoire NEXUS attendu : " + publicName(paths, current));
             }
         }
+    }
+
+    /** Nom publiable d'un chemin du stockage : {@code NEXUS_HOME/…}, séparé par des barres obliques. */
+    public static String publicName(NexusPaths paths, Path path) throws IOException {
+        Path home = Objects.requireNonNull(paths, "paths").home();
+        Path relative = home.relativize(PrivateStoragePolicy.requireInsideHome(home, path));
+        return StreamSupport.stream(relative.spliterator(), false).map(Path::toString)
+                .collect(Collectors.joining("/", "NEXUS_HOME/", ""));
     }
 
     /**
@@ -61,13 +88,79 @@ public final class PrivateStorageDeletion {
      */
     public static void deleteDirectory(NexusPaths paths, Path directory) throws IOException {
         requireDeletable(paths, directory);
-        IOException failure = deleteTree(directory.toAbsolutePath().normalize());
+        Path target = directory.toAbsolutePath().normalize();
+        if (attributesOrNull(target) == null) {
+            return;
+        }
+        Path home = paths.home();
+        Path anchor = home.getParent() == null ? home : home.getParent();
+        IOException failure;
+        try (DirectoryStream<Path> anchorStream = Files.newDirectoryStream(anchor)) {
+            if (anchorStream instanceof SecureDirectoryStream<Path> secureAnchor) {
+                failure = deleteSecurely(secureAnchor, anchor.relativize(target));
+            } else {
+                failure = deleteTree(target, Files::newDirectoryStream);
+            }
+        }
         if (failure != null) {
             throw failure;
         }
     }
 
-    private static IOException deleteTree(Path path) {
+    @FunctionalInterface
+    interface DirectoryOpener {
+        DirectoryStream<Path> open(Path directory) throws IOException;
+    }
+
+    /** Descend jusqu'au parent de l'entrée sans suivre de lien, puis supprime l'entrée. */
+    private static IOException deleteSecurely(SecureDirectoryStream<Path> directory, Path relative) {
+        if (relative.getNameCount() == 1) {
+            return deleteEntry(directory, relative);
+        }
+        try (SecureDirectoryStream<Path> child =
+                directory.newDirectoryStream(relative.getName(0), LinkOption.NOFOLLOW_LINKS)) {
+            return deleteSecurely(child, relative.subpath(1, relative.getNameCount()));
+        } catch (IOException exception) {
+            return exception;
+        }
+    }
+
+    private static IOException deleteEntry(SecureDirectoryStream<Path> parent, Path name) {
+        try {
+            BasicFileAttributes attributes = parent
+                    .getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                    .readAttributes();
+            if (!attributes.isDirectory()) {
+                parent.deleteFile(name);
+                return null;
+            }
+            IOException failure = null;
+            try (SecureDirectoryStream<Path> children =
+                    parent.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
+                for (Path child : children) {
+                    failure = firstOf(failure, deleteEntry(children, child.getFileName()));
+                }
+            }
+            if (failure == null) {
+                parent.deleteDirectory(name);
+            }
+            return failure;
+        } catch (NoSuchFileException alreadyDeleted) {
+            return null;
+        } catch (DirectoryIteratorException iteration) {
+            return iteration.getCause();
+        } catch (IOException exception) {
+            return exception;
+        }
+    }
+
+    /**
+     * Repli par chemins, sans {@link SecureDirectoryStream}. Visible du package pour que les tests
+     * l'exercent avec une ouverture qui substitue le répertoire, quel que soit le provider.
+     *
+     * @return le premier échec, ou {@code null}
+     */
+    static IOException deleteTree(Path path, DirectoryOpener opener) {
         IOException failure = null;
         try {
             BasicFileAttributes attributes = attributesOrNull(path);
@@ -76,7 +169,7 @@ public final class PrivateStorageDeletion {
             }
             // Une jonction Windows est « répertoire » et « autre » : elle est supprimée, jamais parcourue.
             if (attributes.isDirectory() && !attributes.isOther()) {
-                failure = deleteChildren(path);
+                failure = deleteChildren(path, DirectoryIdentity.of(path, attributes), opener);
             }
             if (failure == null) {
                 Files.deleteIfExists(path);
@@ -87,14 +180,13 @@ public final class PrivateStorageDeletion {
         return failure;
     }
 
-    private static IOException deleteChildren(Path directory) throws IOException {
+    private static IOException deleteChildren(
+            Path directory, DirectoryIdentity identity, DirectoryOpener opener) throws IOException {
         IOException failure = null;
-        try (DirectoryStream<Path> children = Files.newDirectoryStream(directory)) {
+        try (DirectoryStream<Path> children = opener.open(directory)) {
             for (Path child : children) {
-                IOException childFailure = deleteTree(child);
-                if (failure == null) {
-                    failure = childFailure;
-                }
+                identity.revalidate(directory);
+                failure = firstOf(failure, deleteTree(child, opener));
             }
         } catch (DirectoryIteratorException iteration) {
             throw iteration.getCause();
@@ -102,11 +194,36 @@ public final class PrivateStorageDeletion {
         return failure;
     }
 
+    private static IOException firstOf(IOException previous, IOException next) {
+        return previous == null ? next : previous;
+    }
+
     private static BasicFileAttributes attributesOrNull(Path path) throws IOException {
         try {
             return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         } catch (NoSuchFileException absent) {
             return null;
+        }
+    }
+
+    /**
+     * Identité d'un répertoire avant son ouverture. {@code realPath} suit les liens : il change si le
+     * répertoire ou l'un de ses ancêtres est remplacé par un lien ou une jonction.
+     */
+    private record DirectoryIdentity(Path realPath, Object fileKey) {
+
+        static DirectoryIdentity of(Path directory, BasicFileAttributes attributes) throws IOException {
+            return new DirectoryIdentity(directory.toRealPath(), attributes.fileKey());
+        }
+
+        void revalidate(Path directory) throws IOException {
+            BasicFileAttributes attributes = attributesOrNull(directory);
+            if (attributes == null || !attributes.isDirectory() || attributes.isOther()
+                    || !realPath.equals(directory.toRealPath())
+                    || (fileKey != null && !fileKey.equals(attributes.fileKey()))) {
+                throw new IOException("Répertoire NEXUS remplacé pendant sa suppression : "
+                        + directory.getFileName());
+            }
         }
     }
 }

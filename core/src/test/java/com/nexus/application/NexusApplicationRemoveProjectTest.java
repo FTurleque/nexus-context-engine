@@ -11,6 +11,7 @@ import com.nexus.search.SearchIndex;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
 import com.nexus.search.semantic.SemanticSearchIndex;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.testsupport.LogCapture;
 import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -142,6 +144,9 @@ class NexusApplicationRemoveProjectTest {
                 UUID id = project.id();
                 IOException refusal = assertThrows(IOException.class, () -> application.removeProject(id));
                 assertTrue(refusal.getMessage().contains("symbolique"), refusal.getMessage());
+                assertTrue(refusal.getMessage().contains("NEXUS_HOME/indexes/" + id), refusal.getMessage());
+                assertTrue(refusal.getMessage().contains("rien n'est supprimé"), refusal.getMessage());
+                assertEquals(refusal.getMessage(), PublicDiagnosticPolicy.internal().text(refusal.getMessage()));
                 assertEquals(project, application.getProject(id));
             }
             assertEquals(outsideBefore, DirectorySnapshots.of(outside));
@@ -215,6 +220,9 @@ class NexusApplicationRemoveProjectTest {
             IOException failure = assertThrows(IOException.class, () -> application.removeProject(id));
 
             assertTrue(failure.getMessage().contains("Le projet " + id + " est retiré"), failure.getMessage());
+            assertTrue(failure.getMessage().contains("NEXUS_HOME/indexes/" + id), failure.getMessage());
+            assertFalse(failure.getMessage().matches("(?s).*NEXUS_HOME/indexes(?!/" + id + ").*"),
+                    failure.getMessage());
             assertFalse(failure.getMessage().contains(temporaryDirectory.toString()), failure.getMessage());
             assertEquals("fichier encore ouvert", failure.getCause().getMessage());
             assertEquals(List.of(), real.listProjects());
@@ -255,6 +263,80 @@ class NexusApplicationRemoveProjectTest {
             application.removeProject(id);
         }
         assertFalse(Files.exists(paths.projectIndexDirectory(id)));
+    }
+
+    @Test
+    void removesTheJdtWorkspaceOfTheProjectOnly() throws Exception {
+        NexusPaths paths = paths();
+        try (NexusApplication application = application(paths)) {
+            ProjectDescriptor removed = indexedProject(application, "removed");
+            ProjectDescriptor kept = indexedProject(application, "kept");
+            Path removedWorkspace = jdtWorkspace(paths, removed);
+            Path keptWorkspace = jdtWorkspace(paths, kept);
+
+            application.removeProject(removed.id());
+
+            assertFalse(Files.exists(removedWorkspace, LinkOption.NOFOLLOW_LINKS));
+            assertTrue(Files.isRegularFile(keptWorkspace.resolve(".metadata/state")));
+        }
+    }
+
+    /** Une racine déplacée après l'enregistrement peut faire coïncider deux projets sur un même dépôt. */
+    @Test
+    void keepsAJdtWorkspaceSharedWithAnotherProjectOfTheSameCanonicalRoot() throws Exception {
+        NexusPaths paths = paths();
+        try (NexusApplication application = application(paths)) {
+            ProjectDescriptor kept = indexedProject(application, "shared");
+            ProjectDescriptor moved = indexedProject(application, "moved");
+            try (var children = Files.list(moved.rootPath())) {
+                for (Path child : children.toList()) {
+                    Files.delete(child);
+                }
+            }
+            Files.delete(moved.rootPath());
+            SymbolicLinks.createOrSkip(moved.rootPath(), kept.rootPath());
+            Path shared = jdtWorkspace(paths, kept);
+
+            application.removeProject(moved.id());
+            assertTrue(Files.isRegularFile(shared.resolve(".metadata/state")));
+
+            application.removeProject(kept.id());
+            assertFalse(Files.exists(shared, LinkOption.NOFOLLOW_LINKS));
+        }
+    }
+
+    @Test
+    void refusesASymbolicJdtWorkspaceBeforeDeletingAnything() throws Exception {
+        NexusPaths paths = paths();
+        Path outside = Files.createDirectories(temporaryDirectory.resolve("outside"));
+        Files.writeString(outside.resolve("precious.txt"), "precious");
+        try (NexusApplication application = application(paths)) {
+            ProjectDescriptor project = indexedProject(application, "linked-workspace");
+            Path workspace = jdtWorkspacePath(paths, project);
+            Files.createDirectories(workspace.getParent());
+            SymbolicLinks.createOrSkip(workspace, outside);
+
+            IOException refusal =
+                    assertThrows(IOException.class, () -> application.removeProject(project.id()));
+
+            assertTrue(refusal.getMessage().contains("NEXUS_HOME/jdtls-workspaces/"), refusal.getMessage());
+            assertEquals(project, application.getProject(project.id()));
+            assertFalse(application.search(project.id(), "cache", 5, false).results().isEmpty());
+            assertEquals("precious", Files.readString(outside.resolve("precious.txt")));
+        }
+    }
+
+    private static Path jdtWorkspacePath(NexusPaths paths, ProjectDescriptor project) throws IOException {
+        // Même identifiant que le lanceur JDT LS : UUID du chemin réel de la racine.
+        return paths.home().resolve("jdtls-workspaces").resolve(UUID.nameUUIDFromBytes(
+                project.rootPath().toRealPath().toString().getBytes(StandardCharsets.UTF_8)).toString());
+    }
+
+    private static Path jdtWorkspace(NexusPaths paths, ProjectDescriptor project) throws IOException {
+        Path workspace = jdtWorkspacePath(paths, project);
+        Files.createDirectories(workspace.resolve(".metadata"));
+        Files.writeString(workspace.resolve(".metadata/state"), "workspace");
+        return workspace;
     }
 
     private static void assertUnknown(ThrowingCall call, UUID id) {

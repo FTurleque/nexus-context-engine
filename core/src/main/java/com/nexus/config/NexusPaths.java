@@ -1,5 +1,6 @@
 package com.nexus.config;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
@@ -63,6 +64,18 @@ public record NexusPaths(Path home) {
     public Path projectIndexDirectory(UUID projectId) {
         Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
         return indexesDirectory().resolve(projectId.toString());
+    }
+
+    /** Répertoire parent des workspaces JDT LS ; un workspace est un cache reconstructible. */
+    public Path jdtWorkspacesDirectory() {
+        return home.resolve("jdtls-workspaces");
+    }
+
+    /** Nom du workspace JDT LS d'une racine canonique : il dépend du chemin, pas du projet enregistré. */
+    public static String jdtWorkspaceName(Path canonicalRoot) {
+        Objects.requireNonNull(canonicalRoot, "canonicalRoot");
+        return UUID.nameUUIDFromBytes(canonicalRoot.toAbsolutePath().normalize().toString()
+                .getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     public Path projectLuceneIndex(UUID projectId) {

@@ -2,10 +2,12 @@ package com.nexus.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputSchema;
 import com.nexus.config.ResultLimitPolicy;
+import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,6 +134,70 @@ class NexusCliProjectLifecycleTest {
         assertEquals(NexusCli.EXIT_USAGE_ERROR, run("project", "remove", "demo").exitCode());
         assertEquals(NexusCli.EXIT_USAGE_ERROR, run("project", "remove").exitCode());
         assertEquals(NexusCli.EXIT_USAGE_ERROR, run("freshness").exitCode());
+    }
+
+    /** REST et MCP vérifient la même égalité : la liste ordonnée du cœur est donc commune aux trois canaux. */
+    @Test
+    void symbolsReturnTheOrderedListOfTheCore() throws Exception {
+        Files.writeString(source.resolveSibling("OrderServices.java"), """
+                package demo;
+
+                class OrderServiceFactory {
+                    OrderService create() {
+                        return null;
+                    }
+                }
+
+                class OrderServiceAudit {
+                }
+                """);
+        assertEquals(NexusCli.EXIT_SUCCESS, run("index", "demo").exitCode());
+        List<String> expected;
+        try (NexusApplication core = NexusApplication.create(new NexusPaths(temporary.resolve("home")))) {
+            expected = core.findSymbols(core.resolveProject("demo").id(), "OrderService", 10).stream()
+                    .map(symbol -> symbol.relativePath() + " " + symbol.symbol().qualifiedName()).toList();
+        }
+
+        List<String> actual = JSON.readTree(run("symbols", "demo", "OrderService", "--json").stdout())
+                .path("symbols").valueStream()
+                .map(symbol -> symbol.path("path").asText() + " " + symbol.at("/symbol/qualifiedName").asText())
+                .toList();
+
+        assertTrue(expected.size() >= 3, expected.toString());
+        assertEquals(expected, actual);
+    }
+
+    @Test
+    void usagesReturnTenRelationsByDefault() throws Exception {
+        for (int index = 1; index <= 12; index++) {
+            Files.writeString(source.resolveSibling("Importer" + index + ".java"),
+                    "package demo;\n\nimport java.util.List;\n\nclass Importer" + index + " { }\n");
+        }
+        assertEquals(NexusCli.EXIT_SUCCESS, run("index", "demo").exitCode());
+
+        assertEquals(10, ((List<?>) json("usages", "demo", "java.util.List", "--json").get("relations")).size());
+        assertTrue(((List<?>) json("usages", "demo", "java.util.List", "--limit", "20", "--json")
+                .get("relations")).size() > 10);
+    }
+
+    @Test
+    void theRefusalOfASymbolicIndexNamesItsLocationUnderTheHomeWithoutAnAbsolutePath() throws Exception {
+        String id = JSON.readTree(run("project", "list", "--json").stdout()).at("/projects/0/id").asText();
+        Path index = temporary.resolve("home/indexes").resolve(id);
+        Files.move(index, temporary.resolve("moved-index"));
+        SymbolicLinks.createOrSkip(index, temporary.resolve("moved-index"));
+
+        for (String[] command : new String[][] {
+                {"project", "remove", "demo"}, {"project", "remove", "demo", "--json"}}) {
+            Execution refused = run(command);
+
+            assertEquals(NexusCli.EXIT_RUNTIME_ERROR, refused.exitCode());
+            assertTrue(refused.stderr().contains("NEXUS_HOME/indexes/" + id), refused.stderr());
+            assertTrue(refused.stderr().contains("rien n'est supprimé"), refused.stderr());
+            assertFalse(refused.stderr().contains(temporary.getFileName().toString()), refused.stderr());
+            assertFalse(refused.stderr().contains("[INTERNAL_PATH]"), refused.stderr());
+        }
+        assertTrue(Files.isDirectory(temporary.resolve("moved-index/lucene")));
     }
 
     @Test
