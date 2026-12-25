@@ -2,7 +2,6 @@ package com.nexus.search;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
-import com.nexus.index.SourceLanguage;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
 import com.nexus.index.scan.ProjectScanner;
@@ -69,7 +68,7 @@ class RepositoryReferenceCorpusTest {
                 searchIndex).index(registered.id());
         ProjectDescriptor project = projectRepository.findById(registered.id()).orElseThrow();
         Set<String> indexedPaths = indexRepository.findFiles(project.id()).keySet();
-        requireIndexed(corpus, indexedPaths);
+        RepositoryReferenceCorpus.requireIndexed(corpus, indexedPaths);
 
         SearchService service = new SearchService(
                 List.of(
@@ -94,21 +93,6 @@ class RepositoryReferenceCorpusTest {
         Files.writeString(queries, queryDetails(results, indexedPaths));
 
         measured.requireAtLeast(RepositoryReferenceCorpus.readResource(BASELINE_RESOURCE));
-    }
-
-    /**
-     * Un chemin d'un type que le scanner prend en charge doit être indexé. Un fichier d'un autre type
-     * reste dans la mesure : absent des résultats, il compte zéro, et {@code queries.tsv} le signale.
-     */
-    private static void requireIndexed(List<Entry> corpus, Set<String> indexedPaths) {
-        for (Entry entry : corpus) {
-            for (String path : entry.relevantPaths()) {
-                if (SourceLanguage.detect(Path.of(path)).isPresent() && !indexedPaths.contains(path)) {
-                    throw new IllegalStateException(
-                            "Chemin pertinent non indexé pour la requête « " + entry.query() + " » : " + path);
-                }
-            }
-        }
     }
 
     /** Détail par requête, pour lire un écart : rang de chaque chemin pertinent parmi les résultats. */

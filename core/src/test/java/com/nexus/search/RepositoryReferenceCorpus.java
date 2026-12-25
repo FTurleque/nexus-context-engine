@@ -1,5 +1,7 @@
 package com.nexus.search;
 
+import com.nexus.index.SourceLanguage;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -106,6 +108,21 @@ final class RepositoryReferenceCorpus {
             }
         }
         return List.copyOf(entries);
+    }
+
+    /**
+     * Exige l'indexation de chaque chemin pertinent d'un type que le scanner prend en charge. Un fichier
+     * d'un autre type reste dans la mesure, où il compte zéro.
+     */
+    static void requireIndexed(List<Entry> corpus, Set<String> indexedPaths) {
+        for (Entry entry : corpus) {
+            for (String path : entry.relevantPaths()) {
+                if (SourceLanguage.detect(Path.of(path)).isPresent() && !indexedPaths.contains(path)) {
+                    throw new IllegalStateException(
+                            "Chemin pertinent non indexé pour la requête « " + entry.query() + " » : " + path);
+                }
+            }
+        }
     }
 
     private static Entry parseLine(String line) {

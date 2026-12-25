@@ -11,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -61,6 +63,26 @@ class RepositoryReferenceCorpusLoaderTest {
 
         assertTrue(message.contains("ma requête"), message);
         assertTrue(message.contains("src/Moved.java"), message);
+    }
+
+    @Test
+    void rejectsASupportedFileAbsentFromTheIndex() {
+        List<Entry> corpus = List.of(new Entry("ma requête", Family.IDENTIFIANT_EXACT, List.of(EXISTING_PATH)));
+
+        String message = assertThrows(IllegalStateException.class,
+                () -> RepositoryReferenceCorpus.requireIndexed(corpus, Set.of("src/Other.java"))).getMessage();
+
+        assertTrue(message.contains("ma requête"), message);
+        assertTrue(message.contains(EXISTING_PATH), message);
+        assertDoesNotThrow(() -> RepositoryReferenceCorpus.requireIndexed(corpus, Set.of(EXISTING_PATH)));
+    }
+
+    @Test
+    void keepsAFileWhoseTypeTheScannerDoesNotSupport() {
+        List<Entry> corpus = List.of(new Entry(
+                "ma requête", Family.FICHIER_HORS_JAVA_ET_MARKDOWN, List.of("config/tool.unsupported")));
+
+        assertDoesNotThrow(() -> RepositoryReferenceCorpus.requireIndexed(corpus, Set.of()));
     }
 
     @Test
