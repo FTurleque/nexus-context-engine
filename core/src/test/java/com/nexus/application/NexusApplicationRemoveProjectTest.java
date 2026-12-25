@@ -32,6 +32,7 @@ import java.util.logging.Level;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -176,7 +177,7 @@ class NexusApplicationRemoveProjectTest {
 
             assertEquals(List.of(kept), restarted.listProjects());
             assertFalse(restarted.readiness().degraded());
-            assertFalse(indexedProject(restarted, "interrupted").id().equals(id));
+            assertNotEquals(id, indexedProject(restarted, "interrupted").id());
         }
     }
 

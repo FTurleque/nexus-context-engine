@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Outils {@code index_project}, {@code inspect_index} et {@code check_index_freshness}. */
@@ -184,7 +185,7 @@ class NexusMcpIndexToolsTest {
 
     private JsonNode ok(String tool, Map<String, Object> arguments) throws Exception {
         McpSchema.CallToolResult result = invoke(tool, arguments);
-        assertFalse(Boolean.TRUE.equals(result.isError()), () -> text(result));
+        assertNotEquals(Boolean.TRUE, result.isError(), () -> text(result));
         return JSON.readTree(text(result));
     }
 

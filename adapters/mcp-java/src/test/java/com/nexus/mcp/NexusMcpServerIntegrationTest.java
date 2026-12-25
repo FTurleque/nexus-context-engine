@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -162,7 +163,7 @@ class NexusMcpServerIntegrationTest {
     @Test
     void listProjectsReturnsTheRegisteredProjectWithoutRootPath() throws Exception {
         McpSchema.CallToolResult projectList = call("list_projects", Map.of());
-        assertFalse(Boolean.TRUE.equals(projectList.isError()));
+        assertNotEquals(Boolean.TRUE, projectList.isError());
         JsonNode projectListJson = json(projectList);
         assertEquals(1, projectListJson.size());
         assertFalse(projectListJson.get(0).has("rootPath"));
@@ -177,7 +178,7 @@ class NexusMcpServerIntegrationTest {
                 "query", QUERY,
                 "limit", 5,
                 "explain", true));
-        assertFalse(Boolean.TRUE.equals(searchResult.isError()));
+        assertNotEquals(Boolean.TRUE, searchResult.isError());
         JsonNode searchJson = json(searchResult);
         assertEquals(SOURCE_PATH, searchJson.path("results").get(0).path("path").asText());
         assertFalse(searchJson.path("project").has("rootPath"));
@@ -226,7 +227,7 @@ class NexusMcpServerIntegrationTest {
                 "project", "mcp-validation",
                 "query", QUERY,
                 "tokenBudget", 200));
-        assertFalse(Boolean.TRUE.equals(contextResult.isError()));
+        assertNotEquals(Boolean.TRUE, contextResult.isError());
         JsonNode contextJson = json(contextResult);
         assertFalse(contextJson.toString().contains("123456789"));
         assertFalse(contextJson.toString().contains(FIXTURE_SECRET));
@@ -243,7 +244,7 @@ class NexusMcpServerIntegrationTest {
                 "project", project.id().toString(),
                 "query", QUERY,
                 "tokenBudget", 200));
-        assertFalse(Boolean.TRUE.equals(explainContext.isError()));
+        assertNotEquals(Boolean.TRUE, explainContext.isError());
         assertTrue(json(explainContext).path("explain").asBoolean());
         assertNoLeak(explainContext);
     }
@@ -313,7 +314,7 @@ class NexusMcpServerIntegrationTest {
     @Test
     void inspectIndexReturnsTheIndexedCounts() throws Exception {
         McpSchema.CallToolResult result = call("inspect_index", Map.of("project", "mcp-validation"));
-        assertFalse(Boolean.TRUE.equals(result.isError()));
+        assertNotEquals(Boolean.TRUE, result.isError());
         assertEquals(1, json(result).path("files").asInt());
         assertNoLeak(result);
     }
@@ -321,7 +322,7 @@ class NexusMcpServerIntegrationTest {
     @Test
     void checkIndexFreshnessReportsAnUpToDateIndex() throws Exception {
         McpSchema.CallToolResult result = call("check_index_freshness", Map.of("project", "mcp-validation"));
-        assertFalse(Boolean.TRUE.equals(result.isError()));
+        assertNotEquals(Boolean.TRUE, result.isError());
         assertFalse(json(result).path("stale").asBoolean(true));
         assertNoLeak(result);
     }
@@ -345,7 +346,7 @@ class NexusMcpServerIntegrationTest {
             assertEquals(1, json(stale).path("changedFiles").asInt());
             var indexed = ownServer.client().callTool(
                     McpSchema.CallToolRequest.builder("index_project").arguments(arguments).build());
-            assertFalse(Boolean.TRUE.equals(indexed.isError()));
+            assertNotEquals(Boolean.TRUE, indexed.isError());
             assertEquals(1, json(indexed).at("/report/changedFiles").asInt());
             assertFalse(json(indexed).toString().contains("own-root"), json(indexed).toString());
         } finally {
@@ -382,7 +383,7 @@ class NexusMcpServerIntegrationTest {
 
             var search = ownServer.client().callTool(McpSchema.CallToolRequest.builder("search_code")
                     .arguments(Map.of("project", "own", "query", QUERY)).build());
-            assertFalse(Boolean.TRUE.equals(search.isError()));
+            assertNotEquals(Boolean.TRUE, search.isError());
             assertEquals("READY", json(search).at("/project/indexStatus").asText());
             assertTrue(json(search).path("results").size() > 0);
         } finally {
@@ -399,7 +400,7 @@ class NexusMcpServerIntegrationTest {
         McpSchema.CallToolResult symbolResult = call("find_symbol", Map.of(
                 "project", project.id().toString(),
                 "query", "OrderService"));
-        assertFalse(Boolean.TRUE.equals(symbolResult.isError()));
+        assertNotEquals(Boolean.TRUE, symbolResult.isError());
         assertTrue(json(symbolResult).path("symbols").size() > 0);
         assertNoLeak(symbolResult);
     }
@@ -410,7 +411,7 @@ class NexusMcpServerIntegrationTest {
                 "project", project.id().toString(),
                 "symbol", "OrderService",
                 "limit", 20));
-        assertFalse(Boolean.TRUE.equals(usagesResult.isError()));
+        assertNotEquals(Boolean.TRUE, usagesResult.isError());
         assertTrue(json(usagesResult).path("relations").isArray());
         assertNoLeak(usagesResult);
     }
@@ -425,7 +426,7 @@ class NexusMcpServerIntegrationTest {
                 "projects", duplicateHeavyScope,
                 "query", "OrderService",
                 "limit", 1));
-        assertFalse(Boolean.TRUE.equals(duplicateScope.isError()));
+        assertNotEquals(Boolean.TRUE, duplicateScope.isError());
         assertEquals(1, json(duplicateScope).path("projects").size());
         assertNoLeak(duplicateScope);
     }
@@ -451,7 +452,7 @@ class NexusMcpServerIntegrationTest {
                 "projects", List.of(project.id().toString()),
                 "query", QUERY,
                 "tokenBudget", 200));
-        assertFalse(Boolean.TRUE.equals(federatedContext.isError()));
+        assertNotEquals(Boolean.TRUE, federatedContext.isError());
         JsonNode federatedJson = json(federatedContext);
         assertEquals(1, federatedJson.path("projects").size());
         assertFalse(federatedJson.toString().contains(FIXTURE_SECRET));
@@ -464,7 +465,7 @@ class NexusMcpServerIntegrationTest {
                 "projects", List.of("mcp-validation"),
                 "query", QUERY,
                 "tokenBudget", 200));
-        assertFalse(Boolean.TRUE.equals(explainFederatedContext.isError()));
+        assertNotEquals(Boolean.TRUE, explainFederatedContext.isError());
         assertTrue(json(explainFederatedContext).path("explain").asBoolean());
         assertNoLeak(explainFederatedContext);
     }
@@ -505,7 +506,7 @@ class NexusMcpServerIntegrationTest {
                 }
                 var missing = ownServer.client().callTool(
                         McpSchema.CallToolRequest.builder(tool).arguments(arguments).build());
-                assertFalse(Boolean.TRUE.equals(missing.isError()));
+                assertNotEquals(Boolean.TRUE, missing.isError());
                 String completePayload = mapper.writeValueAsString(missing);
                 assertFalse(completePayload.contains("Alice Smith"), completePayload);
                 assertFalse(completePayload.contains("Build Secret"), completePayload);

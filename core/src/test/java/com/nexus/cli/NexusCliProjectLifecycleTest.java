@@ -107,7 +107,7 @@ class NexusCliProjectLifecycleTest {
     }
 
     @Test
-    void symbolAndUsageLimitsAreThoseOfSearch() throws Exception {
+    void symbolAndUsageLimitsAreThoseOfSearch() {
         String maximum = Integer.toString(ResultLimitPolicy.MAX_RESULT_LIMIT);
         String beyond = Integer.toString(ResultLimitPolicy.MAX_RESULT_LIMIT + 1);
         String search = run("search", "demo", "OrderService", "--limit", beyond, "--json").stderr();

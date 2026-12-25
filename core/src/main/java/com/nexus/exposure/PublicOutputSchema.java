@@ -49,27 +49,28 @@ public final class PublicOutputSchema {
         }
     }
 
+    private static final String POST = "POST ";
     private static final String PROJECTS = "/api/v1/projects";
     private static final String PROJECT = PROJECTS + "/{projectId}";
 
     /** Toutes les opérations publiques. Un ajout sur un canal s'inscrit ici, sinon les tests de parité échouent. */
     public static final List<Operation> OPERATIONS = List.of(
-            operation("project add", List.of("POST " + PROJECTS), List.of()),
+            operation("project add", List.of(POST + PROJECTS), List.of()),
             operation("project list", List.of("GET " + PROJECTS, "GET " + PROJECT), List.of("list_projects")),
             operation("project remove", List.of("DELETE " + PROJECT), List.of()),
-            operation("index", List.of("POST " + PROJECT + "/index"), List.of("index_project")),
+            operation("index", List.of(POST + PROJECT + "/index"), List.of("index_project")),
             operation("inspect", List.of("GET " + PROJECT + "/index"), List.of("inspect_index")),
             operation("freshness", List.of("GET " + PROJECT + "/freshness"), List.of("check_index_freshness")),
             operation("minos-import", List.of(), List.of()),
-            operation("symbols", List.of("POST " + PROJECT + "/symbols"), List.of("find_symbol")),
-            operation("usages", List.of("POST " + PROJECT + "/usages"), List.of("find_usages")),
-            operation("search", List.of("POST " + PROJECT + "/search", "POST " + PROJECT + "/explain/search"),
+            operation("symbols", List.of(POST + PROJECT + "/symbols"), List.of("find_symbol")),
+            operation("usages", List.of(POST + PROJECT + "/usages"), List.of("find_usages")),
+            operation("search", List.of(POST + PROJECT + "/search", POST + PROJECT + "/explain/search"),
                     List.of("search_code")),
-            operation("search-federated", List.of("POST /api/v1/federated/search"),
+            operation("search-federated", List.of(POST + "/api/v1/federated/search"),
                     List.of("search_across_projects")),
-            operation("context", List.of("POST " + PROJECT + "/context", "POST " + PROJECT + "/explain/context"),
+            operation("context", List.of(POST + PROJECT + "/context", POST + PROJECT + "/explain/context"),
                     List.of("build_context", "explain_context")),
-            operation("context-federated", List.of("POST /api/v1/federated/context"),
+            operation("context-federated", List.of(POST + "/api/v1/federated/context"),
                     List.of("build_context_across_projects", "explain_context_across_projects")));
 
     /** Opérations exposées par MCP seul : aucune, un outil MCP a toujours un équivalent CLI et REST. */

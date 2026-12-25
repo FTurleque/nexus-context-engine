@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -91,12 +92,14 @@ class SqliteProjectRepositoryDeleteTest {
 
     /** Reste d'une indexation interrompue : lignes de mise en attente sans publication. */
     private static void stageAnalysis(SqliteDatabase database, UUID projectId) throws SQLException {
-        try (Connection connection = database.openConnection(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate("INSERT INTO index_staged_files"
-                    + "(project_id, relative_path, language, size_bytes, content_hash, modified_at,"
-                    + " estimated_tokens, category) SELECT project_id, relative_path, language, size_bytes,"
-                    + " content_hash, modified_at, estimated_tokens, category FROM indexed_files"
-                    + " WHERE project_id = '" + projectId + "'");
+        try (Connection connection = database.openConnection();
+                PreparedStatement statement = connection.prepareStatement("INSERT INTO index_staged_files"
+                        + "(project_id, relative_path, language, size_bytes, content_hash, modified_at,"
+                        + " estimated_tokens, category) SELECT project_id, relative_path, language, size_bytes,"
+                        + " content_hash, modified_at, estimated_tokens, category FROM indexed_files"
+                        + " WHERE project_id = ?")) {
+            statement.setString(1, projectId.toString());
+            statement.executeUpdate();
         }
     }
 
@@ -115,7 +118,7 @@ class SqliteProjectRepositoryDeleteTest {
         Map<String, Integer> rows = new TreeMap<>();
         for (String table : tables) {
             rows.put(table, count(database,
-                    "SELECT COUNT(*) FROM " + table + " WHERE project_id = '" + projectId + "'"));
+                    "SELECT COUNT(*) FROM " + table + " WHERE project_id = ?", projectId.toString()));
         }
         assertTrue(rows.size() >= 6, "tables portant project_id : " + rows.keySet());
         return rows;
@@ -123,15 +126,19 @@ class SqliteProjectRepositoryDeleteTest {
 
     /** {@code detail=none} n'accepte pas de phrase : la requête est un seul trigramme. */
     private static int ftsMatches(SqliteDatabase database, String table, String trigram) throws SQLException {
-        return count(database, "SELECT COUNT(*) FROM " + table + " WHERE " + table + " MATCH '" + trigram + "'");
+        return count(database, "SELECT COUNT(*) FROM " + table + " WHERE " + table + " MATCH ?", trigram);
     }
 
-    private static int count(SqliteDatabase database, String sql) throws SQLException {
+    private static int count(SqliteDatabase database, String sql, String... values) throws SQLException {
         try (Connection connection = database.openConnection();
-                Statement statement = connection.createStatement();
-                ResultSet results = statement.executeQuery(sql)) {
-            results.next();
-            return results.getInt(1);
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int index = 0; index < values.length; index++) {
+                statement.setString(index + 1, values[index]);
+            }
+            try (ResultSet results = statement.executeQuery()) {
+                results.next();
+                return results.getInt(1);
+            }
         }
     }
 }

@@ -25,6 +25,7 @@ import java.util.UUID;
 public final class NexusCli {
 
     private static final String CONTEXT_COMMAND = "context";
+    private static final String EXPLAIN_OPTION = "--explain";
     private static final String FEDERATED_CONTEXT_COMMAND = "context-federated";
     private static final String FRESHNESS_COMMAND = "freshness";
     private static final String SYMBOLS_COMMAND = "symbols";
@@ -284,7 +285,7 @@ public final class NexusCli {
 
     /** Texte et {@code --limit} : {@code --explain} n'a pas de sens pour une recherche de symboles ou d'usages. */
     private static ParsedLookup parseLookup(String[] args, int start, String command, String emptyMessage) {
-        if (Arrays.asList(args).subList(start, args.length).contains("--explain")) {
+        if (Arrays.asList(args).subList(start, args.length).contains(EXPLAIN_OPTION)) {
             throw new IllegalArgumentException("Option inconnue pour " + command + " : --explain");
         }
         ParsedSearch parsed = parseSearch(args, start, command, emptyMessage);
@@ -300,7 +301,7 @@ public final class NexusCli {
         boolean explain = false;
         List<String> queryParts = new ArrayList<>();
         for (int index = start; index < args.length; index++) {
-            if ("--explain".equals(args[index])) {
+            if (EXPLAIN_OPTION.equals(args[index])) {
                 explain = true;
             } else if ("--limit".equals(args[index])) {
                 if (index + 1 >= args.length) {
@@ -321,7 +322,7 @@ public final class NexusCli {
         boolean explain = false;
         List<String> queryParts = new ArrayList<>();
         for (int index = start; index < args.length; index++) {
-            if ("--explain".equals(args[index])) {
+            if (EXPLAIN_OPTION.equals(args[index])) {
                 explain = true;
             } else if ("--budget".equals(args[index])) {
                 if (index + 1 >= args.length) {

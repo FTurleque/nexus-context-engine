@@ -15,7 +15,7 @@ class PublicOutputSchemaTest {
 
     @Test
     void everyMcpToolHasACliAndARestEquivalent() {
-        assertEquals(List.of(), PublicOutputSchema.MCP_ONLY_OPERATIONS);
+        assertTrue(PublicOutputSchema.MCP_ONLY_OPERATIONS.isEmpty());
         for (Operation operation : PublicOutputSchema.OPERATIONS) {
             if (!operation.mcp().isEmpty()) {
                 assertTrue(!operation.cli().isEmpty() && !operation.rest().isEmpty(), operation.name());
@@ -30,7 +30,7 @@ class PublicOutputSchemaTest {
                 .map(Operation::name).toList();
 
         assertEquals(List.of("project add", "project remove"), absent);
-        assertEquals(absent, PublicOutputSchema.OPERATIONS_ABSENT_FROM_MCP);
+        assertEquals(PublicOutputSchema.OPERATIONS_ABSENT_FROM_MCP, absent);
         assertEquals(List.of(), PublicOutputSchema.undeclaredDivergences(PublicOutputSchema.OPERATIONS));
     }
 
