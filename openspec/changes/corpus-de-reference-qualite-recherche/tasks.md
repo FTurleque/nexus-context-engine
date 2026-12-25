@@ -30,8 +30,8 @@ Commande de test ciblé, notée `TEST(<classes>)` ci-dessous : `./mvnw -B -ntp -
 
 ## 5. Validation complète
 
-- [ ] 5.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 5.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD.
+- [x] 5.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Résultat sur `7a1c4cbc` : `BUILD SUCCESS`, 1 843 tests, 27 sautés, 0 échec ; rejoué par le pilote sur la tête du sprint avant le push.
+- [x] 5.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD. Résultat sur `7a1c4cbc` : `SELF-SMOKE SUCCESS` ; rejoué par le pilote sur la tête du sprint avant le push.
 
 ## Workflow follow-up
 
