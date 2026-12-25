@@ -64,7 +64,7 @@ Trois échecs distincts, chacun avec son message : corpus invalide (famille inco
 
 ## Observabilité
 
-Le rapport de `core/target/search-quality/` est le seul produit ; NEXUS CI peut le publier en artefact sans modifier le workflow de build.
+Le rapport de `core/target/search-quality/` est le seul produit ; le job `search-quality` de `measurement-tools.yml` le conserve 30 jours en artefact.
 
 ## Performance et mesure
 
@@ -82,8 +82,8 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 - [Décision] Un change mesuré relève d'abord la référence sur son point de départ, avant son code. Un écart déjà présent à ce point vient du contenu du dépôt et se consigne à part ; l'écart du change se lit entre ce relevé et le résultat final.
 - [Décision] Aucun ADR : c'est un outillage de test local au module `core`, réversible sans coût (critères du skill `nexus-adr`).
 - [Décision] Un chemin pertinent est contrôlé sur le disque, casse comprise. La mesure exige en plus qu'il soit indexé quand le scanner prend en charge son type ; un fichier d'un autre type reste dans la mesure, y compte zéro et porte la mention `non indexé` dans le détail par requête. Sans cela, la famille `fichier-hors-java-et-markdown` ne pourrait pas avoir la référence basse décrite plus haut.
-- [Question] L'exigence `› Un chemin pertinent absent fait échouer la mesure` dit « ne désigne aucun fichier indexé », ce que la famille `fichier-hors-java-et-markdown` contredit tant que ces types ne sont pas indexés. Recommandation : écrire « ne désigne aucun fichier du dépôt, ou désigne un fichier d'un type pris en charge par le scanner mais absent de l'index ».
-- [Question] `openspec/specs/test-suite-reliability/spec.md` (`› Chaque test opt-in a un lanceur automatisé`) demande un workflow pour tout test désactivé par une propriété ; `RepositoryReferenceCorpusTest` n'en a pas. Recommandation : un job de `measurement-tools.yml` réservé à `workflow_dispatch`, pour que la mesure reste à la demande.
+- [Décision du pilote] L'exigence `› Un chemin pertinent absent fait échouer la mesure` vise un chemin qui ne désigne aucun fichier du dépôt, ou un fichier d'un type pris en charge par le scanner mais absent de l'index (25/12/2026).
+- [Décision du pilote] Le job `search-quality` de `.github/workflows/measurement-tools.yml` lance la mesure, sur `workflow_dispatch` seulement, et conserve ses rapports : `openspec/specs/test-suite-reliability/spec.md` (`› Chaque test opt-in a un lanceur automatisé`) exige un lanceur, et la mesure reste à la demande (25/12/2026).
 - Alternative écartée : un corpus figé copié dans les ressources de test. Il ne dériverait pas, mais ne mesurerait pas le dépôt réel et grossirait le dépôt.
 
 ## Risques / Compromis
@@ -104,7 +104,36 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 |---|---|---|---|---|
 | `search-quality-reference-corpus › Le corpus de référence porte sur le dépôt réel` | Exécution sur le dépôt | Traitements et interactions | 2.1, 3.1 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusTest.java#searchQualityStaysAtOrAboveTheVersionedBaseline` ; `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#readsLfAndCrlfCorporaIdentically` |
 | `search-quality-reference-corpus › Chaque requête déclare sa famille et ses chemins pertinents` | Entrée complète ; Famille inconnue | Composants et responsabilités | 1.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#keepsACompleteEntry`, `#rejectsAnUnknownFamily` |
-| `search-quality-reference-corpus › Un chemin pertinent absent fait échouer la mesure` | Fichier déplacé | Erreurs et reprise | 1.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAMissingRelevantPath`, `#rejectsAPathWhoseCaseDiffersFromTheRepository` |
+| `search-quality-reference-corpus › Un chemin pertinent absent fait échouer la mesure` | Fichier déplacé ; Fichier d'un type pris en charge mais non indexé | Erreurs et reprise | 1.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAMissingRelevantPath`, `#rejectsAPathWhoseCaseDiffersFromTheRepository`, `#rejectsASupportedFileAbsentFromTheIndex` |
 | `search-quality-reference-corpus › Chaque famille du corpus est représentée` | Famille vide | Composants et responsabilités | 1.2, 1.3 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAFamilyWithoutAnyQuery`, `#repositoryCorpusIsValidAndRepresentative` |
 | `search-quality-reference-corpus › La mesure produit un rapport par famille` | Rapport complet | Traitements et interactions | 2.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#reportsOneLinePerFamilyAndOneOverallLine`, `#ranksBeyondTheCutOffDoNotCount` |
 | `search-quality-reference-corpus › Une valeur inférieure à la référence versionnée échoue` | Régression d'une famille ; Valeur égale ou supérieure ; Famille absente de la référence | Décisions | 2.3 | `core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#rejectsAValueOneStepBelowTheBaseline`, `#acceptsEqualAndHigherValues`, `#rejectsAFamilyWithoutBaseline` |
+
+### Lignes de la matrice, à copier à l'archivage
+
+Tâche 4.2 : à copier dans `docs/developer/openspec-traceability.md`, avec la spec de référence. Le contrat des liens lit aussi les blocs de code : `VUE` et `PAGE` remplacent un lien vers `search-ranking.md#openspec-search-quality-reference-corpus`, dont le libellé est cette même cible pour `VUE` et `docs/developer/search-ranking.md` pour `PAGE`.
+
+Ligne de la table « Page durable de chaque capacité », dans l'ordre alphabétique :
+
+```text
+| `search-quality-reference-corpus` | PAGE |
+```
+
+Section :
+
+```text
+## search-quality-reference-corpus
+
+| Exigence | Scénario | Vue ou conception | Tâche | Test ou preuve | Statut |
+|---|---|---|---|---|---|
+| Le corpus de référence porte sur le dépôt réel | Exécution sur le dépôt | VUE | corpus-de-reference-qualite-recherche › 2.1 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusTest.java#searchQualityStaysAtOrAboveTheVersionedBaseline (à la demande : `-Dnexus.search.quality=true`, job `search-quality` de .github/workflows/measurement-tools.yml) | partiel : l'absence de modification du dépôt est relevée par `git status`, aucun test ne la vérifie |
+| Chaque requête déclare sa famille et ses chemins pertinents | Entrée complète | VUE | corpus-de-reference-qualite-recherche › 1.2 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#keepsACompleteEntry | couvert |
+| Chaque requête déclare sa famille et ses chemins pertinents | Famille inconnue | VUE | corpus-de-reference-qualite-recherche › 1.2 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAnUnknownFamily | couvert |
+| Un chemin pertinent absent fait échouer la mesure | Fichier déplacé | VUE | corpus-de-reference-qualite-recherche › 1.2 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAMissingRelevantPath | partiel : l'absence de rapport tient à l'ordre de core/src/test/java/com/nexus/search/RepositoryReferenceCorpusTest.java, aucun test ne la vérifie |
+| Un chemin pertinent absent fait échouer la mesure | Fichier d'un type pris en charge mais non indexé | VUE | corpus-de-reference-qualite-recherche › 1.2 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsASupportedFileAbsentFromTheIndex | partiel : l'absence de rapport tient à l'ordre de core/src/test/java/com/nexus/search/RepositoryReferenceCorpusTest.java, aucun test ne la vérifie |
+| Chaque famille du corpus est représentée | Famille vide | VUE | corpus-de-reference-qualite-recherche › 1.2, 1.3 | core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAFamilyWithoutAnyQuery<br>core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#repositoryCorpusIsValidAndRepresentative | couvert |
+| La mesure produit un rapport par famille | Rapport complet | VUE | corpus-de-reference-qualite-recherche › 2.2 | core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#reportsOneLinePerFamilyAndOneOverallLine | partiel : l'identité de deux rapports est relevée à la tâche 2.2, aucun test ne la vérifie |
+| Une valeur inférieure à la référence versionnée échoue | Régression d'une famille | VUE | corpus-de-reference-qualite-recherche › 2.3 | core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#rejectsAValueOneStepBelowTheBaseline | couvert |
+| Une valeur inférieure à la référence versionnée échoue | Valeur égale ou supérieure | VUE | corpus-de-reference-qualite-recherche › 2.3 | core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#acceptsEqualAndHigherValues | couvert |
+| Une valeur inférieure à la référence versionnée échoue | Famille absente de la référence | VUE | corpus-de-reference-qualite-recherche › 2.3 | core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#rejectsAFamilyWithoutBaseline | couvert |
+```

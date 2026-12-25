@@ -21,11 +21,12 @@ Commande de test ciblé, notée `TEST(<classes>)` ci-dessous : `./mvnw -B -ntp -
 - [x] 3.1 Rendre le corpus et le rapport indépendants du système : séparateurs `/`, fins de ligne normalisées à la lecture. Couvre `› Le corpus de référence porte sur le dépôt réel`. Vérifier : `TEST(RepositoryReferenceCorpusLoaderTest)` avec un corpus en LF et le même en CRLF, et un chemin à barre oblique inverse refusé.
 - [x] 3.2 Vérifier l'isolation exigée par `openspec/specs/test-filesystem-isolation/spec.md` : aucune écriture hors `core/target/` et du répertoire temporaire. Vérifier : relecture des chemins écrits par le test et `git status --porcelain` vide après `TEST(RepositoryReferenceCorpusTest)`.
 - [x] 3.3 Prouver que la mesure est absente du build par défaut et relever sa durée sur le poste. Vérifier : `TEST(RepositoryReferenceCorpusTest)` sans la propriété compte le test comme sauté ; durée avec la propriété consignée dans `design.md` (Performance et mesure).
+- [x] 3.4 Lancer la mesure à la demande par le job `search-quality` de `measurement-tools.yml`, l'ajouter aux contrats `workflow_hygiene.py` et `test-final-audit-contracts.sh` et aux deux tables des tests opt-in. Vérifier : `bash .claude/scripts/contracts.sh`. Le premier run ne se lit qu'après fusion.
 
 ## 4. Documentation durable
 
 - [x] 4.1 Ajouter à `docs/developer/search-ranking.md` la section `## OpenSpec search-quality-reference-corpus` (familles, format du corpus, règle de mise à jour de la référence) et mettre à jour la section « Explicabilité et qualité ». Vérifier : `bash .claude/scripts/contracts.sh`.
-- [ ] 4.2 Ajouter les six exigences à `docs/developer/openspec-traceability.md` avec leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. À faire avec la synchronisation de la spec : le contrat refuse une section de la matrice sans spec de référence. Jusque-là, les preuves sont dans `design.md` (Traçabilité).
+- [ ] 4.2 Ajouter les six exigences à `docs/developer/openspec-traceability.md` avec leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. À faire avec la synchronisation de la spec : le contrat refuse une section de la matrice sans spec de référence. Le texte exact est prêt dans `design.md` (Lignes de la matrice).
 
 ## 5. Validation complète
 

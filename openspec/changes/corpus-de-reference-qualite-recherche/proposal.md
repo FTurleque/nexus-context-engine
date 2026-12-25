@@ -49,10 +49,10 @@ Aucune.
 ## Impact
 
 - Tests : `core/src/test/resources/corpus/` (nouveau fichier de corpus et référence), nouveau test sous `core/src/test/java/com/nexus/search/`, réutilisation de `SearchQualityMetrics`.
-- CI : aucun workflow nouveau ; durée de `mvnw clean install` augmentée d'une indexation lexicale du dépôt.
+- CI : un job `search-quality` dans `measurement-tools.yml`, à la demande ; la durée de `mvnw clean install` ne change pas.
 - Documentation durable : `docs/developer/search-ranking.md` (section « Explicabilité et qualité », `:155`), `docs/developer/openspec-traceability.md`.
 - Effet coûteux à inverser : aucun (ni migration, ni contrat public, ni dépendance).
 
 ## Questions ouvertes
 
-Deux, posées dans `design.md` (Décisions) : le libellé de l'exigence sur le chemin absent et le lanceur du test opt-in. Les autres sont tranchées par les décisions du mainteneur du 25/12/2026, consignées dans le même fichier.
+Aucune : décisions du mainteneur et du pilote du 25/12/2026, consignées dans `design.md`.
