@@ -52,7 +52,9 @@ build_context_across_projects
 explain_context_across_projects
 ```
 
-`index_project` (`project`, `rebuild`, `deepJava`) indexe un projet déjà enregistré, de façon incrémentale par défaut ; `deepJava` reste soumis à la configuration JDT LS et à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'aucun argument n'élargit. `inspect_index` (`project`) rend les nombres de fichiers, de symboles et de relations. `check_index_freshness` (`project`) compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet.
+`index_project` (`project`, `rebuild`, `deepJava`) indexe un projet déjà enregistré, de façon incrémentale par défaut ; `deepJava` reste soumis à la configuration JDT LS et à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'aucun argument n'élargit : une racine non approuvée est refusée avant tout changement, le projet reste interrogeable. `inspect_index` (`project`) rend les nombres de fichiers, de symboles et de relations. `check_index_freshness` (`project`) compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » (`stale` faux) porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS.
+
+Deux vérifications de fraîcheur au plus s'exécutent à la fois dans le serveur, une seule par projet ; au-delà, l'appel est refusé sans attente. Une vérification est une lecture : `index_project` est refusé tant qu'elle dure.
 
 Un assistant ne peut ni enregistrer ni retirer un projet : ces deux gestes restent à l'utilisateur, par la CLI ou REST.
 
@@ -105,6 +107,9 @@ sequenceDiagram
     alt projet non READY
         App-->>Mcp: ProjectNotReadyException
         Mcp-->>Agent: erreur project_not_ready
+    else vérification déjà en cours ou places prises
+        App-->>Mcp: IndexingCapacityExceededException
+        Mcp-->>Agent: erreur nexus_tool_error, capacité saturée
     else projet READY
         App->>Indexing: freshness(projet), scan borné sans écriture
         Indexing-->>App: IndexFreshness
@@ -114,7 +119,7 @@ sequenceDiagram
     opt index périmé
         Agent->>Mcp: index_project(projet)
         Mcp->>App: index(projectId, rebuild, deepJava)
-        alt mutation d'index déjà en cours
+        alt mutation ou lecture de l'index en cours
             App-->>Mcp: ProjectIndexBusyException
             Mcp-->>Agent: erreur project_index_busy
         else capacité d'indexation saturée
@@ -158,7 +163,7 @@ Une exception autre qu'une erreur d'argument (`IllegalArgumentException`) est jo
 {"error":"nexus_tool_error","message":"Erreur interne NEXUS","correlationId":"3f0c8b1e-6d2a-4c57-9a41-2e7b5d0c9f11"}
 ```
 
-Un projet non prêt et une mutation d'index en cours ont leurs propres codes, `project_not_ready` et `project_index_busy` (changement de contrat : ils étaient `nexus_tool_error`). Ces deux erreurs n'ont ni `correlationId` ni journalisation d'erreur interne, et leur message public ne contient pas d'identifiant. La saturation de `NEXUS_MAX_CONCURRENT_INDEXING` garde le code `nexus_tool_error`, avec le message « Capacité d'indexation temporairement saturée » que REST rend sous `indexing_busy`.
+Un projet non prêt et une mutation d'index en cours ont leurs propres codes, `project_not_ready` et `project_index_busy` (changement de contrat : ils étaient `nexus_tool_error`). Ces deux erreurs n'ont ni `correlationId` ni journalisation d'erreur interne, et leur message public ne contient pas d'identifiant. `project_index_busy` et son message « Une mutation d'index est déjà en cours pour ce projet » valent aussi quand l'index est en cours de lecture, vérification de fraîcheur comprise. La saturation de `NEXUS_MAX_CONCURRENT_INDEXING` ou des vérifications de fraîcheur garde le code `nexus_tool_error`, avec le message « Capacité d'indexation temporairement saturée » que REST rend sous `indexing_busy`.
 
 Le repli `serialization_error` (réponse non sérialisable) porte lui aussi `correlationId`. `message` garde sa valeur publique ; le résultat ne contient ni chemin, ni pile, ni nom de classe. Une erreur d'argument (propriété inconnue, valeur invalide) n'a pas d'identifiant et n'est pas journalisée comme erreur interne.
 

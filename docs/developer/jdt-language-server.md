@@ -123,8 +123,10 @@ Un provider tiers peut toujours ignorer une interruption. NEXUS ne revendique do
 Chaque projet utilise un workspace dédié sous :
 
 ```text
-NEXUS_HOME/jdtls-workspaces/<identifiant-du-projet>
+NEXUS_HOME/jdtls-workspaces/<identifiant-de-la-racine>
 ```
+
+L'identifiant vient du chemin réel de la racine. Le retrait du projet supprime ce répertoire, sauf si un autre projet enregistré a la même racine canonique.
 
 Le provider LSP refuse `workspace/applyEdit`. Cette propriété protège la surface de protocole NEXUS mais **ne transforme pas un build Maven/Gradle non fiable en code sûr** ; c'est précisément le rôle de `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`.
 
