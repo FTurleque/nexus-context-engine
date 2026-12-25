@@ -6,6 +6,7 @@ import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.ExternalCodeIntelligencePayloadImporter;
 import com.nexus.index.FileCategory;
+import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexingReport;
@@ -136,6 +137,17 @@ public final class ProjectIndexingService {
 
     public IndexingReport rebuildWithCodeIntelligence(UUID projectId) throws IOException {
         return index(projectId, true, true);
+    }
+
+    /**
+     * Compare les fichiers courants du projet à son index, avec le scanner et les bornes de
+     * l'indexation, sans rien écrire. L'appelant tient le verrou de lecture du projet.
+     */
+    public IndexFreshness freshness(ProjectDescriptor project) throws IOException {
+        Objects.requireNonNull(project, "project");
+        ProjectScanResult scanResult = scanner.scanWithDiagnostics(project.rootPath());
+        return IndexFreshness.compare(
+                scanResult.files(), indexRepository.findFiles(project.id()), project.lastIndexedAt());
     }
 
     /**

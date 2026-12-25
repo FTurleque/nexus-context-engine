@@ -59,13 +59,17 @@ public record NexusPaths(Path home) {
         return locksDirectory().resolve(projectId + ".index.lock");
     }
 
-    public Path projectLuceneIndex(UUID projectId) {
+    /** Répertoire parent des index dérivés du projet. */
+    public Path projectIndexDirectory(UUID projectId) {
         Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
-        return indexesDirectory().resolve(projectId.toString()).resolve("lucene");
+        return indexesDirectory().resolve(projectId.toString());
+    }
+
+    public Path projectLuceneIndex(UUID projectId) {
+        return projectIndexDirectory(projectId).resolve("lucene");
     }
 
     public Path projectSemanticLuceneIndex(UUID projectId) {
-        Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
-        return indexesDirectory().resolve(projectId.toString()).resolve("semantic-lucene");
+        return projectIndexDirectory(projectId).resolve("semantic-lucene");
     }
 }

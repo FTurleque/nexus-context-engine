@@ -178,7 +178,8 @@ class NexusApplicationHardeningTest {
                 field(source, "contextBuilder", com.nexus.context.ContextBuilder.class),
                 field(source, "federatedContextService", com.nexus.context.FederatedContextService.class),
                 searchIndex,
-                SemanticSearchIndex.disabled());
+                SemanticSearchIndex.disabled(),
+                field(source, "derivedIndexStorage", DerivedIndexStorage.class));
     }
 
     private static <T> T field(NexusApplication application, String name, Class<T> type)

@@ -132,6 +132,29 @@ class LuceneSearchIndexTest {
     }
 
     @Test
+    void deleteClosesTheCachedReaderAndLeavesTheOtherProjects() throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("delete-home"));
+        UUID removed = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        try (PersistentLuceneSearchIndex index = new PersistentLuceneSearchIndex(paths)) {
+            for (UUID project : List.of(removed, kept)) {
+                SearchIndexWrites.rebuild(index, project, List.of(document("cache.md", "cache")));
+                assertEquals(1, index.search(project, "cache", 5).size());
+            }
+            assertEquals(2, index.cachedProjectCount());
+
+            index.delete(removed);
+
+            assertEquals(1, index.cachedProjectCount());
+            assertFalse(Files.exists(paths.projectLuceneIndex(removed)));
+            assertFalse(index.isPresent(removed));
+            assertEquals(List.of(), index.search(removed, "cache", 5));
+            assertEquals(1, index.search(kept, "cache", 5).size());
+            assertDoesNotThrow(() -> index.delete(removed));
+        }
+    }
+
+    @Test
     void closesAllHandlesAfterRebuildAndSearch() throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("lifecycle-home"));
         LuceneSearchIndex index = new LuceneSearchIndex(paths);

@@ -122,6 +122,28 @@ class LuceneSemanticSearchIndexTest {
     }
 
     @Test
+    void deleteClosesTheCachedReaderAndLeavesTheOtherProjects() throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("delete-home"));
+        UUID removed = UUID.randomUUID();
+        UUID kept = UUID.randomUUID();
+        try (var index = new PersistentLuceneSemanticSearchIndex(paths, 3)) {
+            for (UUID project : List.of(removed, kept)) {
+                SemanticIndexWrites.rebuild(index, project,
+                        List.of(document("a.java", FileCategory.SOURCE, "a", 1, 0, 0)));
+                assertEquals(1, index.search(project, new float[]{1, 0, 0}, 1).size());
+            }
+            assertEquals(2, index.cachedProjectCount());
+
+            index.delete(removed);
+
+            assertEquals(1, index.cachedProjectCount());
+            assertFalse(Files.exists(paths.projectSemanticLuceneIndex(removed)));
+            assertEquals(List.of(), index.search(removed, new float[]{1, 0, 0}, 1));
+            assertEquals(1, index.search(kept, new float[]{1, 0, 0}, 1).size());
+        }
+    }
+
+    @Test
     void failedRebuildDoesNotPublishPartialDocuments() throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("failed-rebuild"));
         UUID project = UUID.randomUUID();

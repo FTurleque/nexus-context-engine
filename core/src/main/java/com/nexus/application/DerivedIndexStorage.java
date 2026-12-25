@@ -1,0 +1,137 @@
+package com.nexus.application;
+
+import com.nexus.config.LogText;
+import com.nexus.config.NexusPaths;
+import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectRepository;
+import com.nexus.search.SearchIndex;
+import com.nexus.search.semantic.SemanticSearchIndex;
+import com.nexus.security.PrivateStorageDeletion;
+
+import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Répertoires d'index dérivés des projets sous {@code NEXUS_HOME} : retrait et signalement des
+ * orphelins. Les chemins viennent toujours de {@link NexusPaths} et d'un identifiant de projet.
+ */
+final class DerivedIndexStorage {
+
+    private static final System.Logger LOGGER = System.getLogger(DerivedIndexStorage.class.getName());
+    static final int MAX_REPORTED_ORPHANS = 10;
+
+    private final NexusPaths paths;
+    private final SearchIndex searchIndex;
+    private final SemanticSearchIndex semanticSearchIndex;
+
+    DerivedIndexStorage(NexusPaths paths, SearchIndex searchIndex, SemanticSearchIndex semanticSearchIndex) {
+        this.paths = Objects.requireNonNull(paths, "paths");
+        this.searchIndex = Objects.requireNonNull(searchIndex, "searchIndex");
+        this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
+    }
+
+    /** Refuse avant toute suppression un répertoire d'index symbolique ; ne modifie rien. */
+    void requireRemovable(UUID projectId) throws IOException {
+        PrivateStorageDeletion.requireDeletable(paths, paths.projectLuceneIndex(projectId));
+        PrivateStorageDeletion.requireDeletable(paths, paths.projectSemanticLuceneIndex(projectId));
+    }
+
+    /**
+     * Ferme les readers en cache et supprime les index dérivés du projet. Le répertoire du projet est
+     * supprimé en dernier : il peut contenir un index sémantique construit par une exécution
+     * antérieure alors que la recherche sémantique est maintenant désactivée. Chaque étape est
+     * tentée ; le premier échec est levé, les suivants lui sont attachés.
+     */
+    void remove(UUID projectId) throws IOException {
+        IOException failure = null;
+        failure = attempt(failure, () -> searchIndex.delete(projectId));
+        failure = attempt(failure, () -> semanticSearchIndex.delete(projectId));
+        failure = attempt(failure,
+                () -> PrivateStorageDeletion.deleteDirectory(paths, paths.projectIndexDirectory(projectId)));
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private static IOException attempt(IOException previous, IoOperation operation) {
+        try {
+            operation.run();
+            return previous;
+        } catch (IOException exception) {
+            if (previous == null) {
+                return exception;
+            }
+            previous.addSuppressed(exception);
+            return previous;
+        }
+    }
+
+    /**
+     * Signale les répertoires d'index sans projet enregistré, laissés par un retrait interrompu. Ils
+     * n'ont aucun effet fonctionnel et ne sont pas supprimés ici.
+     */
+    void reportOrphans(ProjectRepository projectRepository) {
+        try {
+            // Les répertoires sont lus avant le registre : un projet enregistré puis indexé entre les
+            // deux lectures n'est jamais pris pour un orphelin.
+            Set<UUID> orphans = indexedProjectIds();
+            if (orphans.isEmpty()) {
+                return;
+            }
+            projectRepository.findByIds(List.copyOf(orphans)).stream()
+                    .map(ProjectDescriptor::id).forEach(orphans::remove);
+            if (!orphans.isEmpty()) {
+                LOGGER.log(System.Logger.Level.WARNING, orphans.size()
+                        + " répertoire(s) d'index sans projet enregistré dans NEXUS_HOME/indexes,"
+                        + " sans effet et supprimables : "
+                        + orphans.stream().limit(MAX_REPORTED_ORPHANS).map(UUID::toString)
+                                .collect(Collectors.joining(", "))
+                        + (orphans.size() > MAX_REPORTED_ORPHANS ? ", …" : ""));
+            }
+        } catch (IOException failure) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Impossible de lister les répertoires d'index", LogText.sanitized(failure));
+        }
+    }
+
+    private Set<UUID> indexedProjectIds() throws IOException {
+        Set<UUID> identifiers = new TreeSet<>();
+        Path indexes = paths.indexesDirectory();
+        if (!Files.isDirectory(indexes, LinkOption.NOFOLLOW_LINKS)) {
+            return identifiers;
+        }
+        try (DirectoryStream<Path> children = Files.newDirectoryStream(indexes)) {
+            for (Path child : children) {
+                projectId(child.getFileName().toString()).ifPresent(identifiers::add);
+            }
+        } catch (DirectoryIteratorException iteration) {
+            throw iteration.getCause();
+        }
+        return identifiers;
+    }
+
+    private static Optional<UUID> projectId(String name) {
+        try {
+            UUID identifier = UUID.fromString(name);
+            return identifier.toString().equals(name) ? Optional.of(identifier) : Optional.empty();
+        } catch (IllegalArgumentException notAnIdentifier) {
+            return Optional.empty();
+        }
+    }
+
+    @FunctionalInterface
+    private interface IoOperation {
+        void run() throws IOException;
+    }
+}

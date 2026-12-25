@@ -163,7 +163,7 @@ public final class PrivateStoragePolicy {
         }
     }
 
-    private static Path requireInsideHome(Path home, Path path) throws IOException {
+    static Path requireInsideHome(Path home, Path path) throws IOException {
         Path normalized = Objects.requireNonNull(path, "path").toAbsolutePath().normalize();
         if (!normalized.startsWith(home)) {
             throw new IOException("Le chemin persistant sort de NEXUS_HOME : " + normalized);
