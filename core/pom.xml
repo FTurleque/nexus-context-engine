@@ -69,6 +69,10 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <workingDirectory>${project.basedir}/..</workingDirectory>
+                    <!-- Racine du dépôt, lue par le corpus de référence de la recherche. -->
+                    <systemPropertyVariables>
+                        <maven.multiModuleProjectDirectory>${maven.multiModuleProjectDirectory}</maven.multiModuleProjectDirectory>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
