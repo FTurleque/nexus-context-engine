@@ -96,7 +96,7 @@ Le repository transforme une requête en intersection de trigrams de trois point
 
 Le préfiltre fuzzy reste compatible avec la sémantique historique (premier caractère + longueur ±3), mais son jeu de candidats est borné **avant** son union avec les candidats FTS. Depuis V015, le préfiltre part des fichiers du projet et sonde `idx_symbols_file_fuzzy_prefilter` (première colonne `file_id`) ; la sélection reste déterministe (tri par nom qualifié, chemin, ligne, fournisseur) et son coût ne dépend que du projet ciblé ([large-scale-search.md](large-scale-search.md#sqlite-et-symboles)).
 
-Les requêtes de un ou deux points de code gardent volontairement le fallback `LIKE`, car un trigram ne peut pas indexer ces chaînes.
+Un trigram ne peut pas indexer une chaîne d'un ou deux points de code. Une requête de symboles aussi courte cherche l'égalité puis le préfixe du nom par index (V024) ; une requête de relations garde une recherche `LIKE` par sous-chaîne.
 
 `SqliteIndexedSubstringSearchTest` qualifie explicitement :
 

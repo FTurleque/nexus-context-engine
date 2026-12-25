@@ -53,7 +53,7 @@ Depuis V008, les recherches substring de **trois points de code Unicode ou plus*
 - candidats `name` / `qualified_name` issus du trigram index ;
 - candidats fuzzy préfiltrés, par projet, par `idx_symbols_file_fuzzy_prefilter` (V015) sur première lettre normalisée et longueur.
 
-Le `LIKE` de classement (`prefix`) ne s'applique plus qu'au petit ensemble candidat déjà sélectionné. Les requêtes de un ou deux points de code conservent le chemin `LIKE` historique pour compatibilité : elles restent bornées en résultats, mais constituent volontairement le seul cas de substring pouvant encore nécessiter un scan. Le tokenizer trigram ne peut pas indexer une sous-chaîne plus courte sans ajouter un second index n-gram beaucoup plus coûteux.
+Le `LIKE` de classement (`prefix`) ne s'applique qu'au petit ensemble candidat déjà sélectionné. Une requête de symboles d'un ou deux points de code n'emploie ni le trigram, qui ne peut pas indexer une chaîne aussi courte, ni `LIKE` : elle cherche l'égalité puis le préfixe du nom en minuscules, par les index `idx_symbols_lower_name` et `idx_symbols_file_lower_name` (V024). Aucune sous-chaîne n'est cherchée : `id` trouve `Id` et `idle`, pas `getId`. Détail et preuves : [large-scale-search.md](large-scale-search.md#sqlite-et-symboles).
 
 `symbol_search_fts` est un index **dérivé**. V008 backfill les symboles existants et des triggers `INSERT` / `UPDATE` / `DELETE` le gardent synchronisé avec la table canonique `symbols`. Sa reconstruction reste donc déterministe à partir de SQLite canonique.
 
@@ -69,7 +69,7 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 ## Usages bornés
 
-`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes de un ou deux points de code gardent le fallback de compatibilité décrit ci-dessus.
+`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes d'un ou deux points de code gardent une recherche `LIKE` par sous-chaîne sur les relations du projet, bornée en résultats, qui peut nécessiter un scan.
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 
