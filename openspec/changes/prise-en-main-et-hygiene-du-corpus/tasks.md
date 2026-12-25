@@ -20,8 +20,8 @@
 
 ## 4. Validation complète
 
-- [ ] 4.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 4.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD, étape 9 comprise (`AGENTS.md` toujours retenu sous budget serré).
+- [x] 4.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Résultat sur `f02238e2` : `BUILD SUCCESS`, 1 843 tests, 27 sautés, 0 échec.
+- [x] 4.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD, étape 9 comprise (`AGENTS.md` toujours retenu sous budget serré). Résultat sur `f02238e2` : `SELF-SMOKE SUCCESS`.
 
 ## Workflow follow-up
 
