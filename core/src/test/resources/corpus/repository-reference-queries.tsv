@@ -9,11 +9,15 @@
 # Jugement : les chemins pertinents sont établis par lecture du code et de la documentation, sans regarder
 # ce que le moteur renvoie. Un jugement se corrige si le dépôt change, jamais pour améliorer une mesure.
 #   - identifiant-exact : fichiers qui déclarent l'identifiant ; ses usages ne comptent pas.
-#   - langage-naturel-* : implémentation qui porte le comportement et page qui le décrit ; ni tests, ni
-#     archives, ni changements OpenSpec.
+#   - langage-naturel-* : le fichier qui porte le comportement, quelle que soit son extension, et chaque
+#     page dont une section ou un paragraphe l'explique : guides de docs/developer et docs/user, ADR dont
+#     la décision le fixe. Ne comptent pas : appelants et collaborateurs internes, phrase de rappel, pages
+#     de synthèse (README, AGENTS.md, docs/architecture hors ADR, docs/project, current-limitations.md,
+#     architecture-implementation.md), tests, archives, changements OpenSpec.
 #   - fichier-hors-java-et-markdown : seuls des fichiers d'une autre extension, indexés ou non.
 #   - contenu-au-dela-de-la-fenetre : le passage qui répond commence après les 12 000 premiers
-#     caractères de chaque fichier cité.
+#     caractères de chaque fichier cité, quelle que soit son extension. La requête vise un détail de ce
+#     passage ; un fichier où la réponse commence plus tôt n'est pas cité.
 
 # --- identifiant-exact ---
 # source : issue #102
@@ -39,25 +43,25 @@ ContextDiscoveryLimits	identifiant-exact	core/src/main/java/com/nexus/context/so
 
 # --- langage-naturel-anglais ---
 # source : issue #106
-bound native context discovery before token selection	langage-naturel-anglais	core/src/main/java/com/nexus/context/source/ContextDiscoveryLimits.java;core/src/main/java/com/nexus/context/source/ContextDiscoveryBudget.java;docs/developer/native-context-discovery-limits.md
+bound native context discovery before token selection	langage-naturel-anglais	core/src/main/java/com/nexus/context/source/ContextDiscoveryLimits.java;core/src/main/java/com/nexus/context/source/ContextDiscoveryBudget.java;docs/developer/native-context-discovery-limits.md;docs/developer/context-building.md;docs/developer/native-context-sources.md;docs/developer/ai-skills-registry.md
 # source : issue #108
-bound Git diff generation before allocation	langage-naturel-anglais	core/src/main/java/com/nexus/context/source/git/GitWorkingTreeContext.java;docs/developer/git-context.md
+bound Git diff generation before allocation	langage-naturel-anglais	core/src/main/java/com/nexus/context/source/git/GitWorkingTreeContext.java;docs/developer/git-context.md;docs/developer/native-context-discovery-limits.md
 # source : issue #107
-fail fast on federated scope before resolving project readiness	langage-naturel-anglais	core/src/main/java/com/nexus/project/FederatedScopePolicy.java;docs/developer/federated-scope-fail-fast.md
+fail fast on federated scope before resolving project readiness	langage-naturel-anglais	core/src/main/java/com/nexus/project/FederatedScopePolicy.java;docs/developer/federated-scope-fail-fast.md;docs/developer/context-building.md;docs/developer/large-scale-search.md;docs/developer/mcp.md;docs/developer/rest-api.md
 # source : issue #102
-prevent SCIP source rereads from following a symlink outside the project root	langage-naturel-anglais	core/src/main/java/com/nexus/index/scip/ScipSnapshotMapper.java;core/src/main/java/com/nexus/security/ProjectPathGuard.java;docs/developer/scip-import-security.md
+prevent SCIP source rereads from following a symlink outside the project root	langage-naturel-anglais	core/src/main/java/com/nexus/index/scip/ScipSnapshotMapper.java;core/src/main/java/com/nexus/security/ProjectPathGuard.java;docs/developer/scip-import-security.md;docs/developer/code-intelligence.md
 # source : issue #19
-invalidate external code intelligence snapshots when source files change	langage-naturel-anglais	core/src/main/java/com/nexus/index/service/ProjectIndexingService.java;docs/developer/index-provenance.md
+invalidate external code intelligence snapshots when source files change	langage-naturel-anglais	core/src/main/java/com/nexus/index/service/ProjectIndexingService.java;docs/developer/index-provenance.md;docs/developer/jdt-language-server.md;docs/architecture/adr/ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md
 # source : issue #20
 rebuild the semantic index when the embedding model or dimensions change	langage-naturel-anglais	core/src/main/java/com/nexus/search/semantic/SemanticIndexProvenance.java;docs/developer/index-provenance.md
 # source : issue #104
-publish the exact Docker image qualified by release gates	langage-naturel-anglais	docs/developer/immutable-release-publishing.md;docs/developer/ci-and-supply-chain.md
+publish the exact Docker image qualified by release gates	langage-naturel-anglais	docs/developer/immutable-release-publishing.md;docs/developer/ci-and-supply-chain.md;.github/workflows/release.yml;.github/workflows/docker-distribution.yml
 # source : issue #100
-refuse a non-loopback REST listener without effective TLS	langage-naturel-anglais	adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestExposureGuard.java;adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestTransportPolicy.java;docs/developer/rest-exposure-security.md
+refuse a non-loopback REST listener without effective TLS	langage-naturel-anglais	adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestExposureGuard.java;adapters/rest-quarkus/src/main/java/com/nexus/api/NexusRestTransportPolicy.java;docs/developer/rest-exposure-security.md;docs/developer/rest-api.md
 # source : issue #16
-single-flight lock so only one process indexes a project at a time	langage-naturel-anglais	core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java;docs/architecture/adr/DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md
+single-flight lock so only one process indexes a project at a time	langage-naturel-anglais	core/src/main/java/com/nexus/index/lock/ProjectIndexLockManager.java;docs/architecture/adr/DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md;docs/developer/release-and-recovery.md
 # source : issue #51
-external provider that ignores interruption after its timeout	langage-naturel-anglais	core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java
+external provider that ignores interruption after its timeout	langage-naturel-anglais	core/src/main/java/com/nexus/index/service/ExternalTaskRunner.java;docs/developer/release-and-recovery.md;docs/developer/large-scale-search.md
 
 # --- langage-naturel-francais ---
 # source : issue #84
@@ -67,19 +71,19 @@ politique commune de taille des requêtes	langage-naturel-francais	core/src/main
 # source : issue #81
 empêcher un champ SCIP ignoré de contourner la limite de lecture	langage-naturel-francais	core/src/main/java/com/nexus/security/SafeFileIO.java;docs/developer/bounded-file-io.md
 # source : issue #80
-mettre à niveau une base SQLite qui contient des plages de symboles invalides	langage-naturel-francais	docs/developer/sqlite-upgrade-recovery.md;core/src/main/resources/db/migration/V004__invalidate_invalid_symbol_ranges.sql
+mettre à niveau une base SQLite qui contient des plages de symboles invalides	langage-naturel-francais	docs/developer/sqlite-upgrade-recovery.md;core/src/main/resources/db/migration/V004__invalidate_invalid_symbol_ranges.sql;docs/developer/release-and-recovery.md
 # source : pull request #10
-contexte fédéré multi-projet sous un budget de tokens global	langage-naturel-francais	core/src/main/java/com/nexus/context/FederatedContextService.java;docs/developer/context-building.md
+contexte fédéré multi-projet sous un budget de tokens global	langage-naturel-francais	core/src/main/java/com/nexus/context/FederatedContextService.java;docs/developer/context-building.md;docs/developer/large-scale-search.md
 # source : pull request #429
-journaliser les erreurs internes avec un identifiant	langage-naturel-francais	core/src/main/java/com/nexus/application/InternalFailureTrace.java;docs/architecture/adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md
+journaliser les erreurs internes avec un identifiant	langage-naturel-francais	core/src/main/java/com/nexus/application/InternalFailureTrace.java;docs/architecture/adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md;docs/developer/reproduce-and-debug.md;docs/developer/mcp.md;docs/developer/rest-api.md
 # source : pull request #431
-reprise bornée des embeddings quand Ollama est indisponible	langage-naturel-francais	core/src/main/java/com/nexus/search/semantic/EmbeddingRetryPolicy.java;docs/developer/semantic-search.md
+reprise bornée des embeddings quand Ollama est indisponible	langage-naturel-francais	core/src/main/java/com/nexus/search/semantic/EmbeddingRetryPolicy.java;docs/developer/semantic-search.md;core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java
 # source : pull request #431
-requêtes courtes de symboles par égalité et préfixe	langage-naturel-francais	core/src/main/java/com/nexus/persistence/sqlite/SqliteSymbolSearch.java;core/src/main/resources/db/migration/V024__index_symbols_by_lower_name.sql
+requêtes courtes de symboles par égalité et préfixe	langage-naturel-francais	core/src/main/java/com/nexus/persistence/sqlite/SqliteSymbolSearch.java;core/src/main/resources/db/migration/V024__index_symbols_by_lower_name.sql;docs/developer/large-scale-search.md;docs/developer/release-and-recovery.md;docs/developer/scale-regression-benchmark.md
 # source : pull request #12
-importer l'intelligence de code produite par MINOS	langage-naturel-francais	core/src/main/java/com/nexus/index/minos/MinosCodeIndexImporter.java;docs/developer/minos-code-intelligence.md
+importer l'intelligence de code produite par MINOS	langage-naturel-francais	core/src/main/java/com/nexus/index/minos/MinosCodeIndexImporter.java;docs/developer/minos-code-intelligence.md;docs/developer/minos-import-security.md;docs/developer/code-intelligence.md;docs/developer/multi-language.md;docs/developer/indexing-pipeline.md;docs/architecture/adr/ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md
 # source : issue #86
-rendre la publication Docker versionnée immuable	langage-naturel-francais	docs/developer/immutable-release-publishing.md;docs/developer/ci-and-supply-chain.md
+rendre la publication Docker versionnée immuable	langage-naturel-francais	docs/developer/immutable-release-publishing.md;docs/developer/ci-and-supply-chain.md;scripts/release/ghcr-immutable-preflight.sh;.github/workflows/release.yml
 
 # --- fichier-hors-java-et-markdown ---
 # source : issue #110
@@ -109,18 +113,18 @@ close a private key block before a BEGIN that follows its END on the same line	c
 # source : pull request #480
 refus HTTP 429 prolongé de Maven Central	contenu-au-dela-de-la-fenetre	docs/developer/ci-and-supply-chain.md
 # source : pull request #426
-borner le corpus full de la qualification sémantique réelle	contenu-au-dela-de-la-fenetre	docs/developer/semantic-search.md
+nombre de caractères par token pour estimer la durée des embeddings	contenu-au-dela-de-la-fenetre	docs/developer/semantic-search.md
 # source : pull request #316
-retirer à la désinstallation les entrées NEXUS des clients IA	contenu-au-dela-de-la-fenetre	docs/user/windows-installation.md;docs/developer/release-and-recovery.md
+retirer à la désinstallation les entrées NEXUS des clients IA	contenu-au-dela-de-la-fenetre	docs/user/windows-installation.md;docs/developer/release-and-recovery.md;docs/user/deployment-wizard-template.md;packaging/windows/nexus-installer.iss.template
 # source : pull request #320
-écrire la configuration de Claude Desktop seulement lorsqu'il est fermé	contenu-au-dela-de-la-fenetre	docs/user/windows-installation.md;docs/developer/release-and-recovery.md
+écrire la configuration de Claude Desktop seulement lorsqu'il est fermé	contenu-au-dela-de-la-fenetre	docs/user/windows-installation.md;docs/developer/release-and-recovery.md;packaging/windows/nexus-installer.iss.template
 # source : pull request #429
-retrouver une erreur interne dans le journal avec son identifiant	contenu-au-dela-de-la-fenetre	docs/developer/reproduce-and-debug.md
+panne qui dure journalisée de nouveau après un redémarrage	contenu-au-dela-de-la-fenetre	docs/developer/reproduce-and-debug.md
 # source : pull request #297
 double hachage des fichiers pendant l'indexation	contenu-au-dela-de-la-fenetre	docs/developer/indexing-pipeline.md
 # source : pull request #432
-code d'erreur d'un outil MCP quand le projet est occupé ou non prêt	contenu-au-dela-de-la-fenetre	adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java
+code d'erreur d'un outil MCP quand le projet est occupé ou non prêt	contenu-au-dela-de-la-fenetre	adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java;docs/developer/rest-api.md
 # source : pull request #369
 linear JWT redaction	contenu-au-dela-de-la-fenetre	core/src/main/java/com/nexus/security/SensitiveContentRedactor.java;docs/developer/secret-redaction.md
 # source : pull request #430
-complete package dependency matrix	contenu-au-dela-de-la-fenetre	docs/developer/architecture-implementation.md
+diagram of core package families: business, models and ports, foundation	contenu-au-dela-de-la-fenetre	docs/developer/architecture-implementation.md

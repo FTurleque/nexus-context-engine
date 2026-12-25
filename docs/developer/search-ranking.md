@@ -216,6 +216,7 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 
 ### Écarts et limites
 
-- La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure.
+- La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure. Les autres familles, sauf `identifiant-exact`, citent aussi des fichiers de ces types quand ils portent le comportement demandé.
+- Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.

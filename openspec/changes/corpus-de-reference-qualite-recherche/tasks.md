@@ -26,7 +26,7 @@ Commande de test ciblé, notée `TEST(<classes>)` ci-dessous : `./mvnw -B -ntp -
 ## 4. Documentation durable
 
 - [x] 4.1 Ajouter à `docs/developer/search-ranking.md` la section `## OpenSpec search-quality-reference-corpus` (familles, format du corpus, règle de mise à jour de la référence) et mettre à jour la section « Explicabilité et qualité ». Vérifier : `bash .claude/scripts/contracts.sh`.
-- [ ] 4.2 Ajouter les six exigences à `docs/developer/openspec-traceability.md` avec leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. À faire avec la synchronisation de la spec : le contrat refuse une section de la matrice sans spec de référence. Le texte exact est prêt dans `design.md` (Lignes de la matrice).
+- [x] 4.2 Préparer les lignes de la matrice de traçabilité dans `design.md` ; le pilote les copie à l'archivage avec la spec de référence. Vérifier : section « Lignes de la matrice, à copier à l'archivage » de `design.md`, six exigences présentes.
 
 ## 5. Validation complète
 

@@ -111,7 +111,7 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 
 ### Lignes de la matrice, à copier à l'archivage
 
-Tâche 4.2 : à copier dans `docs/developer/openspec-traceability.md`, avec la spec de référence. Le contrat des liens lit aussi les blocs de code : `VUE` et `PAGE` remplacent un lien vers `search-ranking.md#openspec-search-quality-reference-corpus`, dont le libellé est cette même cible pour `VUE` et `docs/developer/search-ranking.md` pour `PAGE`.
+À l'archivage, le pilote copie ces lignes dans `docs/developer/openspec-traceability.md`, avec la spec de référence. Le contrat des liens lit aussi les blocs de code : `VUE` et `PAGE` remplacent un lien vers `search-ranking.md#openspec-search-quality-reference-corpus`, dont le libellé est cette même cible pour `VUE` et `docs/developer/search-ranking.md` pour `PAGE`.
 
 Ligne de la table « Page durable de chaque capacité », dans l'ordre alphabétique :
 
