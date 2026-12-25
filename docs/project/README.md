@@ -5,6 +5,7 @@
 | [governance/](governance/STATUS.md) | [état livré](governance/STATUS.md) et [feuille de route](governance/ROADMAP.md) |
 | [audits/](audits/README.md) | audit en cours et audits archivés |
 | [history/](history/README.md) | relevés figés d'itération, de benchmark et de qualification, et [ADR archivés](history/adr/README.md) |
+| [sprints/](sprints/README.md) | suivi des campagnes de sprints FURY : manifestes et tableaux générés |
 
 `rapport-supervisor/` est le dossier local du superviseur de code (rapports et état de session, ignoré par Git, fixé par `log_subdir` dans `.claude/supervisor.config.json`).
 
@@ -32,4 +33,5 @@ Anciens chemins de `docs/` et leur emplacement courant. Les relevés figés cite
 | `docs/audits/2026-10-17/` | `docs/project/audits/2026-10-17/` |
 | `docs/adr/` | `docs/architecture/adr/` |
 | `docs/architecture/adr/archive/` | `docs/project/history/adr/` |
+| `docs/sprints/` | `docs/project/sprints/` |
 | `docs/rapport-supervisor/` | `docs/project/rapport-supervisor/` (local, non suivi) |

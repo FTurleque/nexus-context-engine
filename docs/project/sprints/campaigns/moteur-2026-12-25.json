@@ -1,0 +1,153 @@
+{
+  "campaign": "MOTEUR-2026-12-25",
+  "approved": true,
+  "delivery": "merge",
+  "parallel": 3,
+  "parallel_sprints": 3,
+  "follow_ups": true,
+  "decisions": [
+    "Accord du mainteneur (25/12/2026) : développer en commits locaux, corriger dans le même sprint les défauts constatés et la documentation devenue fausse, archiver les changes, puis par sprint pousser une fois, ouvrir une seule pull request, y activer Auto-fix et auto-merge dans main une fois la CI verte, corriger la CI, mettre main à jour en local, supprimer branches et worktrees créés par FURY, archiver les sessions liées terminées, retirer du dossier principal les copies identiques à la version fusionnée. Ni tag, ni release, ni suppression Docker.",
+    "Hors campagne (mainteneur) : structure-multi-langage reste actif pour une campagne dédiée ; son futur ADR prend un numéro libre, distinct de BE-0096 à BE-0098.",
+    "ADR acceptés par le mainteneur le 25/12/2026 : BE-0096 (remplace BE-0038), BE-0097 (complète BE-0091), BE-0098 et BE-0087 (complètent BE-0071). Commits locaux de fury/moteur-2026-12-25 à reporter : BE-0087 et BE-0098 avec le sprint 03, BE-0097 puis BE-0096 avec le sprint 04.",
+    "La règle Archgate de BE-0096 échoue tant que indexation-universelle-des-fichiers-texte n'est pas codée : son ADR et ce change sont livrés ensemble.",
+    "Suivi (mainteneur) : migrer docs/sprints/ vers docs/project/sprints/ dans le sprint 01, avec .claude/rules/documentation.md, les index et la table de correspondance.",
+    "Mesure (mainteneur) : corpus de 5 familles, environ 50 requêtes, K = 3 et 10 ; intégrité dans le build par défaut ; comparaison à la demande avec -Dnexus.search.quality=true dans les changes de classement, d'analyse et d'indexation.",
+    "Mots vides (mainteneur) : liste fermée français et anglais, sans aucun mot réservé de langage, consignée dans fenetres-de-contexte-par-pertinence.",
+    "Segments (mainteneur) : 32 par fichier par défaut, 256 au plus, fenêtre de 12 000 caractères.",
+    "Noms publics (mainteneur) : CLI symbols, usages, freshness, project remove ; REST POST symbols, POST usages, GET freshness, DELETE projects ; MCP index_project avec deepJava sous la liste de confiance JDT, inspect_index, check_index_freshness ; fraîcheur par empreintes SHA-256 ; ni enregistrement ni retrait par MCP.",
+    "Fichiers sensibles (mainteneur) : toute la liste de indexation-universelle-des-fichiers-texte ; l'auditeur de sécurité peut y ajouter une omission, sans rien en retirer.",
+    "Fichiers générés exclus par défaut, réincluables par négation dans .nexusignore ; .rst, .adoc et .txt classés DOCUMENTATION (mainteneur).",
+    "Redaction (mainteneur) : redaction-formats-de-configuration est livré avant l'indexation universelle ; limites déclarées : séparateur blanc générique et option -p.",
+    "Mermaid (mainteneur) : téléchargement npm de mermaid@11.4.1 et jsdom@25.0.1 autorisé dans le dossier temporaire de la session seulement.",
+    "ADR à respecter dans tous les changes : ARCH-0076 et ARCH-0092 (frontières), ARCH-0085 (contrat public), DATA-0073 et DATA-0074 (SQLite canonique, index dérivés), BE-0071 et BE-0072 (classement, budget), SEC-0082 (chemins).",
+    "Migrations : prendre le numéro suivant de la branche au moment du développement ; ne modifier aucune migration existante.",
+    "Hooks à confirmation : modifier un ADR accepté, docs/project/history/ ou docs/project/audits/, git reset --hard, git clean -f, git restore . ; un agent rapporte ce besoin au pilote au lieu de lancer l'action.",
+    "Vérifications d'après fusion, à rapporter : Docker Distribution, bancs de régression, qualification sémantique réelle full sur main."
+  ],
+  "sprints": [
+    {
+      "id": "SPR-MOTEUR-01",
+      "changes": [
+        {
+          "id": "corpus-de-reference-qualite-recherche",
+          "after": [],
+          "locks": [
+            "reference-classement"
+          ]
+        },
+        {
+          "id": "prise-en-main-et-hygiene-du-corpus",
+          "after": [
+            "corpus-de-reference-qualite-recherche"
+          ],
+          "locks": [
+            "reference-classement"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-MOTEUR-02",
+      "changes": [
+        {
+          "id": "fraicheur-et-cycle-de-vie-des-projets",
+          "after": [],
+          "locks": [
+            "contrat-public",
+            "port-search-index"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-MOTEUR-03",
+      "changes": [
+        {
+          "id": "fenetres-de-contexte-par-pertinence",
+          "after": [
+            "corpus-de-reference-qualite-recherche",
+            "prise-en-main-et-hygiene-du-corpus"
+          ],
+          "locks": [
+            "reference-classement",
+            "fragments-de-contexte"
+          ]
+        },
+        {
+          "id": "analyse-lexicale-multilingue",
+          "after": [
+            "corpus-de-reference-qualite-recherche",
+            "prise-en-main-et-hygiene-du-corpus",
+            "fraicheur-et-cycle-de-vie-des-projets"
+          ],
+          "locks": [
+            "reference-classement",
+            "schema-sqlite",
+            "port-search-index"
+          ]
+        },
+        {
+          "id": "graphe-de-relations-etendu",
+          "after": [
+            "corpus-de-reference-qualite-recherche",
+            "analyse-lexicale-multilingue"
+          ],
+          "locks": [
+            "reference-classement",
+            "schema-sqlite"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-MOTEUR-04",
+      "changes": [
+        {
+          "id": "redaction-formats-de-configuration",
+          "after": [
+            "analyse-lexicale-multilingue",
+            "graphe-de-relations-etendu"
+          ],
+          "locks": [
+            "schema-sqlite",
+            "profil-semantique"
+          ]
+        },
+        {
+          "id": "indexation-universelle-des-fichiers-texte",
+          "after": [
+            "redaction-formats-de-configuration",
+            "fenetres-de-contexte-par-pertinence",
+            "fraicheur-et-cycle-de-vie-des-projets"
+          ],
+          "locks": [
+            "reference-classement",
+            "contrat-public",
+            "corpus-semantique",
+            "fragments-de-contexte"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-MOTEUR-05",
+      "changes": [
+        {
+          "id": "decoupage-semantique-par-segments",
+          "after": [
+            "fenetres-de-contexte-par-pertinence",
+            "redaction-formats-de-configuration",
+            "indexation-universelle-des-fichiers-texte"
+          ],
+          "locks": [
+            "corpus-semantique",
+            "profil-semantique",
+            "fragments-de-contexte",
+            "port-search-index",
+            "gpu"
+          ]
+        }
+      ]
+    }
+  ]
+}

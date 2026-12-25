@@ -29,7 +29,32 @@ Conformément à SEC-0033, NEXUS sépare les sources contextuelles des configura
 - `.claude/skills/*/SKILL.md` sont des sources contextuelles que NEXUS peut sélectionner dans un `ContextBundle` ; ils ne contiennent donc ni chemin local, ni secret ;
 - `.claude/settings.json`, les hooks et les commandes sont des configurations opérationnelles : NEXUS ne les injecte pas et n'exécute jamais leurs scripts ;
 - `CLAUDE.md` est exclu par `.nexusignore`. NEXUS le traiterait sinon comme instruction native de priorité 80 : sous un budget serré, il ne retient qu'une instruction et ce fichier passerait devant `AGENTS.md`, cas que l'étape 9 du self-smoke refuse.
+
 Le skill de dogfooding `nexus-context-validation` vit dans `.claude/skills/` : il est à la fois utilisable par Claude Code et sélectionné par l'étape 11 du self-smoke. Toute évolution de `CLAUDE.md`, d'`AGENTS.md` ou des skills doit être suivie d'un `scripts/self-smoke.ps1`.
+
+## Utiliser NEXUS sur ce dépôt
+
+NEXUS sert aussi de source de contexte pendant le développement de NEXUS. Les commandes se lancent à la racine de la copie principale, après un build ; elles écrivent dans le `NEXUS_HOME` du poste.
+
+Enregistrer et indexer :
+
+```powershell
+.\scripts\nexus.cmd project add . nexus-context-engine
+.\scripts\nexus.cmd index nexus-context-engine
+.\scripts\nexus.cmd inspect nexus-context-engine
+```
+
+Brancher Claude Code : le générateur affiche la commande `claude mcp add` à exécuter, sans rien modifier. Il écrit des chemins absolus propres au poste : la configuration se range dans la portée utilisateur, jamais dans un fichier suivi.
+
+```powershell
+java -jar .\adapters\assistant-clients\target\nexus-assistant-clients-0.3.1-runner.jar claude-cli .\adapters\mcp-java\target\nexus-mcp-java-0.3.1-runner.jar command
+```
+
+Un poste où NEXUS est installé par l'installateur Windows a déjà cette entrée si Claude Code y a été coché ; il suffit d'enregistrer et d'indexer le dépôt avec la commande `nexus` installée, sous le même `NEXUS_HOME`. Une liste de projets vide rendue par `list_projects` signifie que le serveur lit un `NEXUS_HOME` où rien n'est enregistré.
+
+L'index ne suit pas le dépôt : relancer `index` après un changement de branche, une fusion ou une série de modifications. L'indexation est incrémentale.
+
+`.nexusignore` écarte de cet index les archives et les relevés datés (`openspec/changes/archive/`, `docs/project/history/`, `docs/project/audits/`), qui passaient devant la documentation courante. Les ADR en vigueur et les changes en cours restent indexés. Pour chercher dans une archive, utiliser `git grep`.
 
 ## Hooks
 

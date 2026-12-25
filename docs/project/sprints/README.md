@@ -8,3 +8,4 @@ Suivi local des campagnes FURY. Il n'atteste ni la CI ni la fusion : les preuves
 | Campagne | Objet |
 |---|---|
 | [AUDIT-1116-S5-S7-S8](campaigns/audit-1116-s5-s7-s8.json) | Reliquats des sprints 5, 7 et 8 de l'audit du 16 novembre 2026 ; close, changes archivés sous `openspec/changes/archive/2026-12-22-audit-1116-*` |
+| [MOTEUR-2026-12-25](campaigns/moteur-2026-12-25.json) | Qualité du contexte et indexation universelle : cinq sprints, un change ou plus par sprint |

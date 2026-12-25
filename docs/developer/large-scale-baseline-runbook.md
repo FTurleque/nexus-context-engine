@@ -19,8 +19,8 @@ Depuis la racine de NEXUS :
 ```powershell
 .\scripts\measure-iteration-16-baseline.ps1 `
     -ProjectRoots @(
-        "N:\workspace-dev\nexus-context-engine",
-        "N:\workspace-dev\autre-repository"
+        "C:\projets\nexus-context-engine",
+        "C:\projets\autre-repository"
     ) `
     -Queries @(
         "SearchService",

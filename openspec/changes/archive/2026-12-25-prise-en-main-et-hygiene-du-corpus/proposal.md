@@ -22,6 +22,7 @@ Faits relus au HEAD `9701c2c8` de `main` (25/12/2026).
 - [Proposition] Ajouter au `README.md` une section « Démarrage rapide » : installer ou construire, `project add`, `index`, `search`, `context`, puis brancher un assistant par MCP ; et une page `docs/user/quickstart.md` plus détaillée, vers laquelle `docs/user/README.md` renvoie.
 - [Proposition] Exclure du propre index de NEXUS, par `.nexusignore`, `openspec/changes/archive/`, `docs/project/history/` et `docs/project/audits/`. Les ADR courants (`docs/architecture/adr/`) restent indexés : ce sont des décisions en vigueur.
 - [Proposition] Documenter l'usage de NEXUS sur son propre dépôt (enregistrement, indexation, configuration MCP du poste de développement) dans `docs/developer/claude-code.md`.
+- [Décision] Le suivi des campagnes FURY passe de `docs/sprints/` à `docs/project/sprints/` (mainteneur, 25/12/2026), avec la règle de rangement, les index et la table de correspondance.
 - [Décision] Aucune exigence nouvelle : ce change modifie de la documentation et la configuration d'indexation du dépôt NEXUS lui-même, pas le comportement du moteur.
 
 ## Type de changement
@@ -32,7 +33,7 @@ documentaire (documentation utilisateur et développeur, fichier d'exclusion du 
 
 **Dans le périmètre :**
 - Parties « Distribution et CI » (contrats documentaires) et documentation de « Composition et CLI ».
-- Fichiers : `README.md`, `docs/user/README.md`, `docs/user/quickstart.md` (nouveau), `docs/developer/claude-code.md`, `.nexusignore`.
+- Fichiers : `README.md`, `docs/user/README.md`, `docs/user/quickstart.md` (nouveau), `docs/developer/claude-code.md`, `.nexusignore`, `docs/project/sprints/`, `docs/README.md`, `docs/project/README.md`, `.claude/rules/documentation.md`.
 - Surfaces : aucune modifiée ; la documentation décrit la CLI et MCP tels qu'ils sont au HEAD.
 
 **Hors périmètre :**
@@ -60,5 +61,5 @@ Aucune.
 
 ## Questions ouvertes
 
-- [Question] Exclure aussi `openspec/changes/` hors archive (changements actifs) ? Proposition : non, ils décrivent le travail en cours et sont utiles au contexte.
-- [Question] Le démarrage rapide doit-il recommander un canal d'installation (ZIP, installateur Windows, Docker) ? Proposition : présenter les trois en une ligne chacun et renvoyer aux pages existantes de `docs/user/`.
+- [Décision] Exclure aussi `openspec/changes/` hors archive (changements actifs)  ? Option recommandée retenue à la préparation, réversible : non, ils décrivent le travail en cours et sont utiles au contexte.
+- [Décision] Le démarrage rapide doit-il recommander un canal d'installation (ZIP, installateur Windows, Docker)  ? Option recommandée retenue à la préparation, réversible : présenter les trois en une ligne chacun et renvoyer aux pages existantes de `docs/user/`.

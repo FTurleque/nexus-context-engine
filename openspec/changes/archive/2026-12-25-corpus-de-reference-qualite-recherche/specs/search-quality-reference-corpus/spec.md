@@ -30,12 +30,18 @@ Chaque entrée du corpus SHALL porter une requête, une famille prise dans la li
 - **THEN** la mesure échoue en nommant la requête et la famille
 
 ### Requirement: Un chemin pertinent absent fait échouer la mesure
-Une entrée dont un chemin pertinent ne désigne aucun fichier indexé SHALL faire échouer la mesure avant tout calcul, avec un message qui nomme la requête et le chemin.
+Une entrée dont un chemin pertinent ne désigne aucun fichier du dépôt, ou désigne un fichier d'un type pris en charge par le scanner mais absent de l'index, SHALL faire échouer la mesure avant tout calcul, avec un message qui nomme la requête et le chemin.
 
 #### Scenario: Fichier déplacé
 - **GIVEN** une entrée dont le chemin pertinent a été renommé dans le dépôt
 - **WHEN** la mesure de référence s'exécute
 - **THEN** elle échoue et le message contient la requête et l'ancien chemin
+- **AND** aucun rapport n'est écrit
+
+#### Scenario: Fichier d'un type pris en charge mais non indexé
+- **GIVEN** une entrée dont le chemin pertinent existe dans le dépôt, porte une extension prise en charge par le scanner et n'est pas dans l'index
+- **WHEN** la mesure de référence s'exécute
+- **THEN** elle échoue et le message contient la requête et le chemin
 - **AND** aucun rapport n'est écrit
 
 ### Requirement: Chaque famille du corpus est représentée

@@ -35,13 +35,13 @@ docs/
     governance/        STATUS.md, ROADMAP.md
     audits/            audit en cours <AAAA-MM-JJ>/, archive/<AAAA-MM-JJ>/
     history/           relevés figés d'itération, de benchmark et de qualification ; adr/ : ADR archivés
+    sprints/           suivi des campagnes FURY
+      campaigns/       manifestes <nom>.json
+      <sprint>/SUIVI.md  tableau généré, jamais édité à la main
     rapport-supervisor/  dossier local du superviseur de code, non suivi
-  sprints/             suivi des campagnes FURY
-    campaigns/         manifestes <nom>.json
-    <sprint>/SUIVI.md  tableau généré, jamais édité à la main
 ```
 
-`docs/README.md` est le **seul** fichier à la racine de `docs/`, et `user/`, `developer/`, `architecture/`, `project/`, `sprints/` les **seuls** dossiers de premier niveau suivis par Git. Un nouveau dossier de premier niveau, ou un nouveau sous-dossier de `project/`, est une décision de structure : la demander à l'utilisateur, ne pas la prendre en passant.
+`docs/README.md` est le **seul** fichier à la racine de `docs/`, et `user/`, `developer/`, `architecture/`, `project/` les **seuls** dossiers de premier niveau suivis par Git. Un nouveau dossier de premier niveau, ou un nouveau sous-dossier de `project/`, est une décision de structure : la demander à l'utilisateur, ne pas la prendre en passant.
 
 ### Où ranger un nouveau fichier
 
@@ -57,7 +57,7 @@ Se poser la question du **lecteur**, pas du sujet :
 | connaître l'état livré et les travaux ouverts | `docs/project/governance/` |
 | lire un audit | `docs/project/audits/` |
 | lire un résultat d'itération, de benchmark ou de qualification daté | `docs/project/history/` |
-| suivre l'avancement d'une campagne de sprints FURY | `docs/sprints/` |
+| suivre l'avancement d'une campagne de sprints FURY | `docs/project/sprints/` |
 
 Un même sujet a souvent **deux pages** : `user/` dit comment s'en servir, `developer/` comment c'est construit. Écrire deux pages plutôt qu'une page mixte.
 
@@ -71,7 +71,7 @@ Un même sujet a souvent **deux pages** : `user/` dit comment s'en servir, `deve
 ### JAMAIS
 
 - Jamais de fichier à la racine de `docs/` autre que `README.md` (`architecture.md`, `roadmap.md`, `mvp.md`, `index-provenance.md` n'y reviennent pas).
-- Jamais de retour d'un ancien dossier de premier niveau : `docs/adr/`, `docs/audits/`, `docs/rapport-supervisor/`.
+- Jamais de retour d'un ancien dossier de premier niveau : `docs/adr/`, `docs/audits/`, `docs/rapport-supervisor/`, `docs/sprints/`.
 - Jamais de second registre d'ADR, ni de second dossier d'audits.
 - Jamais de résultat daté (itération, benchmark, campagne de qualification) dans `docs/developer/` : il va dans `docs/project/history/`.
 - Jamais de document versionné sous `docs/project/rapport-supervisor/` : c'est le dossier local du superviseur de code, fixé par `log_subdir` dans `.claude/supervisor.config.json`.
