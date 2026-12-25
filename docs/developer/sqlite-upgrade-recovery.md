@@ -33,6 +33,10 @@ Aucune coordonnée n'est inventée et aucun symbole invalide n'est ignoré silen
 - une seconde ouverture ne ré-incrémente pas la génération et ne répète pas l'invalidation ;
 - un projet sain présent dans la même base reste `READY` avec son index intact.
 
+## Invalidation par V026
+
+La migration `V026__invalidate_lexical_analysis_indexes.sql` repasse tous les projets à `NOT_INDEXED` : leur index lexical doit être reconstruit avec l'analyse sans signes diacritiques. Contrairement à V004, elle conserve les fichiers, symboles et relations. Détail et retour arrière : [mise à niveau V026](release-and-recovery.md#mise-à-niveau-v026--analyse-lexicale-sans-signes-diacritiques).
+
 ## Recovery opérateur
 
 Après upgrade, un projet passé automatiquement à `NOT_INDEXED` doit être réindexé normalement :

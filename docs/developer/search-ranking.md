@@ -36,6 +36,8 @@ Les surfaces applicatives passent par `NexusApplication` et exigent désormais `
 
 `LuceneFileSearchStrategy` cherche les champs `symbol_name`, `qualified_name`, `path_text`, `code_terms` et `content` avec les boosts historiques. Les catégories `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` restent hors recherche générique.
 
+L'index et la requête passent par le même analyseur, `NexusTextAnalyzer` : découpage Unicode, minuscules, puis retrait des signes diacritiques. Une requête de plusieurs termes exige deux termes par document et retombe sur un seul quand aucun document n'en contient deux. Détail, vues et limites : [ci-dessous](#openspec-lexical-text-analysis).
+
 Le lifecycle Lucene par opération est conservé tant qu'un benchmark de runtime persistant ne démontre pas qu'un `SearcherManager`/writer partagé améliore matériellement p95/heap.
 
 ## Recherche symbole bornée
@@ -111,7 +113,7 @@ Poids historiques principaux :
 
 Chaque signal est borné dans `[0,1]` avant pondération ; un candidat de score nul est écarté. Les signaux optionnels s'ajoutent par la même formule : `semanticScore` (poids par défaut 0.15, entre 0 et 1) et `gitRecencyScore` (poids par défaut 0.05, au plus 0.20).
 
-À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution`.
+À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution` ; un résultat du repli lexical porte en plus `repli lexical : un seul terme de la requête trouvé`, sans effet sur le score.
 
 Décision : [BE-0071](../architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
 
@@ -171,6 +173,105 @@ La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des pla
 La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisations locales sont appliquées d'abord et doivent être re-mesurées avant toute décision d'infrastructure.
 
 Voir [`large-scale-search.md`](large-scale-search.md), [`current-limitations.md`](current-limitations.md) et la [`roadmap`](../project/governance/ROADMAP.md).
+
+## OpenSpec lexical-text-analysis
+
+Cette section décrit l'analyse du texte de l'index lexical et de la requête, le repli d'une requête de plusieurs termes et la version d'analyse de l'index.
+
+### Comportement existant vérifié (lexical-text-analysis)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | `NexusTextAnalyzer` est le seul analyseur de l'index lexical, à l'écriture et à la requête, sur les cinq champs de recherche : `StandardTokenizer`, `LowerCaseFilter`, `DiacriticFoldingFilter`. | `NexusTextAnalyzer` ; `LuceneSearchIndexTest#theIndexHoldsTheTermsThatTheQueryAnalysisProduces` |
+| [Existant vérifié] | Le pliage décompose le terme (NFD) et retire les marques Unicode. Un jeton ASCII n'est ni copié ni modifié ; la position et les offsets d'un jeton ne changent pas. | `DiacriticFoldingFilter` ; `DiacriticFoldingFilterTest` |
+| [Existant vérifié] | Le pliage reçoit un contenu déjà redigé. | `SearchDocument.safeContent()` |
+| [Existant vérifié] | Une requête garde au plus 128 termes analysés uniques, comptés après pliage, pour la requête coordonnée comme pour le repli. | `LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS` ; `LuceneSearchIndexTest#theFallbackKeepsTheBoundOnQueryTerms` |
+| [Existant vérifié] | La seconde requête n'est exécutée que si la première ne rend rien et que la requête a plusieurs termes. Le lecteur en cache des serveurs passe par le même code. | `LuceneSearchIndex.search` ; `LuceneSearchIndexTest#theCachedReaderAppliesTheSameAnalysisAndFallback` |
+| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'au signal de candidat `SearchSignals.LEXICAL_FALLBACK`, qui n'a pas de poids. Avec `explain=true`, le ranker en fait une raison sans citer la requête ; la fusion sémantique la conserve, préfixée par `baseline:`. | `LuceneFileSearchStrategy`, `DeterministicContextRanker` ; `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `SemanticHybridContextRankerTest#theLexicalFallbackStaysExplainedAfterTheFusion` |
+| [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin. | `LuceneSearchIndexTest#tiedFallbackHitsAreOrderedByPath` |
+| [Existant vérifié] | Le commit Lucene porte la version d'analyse (`nexus.lexical.analysis`) à côté de la politique de redaction. `isPresent` exige les deux : une version absente ou différente impose une reconstruction complète à l'indexation suivante. | `LuceneSearchIndex.hasCurrentVersions` ; `ProjectIndexingPublicationTest#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing` |
+| [Existant vérifié] | La migration `V026` repasse chaque projet à `NOT_INDEXED` et conserve ses fichiers, symboles et relations. | `SchemaMigratorLexicalAnalysisUpgradeTest` ; [mise à niveau V026](release-and-recovery.md#mise-à-niveau-v026--analyse-lexicale-sans-signes-diacritiques) |
+
+Changer une règle d'analyse impose de changer `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION` et d'ajouter une migration d'invalidation : la version seule n'empêche pas la lecture d'un projet resté `READY`.
+
+### Vues (lexical-text-analysis)
+
+Vue de composants — quel analyseur l'écriture et la lecture partagent-elles ?
+
+```mermaid
+flowchart LR
+    subgraph lucene["Recherche et classement (com.nexus.search.lucene)"]
+        strategy["LuceneFileSearchStrategy"]
+        persistent["PersistentLuceneSearchIndex"]
+        index["LuceneSearchIndex"]
+        analyzer["NexusTextAnalyzer"]
+        fold["DiacriticFoldingFilter"]
+    end
+    subgraph persistance["Persistance (db/migration)"]
+        migration["V026 invalidation"]
+    end
+    strategy --> index
+    strategy --> persistent
+    persistent --> index
+    index -->|écriture et requête| analyzer
+    analyzer --> fold
+    migration -->|projets à NOT_INDEXED| index
+```
+
+Vue de séquence — comment une requête de plusieurs termes est-elle servie ?
+
+```mermaid
+sequenceDiagram
+    actor Client as Assistant ou utilisateur
+    participant Surface as CLI / REST / MCP
+    participant App as NexusApplication
+    participant Service as SearchService
+    participant Strategy as LuceneFileSearchStrategy
+    participant Index as LuceneSearchIndex
+    Client->>Surface: recherche(projet, requête, explain)
+    Surface->>App: search(...)
+    alt projet non READY
+        App-->>Surface: ProjectNotReadyException
+        Surface-->>Client: erreur project_not_ready, aucun résultat
+    else projet READY
+        App->>Service: search(...)
+        Service->>Strategy: search(projet, requête, limite)
+        Strategy->>Index: search(projet, requête, limite)
+        Index->>Index: requête coordonnée, deux termes au moins
+        opt aucun document et requête de plusieurs termes
+            Index->>Index: requête de repli, un terme au moins
+        end
+        Index-->>Strategy: résultats, marqués si repli
+        Strategy-->>Service: candidats
+        Service-->>App: résultats classés, raison de repli si explain
+        App-->>Surface: résultat
+        Surface-->>Client: sortie projetée
+    end
+```
+
+Vue d'activité (organigramme) — comment la requête Lucene est-elle construite ?
+
+```mermaid
+flowchart TD
+    A["requête"] --> B["analyse : découpage, minuscules, pliage"]
+    B --> C{"nombre de termes uniques"}
+    C -- 0 --> D["aucun résultat lexical"]
+    C -- 1 --> E["requête sur ce terme"]
+    C -- "2 à 128" --> F["requête coordonnée : 2 termes au moins"]
+    F --> G{"au moins un document ?"}
+    G -- oui --> H["résultats sans repli"]
+    G -- non --> I["requête de repli : 1 terme au moins"]
+    I --> J["résultats marqués repli, ou liste vide"]
+```
+
+### Écarts et limites (lexical-text-analysis)
+
+- Limite : `œ`, `æ`, `ß` et `ø` n'ont pas de décomposition canonique et ne sont pas pliés : `coeur` ne trouve pas `cœur`.
+- Limite : le pliage retire toutes les marques Unicode, y compris les signes voyelles d'écritures comme le devanagari ou les marques sonores du japonais ; des mots distincts de ces langues peuvent devenir le même terme.
+- Limite : `à` et `a` sont le même terme, y compris dans un chemin. Les mots vides comptent parmi les termes de la requête : deux d'entre eux suffisent à satisfaire la requête coordonnée, donc à écarter le repli.
+- Limite : le signal de chemin (`pathScore`) et la recherche de symboles SQLite comparent le texte sans pliage.
+- Limite : en recherche fédérée, le repli se décide projet par projet. Le score lexical étant normalisé dans chaque projet, un résultat de repli d'un projet peut égaler un résultat à deux termes d'un autre ; `explain` les distingue.
+- Aucune racinisation : `index` et `indexation` sont deux termes.
 
 ## OpenSpec search-quality-reference-corpus
 

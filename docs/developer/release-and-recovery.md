@@ -486,6 +486,32 @@ reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en cl
 revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
 avant la mise à niveau.
 
+## Mise à niveau V026 — analyse lexicale sans signes diacritiques
+
+`V026__invalidate_lexical_analysis_indexes.sql` accompagne l'analyse lexicale
+`lexical-analysis-v1` : l'index et la requête retirent les signes diacritiques. Un index
+construit avec une autre analyse garde des termes accentués qu'une requête pliée ne retrouve
+pas. Comme V025, la migration incrémente la génération de chaque projet, le passe à
+`NOT_INDEXED` et efface `last_indexed_at` ; le registre et les faits canoniques (fichiers,
+symboles, relations) sont conservés. La prochaine indexation reconstruit l'index lexical et,
+s'il est activé, l'index sémantique. V001 à V025 et leurs empreintes restent inchangées.
+`SchemaMigratorLexicalAnalysisUpgradeTest` migre une base V025 qui contient un projet `READY`
+et vérifie la génération, le statut, les faits conservés, le refus de la recherche, la
+reconstruction et la migration unique.
+
+La version d'analyse est aussi écrite dans les données de commit Lucene
+(`nexus.lexical.analysis`) : un index lexical restauré ou copié d'une autre version est
+reconstruit entièrement par l'indexation suivante, même si le projet est `READY`.
+
+Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation de chaque
+projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
+`NOT_INDEXED` n'est ni cherchable ni utilisable en contexte avant cette reconstruction.
+
+Retour arrière : V026 ne change pas le schéma et un binaire antérieur ouvre la base, mais il
+ne contrôle pas la version d'analyse : sur un projet déjà reconstruit, une requête accentuée ne
+trouverait plus les termes pliés. Restaurer la sauvegarde de `NEXUS_HOME` prise avant la mise à
+niveau, ou lancer `nexus index <projet> --rebuild` avec le binaire antérieur.
+
 ## OpenSpec installer-client-configuration
 
 Spec : [`openspec/specs/installer-client-configuration/spec.md`](../../openspec/specs/installer-client-configuration/spec.md) ; les exigences sur l'accent circonflexe, les messages en installation silencieuse, le chargement de la configuration par les lanceurs natifs et les connecteurs MCP natifs sont dans le changement archivé [`2026-12-16-sprint-15-installateur-caret`](../../openspec/changes/archive/2026-12-16-sprint-15-installateur-caret/specs/installer-client-configuration/spec.md), celles sur l'avis de Docker Desktop en installation silencieuse et sur le contrôle de toutes les boîtes du gabarit dans le changement archivé [`2026-11-15-sprint-16-installateur-msgbox-docker`](../../openspec/changes/archive/2026-11-15-sprint-16-installateur-msgbox-docker/specs/installer-client-configuration/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md). Le comportement vu de l'utilisateur est décrit dans [Installation Windows](../user/windows-installation.md) (« Écran 4 — Configuration runtime », « Écran 8 — Configuration Docker », « Écran 9 — Clients IA », « Fichiers générés » et « Désinstallation »).

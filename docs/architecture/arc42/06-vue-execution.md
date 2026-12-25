@@ -149,7 +149,7 @@ pending queue <= 256 messages
 sequenceDiagram
     participant Search as SearchService
     participant Lucene as LuceneSearchIndex
-    participant Analyzer as StandardAnalyzer
+    participant Analyzer as NexusTextAnalyzer
     participant Parser as MultiFieldQueryParser
 
     Search->>Lucene: search(query)
@@ -158,6 +158,7 @@ sequenceDiagram
     Lucene->>Lucene: conserver au plus 128 termes
     Lucene->>Parser: expansion sur 5 champs
     Parser-->>Lucene: Query bornée
+    Lucene->>Lucene: exiger deux termes, sinon retomber sur un seul
 ```
 
 Cette borne évite de dépasser le budget par défaut de clauses Lucene lors de l'expansion multi-champs.
