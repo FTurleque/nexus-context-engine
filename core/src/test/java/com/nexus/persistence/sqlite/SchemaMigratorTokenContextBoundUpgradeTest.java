@@ -70,8 +70,8 @@ class SchemaMigratorTokenContextBoundUpgradeTest {
             assertEquals("token-context", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "TokenContextMarker", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V019, V020, V021, V022, V023 et V025 incrémentent chacune la génération une fois.
-            assertEquals(LEGACY_GENERATION + 6, repository.generation(id));
+            // V019, V020, V021, V022, V023, V025 et V026 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 7, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 

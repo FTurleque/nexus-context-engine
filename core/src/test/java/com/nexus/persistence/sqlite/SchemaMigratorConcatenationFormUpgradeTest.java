@@ -64,7 +64,8 @@ class SchemaMigratorConcatenationFormUpgradeTest {
             assertEquals("concatenation-form", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "ConcatenationForm", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            assertEquals(LEGACY_GENERATION + 1, repository.generation(id));
+            // V025 puis V026 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 2, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 

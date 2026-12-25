@@ -95,8 +95,8 @@ class SchemaMigratorSecretFormatUpgradeTest {
             assertEquals("formats", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "FormatMarker", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V011, V018, V019, V020, V021, V022, V023 et V025 incrémentent chacune la génération une fois.
-            assertEquals(49, repository.generation(id));
+            // V011, V018, V019, V020, V021, V022, V023, V025 et V026 incrémentent chacune la génération une fois.
+            assertEquals(50, repository.generation(id));
 
             app.index(id, false, false);
 

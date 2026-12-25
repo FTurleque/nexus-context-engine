@@ -15,7 +15,6 @@ import com.nexus.security.OversizedSecretException;
 import com.nexus.security.SensitiveContentRedactor;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.TokenStream;
-import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
@@ -43,6 +42,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +62,9 @@ public final class LuceneSearchIndex implements SearchIndex {
      */
     static final int MAX_ANALYZED_QUERY_TERMS = 128;
 
+    /** Termes exigés dans un même document pour une requête de plusieurs termes, hors repli. */
+    private static final int COORDINATED_TERMS = 2;
+
     private static final String FIELD_DOCUMENT_KEY = "document_key";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_PATH_TEXT = "path_text";
@@ -72,6 +75,12 @@ public final class LuceneSearchIndex implements SearchIndex {
     private static final String FIELD_QUALIFIED_NAME = "qualified_name";
     private static final String FIELD_CODE_TERMS = "code_terms";
     private static final String COMMIT_REDACTION_POLICY = "nexus.redaction.policy";
+    private static final String COMMIT_LEXICAL_ANALYSIS = "nexus.lexical.analysis";
+
+    /** Score décroissant, puis chemin : deux documents de même score gardent un ordre stable. */
+    private static final Comparator<LexicalSearchHit> HIT_ORDER = Comparator
+            .comparingDouble(LexicalSearchHit::score).reversed()
+            .thenComparing(LexicalSearchHit::relativePath);
 
     private static final Pattern LOWER_OR_DIGIT_TO_UPPER =
             Pattern.compile("(?<=[\\p{Ll}\\p{Nd}])(?=\\p{Lu})");
@@ -158,7 +167,7 @@ public final class LuceneSearchIndex implements SearchIndex {
                 return false;
             }
             try (DirectoryReader reader = DirectoryReader.open(directory)) {
-                return hasCurrentRedactionPolicy(reader.getIndexCommit().getUserData());
+                return hasCurrentVersions(reader.getIndexCommit().getUserData());
             }
         }
     }
@@ -168,10 +177,16 @@ public final class LuceneSearchIndex implements SearchIndex {
         return SensitiveContentRedactor.POLICY_VERSION.equals(commitUserData.get(COMMIT_REDACTION_POLICY));
     }
 
+    /** Vrai si le commit a été construit avec la politique de redaction et l'analyse courantes. */
+    static boolean hasCurrentVersions(Map<String, String> commitUserData) {
+        return hasCurrentRedactionPolicy(commitUserData)
+                && NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION.equals(commitUserData.get(COMMIT_LEXICAL_ANALYSIS));
+    }
+
     private static void commit(IndexWriter writer) throws IOException {
-        writer.setLiveCommitData(List.of(Map.entry(
-                COMMIT_REDACTION_POLICY,
-                SensitiveContentRedactor.POLICY_VERSION)));
+        writer.setLiveCommitData(List.of(
+                Map.entry(COMMIT_LEXICAL_ANALYSIS, NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION),
+                Map.entry(COMMIT_REDACTION_POLICY, SensitiveContentRedactor.POLICY_VERSION)));
         writer.commit();
     }
 
@@ -186,49 +201,68 @@ public final class LuceneSearchIndex implements SearchIndex {
         }
     }
 
+    /**
+     * Une requête de plusieurs termes exige deux termes par document. Si aucun document ne les
+     * porte, une seconde requête retombe sur un seul terme et marque ses résultats.
+     */
     static List<LexicalSearchHit> search(IndexSearcher searcher, String query, int limit) throws IOException {
-        try (Analyzer analyzer = new StandardAnalyzer()) {
-            Query luceneQuery = parseQuery(query, analyzer);
-            TopDocs topDocs = searcher.search(luceneQuery, limit);
-            List<LexicalSearchHit> hits = new ArrayList<>(topDocs.scoreDocs.length);
-            for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-                Document document = searcher.storedFields().document(scoreDoc.doc);
-                hits.add(new LexicalSearchHit(
-                        document.get(FIELD_PATH),
-                        document.get(FIELD_LANGUAGE),
-                        FileCategory.valueOf(document.get(FIELD_CATEGORY)),
-                        scoreDoc.score));
-            }
-            return List.copyOf(hits);
+        List<Query> termQueries = parseTermQueries(query);
+        if (termQueries.isEmpty()) {
+            return List.of();
         }
+        if (termQueries.size() == 1) {
+            return execute(searcher, termQueries.getFirst(), limit, false);
+        }
+        List<LexicalSearchHit> coordinated = execute(
+                searcher, atLeast(COORDINATED_TERMS, termQueries), limit, false);
+        return coordinated.isEmpty()
+                ? execute(searcher, atLeast(1, termQueries), limit, true)
+                : coordinated;
     }
 
-    private static Query parseQuery(String query, Analyzer analyzer) throws IOException {
-        MultiFieldQueryParser parser = new MultiFieldQueryParser(SEARCH_FIELDS, analyzer, FIELD_BOOSTS);
-        parser.setDefaultOperator(QueryParser.Operator.OR);
-        try {
-            List<String> analyzedTerms = analyzeUniqueTerms(query, analyzer);
-            if (analyzedTerms.isEmpty()) {
-                return new org.apache.lucene.search.MatchNoDocsQuery("Aucun terme analysable");
-            }
-            if (analyzedTerms.size() == 1) {
-                return parser.parse(QueryParserBase.escape(analyzedTerms.getFirst()));
-            }
+    private static List<LexicalSearchHit> execute(
+            IndexSearcher searcher,
+            Query query,
+            int limit,
+            boolean singleTermFallback) throws IOException {
+        TopDocs topDocs = searcher.search(query, limit);
+        List<LexicalSearchHit> hits = new ArrayList<>(topDocs.scoreDocs.length);
+        for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
+            Document document = searcher.storedFields().document(scoreDoc.doc);
+            hits.add(new LexicalSearchHit(
+                    document.get(FIELD_PATH),
+                    document.get(FIELD_LANGUAGE),
+                    FileCategory.valueOf(document.get(FIELD_CATEGORY)),
+                    scoreDoc.score,
+                    singleTermFallback));
+        }
+        return hits.stream().sorted(HIT_ORDER).toList();
+    }
 
-            BooleanQuery.Builder coordinated = new BooleanQuery.Builder();
-            for (String term : analyzedTerms) {
-                coordinated.add(
-                        parser.parse(QueryParserBase.escape(term)),
-                        BooleanClause.Occur.SHOULD);
+    private static Query atLeast(int minimumTerms, List<Query> termQueries) {
+        BooleanQuery.Builder builder = new BooleanQuery.Builder();
+        for (Query termQuery : termQueries) {
+            builder.add(termQuery, BooleanClause.Occur.SHOULD);
+        }
+        return builder.setMinimumNumberShouldMatch(minimumTerms).build();
+    }
+
+    /** Une requête sur les cinq champs par terme analysé unique, dans la borne de termes. */
+    private static List<Query> parseTermQueries(String query) throws IOException {
+        try (Analyzer analyzer = new NexusTextAnalyzer()) {
+            MultiFieldQueryParser parser = new MultiFieldQueryParser(SEARCH_FIELDS, analyzer, FIELD_BOOSTS);
+            parser.setDefaultOperator(QueryParser.Operator.OR);
+            List<Query> termQueries = new ArrayList<>();
+            for (String term : analyzeUniqueTerms(query, analyzer)) {
+                termQueries.add(parser.parse(QueryParserBase.escape(term)));
             }
-            coordinated.setMinimumNumberShouldMatch(2);
-            return coordinated.build();
+            return termQueries;
         } catch (ParseException exception) {
             throw new IOException("Requête Lucene invalide : " + query, exception);
         }
     }
 
-    private static List<String> analyzeUniqueTerms(String query, Analyzer analyzer) throws IOException {
+    static List<String> analyzeUniqueTerms(String query, Analyzer analyzer) throws IOException {
         LinkedHashSet<String> terms = new LinkedHashSet<>();
         try (TokenStream tokenStream = analyzer.tokenStream(FIELD_CONTENT, query)) {
             CharTermAttribute termAttribute = tokenStream.addAttribute(CharTermAttribute.class);
@@ -376,7 +410,7 @@ public final class LuceneSearchIndex implements SearchIndex {
             Path indexPath = paths.projectLuceneIndex(projectId);
             PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
             Directory directory = FSDirectory.open(indexPath);
-            Analyzer analyzer = new StandardAnalyzer();
+            Analyzer analyzer = new NexusTextAnalyzer();
             IndexWriterConfig configuration = new IndexWriterConfig(analyzer)
                     .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
                     .setCommitOnClose(false);

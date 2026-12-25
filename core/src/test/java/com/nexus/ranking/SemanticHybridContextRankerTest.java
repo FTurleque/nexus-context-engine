@@ -101,6 +101,27 @@ class SemanticHybridContextRankerTest {
     }
 
     @Test
+    void theLexicalFallbackStaysExplainedAfterTheFusion() {
+        SearchCandidate fallback = candidate(
+                "file:docs/fallback.md",
+                "docs/fallback.md",
+                Map.of(SearchSignals.LEXICAL, 1.0d, SearchSignals.LEXICAL_FALLBACK, 1.0d));
+        SearchCandidate semanticOnly = candidate(
+                "file:docs/other.md",
+                "docs/other.md",
+                Map.of(SearchSignals.SEMANTIC, 1.0d));
+
+        List<RankedCandidate> ranked = new SemanticHybridContextRanker().rank(
+                new RankingRequest("order timeout", 2, true),
+                List.of(fallback, semanticOnly));
+
+        assertEquals(List.of("file:docs/fallback.md"), ranked.stream()
+                .filter(result -> result.reasons().stream().anyMatch(reason -> reason.contains("repli lexical")))
+                .map(result -> result.candidate().id())
+                .toList());
+    }
+
+    @Test
     void rejectsInvalidSemanticWeights() {
         assertThrows(IllegalArgumentException.class, () -> new SemanticHybridContextRanker(0.0d));
         assertThrows(IllegalArgumentException.class, () -> new SemanticHybridContextRanker(Double.NaN));

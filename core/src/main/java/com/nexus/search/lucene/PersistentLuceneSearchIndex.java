@@ -84,7 +84,7 @@ public final class PersistentLuceneSearchIndex implements SearchIndex {
         // Sonde de readiness : lecture sur le reader en cache ou sur le dernier commit,
         // sans DirectoryReader supplémentaire (DATA-0074).
         return readers.readCommitMetadata(
-                projectId, paths.projectLuceneIndex(projectId), LuceneSearchIndex::hasCurrentRedactionPolicy, false);
+                projectId, paths.projectLuceneIndex(projectId), LuceneSearchIndex::hasCurrentVersions, false);
     }
 
     @Override

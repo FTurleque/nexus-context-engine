@@ -2,11 +2,18 @@ package com.nexus.search.lucene;
 
 import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
+import com.nexus.index.CodeSymbol;
 import com.nexus.index.FileCategory;
+import com.nexus.index.SymbolKind;
 import com.nexus.search.LexicalSearchHit;
 import com.nexus.security.RedactedTextFixtures;
 import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.index.SearchDocument;
+import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.index.MultiTerms;
+import org.apache.lucene.index.TermsEnum;
+import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.BytesRef;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -14,6 +21,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -24,6 +34,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LuceneSearchIndexTest {
+
+    private static final String HOME = "analysis-home";
 
     @TempDir
     Path temporaryDirectory;
@@ -219,6 +231,146 @@ class LuceneSearchIndexTest {
         assertFalse(LuceneSearchIndex.hasCurrentRedactionPolicy(java.util.Map.of()));
         assertFalse(LuceneSearchIndex.hasCurrentRedactionPolicy(
                 java.util.Map.of("nexus.redaction.policy", "obsolete-policy")));
+    }
+
+    @Test
+    void commitCheckRequiresTheRedactionPolicyAndTheAnalysisVersion() {
+        String policyKey = "nexus.redaction.policy";
+        String analysisKey = "nexus.lexical.analysis";
+        String policy = SensitiveContentRedactor.POLICY_VERSION;
+        String analysis = NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION;
+
+        assertTrue(LuceneSearchIndex.hasCurrentVersions(Map.of(policyKey, policy, analysisKey, analysis)));
+        assertFalse(LuceneSearchIndex.hasCurrentVersions(Map.of(policyKey, policy)));
+        assertFalse(LuceneSearchIndex.hasCurrentVersions(Map.of(policyKey, policy, analysisKey, "obsolete-analysis")));
+        assertFalse(LuceneSearchIndex.hasCurrentVersions(Map.of(analysisKey, analysis)));
+    }
+
+    @Test
+    void anUnaccentedQueryFindsTheAccentedDocument() throws Exception {
+        assertEquals(List.of("accented.md"), pathsFoundBy("redaction",
+                document("accented.md", "guide de rédaction"), document("other.md", "guide")));
+    }
+
+    @Test
+    void anAccentedQueryFindsTheUnaccentedDocumentWhateverTheCase() throws Exception {
+        assertEquals(List.of("plain.md"), pathsFoundBy("Rédaction",
+                document("plain.md", "guide de redaction"), document("other.md", "guide")));
+    }
+
+    @Test
+    void anUnaccentedQueryFindsTheAccentedPath() throws Exception {
+        assertEquals(List.of("docs/développeur/guide.md"), pathsFoundBy("developpeur",
+                document("docs/développeur/guide.md", "contenu"), document("docs/user/guide.md", "contenu")));
+    }
+
+    @Test
+    void aCharacterWithoutDecompositionIsNotFolded() throws Exception {
+        assertEquals(List.of(), pathsFoundBy("coeur", document("ligature.md", "cœur")));
+    }
+
+    @Test
+    void symbolNamesAreFoldedLikeTheContent() throws Exception {
+        CodeSymbol symbol = new CodeSymbol(SymbolKind.CLASS, "CaféService", "demo.CaféService",
+                "class CaféService", 1, 2);
+
+        assertEquals(List.of("Service.java"), pathsFoundBy("cafeservice",
+                new SearchDocument("Service.java", "java", FileCategory.SOURCE, "", List.of(symbol)),
+                document("other.md", "contenu")));
+    }
+
+    @Test
+    void theIndexHoldsTheTermsThatTheQueryAnalysisProduces() throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve(HOME));
+        UUID projectId = UUID.randomUUID();
+        String text = "Été RÉDACTION garçon cœur OrderService 2026";
+        SearchIndexWrites.rebuild(new LuceneSearchIndex(paths), projectId, List.of(document("terms.md", text)));
+
+        Set<String> indexedTerms = new TreeSet<>();
+        try (var directory = FSDirectory.open(paths.projectLuceneIndex(projectId));
+             var reader = DirectoryReader.open(directory)) {
+            TermsEnum terms = MultiTerms.getTerms(reader, "content").iterator();
+            for (BytesRef term = terms.next(); term != null; term = terms.next()) {
+                indexedTerms.add(term.utf8ToString());
+            }
+        }
+
+        Set<String> queryTerms = new TreeSet<>();
+        try (var analyzer = new NexusTextAnalyzer()) {
+            queryTerms.addAll(LuceneSearchIndex.analyzeUniqueTerms(text, analyzer));
+        }
+        assertEquals(queryTerms, indexedTerms);
+    }
+
+    @Test
+    void fallsBackToOneTermWhenNoDocumentHoldsTwo() throws Exception {
+        List<LexicalSearchHit> hits = hitsOf("OrderService timeout",
+                document("order.md", "class OrderService"), document("other.md", "unrelated"));
+
+        assertEquals(List.of("order.md"), hits.stream().map(LexicalSearchHit::relativePath).toList());
+        assertTrue(hits.getFirst().singleTermFallback());
+    }
+
+    @Test
+    void doesNotFallBackWhenADocumentHoldsTwoTerms() throws Exception {
+        List<LexicalSearchHit> hits = hitsOf("order timeout",
+                document("both.md", "order timeout"), document("one.md", "order order order"));
+
+        assertEquals(List.of("both.md"), hits.stream().map(LexicalSearchHit::relativePath).toList());
+        assertFalse(hits.getFirst().singleTermFallback());
+    }
+
+    @Test
+    void returnsNothingWhenNoTermExists() throws Exception {
+        assertEquals(List.of(), hitsOf("zzalpha zzbeta", document("other.md", "unrelated")));
+    }
+
+    @Test
+    void aSingleTermQueryIsNotAFallback() throws Exception {
+        assertFalse(hitsOf("order", document("one.md", "order")).getFirst().singleTermFallback());
+    }
+
+    @Test
+    void theFallbackKeepsTheBoundOnQueryTerms() throws Exception {
+        int bound = LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS;
+        String query = IntStream.rangeClosed(1, bound + 1)
+                .mapToObj(rank -> "q" + rank)
+                .collect(Collectors.joining(" "));
+
+        assertEquals(List.of("last-kept.md"), pathsFoundBy(query,
+                document("last-kept.md", "q" + bound), document("first-dropped.md", "q" + (bound + 1))));
+    }
+
+    @Test
+    void tiedFallbackHitsAreOrderedByPath() throws Exception {
+        assertEquals(List.of("a.md", "b.md", "c.md"), pathsFoundBy("order timeout",
+                document("c.md", "order"), document("a.md", "order"), document("b.md", "order")));
+    }
+
+    @Test
+    void theCachedReaderAppliesTheSameAnalysisAndFallback() throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve(HOME));
+        UUID projectId = UUID.randomUUID();
+        try (PersistentLuceneSearchIndex index = new PersistentLuceneSearchIndex(paths)) {
+            SearchIndexWrites.rebuild(index, projectId, List.of(document("accented.md", "rédaction")));
+
+            List<LexicalSearchHit> hits = index.search(projectId, "redaction timeout", 10);
+
+            assertEquals(1, index.cachedProjectCount());
+            assertEquals(new LuceneSearchIndex(paths).search(projectId, "redaction timeout", 10), hits);
+            assertTrue(hits.getFirst().singleTermFallback());
+        }
+    }
+
+    private List<String> pathsFoundBy(String query, SearchDocument... documents) throws Exception {
+        return hitsOf(query, documents).stream().map(LexicalSearchHit::relativePath).toList();
+    }
+
+    private List<LexicalSearchHit> hitsOf(String query, SearchDocument... documents) throws Exception {
+        LuceneSearchIndex index = new LuceneSearchIndex(new NexusPaths(temporaryDirectory.resolve(HOME)));
+        UUID projectId = UUID.randomUUID();
+        SearchIndexWrites.rebuild(index, projectId, List.of(documents));
+        return index.search(projectId, query, 10);
     }
 
     private static SearchDocument document(String relativePath, String content) {

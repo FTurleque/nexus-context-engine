@@ -10,6 +10,9 @@ public final class SearchSignals {
     public static final String GIT_RECENCY = "gitRecencyScore";
     public static final String SEMANTIC = "semanticScore";
 
+    /** Marque un résultat lexical obtenu par le repli à un terme ; ne compte pas dans le score. */
+    public static final String LEXICAL_FALLBACK = "lexicalFallback";
+
     private SearchSignals() {
     }
 }

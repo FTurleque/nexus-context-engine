@@ -63,8 +63,8 @@ class SchemaMigratorSkTokenBoundUpgradeTest {
             assertEquals("sk-bound", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "SkBoundMarker", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V018, V019, V020, V021, V022, V023 et V025 incrémentent chacune la génération une fois.
-            assertEquals(LEGACY_GENERATION + 7, repository.generation(id));
+            // V018, V019, V020, V021, V022, V023, V025 et V026 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 8, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 

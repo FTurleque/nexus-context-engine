@@ -20,6 +20,8 @@ import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticIndexingService;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -53,6 +56,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -70,6 +74,8 @@ class ProjectIndexingPublicationTest {
     private static final long AWAIT_SECONDS = 60;
     private static final String PUBLISH_FAILURE = "échec de publication canonique injecté";
     private static final String SEMANTIC_COMMIT_FAILURE = "échec du commit sémantique injecté";
+
+    private static final String ANALYSIS_VERSION_KEY = "nexus.lexical.analysis";
 
     @TempDir
     Path temporaryDirectory;
@@ -310,6 +316,47 @@ class ProjectIndexingPublicationTest {
         assertEquals(0L, count(env.database(), "index_staged_files"));
     }
 
+    @Test
+    void anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing() throws Exception {
+        Path projectRoot = writeDocuments("project", 3, "marker");
+        Env env = env();
+        UUID projectId = env.registry().register(projectRoot, "restored").id();
+        ProjectIndexingService service = service(env, env.indexRepository(), new FlakyAnalyzer(file -> { }),
+                SemanticIndexing.disabled());
+        service.index(projectId);
+        Path indexPath = env.paths().projectLuceneIndex(projectId);
+        LuceneSearchIndex lucene = new LuceneSearchIndex(env.paths());
+        removeCommitData(indexPath, ANALYSIS_VERSION_KEY);
+        assertFalse(lucene.isPresent(projectId));
+        assertEquals(IndexStatus.READY, env.registry().get(projectId).indexStatus());
+
+        IndexingReport report = service.index(projectId);
+
+        assertTrue(report.fullSearchRebuild(), "un index d'une autre version d'analyse est reconstruit entièrement");
+        assertTrue(lucene.isPresent(projectId));
+        assertTrue(commitData(indexPath).containsKey(ANALYSIS_VERSION_KEY));
+        assertEquals(3, luceneDocumentCount(env.paths(), projectId));
+        assertEquals(IndexStatus.READY, env.registry().get(projectId).indexStatus());
+    }
+
+    @Test
+    void anIndexAtTheCurrentAnalysisVersionIsNotRewrittenWithoutChange() throws Exception {
+        Path projectRoot = writeDocuments("project", 3, "marker");
+        Env env = env();
+        UUID projectId = env.registry().register(projectRoot, "current").id();
+        ProjectIndexingService service = service(env, env.indexRepository(), new FlakyAnalyzer(file -> { }),
+                SemanticIndexing.disabled());
+        service.index(projectId);
+        Path indexPath = env.paths().projectLuceneIndex(projectId);
+        long lexicalCommit = commitGeneration(indexPath);
+
+        IndexingReport report = service.index(projectId);
+
+        assertFalse(report.fullSearchRebuild());
+        assertEquals(0, report.changedFiles());
+        assertEquals(lexicalCommit, commitGeneration(indexPath), "aucun document n'est réécrit");
+    }
+
     /** Écrit un fichier dans un autre projet par le chemin d'écriture de l'indexation. */
     private record IndexedFileWriter(IndexRepository repository) {
         void writeOneFile(UUID projectId) {
@@ -505,6 +552,24 @@ class ProjectIndexingPublicationTest {
         try (Directory directory = FSDirectory.open(indexPath);
                 DirectoryReader reader = DirectoryReader.open(directory)) {
             return reader.getIndexCommit().getGeneration();
+        }
+    }
+
+    private static Map<String, String> commitData(Path indexPath) throws Exception {
+        try (Directory directory = FSDirectory.open(indexPath);
+                DirectoryReader reader = DirectoryReader.open(directory)) {
+            return reader.getIndexCommit().getUserData();
+        }
+    }
+
+    /** Recommitte l'index sans la donnée {@code key}, comme un index restauré d'une version qui l'ignore. */
+    private static void removeCommitData(Path indexPath, String key) throws Exception {
+        Map<String, String> data = new TreeMap<>(commitData(indexPath));
+        assertNotNull(data.remove(key));
+        try (Directory directory = FSDirectory.open(indexPath);
+                IndexWriter writer = new IndexWriter(directory, new IndexWriterConfig())) {
+            writer.setLiveCommitData(data.entrySet());
+            writer.commit();
         }
     }
 

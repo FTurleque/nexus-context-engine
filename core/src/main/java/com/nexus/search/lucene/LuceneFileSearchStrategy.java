@@ -47,6 +47,9 @@ public final class LuceneFileSearchStrategy implements SearchStrategy {
             Map<String, Double> signals = new LinkedHashMap<>();
             signals.put(SearchSignals.LEXICAL, maxScore == 0.0d ? 0.0d : hit.score() / maxScore);
             signals.put(SearchSignals.PATH, pathScore(hit.relativePath(), query));
+            if (hit.singleTermFallback()) {
+                signals.put(SearchSignals.LEXICAL_FALLBACK, 1.0d);
+            }
             candidates.add(new SearchCandidate(
                     "file:" + hit.relativePath(),
                     candidateType(hit.category()),
