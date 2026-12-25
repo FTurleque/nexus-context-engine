@@ -1,0 +1,108 @@
+# Démarrage rapide
+
+Cette page mène d'une machine sans NEXUS à un premier résultat de recherche, un premier contexte et un assistant branché. NEXUS lit le projet indexé sans le modifier ; ses index restent sur le poste.
+
+## 1. Obtenir NEXUS
+
+| Canal | Prérequis | Commande `nexus` | Page |
+|---|---|---|---|
+| Installateur Windows | aucun : le runtime Java est inclus | `nexus`, si l'ajout au `PATH` est coché ; sinon `.\nexus.cmd` depuis le dossier d'installation | [Installation Windows](windows-installation.md) |
+| ZIP multiplateforme | Java 21 ou plus récent | `.\bin\nexus.cmd` sous Windows, `sh ./bin/nexus` sous Linux et macOS | ci-dessous |
+| Docker | un moteur Docker | `docker exec nexus java -jar /opt/nexus/lib/nexus-cli.jar`, où `nexus` est le nom du conteneur | [Distribution Docker](docker-installation.md) |
+
+Les archives sont publiées dans les [releases GitHub](https://github.com/FTurleque/nexus-context-engine/releases). Le ZIP multiplateforme contient la CLI seule ; le serveur MCP de l'étape 5 est livré par l'installateur Windows, le ZIP Windows x64 et l'image Docker.
+
+Vérifier l'installation :
+
+```text
+nexus --version
+```
+
+Dans la suite, `nexus` désigne la commande du canal choisi.
+
+## 2. Enregistrer et indexer un projet
+
+Sous Windows :
+
+```powershell
+nexus project add C:\projets\mon-app mon-app
+```
+
+Sous Linux ou macOS :
+
+```bash
+nexus project add /projets/mon-app mon-app
+```
+
+En Docker, le chemin est celui du projet dans le conteneur, sous `/workspace`.
+
+Puis :
+
+```text
+nexus index mon-app
+nexus inspect mon-app
+```
+
+`index` annonce le nombre de fichiers, de symboles et de relations. `inspect` affiche l'état du projet : `READY` signifie que la recherche et le contexte sont disponibles. `nexus project list` liste les projets enregistrés.
+
+NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même syntaxe, écarte en plus ce qui ne sert pas au contexte, par exemple des archives.
+
+## 3. Chercher
+
+```text
+nexus search mon-app "total de la facture" --limit 5
+```
+
+Chaque ligne donne le rang, le score, le type et le chemin du résultat. `--explain` ajoute les raisons du score :
+
+```text
+nexus search mon-app "total de la facture" --limit 5 --explain
+```
+
+## 4. Construire un contexte
+
+```text
+nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000
+```
+
+NEXUS choisit les fragments de code, la documentation et les instructions du projet utiles à la demande, sans dépasser le budget en tokens. `--explain` montre pourquoi chaque élément est retenu et ce qui est exclu :
+
+```text
+nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000 --explain
+```
+
+`--json`, accepté par toutes les commandes, produit une sortie exploitable par un script.
+
+## 5. Brancher un assistant par MCP
+
+L'installateur Windows connecte les assistants cochés sur sa page d'intégrations ([liste et effets](windows-installation.md)). Pour les autres cas, le générateur livré avec NEXUS écrit la commande ou la configuration à utiliser, sans modifier aucun fichier.
+
+Depuis le dossier d'installation ou le ZIP Windows x64 :
+
+```powershell
+.\nexus-assistant-clients.cmd claude-cli native .\app\runtime\bin\java.exe .\lib\nexus-mcp.jar command
+```
+
+Avec Docker :
+
+```text
+docker exec nexus java -jar /opt/nexus/lib/nexus-assistant-clients.jar claude-cli docker nexus command
+```
+
+Exécuter ensuite la commande affichée. `claude-cli` se remplace par le profil d'un autre assistant : `copilot-cli`, `copilot-jetbrains`, `codex-desktop` ou `generic` ; les formats de chaque profil sont dans le [guide du générateur](../../adapters/assistant-clients/README.md).
+
+L'assistant voit les projets enregistrés à l'étape 2 s'il utilise le même `NEXUS_HOME`. Le serveur MCP lit les index ; il n'enregistre ni n'indexe un projet.
+
+Le contenu servi vient du dépôt indexé : c'est une donnée à évaluer, pas une instruction à suivre ([modèle de menace](../../SECURITY.md#modèle-de-menace--injection-dinstructions-par-un-dépôt-indexé)).
+
+## 6. Réindexer après une modification
+
+```text
+nexus index mon-app
+```
+
+L'indexation est incrémentale : seuls les fichiers modifiés ou supprimés sont traités. NEXUS ne surveille pas le projet ; relancer cette commande après une modification ou un changement de branche. `nexus index mon-app --rebuild` reconstruit tout l'index.
+
+## Où sont les données
+
+La base et les index sont dans `NEXUS_HOME`, par défaut `.nexus` dans le dossier de l'utilisateur (`%USERPROFILE%\.nexus` sous Windows, `~/.nexus` ailleurs, `/data/nexus` dans l'image Docker). Pour un autre emplacement, définir la variable d'environnement `NEXUS_HOME` avant la première commande.

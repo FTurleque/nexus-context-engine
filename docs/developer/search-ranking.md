@@ -53,7 +53,7 @@ Depuis V008, les recherches substring de **trois points de code Unicode ou plus*
 - candidats `name` / `qualified_name` issus du trigram index ;
 - candidats fuzzy préfiltrés, par projet, par `idx_symbols_file_fuzzy_prefilter` (V015) sur première lettre normalisée et longueur.
 
-Le `LIKE` de classement (`prefix`) ne s'applique plus qu'au petit ensemble candidat déjà sélectionné. Les requêtes de un ou deux points de code conservent le chemin `LIKE` historique pour compatibilité : elles restent bornées en résultats, mais constituent volontairement le seul cas de substring pouvant encore nécessiter un scan. Le tokenizer trigram ne peut pas indexer une sous-chaîne plus courte sans ajouter un second index n-gram beaucoup plus coûteux.
+Le `LIKE` de classement (`prefix`) ne s'applique qu'au petit ensemble candidat déjà sélectionné. Une requête de symboles d'un ou deux points de code n'emploie ni le trigram, qui ne peut pas indexer une chaîne aussi courte, ni `LIKE` : elle cherche l'égalité puis le préfixe du nom en minuscules, par les index `idx_symbols_lower_name` et `idx_symbols_file_lower_name` (V024). Aucune sous-chaîne n'est cherchée : `id` trouve `Id` et `idle`, pas `getId`. Détail et preuves : [large-scale-search.md](large-scale-search.md#sqlite-et-symboles).
 
 `symbol_search_fts` est un index **dérivé**. V008 backfill les symboles existants et des triggers `INSERT` / `UPDATE` / `DELETE` le gardent synchronisé avec la table canonique `symbols`. Sa reconstruction reste donc déterministe à partir de SQLite canonique.
 
@@ -69,7 +69,7 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 ## Usages bornés
 
-`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes de un ou deux points de code gardent le fallback de compatibilité décrit ci-dessus.
+`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes d'un ou deux points de code gardent une recherche `LIKE` par sous-chaîne sur les relations du projet, bornée en résultats, qui peut nécessiter un scan.
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 
@@ -166,6 +166,58 @@ MRR@K
 p50 / p95
 ```
 
+La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des planchers globaux sur un projet de démonstration, à chaque build ; le corpus de référence mesure le dépôt NEXUS famille par famille, à la demande ([ci-dessous](#openspec-search-quality-reference-corpus)).
+
 La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisations locales sont appliquées d'abord et doivent être re-mesurées avant toute décision d'infrastructure.
 
 Voir [`large-scale-search.md`](large-scale-search.md), [`current-limitations.md`](current-limitations.md) et la [`roadmap`](../project/governance/ROADMAP.md).
+
+## OpenSpec search-quality-reference-corpus
+
+Cette section décrit le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille et la règle de mise à jour de sa référence. Le corpus exerce `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
+
+### Corpus
+
+`core/src/test/resources/corpus/repository-reference-queries.tsv` porte une requête par ligne, en trois colonnes séparées par une tabulation : requête, famille, chemins pertinents séparés par `;`. Les chemins sont relatifs à la racine du dépôt, avec le séparateur `/`. Un commentaire nomme l'issue ou la pull request dont chaque requête reprend la demande ; l'en-tête du fichier donne les règles de jugement.
+
+| Famille | Ce qu'elle mesure |
+|---|---|
+| `identifiant-exact` | retrouver le fichier qui déclare un identifiant |
+| `langage-naturel-anglais` | répondre à une demande en anglais |
+| `langage-naturel-francais` | répondre à une demande en français |
+| `fichier-hors-java-et-markdown` | retrouver un script, un workflow, une migration ou une configuration |
+| `contenu-au-dela-de-la-fenetre` | retrouver un passage situé après les 12 000 premiers caractères de son fichier |
+
+La liste est fermée (`RepositoryReferenceCorpus.Family`). `RepositoryReferenceCorpusLoaderTest` contrôle le corpus dans le build par défaut : format, famille connue, huit requêtes au moins par famille, présence et casse exacte de chaque chemin. Un fichier renommé fait échouer ce test avec la requête et l'ancien chemin : corriger la ligne du corpus.
+
+### Mesure
+
+```bash
+./mvnw -B -ntp -pl core test -Dtest=RepositoryReferenceCorpusTest -Dnexus.search.quality=true -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true
+```
+
+`RepositoryReferenceCorpusTest` indexe l'arbre de travail dans un `NEXUS_HOME` temporaire, exécute chaque requête avec `limit = 20` et calcule précision, rappel, MRR et nDCG à 3 et à 10. Il écrit sous `core/target/search-quality/` :
+
+- `report.tsv` : une ligne par famille, puis l'ensemble ;
+- `queries.tsv` : le rang de chaque chemin pertinent, `absent` s'il n'est pas dans les résultats, `non indexé` si le scanner ne prend pas en charge son type ;
+- `baseline.tsv` : les mêmes valeurs que `report.tsv`, au format de la référence.
+
+Il compare ensuite chaque valeur, arrondie à six décimales, à `core/src/test/resources/corpus/repository-reference-baseline.tsv`, sans tolérance. Une valeur inférieure échoue en nommant la famille, la métrique, la valeur mesurée et la valeur de référence. Les ex æquo et les valeurs supérieures passent.
+
+### Mettre à jour la référence
+
+La mesure s'exécute dans chaque changement qui touche le classement, l'analyse, l'indexation ou `.nexusignore`.
+
+1. Mesurer sur le point de départ, avant tout code. Tout commit déplace légèrement le classement du dépôt vivant : un écart déjà présent ici vient du contenu du dépôt et se consigne à part.
+2. Mesurer après le changement ; son effet est l'écart entre ces deux relevés.
+3. Quand des valeurs montent, ou quand une correction du corpus les déplace, copier `core/target/search-quality/baseline.tsv` sur la référence, dans le même changement, et justifier le diff dans la pull request.
+
+Une valeur de référence ne s'abaisse pas pour faire passer une régression, et un jugement de pertinence ne se modifie pas pour améliorer une mesure.
+
+### Écarts et limites
+
+- La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure. Les autres familles, sauf `identifiant-exact`, citent aussi des fichiers de ces types quand ils portent le comportement demandé.
+- Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
+- La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
+- Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
+- Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.

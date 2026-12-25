@@ -236,7 +236,7 @@ MEASUREMENT_WORKFLOW=".github/workflows/measurement-tools.yml"
 for launcher in \
   "$MEASUREMENT_WORKFLOW:MinosRealIntegrationTest:validate-minos-integration.ps1" \
   "$MEASUREMENT_WORKFLOW:LargeScaleSearchBaselineTest:LargeScaleSearchBaselineTest" \
-  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" \
+  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" "$MEASUREMENT_WORKFLOW:RepositoryReferenceCorpusTest:-Dtest=RepositoryReferenceCorpusTest" \
   "$SEMANTIC_WORKFLOW:SemanticSearchBenchmarkTest:SemanticSearchBenchmarkTest" \
   "$SEMANTIC_WORKFLOW:RealSemanticRetrievalDiagnosticTest:RealSemanticRetrievalDiagnosticTest" \
   ".github/workflows/redaction-throughput-benchmark.yml:RedactionThroughputBenchmarkTest:-Dtest=RedactionThroughputBenchmarkTest" \

@@ -71,6 +71,32 @@ La stratégie de branche est explicite : `main` est la seule branche d'intégrat
 - distribution ZIP, installateur Windows self-contained et runtime Docker ;
 - CodeQL, OSV, Trivy, SBOM, attestations et benchmarks de régression.
 
+## Démarrage rapide
+
+1. **Obtenir NEXUS** : installateur Windows, ZIP multiplateforme (Java 21 ou plus récent) ou image Docker, publiés avec chaque [release](https://github.com/FTurleque/nexus-context-engine/releases) ; ou construire le dépôt ([Build](#build)). `nexus` désigne ci-dessous la commande installée ; depuis un build, c'est `.\scripts\nexus.cmd` sous Windows ou `java -jar target/nexus-context-engine-0.3.1-cli.jar` ailleurs.
+2. **Enregistrer et indexer un projet** :
+
+   ```text
+   nexus project add <chemin-du-projet> mon-app
+   nexus index mon-app
+   ```
+
+3. **Chercher** :
+
+   ```text
+   nexus search mon-app "total de la facture" --limit 5 --explain
+   ```
+
+4. **Construire un contexte sous budget** :
+
+   ```text
+   nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000
+   ```
+
+5. **Brancher un assistant par MCP** : l'installateur Windows connecte les assistants choisis ; le [générateur de configurations](adapters/assistant-clients/README.md) couvre les autres cas.
+
+Le détail, canal par canal, est dans [`docs/user/quickstart.md`](docs/user/quickstart.md).
+
 ## Invariants de hardening
 
 ### Filesystem et stockage
@@ -272,6 +298,7 @@ NEXUS_RUNTIME
 
 ## Documentation
 
+- démarrage rapide : [`docs/user/quickstart.md`](docs/user/quickstart.md) ;
 - architecture : [`docs/architecture/overview.md`](docs/architecture/overview.md) ;
 - CI/supply-chain : [`docs/developer/ci-and-supply-chain.md`](docs/developer/ci-and-supply-chain.md) ;
 - release/recovery : [`docs/developer/release-and-recovery.md`](docs/developer/release-and-recovery.md) ;

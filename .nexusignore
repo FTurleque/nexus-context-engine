@@ -12,6 +12,11 @@ node_modules/
 # context bundles, where they would outrank AGENTS.md (self-smoke step 9).
 /CLAUDE.md
 
+# Frozen archives and dated records: kept in Git, but outranking current documentation.
+openspec/changes/archive/
+docs/project/history/
+docs/project/audits/
+
 # Secrets and credentials
 .env
 .env.*

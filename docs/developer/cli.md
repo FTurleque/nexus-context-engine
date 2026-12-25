@@ -83,7 +83,7 @@ Voir [`release-and-recovery.md`](release-and-recovery.md).
 ## Projet et indexation
 
 ```powershell
-java -jar .\target\nexus-context-engine-0.3.1-cli.jar project add N:\workspace-dev\mon-app mon-app
+java -jar .\target\nexus-context-engine-0.3.1-cli.jar project add C:\projets\mon-app mon-app
 java -jar .\target\nexus-context-engine-0.3.1-cli.jar index mon-app
 java -jar .\target\nexus-context-engine-0.3.1-cli.jar index mon-app --rebuild
 ```
@@ -92,7 +92,7 @@ JDT LS reste explicite et exige désormais une racine projet approuvée avant to
 
 ```powershell
 $env:NEXUS_JDTLS_HOME = 'C:\tools\jdtls'
-$env:NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS = (Resolve-Path 'N:\workspace-dev\mon-app').Path
+$env:NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS = (Resolve-Path 'C:\projets\mon-app').Path
 java -jar .\target\nexus-context-engine-0.3.1-cli.jar index mon-app --deep-java
 ```
 
