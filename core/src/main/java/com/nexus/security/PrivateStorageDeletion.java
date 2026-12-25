@@ -24,8 +24,9 @@ import java.util.stream.StreamSupport;
  * dans l'arborescence est supprimé comme lien ; sa cible n'est ni lue ni modifiée.</p>
  *
  * <p>Quand le provider de fichiers expose {@link SecureDirectoryStream}, le parcours et les
- * suppressions sont relatifs à des descripteurs de répertoire ouverts sans suivre de lien : une
- * substitution concurrente ne les redirige pas. Sinon (Windows NTFS), l'identité du répertoire et de
+ * suppressions sont relatifs à des descripteurs de répertoire ouverts sans suivre de lien depuis
+ * {@code NEXUS_HOME}, dont l'identité est comparée avant et après l'ouverture : une substitution
+ * concurrente ne les redirige pas. Le parent de {@code NEXUS_HOME} n'est jamais ouvert. Sinon (Windows NTFS), l'identité du répertoire et de
  * ses ancêtres est relevée avant l'ouverture, puis revalidée après l'ouverture et avant chaque entrée
  * supprimée. Ce repli reste best-effort, comme celui de {@link SafeFileIO} (SEC-0082) : une
  * substitution faite entre la dernière revalidation et la suppression, ou restaurée avant la
@@ -87,19 +88,26 @@ public final class PrivateStorageDeletion {
      * échec sur une entrée n'arrête pas la suppression des autres : le premier est levé à la fin.
      */
     public static void deleteDirectory(NexusPaths paths, Path directory) throws IOException {
+        deleteDirectory(paths, directory, Files::newDirectoryStream);
+    }
+
+    /** Variante du package : les tests observent ou perturbent chaque ouverture de répertoire. */
+    static void deleteDirectory(NexusPaths paths, Path directory, DirectoryOpener opener) throws IOException {
         requireDeletable(paths, directory);
         Path target = directory.toAbsolutePath().normalize();
         if (attributesOrNull(target) == null) {
             return;
         }
         Path home = paths.home();
-        Path anchor = home.getParent() == null ? home : home.getParent();
+        DirectoryIdentity homeIdentity = DirectoryIdentity.of(home, attributesOrNull(home));
         IOException failure;
-        try (DirectoryStream<Path> anchorStream = Files.newDirectoryStream(anchor)) {
-            if (anchorStream instanceof SecureDirectoryStream<Path> secureAnchor) {
-                failure = deleteSecurely(secureAnchor, anchor.relativize(target));
+        try (DirectoryStream<Path> homeStream = opener.open(home)) {
+            homeIdentity.revalidate(home);
+            if (homeStream instanceof SecureDirectoryStream<Path> secureHome) {
+                homeIdentity.requireSame(secureHome);
+                failure = deleteSecurely(secureHome, home.relativize(target));
             } else {
-                failure = deleteTree(target, Files::newDirectoryStream);
+                failure = deleteTree(target, opener);
             }
         }
         if (failure != null) {
@@ -210,20 +218,31 @@ public final class PrivateStorageDeletion {
      * Identité d'un répertoire avant son ouverture. {@code realPath} suit les liens : il change si le
      * répertoire ou l'un de ses ancêtres est remplacé par un lien ou une jonction.
      */
-    private record DirectoryIdentity(Path realPath, Object fileKey) {
+    private record DirectoryIdentity(Path realPath, Object fileKey, boolean reparsePoint) {
 
         static DirectoryIdentity of(Path directory, BasicFileAttributes attributes) throws IOException {
-            return new DirectoryIdentity(directory.toRealPath(), attributes.fileKey());
+            return new DirectoryIdentity(directory.toRealPath(), attributes.fileKey(), attributes.isOther());
         }
 
         void revalidate(Path directory) throws IOException {
             BasicFileAttributes attributes = attributesOrNull(directory);
-            if (attributes == null || !attributes.isDirectory() || attributes.isOther()
+            if (attributes == null || !attributes.isDirectory() || attributes.isOther() != reparsePoint
                     || !realPath.equals(directory.toRealPath())
                     || (fileKey != null && !fileKey.equals(attributes.fileKey()))) {
-                throw new IOException("Répertoire NEXUS remplacé pendant sa suppression : "
-                        + directory.getFileName());
+                throw replaced(directory);
             }
+        }
+
+        /** Compare le répertoire réellement ouvert, que son chemin ait été rétabli ou non depuis. */
+        void requireSame(SecureDirectoryStream<Path> opened) throws IOException {
+            Object openedKey = opened.getFileAttributeView(BasicFileAttributeView.class).readAttributes().fileKey();
+            if (fileKey != null && !fileKey.equals(openedKey)) {
+                throw replaced(realPath);
+            }
+        }
+
+        private static IOException replaced(Path directory) {
+            return new IOException("Répertoire NEXUS remplacé pendant sa suppression : " + directory.getFileName());
         }
     }
 }

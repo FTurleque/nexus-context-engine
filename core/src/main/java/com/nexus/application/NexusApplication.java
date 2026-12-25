@@ -165,7 +165,7 @@ public final class NexusApplication implements AutoCloseable {
             derivedIndexStorage.requireRemovable(project);
             projectRepository.delete(projectId);
             unavailableDerivedIndexes.remove(projectId);
-            derivedIndexStorage.remove(project, projectRepository.findAll());
+            derivedIndexStorage.remove(project, projectRepository);
             LOGGER.log(System.Logger.Level.INFO, "Projet retiré : " + projectId);
             return project;
         }

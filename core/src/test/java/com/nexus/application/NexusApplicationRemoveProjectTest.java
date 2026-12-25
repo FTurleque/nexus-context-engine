@@ -230,6 +230,32 @@ class NexusApplicationRemoveProjectTest {
         }
     }
 
+    /** Sans registre lisible, nul ne sait si le workspace est partagé : il est gardé et nommé. */
+    @Test
+    void aRegistryThatCannotBeReadAfterTheRemovalKeepsOnlyTheJdtWorkspaceAndNamesIt() throws Exception {
+        NexusPaths paths = paths();
+        try (NexusApplication real = application(paths)) {
+            ProjectDescriptor project = indexedProject(real, "unreadable-registry");
+            UUID id = project.id();
+            Path workspace = jdtWorkspace(paths, project);
+            ProjectRepository failing = failingOn("findAll", ProjectRepository.class,
+                    field(real, "projectRepository", ProjectRepository.class),
+                    new PersistenceException("base verrouillée", null));
+            NexusApplication application =
+                    with(real, failing, field(real, "derivedIndexStorage", DerivedIndexStorage.class));
+
+            IOException failure = assertThrows(IOException.class, () -> application.removeProject(id));
+
+            assertTrue(failure.getMessage().contains("Le projet " + id + " est retiré"), failure.getMessage());
+            assertTrue(failure.getMessage().contains("NEXUS_HOME/jdtls-workspaces/" + workspace.getFileName()),
+                    failure.getMessage());
+            assertFalse(failure.getMessage().contains("NEXUS_HOME/indexes"), failure.getMessage());
+            assertEquals(List.of(), real.listProjects());
+            assertFalse(Files.exists(paths.projectIndexDirectory(id), LinkOption.NOFOLLOW_LINKS));
+            assertTrue(Files.isRegularFile(workspace.resolve(".metadata/state")));
+        }
+    }
+
     @Test
     void aRegistryFailureKeepsTheProjectAndItsIndexes() throws Exception {
         NexusPaths paths = paths();
@@ -351,9 +377,13 @@ class NexusApplicationRemoveProjectTest {
 
     /** Délègue tout à {@code delegate}, sauf {@code delete} qui échoue. */
     private static <T> T failingOn(Class<T> port, T delegate, Exception failure) {
+        return failingOn("delete", port, delegate, failure);
+    }
+
+    private static <T> T failingOn(String operation, Class<T> port, T delegate, Exception failure) {
         return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[] {port},
                 (proxy, method, arguments) -> {
-                    if ("delete".equals(method.getName())) {
+                    if (operation.equals(method.getName())) {
                         throw failure;
                     }
                     try {

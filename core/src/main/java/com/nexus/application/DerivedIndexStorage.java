@@ -2,6 +2,7 @@ package com.nexus.application;
 
 import com.nexus.config.LogText;
 import com.nexus.config.NexusPaths;
+import com.nexus.persistence.PersistenceException;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectRepository;
 import com.nexus.search.SearchIndex;
@@ -56,7 +57,8 @@ final class DerivedIndexStorage {
 
     /**
      * Ferme les readers en cache et supprime les index dérivés du projet, puis son workspace JDT LS
-     * si aucun projet de {@code remaining} n'a la même racine canonique. Le répertoire du projet est
+     * si aucun projet encore enregistré n'a la même racine canonique ; un registre illisible à cette
+     * étape fait garder le workspace. Le répertoire du projet est
      * supprimé après ses index : il peut contenir un index sémantique construit par une exécution
      * antérieure alors que la recherche sémantique est maintenant désactivée. Chaque étape est
      * tentée.
@@ -64,7 +66,7 @@ final class DerivedIndexStorage {
      * @throws IOException si une étape échoue : le message nomme les répertoires qui restent, relatifs
      *         à {@code NEXUS_HOME}, la cause est le premier échec
      */
-    void remove(ProjectDescriptor project, List<ProjectDescriptor> remaining) throws IOException {
+    void remove(ProjectDescriptor project, ProjectRepository projectRepository) throws IOException {
         UUID projectId = project.id();
         Path indexes = paths.projectIndexDirectory(projectId);
         Path workspace = jdtWorkspace(project);
@@ -72,10 +74,7 @@ final class DerivedIndexStorage {
         indexFailure = attempt(indexFailure, () -> searchIndex.delete(projectId));
         indexFailure = attempt(indexFailure, () -> semanticSearchIndex.delete(projectId));
         indexFailure = attempt(indexFailure, () -> PrivateStorageDeletion.deleteDirectory(paths, indexes));
-        IOException workspaceFailure = null;
-        if (remaining.stream().map(this::jdtWorkspace).noneMatch(workspace::equals)) {
-            workspaceFailure = attempt(null, () -> PrivateStorageDeletion.deleteDirectory(paths, workspace));
-        }
+        IOException workspaceFailure = attempt(null, () -> removeWorkspace(workspace, projectRepository));
         if (indexFailure == null && workspaceFailure == null) {
             return;
         }
@@ -93,6 +92,18 @@ final class DerivedIndexStorage {
         throw new IOException("Le projet " + projectId + " est retiré, mais une partie de ses données dérivées"
                 + " n'a pas pu être supprimée : fermez les processus NEXUS qui les lisent, puis supprimez "
                 + String.join(" et ", left), first);
+    }
+
+    private void removeWorkspace(Path workspace, ProjectRepository projectRepository) throws IOException {
+        List<ProjectDescriptor> remaining;
+        try {
+            remaining = projectRepository.findAll();
+        } catch (PersistenceException unreadable) {
+            throw new IOException("Registre illisible : workspace JDT LS conservé", unreadable);
+        }
+        if (remaining.stream().map(this::jdtWorkspace).noneMatch(workspace::equals)) {
+            PrivateStorageDeletion.deleteDirectory(paths, workspace);
+        }
     }
 
     /** Le lanceur JDT LS nomme le workspace d'après le chemin réel de la racine ; une racine absente garde le sien. */
