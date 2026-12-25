@@ -577,7 +577,7 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 
 **Tests opt-in** (exigence `Chaque test opt-in a un lanceur automatisé`)
 
-- **[Existant vérifié]** Quinze classes de `core/src/test` sont désactivées par défaut : trois par `Assumptions` (les trois premières lignes du tableau), douze par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
+- **[Existant vérifié]** Seize classes de `core/src/test` sont désactivées par défaut : trois par `Assumptions` (les trois premières lignes du tableau), treize par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
 
 | Test | Désactivé tant que | Lanceur (workflow, job) |
 |---|---|---|
@@ -593,9 +593,10 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 | `GitContextCacheQualificationBenchmarkTest` | `nexus.git.cache.benchmark.enabled` | `git-context-cache-qualification.yml` (`:100-102`) |
 | `RedactionThroughputBenchmarkTest` | `nexus.scale.benchmark.enabled` | `redaction-throughput-benchmark.yml`, job `benchmark`, sur PR qui touche `core/src/main/java/com/nexus/security/**` et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py redaction` |
 | `IndexingHeapPeakBenchmarkTest` | `nexus.scale.benchmark.enabled` | `indexing-heap-benchmark.yml`, job `benchmark`, chaque lundi et à la demande ; seuil par `scripts/verify-benchmark-thresholds.py heap` |
+| `RepositoryReferenceCorpusTest` | `nexus.search.quality` | `measurement-tools.yml`, job `search-quality`, à la demande seulement (`if: github.event_name == 'workflow_dispatch'`) ; comparaison à la référence versionnée |
 
 - **[Existant vérifié]** `IndexingHeapPeakBenchmarkTest` et `RedactionThroughputBenchmarkTest` ont un lanceur seuillé depuis le sprint S1 de l'audit du 2026-11-16 (`.github/workflows/indexing-heap-benchmark.yml`, `.github/workflows/redaction-throughput-benchmark.yml`) ; leurs seuils et le relevé qui les fonde sont décrits dans [ci-and-supply-chain.md](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds). Avant, la page présentait l'absence de lanceur du premier comme volontaire.
-- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 237-241) et les deux bancs `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` (lignes 242-243, aiguille `-Dtest=<classe>` dans leur workflow), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:250-251`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
+- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 237-241) et les deux bancs `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` (lignes 242-243, aiguille `-Dtest=<classe>` dans leur workflow), ainsi que `RepositoryReferenceCorpusTest` (ligne 239, même aiguille), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:250-251`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
 
 **Découpage d'un fichier en fenêtres de contexte** (exigence `Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut`)
 
@@ -625,19 +626,19 @@ flowchart LR
     TR2["workflow_dispatch avec diagnostics"] --> SD
 ```
 
-Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les deux workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-20 du workflow) ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
+Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les deux workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-20 du workflow), sauf son job `search-quality`, à la demande seulement ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
 
 ### Écarts et limites
 
 - **[Écart]** La tâche archivée 5.1 désigne `SqliteWriteContentionIntegrationTest:244` pour une assertion de durée à remplacer ; ce test ne contient plus aucune assertion de durée, ce qui satisfait l'exigence mais rend la ligne citée obsolète. Aucune exigence n'est modifiée.
 - **[Limite]** Aucun test ne vérifie la propriété « aucune assertion de durée serrée » ; elle repose sur la revue (règle `.claude/rules/tests.md`) et sur le comportement observé du Windows gate. Le comportement sur un runner chargé n'a pas été exécuté ici.
 - **[Limite]** Le scénario `Couverture du port` ne se vérifie aujourd'hui que par un état de fait : `IndexRepository` n'a plus de méthode `default`. Aucun test ne garde contre l'ajout futur d'une `default` non exécutée, et aucune étape CI ne contrôle la ligne `IndexRepository` du rapport JaCoCo.
-- **[Limite]** Le contrat d'audit final épingle six tests opt-in sur treize ; les benchmarks de scale, le cycle de vie Lucene, le corpus du scanner, le cache Git et le benchmark sémantique réel sont lancés par leurs workflows sans contrôle automatique d'existence du lanceur.
+- **[Limite]** Le contrat d'audit final épingle huit tests opt-in sur seize ; les benchmarks de scale, le cycle de vie Lucene, le corpus du scanner, le cache Git et le benchmark sémantique réel sont lancés par leurs workflows sans contrôle automatique d'existence du lanceur.
 - **[Limite]** Les workflows n'ont pas été exécutés pour cette documentation ; le tableau lit leurs commandes, pas leurs résultats.
 
 ### Propositions et questions ouvertes
 
-- **[Proposition]** Ajouter un contrôle (script de contrat ou test) qui liste les classes de `src/test` portant `@EnabledIfSystemProperty` ou une `Assumptions` sur une propriété `nexus.*` et exige un lanceur dans `.github/workflows`, pour généraliser l'exigence aux treize classes actuelles et aux suivantes.
+- **[Proposition]** Ajouter un contrôle (script de contrat ou test) qui liste les classes de `src/test` portant `@EnabledIfSystemProperty` ou une `Assumptions` sur une propriété `nexus.*` et exige un lanceur dans `.github/workflows`, pour généraliser l'exigence aux seize classes actuelles et aux suivantes.
 - **[Proposition]** Ajouter un test de non-régression de `IndexRepository` (réflexion : aucune méthode `default` sans test, ou aucune méthode `default`) pour fermer le scénario `Couverture du port`.
 - **[Question]** L'exigence de durée vise-t-elle aussi les garde-fous `assertTimeoutPreemptively` et comparaisons de `OllamaEmbeddingProviderResponseLimitTest` (marge exactement égale à cinq fois) ? La spec ne nomme que cinq classes dans le scénario `Runner chargé`.
 

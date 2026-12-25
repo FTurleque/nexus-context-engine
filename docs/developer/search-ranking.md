@@ -218,4 +218,4 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 
 - La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
-- Aucun workflow ne lance `RepositoryReferenceCorpusTest`.
+- Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.
