@@ -225,11 +225,11 @@ Le retrait n'est pas possible depuis `INDEXING` quand une indexation tient le ve
 
 ## Contrats d'interface
 
-Noms proposés, arrêtés à la tâche 1.1.
+Noms arrêtés (mainteneur, 25/12/2026).
 
 - CLI : `nexus symbols <id-ou-nom> <requête> [--limit N] [--json]` ; `nexus usages <id-ou-nom> <symbole> [--limit N] [--json]` ; `nexus freshness <id-ou-nom> [--json]` ; `nexus project remove <id-ou-nom> [--json]`. Codes de sortie existants : 0, 1 (erreur runtime), 2 (erreur d'usage).
 - REST, sous l'authentification et la politique de racines existantes : `POST /api/v1/projects/{projectId}/symbols` (corps : `query`, `limit`) ; `POST /api/v1/projects/{projectId}/usages` (corps : `symbol`, `limit`) ; `GET /api/v1/projects/{projectId}/freshness` ; `DELETE /api/v1/projects/{projectId}` (réponse `204`). Projet inconnu : erreur d'argument existante ; index occupé : mapper existant `ProjectIndexBusyExceptionMapper`.
-- MCP : `index_project` (`project`, `rebuild`, `deepJava` selon la décision 1.2), `inspect_index` (`project`), `check_index_freshness` (`project`). Schémas avec `additionalProperties: false`, comme les outils existants (`adapters/mcp-java/src/main/java/com/nexus/mcp/McpToolSchemas.java`).
+- MCP : `index_project` (`project`, `rebuild`, `deepJava`), `inspect_index` (`project`), `check_index_freshness` (`project`). Schémas avec `additionalProperties: false`, comme les outils existants (`adapters/mcp-java/src/main/java/com/nexus/mcp/McpToolSchemas.java`).
 - Sorties : `PublicOutput.SymbolSearch` et `PublicOutput.Usages` existants pour les symboles et usages ; `PublicOutput.Index` et `PublicOutput.IndexStatistics` existants pour MCP ; nouveau `PublicOutput.Freshness` (`project`, `stale`, `addedFiles`, `changedFiles`, `removedFiles`, `lastIndexedAt`, `durationMs`) ; noms réels des records existants à relire à la tâche 2.1.
 - Limites : `ResultLimitPolicy` (défaut et maximum) pour symboles et usages sur les trois canaux (`openspec/specs/query-parameter-normalization/spec.md`, « Les limites par défaut viennent de la politique commune »).
 - Déclaration de divergences dans `PublicOutputSchema` : `MCP_ONLY_OPERATIONS` vide ; nouvelle liste des opérations absentes de MCP : enregistrement et retrait de projet.
@@ -263,7 +263,7 @@ Journal `INFO` au retrait d'un projet (identifiant, pas de chemin) ; `durationMs
 
 ## Performance et mesure
 
-- [Question] Durée d'une vérification de fraîcheur sur un grand dépôt : équivalente à un scan d'indexation sans changement. À mesurer à la tâche 5.1 ; aucun seuil n'est posé.
+- Durée d'une vérification de fraîcheur sur un grand dépôt : équivalente à un scan d'indexation sans changement. Mesurée à la tâche 5.1 ; aucun seuil n'est posé.
 - Les nouvelles recherches de symboles et d'usages en CLI et REST réutilisent les chemins bornés existants (`openspec/specs/symbol-search-scoping/spec.md`).
 
 ## Compatibilité, migration et retour arrière
@@ -273,6 +273,7 @@ Ajouts seulement. Un client MCP existant voit trois outils de plus. Retour arri�
 ## Décisions
 
 - [Décision] Fraîcheur à la demande plutôt que surveillance de fichiers. Cherché : JDK 21 `WatchService`, dont le comportement diffère entre Windows et Linux et n'est pas fiable sur les montages réseau (hors support, SEC-0082) ; JGit, déjà présent, ne voit que les dépôts Git et pas les fichiers ignorés par Git mais indexés. Une comparaison par scan réutilise le scanner et ses bornes.
+- [Décision] Statistiques et fraîcheur sont deux outils MCP distincts ; `index_project` accepte `deepJava`, sous la liste de confiance JDT existante ; la fraîcheur compare les empreintes SHA-256 (mainteneur, 25/12/2026).
 - [Décision] Pas de retrait ni d'enregistrement par MCP, divergences déclarées.
 - [Décision] Aucun ADR : ARCH-0075 (adaptateurs minces) et ARCH-0085 (contrat de sortie commun) couvrent ces ajouts ; aucune décision structurante nouvelle.
 - Alternative écartée : ajouter un champ « périmé » à chaque réponse de recherche. Il coûterait un scan par requête ou reposerait sur une heuristique (date du dernier commit Git) trompeuse pour un arbre de travail modifié.

@@ -58,6 +58,4 @@ Aucune. `public-output-projection › Les trois canaux exposent les mêmes clés
 
 ## Questions ouvertes
 
-- [Question] Noms publics. Propositions : CLI `symbols`, `usages`, `freshness`, `project remove` ; REST `POST /api/v1/projects/{projectId}/symbols`, `POST /api/v1/projects/{projectId}/usages`, `GET /api/v1/projects/{projectId}/freshness`, `DELETE /api/v1/projects/{projectId}` ; MCP `index_project`, `inspect_index`, `check_index_freshness`. Un nom public est coûteux à changer : à arrêter par le mainteneur à la tâche 1.1.
-- [Question] Analyse profonde Java par MCP : exposer le paramètre `deepJava` dans `index_project` (parité stricte, sous la liste de confiance JDT existante) ou le réserver à la CLI et à REST (divergence déclarée). Proposition : parité stricte.
-- [Question] Coût de la vérification de fraîcheur : comparer les empreintes impose de lire tous les fichiers, comme une indexation sans changement. Un raccourci par taille et date de modification serait plus rapide mais moins sûr. Proposition : empreintes, coût mesuré à la tâche 5.1.
+Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.

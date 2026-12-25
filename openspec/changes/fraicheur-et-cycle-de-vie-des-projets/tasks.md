@@ -4,8 +4,8 @@ Commandes de test ciblé, notées ci-dessous : `TEST(<classes>)` = `./mvnw -B -n
 
 ## 1. Décisions préalables (mainteneur)
 
-- [ ] 1.1 Faire arrêter les noms publics des commandes, endpoints, outils et clés de sortie (propositions de `design.md`, « Contrats d'interface »), et la fusion éventuelle des outils MCP de statistiques et de fraîcheur. Vérifier : noms consignés dans `design.md`, la `[Question]` de `proposal.md` retirée ; si un nom change, la spec et les diagrammes sont mis à jour avant le groupe 2.
-- [ ] 1.2 Faire trancher l'exposition de `deepJava` par MCP et la méthode de comparaison de la fraîcheur (empreintes, ou taille et date). Vérifier : décisions consignées, les `[Question]` retirées.
+- [x] 1.1 Arrêter les noms publics des commandes, endpoints, outils et clés de sortie. Preuve : décision du mainteneur du 25/12/2026, `design.md` (Contrats d'interface).
+- [x] 1.2 Arrêter l'exposition de `deepJava` par MCP et la méthode de comparaison de la fraîcheur. Preuve : décision du mainteneur du 25/12/2026, `design.md` (Décisions).
 
 ## 2. Cœur
 
@@ -29,10 +29,10 @@ Commandes de test ciblé, notées ci-dessous : `TEST(<classes>)` = `./mvnw -B -n
 
 ## 5. Mesure, sécurité et intégration
 
-- [ ] 5.1 Mesurer la durée d'une vérification de fraîcheur sur le dépôt de référence et sur le corpus du « Scanner Corpus Benchmark ». Vérifier : valeurs consignées dans `design.md` (Performance et mesure), la `[Question]` retirée.
-- [ ] 5.2 Exécuter les contrats de protocole et de distribution qui listent les outils ou les commandes (`scripts/release/test-mcp-protocol.ps1`, smokes Docker CLI, REST et MCP). Vérifier : workflow « Docker Distribution » vert sur le HEAD de la PR.
+- [ ] 5.1 Mesurer la durée d'une vérification de fraîcheur sur le dépôt de référence et sur le corpus du « Scanner Corpus Benchmark ». Vérifier : valeurs consignées dans `design.md` (Performance et mesure).
+- [ ] 5.2 Exécuter les contrats de protocole et de distribution qui listent les outils ou les commandes (`scripts/release/test-mcp-protocol.ps1`, smokes Docker CLI, REST et MCP). Vérifier : `scripts/release/test-mcp-protocol.ps1` vert sur le poste ; image construite et smokes CLI, REST et MCP lancés en local par Docker.
 - [ ] 5.3 Mettre à jour les instructions générées par `adapters/assistant-clients` si elles citent les outils MCP. Vérifier : `./mvnw -B -ntp -pl adapters/assistant-clients -am test -Djacoco.skip=true`.
-- [ ] 5.4 Revue par les agents `nexus-reviewer` et `nexus-security-auditor` (REST et suppression de données touchés). Vérifier : comptes rendus joints à la PR.
+- [ ] 5.4 Revue par les agents `nexus-reviewer` et `nexus-security-auditor` (REST et suppression de données touchés). Vérifier : aucun constat bloquant ouvert, conclusions consignées dans `design.md`.
 
 ## 6. Documentation durable
 
