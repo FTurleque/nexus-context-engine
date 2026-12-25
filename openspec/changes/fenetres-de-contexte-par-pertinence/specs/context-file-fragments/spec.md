@@ -1,0 +1,78 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre
+Pour un fichier au-dessus du seuil plein, une ligne qui contient, sans tenir compte de la casse, un terme retenu de la requête SHALL être une ligne correspondante, et une ligne correspondante qui ouvre une fenêtre SHALL l'ouvrir de la ligne `n - 5` à la ligne `n + 5`, bornée à la première et à la dernière ligne du fichier. Un terme d'un seul caractère SHALL être ignoré, ainsi qu'un mot vide dans les conditions de l'exigence qui les définit.
+
+#### Scenario: Terme au milieu du fichier
+- **GIVEN** un fichier de 200 lignes au-dessus du seuil dont seule la ligne 100 contient `refreshToken`
+- **WHEN** ses fragments sont construits pour la requête `refreshtoken`
+- **THEN** un seul fragment est produit, des lignes 95 à 105
+
+#### Scenario: Termes près des bords
+- **GIVEN** un fichier de 200 lignes au-dessus du seuil dont seules les lignes 2 et 199 contiennent le terme
+- **WHEN** ses fragments sont construits
+- **THEN** deux fragments sont produits, des lignes 1 à 7 et des lignes 194 à 200
+
+#### Scenario: Terme d'un seul caractère
+- **GIVEN** un fichier au-dessus du seuil où le caractère `x` apparaît sur de nombreuses lignes et où aucune ligne ne contient `zz`
+- **WHEN** ses fragments sont construits pour la requête `x zz`
+- **THEN** le résultat est celui d'une requête sans correspondance
+
+### Requirement: Au plus quatre lignes correspondantes ouvrent une fenêtre
+Seules les quatre lignes correspondantes les mieux notées SHALL ouvrir une fenêtre, avant fusion ; les autres lignes correspondantes SHALL NOT produire de fragment. La note d'une ligne est le nombre de termes retenus distincts qu'elle contient ; à note égale, la ligne la plus proche du début du fichier l'emporte.
+
+#### Scenario: Cinq occurrences éloignées
+- **GIVEN** un fichier de 300 lignes au-dessus du seuil dont seules les lignes 20, 80, 140, 200 et 260 contiennent le terme
+- **WHEN** ses fragments sont construits
+- **THEN** quatre fragments sont produits, autour des lignes 20, 80, 140 et 200, et aucun fragment ne contient la ligne 260
+
+#### Scenario: Occurrences proches comptées avant fusion
+- **GIVEN** un fichier de 300 lignes au-dessus du seuil dont seules les lignes 20, 21, 22, 23 et 200 contiennent le terme
+- **WHEN** ses fragments sont construits
+- **THEN** un seul fragment est produit, des lignes 15 à 28, et aucun fragment ne contient la ligne 200
+
+#### Scenario: Ligne mieux notée plus bas dans le fichier
+- **GIVEN** un fichier de 300 lignes au-dessus du seuil dont les lignes 20, 40, 60 et 80 contiennent seulement `token`, et dont la ligne 250 contient `token` et `rotation`
+- **WHEN** ses fragments sont construits pour la requête `token rotation`
+- **THEN** un fragment couvre les lignes 245 à 255
+- **AND** aucun fragment ne contient la ligne 80
+
+#### Scenario: Même terme répété sur une ligne
+- **GIVEN** un fichier au-dessus du seuil dont une ligne contient trois fois `token` et une autre contient une fois `token` et une fois `rotation`
+- **WHEN** ses fragments sont construits pour la requête `token rotation`
+- **THEN** la ligne qui contient les deux termes est mieux notée que celle qui répète `token`
+
+## ADDED Requirements
+
+### Requirement: Un mot vide de la requête n'est pas un terme retenu
+Un terme de la requête qui appartient à la liste fermée des mots vides du cœur SHALL NOT être un terme retenu pour l'ouverture des fenêtres. Quand tous les termes d'au moins 2 caractères de la requête sont des mots vides, ces termes SHALL tous être retenus.
+
+#### Scenario: Requête en français avec mots vides
+- **GIVEN** un fichier de 300 lignes au-dessus du seuil dont les lignes 1 à 10 contiennent `de` ou `le`, et dont seule la ligne 150 contient `budget`
+- **WHEN** ses fragments sont construits pour la requête `le budget de contexte`
+- **THEN** un seul fragment est produit, des lignes 145 à 155
+
+#### Scenario: Requête faite seulement de mots vides
+- **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient `the`
+- **WHEN** ses fragments sont construits pour la requête `the of`
+- **THEN** un fragment est produit, des lignes 95 à 105
+
+#### Scenario: Mot vide inclus dans un identifiant
+- **GIVEN** un fichier au-dessus du seuil dont seule la ligne 100 contient `deploy`
+- **WHEN** ses fragments sont construits pour la requête `de deploy`
+- **THEN** un seul fragment est produit, des lignes 95 à 105, ouvert par le terme `deploy`
+
+### Requirement: Le choix des fenêtres est expliqué
+Avec `explain=true`, un fragment issu d'une fenêtre SHALL porter une raison qui donne le nombre de lignes correspondantes du fichier et le nombre de lignes qui ont ouvert une fenêtre. Sans `explain`, cette raison SHALL NOT être ajoutée.
+
+#### Scenario: Lignes écartées
+- **GIVEN** un fichier au-dessus du seuil dont sept lignes correspondent
+- **WHEN** son contexte est construit avec `explain=true`
+- **THEN** chaque fragment de ce fichier porte une raison qui mentionne 7 lignes correspondantes et 4 lignes retenues
+
+#### Scenario: Sans explication
+- **GIVEN** le même fichier
+- **WHEN** son contexte est construit sans `explain`
+- **THEN** aucun fragment ne porte de raison sur le choix des fenêtres
