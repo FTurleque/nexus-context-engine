@@ -52,6 +52,7 @@ C4Component
         Component(app, "NexusApplication", "Java", "Composition root partagé CLI/REST/MCP")
         Component(registry, "ProjectRegistry", "Java", "Enregistrement/résolution projets")
         Component(indexing, "ProjectIndexingService", "Java", "Indexation single-flight + revalidation")
+        Component(derivedStorage, "DerivedIndexStorage", "Java", "Suppression des index d'un projet retiré, sous NEXUS_HOME seulement")
         Component(scanner, "ProjectScanner", "Java", "Scan, ignores, hash, exclusions sensibles")
         Component(pathGuard, "ProjectPathGuard", "Java", "Confinement filesystem")
         Component(externalRunner, "ExternalTaskRunner", "Java", "Timeout + max 8 tâches externes actives")
@@ -70,6 +71,8 @@ C4Component
 
     Rel(app, registry, "Résout")
     Rel(app, indexing, "Indexe")
+    Rel(app, derivedStorage, "Retire les index")
+    Rel(derivedStorage, lucene, "Supprime")
     Rel(app, search, "Recherche")
     Rel(app, fedSearch, "Recherche fédérée")
     Rel(app, contextBuilder, "Contexte")

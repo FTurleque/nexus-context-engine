@@ -536,3 +536,123 @@ Exigences : `project-indexing-pipeline › Un échec à la barrière de publicat
 
 - [Proposition] Remplacer la détection par sous-chaîne de la CLI par une exception typée de dépassement de borne.
 - [Question] Faut-il poser un plafond de régression sur `reindexExistingFiles` une fois des mesures répétées disponibles sur le runner CI ?
+
+## OpenSpec project-lifecycle-operations
+
+Vérifier la fraîcheur d'un index et retirer un projet. Commandes, endpoints et outils : [cli.md](cli.md), [rest-api.md](rest-api.md), [mcp.md](mcp.md).
+
+### Comportement existant vérifié (project-lifecycle-operations)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | La fraîcheur compare le scan du projet aux fichiers indexés, par chemin et SHA-256, avec le scanner et les bornes de l'indexation ; elle prend le verrou partagé et n'écrit rien. | `NexusApplicationFreshnessTest` |
+| [Existant vérifié] | Le retrait prend le verrou exclusif sans attente et une place de `NEXUS_MAX_CONCURRENT_INDEXING` ; s'il est refusé, rien n'est modifié. | `NexusApplicationRemoveProjectTest` |
+| [Existant vérifié] | Un composant symbolique ou une jonction dans le chemin des index fait refuser le retrait avant toute suppression ; un lien rencontré dans l'arborescence est supprimé comme lien, sa cible reste intacte. | `PrivateStorageDeletionTest`, `NexusApplicationRemoveProjectTest` |
+| [Existant vérifié] | La suppression SQLite retire dans la même transaction les faits du projet, par cascade, et ses lignes FTS5, par le signal de vidage de la projection de recherche. | `SqliteProjectRepositoryDeleteTest` |
+| [Existant vérifié] | Un répertoire d'index sans projet enregistré produit un avertissement au démarrage, avec dix identifiants au plus ; NEXUS ne le supprime pas de lui-même. | `NexusApplicationRemoveProjectTest` |
+
+### Vues (project-lifecycle-operations)
+
+Vue UML de séquence — dans quel ordre un projet est-il retiré, et que se passe-t-il s'il est occupé ?
+
+```mermaid
+sequenceDiagram
+    actor User as Utilisateur
+    participant Surface as CLI ou REST
+    participant App as NexusApplication
+    participant Lock as ProjectIndexLockManager
+    participant Storage as DerivedIndexStorage
+    participant Projects as ProjectRepository
+    User->>Surface: retirer(projet)
+    Surface->>App: removeProject(projectId)
+    alt projet inconnu
+        App-->>Surface: erreur d'argument
+    else projet connu
+        App->>Lock: verrou exclusif, sans attente
+        alt verrou tenu ou capacité saturée
+            Lock-->>App: ProjectIndexBusyException ou IndexingCapacityExceededException
+            App-->>Surface: erreur, rien n'est modifié
+        else verrou obtenu
+            App->>Storage: requireRemovable, refus des liens symboliques
+            App->>Projects: delete(projectId), une transaction
+            App->>Storage: remove(projectId), caches fermés puis répertoires supprimés
+            alt un fichier d'index résiste
+                Storage-->>App: IOException
+                App-->>Surface: erreur, projet retiré et répertoire à supprimer
+            else tout est supprimé
+                App-->>Surface: projet retiré
+            end
+        end
+    end
+```
+
+SQLite passe en premier : un arrêt entre les deux suppressions laisse des répertoires que plus rien ne sert, signalés au démarrage suivant. Sous Windows, un autre processus NEXUS qui garde un segment Lucene ouvert empêche la suppression de ce fichier.
+
+Vue UML de classes — quels types portent la fraîcheur et le retrait ?
+
+```mermaid
+classDiagram
+    class IndexFreshness {
+        <<record>>
+        +boolean stale
+        +int addedFiles
+        +int changedFiles
+        +int removedFiles
+        +Instant lastIndexedAt
+    }
+    class FreshnessOperation {
+        <<record>>
+        +ProjectDescriptor project
+        +IndexFreshness freshness
+        +long durationMs
+    }
+    class NexusApplication {
+        +freshness(UUID) FreshnessOperation
+        +removeProject(UUID) ProjectDescriptor
+    }
+    class ProjectRepository {
+        <<interface>>
+        +delete(UUID) boolean
+    }
+    class SearchIndex {
+        <<interface>>
+        +delete(UUID)
+    }
+    class SemanticSearchIndex {
+        <<interface>>
+        +delete(UUID)
+    }
+    class DerivedIndexStorage {
+        ~requireRemovable(UUID)
+        ~remove(UUID)
+        ~reportOrphans(ProjectRepository)
+    }
+    NexusApplication --> FreshnessOperation
+    FreshnessOperation --> IndexFreshness
+    NexusApplication --> ProjectRepository
+    NexusApplication --> DerivedIndexStorage
+    DerivedIndexStorage --> SearchIndex
+    DerivedIndexStorage --> SemanticSearchIndex
+```
+
+Vue d'états — où le retrait s'insère-t-il dans le cycle de vie d'un projet ?
+
+```mermaid
+stateDiagram-v2
+    [*] --> NOT_INDEXED: project add
+    NOT_INDEXED --> INDEXING: index
+    INDEXING --> READY: publication réussie
+    INDEXING --> FAILED: échec
+    FAILED --> INDEXING: index
+    READY --> INDEXING: index
+    NOT_INDEXED --> [*]: project remove
+    READY --> [*]: project remove
+    FAILED --> [*]: project remove
+```
+
+Un état `INDEXING` laissé par un arrêt brutal, sans verrou tenu, se retire comme les autres.
+
+### Écarts et limites (project-lifecycle-operations)
+
+- Limite : NEXUS signale les répertoires d'index orphelins sans les supprimer.
+- Limite : la fraîcheur n'est vérifiée qu'à la demande ; rien ne surveille les fichiers.

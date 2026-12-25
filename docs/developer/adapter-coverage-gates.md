@@ -263,11 +263,14 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `/q/metrics` | `metricsAreNotPublishedOnTheApplicationListener` (attend `404`) |
 
 - **[Existant vérifié]** Health et métriques ne sont plus servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
-- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et compte 14 méthodes `@Test`. Le serveur enregistre 9 outils (`adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java:66-75`). Chaque outil a au moins un test propre :
+- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 12 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
 
 | Outil MCP | Test dans `NexusMcpServerIntegrationTest` |
 |---|---|
 | `list_projects` | `listProjectsReturnsTheRegisteredProjectWithoutRootPath` |
+| `index_project` | `indexProjectRefreshesAStaleIndex` (erreurs dans `NexusMcpIndexToolsTest`) |
+| `inspect_index` | `inspectIndexReturnsTheIndexedCounts` (erreurs dans `NexusMcpIndexToolsTest`) |
+| `check_index_freshness` | `checkIndexFreshnessReportsAnUpToDateIndex` (erreurs dans `NexusMcpIndexToolsTest`) |
 | `search_code` | `searchCodeReturnsTheDirectSearchResultWithAPublicPath`, `searchCodeRejectsAnOversizedUtf8Query`, `searchCodeRejectsSensitiveSelectorsAndUnexpectedArgumentsWithoutEchoingThem` |
 | `build_context` | `buildContextRedactsSecretsAndMatchesTheDirectContextBudget` |
 | `explain_context` | `explainContextReturnsAnExplainedContext` (et `explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`) |
@@ -277,10 +280,10 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `build_context_across_projects` | `buildContextAcrossProjectsCoversTheRequestedProject` |
 | `explain_context_across_projects` | `explainContextAcrossProjectsReturnsAnExplainedContext` (et le test de disparition de fichiers) |
 
-  Le quatorzième test, `listsExactlyTheExpectedTools`, compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (9 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
+  `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (12 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
 - **[Existant vérifié]** Non-fuite REST : les 14 tests appellent `assertNoLeak` sur chaque corps lu (`NexusResourceTest.java:445-454`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
 - **[Existant vérifié]** Non-fuite MCP : `assertNoLeak` (méthode privée de `NexusMcpServerIntegrationTest`) inspecte la charge sérialisée et le texte décodé, avec la racine du projet, la home NEXUS, le répertoire de classe, les noms `Alice Smith` et `Build Secret`, le secret de fixture et cinq marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `ContextBundle`, `FederatedSearchHit`). Les tests d'outils l'appellent ; `listsExactlyTheExpectedTools` ne lit aucune réponse d'outil et ne l'appelle pas.
-- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:57-75`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; le seul test mutant (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`) démarre sa propre home et son propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
+- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:57-75`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
 
 ### Vues (adapter-contract-tests)
 

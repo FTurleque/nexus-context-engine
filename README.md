@@ -186,6 +186,7 @@ Commandes principales :
 ```text
 project add
 project list
+project remove
 index [--rebuild] [--deep-java]
 minos-import
 search
@@ -193,6 +194,9 @@ search-federated
 context
 context-federated
 inspect
+freshness
+symbols
+usages
 --help
 --version
 ```
