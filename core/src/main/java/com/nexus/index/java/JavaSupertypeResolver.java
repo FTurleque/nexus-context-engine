@@ -4,7 +4,9 @@ import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.TypeDeclaration;
-import com.github.javaparser.ast.stmt.BlockStmt;
+import com.github.javaparser.ast.nodeTypes.SwitchNode;
+import com.github.javaparser.ast.stmt.LocalClassDeclarationStmt;
+import com.github.javaparser.ast.stmt.LocalRecordDeclarationStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
 
 import java.util.HashMap;
@@ -61,12 +63,16 @@ final class JavaSupertypeResolver {
         return Optional.of(packageName.isBlank() ? name : packageName + "." + name);
     }
 
-    /** Un type membre d'un type englobant, ou local à un bloc englobant, masque imports et package. */
+    /**
+     * Un type membre ou local d'un corps englobant (type, classe anonyme, constante d'enum, bloc,
+     * {@code switch}) masque imports et package. Les types de premier niveau ne masquent rien : ils
+     * sont dans le package.
+     */
     private boolean isDeclaredAround(TypeDeclaration<?> declaring, String simpleName) {
         Optional<Node> enclosing = declaring.getParentNode();
         while (enclosing.isPresent()) {
             Node node = enclosing.get();
-            if ((node instanceof TypeDeclaration<?> || node instanceof BlockStmt)
+            if (!(node instanceof CompilationUnit)
                     && declaredTypes.computeIfAbsent(node, JavaSupertypeResolver::typesDeclaredIn)
                             .contains(simpleName)) {
                 return true;
@@ -78,17 +84,23 @@ final class JavaSupertypeResolver {
 
     private static Set<String> typesDeclaredIn(Node node) {
         Set<String> names = new HashSet<>();
+        addDeclaredTypes(node, names);
+        if (node instanceof SwitchNode switchNode) {
+            // Un type déclaré dans une branche reste visible dans les branches suivantes.
+            switchNode.getEntries().forEach(entry -> addDeclaredTypes(entry, names));
+        }
+        return names;
+    }
+
+    private static void addDeclaredTypes(Node node, Set<String> names) {
         for (Node child : node.getChildNodes()) {
             if (child instanceof TypeDeclaration<?> member) {
                 names.add(member.getNameAsString());
-            } else if (node instanceof BlockStmt) {
-                // Une classe locale est portée par une instruction de déclaration du bloc.
-                child.getChildNodes().stream()
-                        .filter(TypeDeclaration.class::isInstance)
-                        .map(local -> ((TypeDeclaration<?>) local).getNameAsString())
-                        .forEach(names::add);
+            } else if (child instanceof LocalClassDeclarationStmt local) {
+                names.add(local.getClassDeclaration().getNameAsString());
+            } else if (child instanceof LocalRecordDeclarationStmt local) {
+                names.add(local.getRecordDeclaration().getNameAsString());
             }
         }
-        return names;
     }
 }

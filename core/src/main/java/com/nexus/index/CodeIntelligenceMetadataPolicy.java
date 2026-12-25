@@ -46,6 +46,11 @@ public final class CodeIntelligenceMetadataPolicy {
         validateSourceProvider(sourceProvider);
     }
 
+    /** Dit si une référence peut entrer dans une {@link SymbolRelation}, pour l'omettre au lieu d'échouer. */
+    public static boolean isRelationReferenceWithinBound(String reference) {
+        return utf8Length(reference) <= MAX_RELATION_REFERENCE_UTF8_BYTES;
+    }
+
     static void validateSourceProvider(String sourceProvider) {
         requireUtf8Bound("sourceProvider", sourceProvider, MAX_SOURCE_PROVIDER_UTF8_BYTES);
     }

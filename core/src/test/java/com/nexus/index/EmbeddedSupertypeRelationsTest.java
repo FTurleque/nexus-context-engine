@@ -23,6 +23,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Héritage de l'analyseur embarqué vu par les consommateurs de relations : usages et graphe. */
 class EmbeddedSupertypeRelationsTest {
@@ -80,6 +82,24 @@ class EmbeddedSupertypeRelationsTest {
         assertEquals(List.of("javaparser", JDT), providers(10));
         assertEquals(List.of("javaparser"), providers(1));
         assertEquals(Map.of(CONTRACT, Set.of(STRIPE)),
+                repository.findGraphNeighbors(projectId, Set.of(CONTRACT), 10));
+    }
+
+    @Test
+    void anOmittedSupertypeIsReportedAndTheProjectStaysIndexed() throws IOException {
+        String oversized = "src/Oversized.java";
+        Files.writeString(tempDir.resolve("project").resolve(oversized),
+                "package pay;\nclass Oversized extends " + "B".repeat(20_000) + " implements PaymentGateway {}\n");
+
+        IndexingReport report = indexing.index(projectId);
+
+        List<String> supertypeDiagnostics = report.diagnostics().stream()
+                .filter(diagnostic -> diagnostic.startsWith("INDEX_SUPERTYPE_LIMIT: "))
+                .toList();
+        assertEquals(1, supertypeDiagnostics.size(), report.diagnostics().toString());
+        assertTrue(supertypeDiagnostics.getFirst().contains(oversized), supertypeDiagnostics.getFirst());
+        assertFalse(supertypeDiagnostics.getFirst().contains(tempDir.toString()), supertypeDiagnostics.getFirst());
+        assertEquals(Map.of(CONTRACT, Set.of(STRIPE, oversized)),
                 repository.findGraphNeighbors(projectId, Set.of(CONTRACT), 10));
     }
 

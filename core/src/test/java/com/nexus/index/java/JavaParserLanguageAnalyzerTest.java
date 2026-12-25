@@ -4,8 +4,11 @@ import com.nexus.index.AnalysisLimits;
 import com.nexus.index.AnalysisResult;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
+import com.nexus.index.SymbolRelation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -258,12 +261,82 @@ class JavaParserLanguageAnalyzerTest {
     }
 
     @Test
-    void refusesImportsAndSupertypesAboveTheRelationLimit() {
-        AnalysisLimits limits = new AnalysisLimits(10, 2);
+    void supertypesAboveTheRelationLimitAreOmittedAndTheImportsStay() throws IOException {
+        AnalysisResult result = analyze(new AnalysisLimits(10, 2), THREE_RELATIONS);
 
-        IOException failure = assertThrows(IOException.class, () -> analyze(limits, THREE_RELATIONS));
+        assertEquals(List.of(RelationKind.IMPORTS, RelationKind.EXTENDS),
+                result.relations().stream().map(SymbolRelation::kind).toList());
+        assertEquals(1, result.diagnostics().size());
+        assertTrue(result.diagnostics().getFirst().contains("2 relations par fichier"),
+                result.diagnostics().getFirst());
+    }
 
-        assertTrue(failure.getMessage().contains("plus de 2 relations par fichier"), failure.getMessage());
+    @Test
+    void refusesImportsAboveTheRelationLimit() {
+        AnalysisLimits limits = new AnalysisLimits(10, 1);
+        String twoImports = "import java.util.List;\nimport java.util.Map;\nclass Job {}\n";
+
+        IOException failure = assertThrows(IOException.class, () -> analyze(limits, twoImports));
+
+        assertTrue(failure.getMessage().contains("plus de 1 relations par fichier"), failure.getMessage());
+    }
+
+    @Test
+    void aSupertypeReferenceIsKeptUpToItsLengthBoundAndOmittedBeyond() throws IOException {
+        // « pay. » plus le nom simple : 16 384 octets, puis un de plus.
+        String longest = "B".repeat(16 * 1024 - "pay.".length());
+
+        AnalysisResult accepted = analyze(AnalysisLimits.defaults(), extendsAndImplements(longest));
+        AnalysisResult shortened = analyze(AnalysisLimits.defaults(), extendsAndImplements(longest + "B"));
+
+        assertEquals(2, accepted.relations().size());
+        assertEquals(List.of(), accepted.diagnostics());
+        assertEquals(List.of("pay.Task"), shortened.relations().stream().map(SymbolRelation::target).toList());
+        assertEquals(1, shortened.diagnostics().size());
+    }
+
+    @Test
+    void theVolumeOfSupertypeReferencesIsBoundedPerFile() throws IOException {
+        // Chaque relation compte « Child » (5) et sa cible « Base » (4) : neuf caractères.
+        String source = "class Child extends Base {}\nclass Other extends Base {}\n";
+
+        AnalysisResult accepted = analyze(new AnalysisLimits(10, 10, 18), source);
+        AnalysisResult stopped = analyze(new AnalysisLimits(10, 10, 17), source);
+
+        assertEquals(2, accepted.relations().size());
+        assertEquals(List.of(), accepted.diagnostics());
+        assertEquals(List.of("Child"), stopped.relations().stream().map(SymbolRelation::source).toList());
+        assertEquals(1, stopped.diagnostics().size());
+    }
+
+    @Test
+    void aLongImportRepeatedAsASupertypeDoesNotMultiplyItsLength() throws IOException {
+        StringBuilder source = new StringBuilder("import ").append("a".repeat(16_000)).append(".Base;\n");
+        for (int index = 0; index < 200; index++) {
+            source.append("class Type").append(index).append(" extends Base {}\n");
+        }
+
+        AnalysisResult result = analyze(AnalysisLimits.defaults(), source.toString());
+
+        long characters = result.relations().stream().mapToLong(relation -> relation.target().length()).sum();
+        assertTrue(characters <= AnalysisLimits.DEFAULT_MAX_SUPERTYPE_CHARACTERS_PER_FILE + 16_005L,
+                () -> "volume retenu : " + characters);
+        assertEquals(1, result.diagnostics().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Object value = new Object() { class Base {} class Derived extends Base {} };",
+            "enum Mode { FAST { class Base {} class Derived extends Base {} } }",
+            "void run(int mode) { switch (mode) { case 1: class Base {} class Derived extends Base {} default: } }",
+            "void run(int mode) { switch (mode) { case 1: class Base {} default: class Derived extends Base {} } }"
+    })
+    void aTypeDeclaredInAnEnclosingBodyHidesThePackage(String member) throws IOException {
+        assertEquals(List.of(), supertypes("package com.acme.pay;\nclass Outer { " + member + " }\n"));
+    }
+
+    private static String extendsAndImplements(String superclass) {
+        return "package pay;\nclass Job extends " + superclass + " implements Task {}\n";
     }
 
     private List<String> supertypes(String source) throws IOException {

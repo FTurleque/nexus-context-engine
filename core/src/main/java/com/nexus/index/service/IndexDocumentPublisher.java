@@ -118,6 +118,8 @@ final class IndexDocumentPublisher {
                 updatedFiles++;
                 codeSourcesUpdated |= ProjectIndexingService.isCodeIntelligenceSource(scannedFile.category());
                 pendingUpdates.add(new IndexedFileUpdate(scannedFile, analysis));
+                analysis.diagnostics().forEach(omission -> diagnostics.add("INDEX_SUPERTYPE_LIMIT: héritage incomplet : "
+                        + scannedFile.relativePath() + " (" + omission + ")"));
                 if (pendingUpdates.reachedLimit()) {
                     pendingUpdates.stageTo(publication);
                 }
