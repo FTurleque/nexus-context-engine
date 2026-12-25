@@ -30,8 +30,8 @@ Commandes de test ciblé, notées ci-dessous : `TEST(<classes>)` = `./mvnw -B -n
 ## 5. Mesure, sécurité et intégration
 
 - [x] 5.1 Mesurer la durée d'une vérification de fraîcheur sur le dépôt de référence et sur le corpus du « Scanner Corpus Benchmark ». Vérifier : valeurs consignées dans `design.md` (Performance et mesure).
-- [ ] 5.2 Exécuter les contrats de protocole et de distribution qui listent les outils ou les commandes (`scripts/release/test-mcp-protocol.ps1`, smokes Docker CLI, REST et MCP). Vérifier : `scripts/release/test-mcp-protocol.ps1` vert sur le poste ; image construite et smokes CLI, REST et MCP lancés en local par Docker.
-- [ ] 5.3 Mettre à jour les instructions générées par `adapters/assistant-clients` si elles citent les outils MCP. Vérifier : `./mvnw -B -ntp -pl adapters/assistant-clients -am test -Djacoco.skip=true`.
+- [x] 5.2 Exécuter les contrats de protocole et de distribution qui listent les outils ou les commandes (`scripts/release/test-mcp-protocol.ps1`, smokes Docker CLI, REST et MCP). Vérifier : `scripts/release/test-mcp-protocol.ps1` vert sur le poste ; image construite et smokes CLI, REST et MCP lancés en local par Docker.
+- [x] 5.3 Mettre à jour les instructions générées par `adapters/assistant-clients` si elles citent les outils MCP. Vérifier : `./mvnw -B -ntp -pl adapters/assistant-clients -am test -Djacoco.skip=true`.
 - [ ] 5.4 Revue par les agents `nexus-reviewer` et `nexus-security-auditor` (REST et suppression de données touchés). Vérifier : aucun constat bloquant ouvert, conclusions consignées dans `design.md`.
 
 ## 6. Documentation durable
