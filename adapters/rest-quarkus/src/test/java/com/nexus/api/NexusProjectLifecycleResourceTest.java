@@ -1,9 +1,11 @@
 package com.nexus.api;
 
+import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.config.ResultLimitPolicy;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputSchema;
+import com.nexus.index.IndexingCapacityExceededException;
 import com.nexus.index.lock.ProjectIndexLockManager;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
@@ -23,9 +25,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,6 +92,78 @@ class NexusProjectLifecycleResourceTest {
         assertFalse(((List<?>) payload.get("relations")).isEmpty(), body);
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Usages.class, payload, List.of()));
         assertNoLeak(body);
+    }
+
+    @Test
+    void usagesReturnTenRelationsByDefault() throws Exception {
+        for (int index = 1; index <= 12; index++) {
+            Files.writeString(source.resolveSibling("Importer" + index + ".java"),
+                    "package demo;\n\nimport java.util.List;\n\nclass Importer" + index + " { }\n");
+        }
+        index();
+
+        post("usages", Map.of("symbol", "java.util.List")).then().statusCode(200)
+                .body("relations.size()", equalTo(10));
+        post("usages", Map.of("symbol", "java.util.List", "limit", 20)).then().statusCode(200)
+                .body("relations.size()", greaterThan(10));
+    }
+
+    /** CLI et MCP vérifient la même égalité : la liste ordonnée du cœur est donc commune aux trois canaux. */
+    @Test
+    void symbolsReturnTheOrderedListOfTheCore() throws Exception {
+        Files.writeString(source.resolveSibling("OrderServices.java"), """
+                package demo;
+
+                class OrderServiceFactory {
+                    OrderService create() {
+                        return null;
+                    }
+                }
+
+                class OrderServiceAudit {
+                }
+                """);
+        index();
+        List<String> expected;
+        try (NexusApplication core = NexusApplication.create(home())) {
+            expected = core.findSymbols(UUID.fromString(projectId), "OrderService", 10).stream()
+                    .map(symbol -> symbol.relativePath() + " " + symbol.symbol().qualifiedName()).toList();
+        }
+
+        List<Map<String, Object>> symbols = post("symbols", Map.of("query", "OrderService")).then()
+                .statusCode(200).extract().path("symbols");
+
+        assertTrue(expected.size() >= 3, expected.toString());
+        assertEquals(expected, symbols.stream()
+                .map(symbol -> symbol.get("path") + " " + ((Map<?, ?>) symbol.get("symbol")).get("qualifiedName"))
+                .toList());
+    }
+
+    /** Le verrou exclusif tenu bloque la première vérification : la seconde est refusée sans attendre. */
+    @Test
+    void aSecondFreshnessCheckOfTheSameProjectIsRefusedAsBusy() throws Exception {
+        index();
+        CompletableFuture<Response> one;
+        CompletableFuture<Response> other;
+        Response refused;
+        try (ProjectIndexLockManager.LockHandle ignored =
+                ProjectIndexLockManager.fileBacked(home()).acquire(UUID.fromString(projectId))) {
+            one = CompletableFuture.supplyAsync(this::freshness);
+            other = CompletableFuture.supplyAsync(this::freshness);
+            refused = (Response) CompletableFuture.anyOf(one, other).get(60, TimeUnit.SECONDS);
+        }
+
+        refused.then().statusCode(503).header("Retry-After", equalTo("1"))
+                .body("error", equalTo("indexing_busy"))
+                .body("message", equalTo(IndexingCapacityExceededException.PUBLIC_MESSAGE));
+        assertEquals(List.of(200, 503), Stream.of(
+                one.get(60, TimeUnit.SECONDS).statusCode(), other.get(60, TimeUnit.SECONDS).statusCode())
+                .sorted().toList());
+        assertEquals(200, freshness().statusCode());
+    }
+
+    private Response freshness() {
+        return given().when().get(PROJECT + "/freshness", projectId);
     }
 
     @Test

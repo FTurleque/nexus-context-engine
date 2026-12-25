@@ -19,6 +19,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -58,14 +60,75 @@ class NexusMcpIndexToolsTest {
         assertFalse(ok("check_index_freshness", Map.of("project", "demo")).path("stale").asBoolean());
         assertEquals(1, ok("inspect_index", Map.of("project", project.id().toString())).path("files").asInt());
 
-        Files.writeString(source, "class OrderService { int changed; }");
+        Files.writeString(source, "class OrderService { int refundLedger; }");
         JsonNode stale = ok("check_index_freshness", Map.of("project", "demo"));
         assertTrue(stale.path("stale").asBoolean());
         assertEquals(1, stale.path("changedFiles").asInt());
         assertFalse(stale.toString().contains("OrderService.java"), stale.toString());
 
+        Map<String, Object> search = Map.of("project", "demo", "query", "refundLedger");
+        assertEquals(0, ok("search_code", search).path("results").size());
+
         assertEquals("READY", ok("index_project", Map.of("project", "demo")).at("/project/indexStatus").asText());
+
+        assertEquals("OrderService.java", ok("search_code", search).at("/results/0/path").asText());
         assertFalse(ok("check_index_freshness", Map.of("project", "demo")).path("stale").asBoolean());
+    }
+
+    /** CLI et REST vérifient la même égalité : la liste ordonnée du cœur est donc commune aux trois canaux. */
+    @Test
+    void findSymbolReturnsTheOrderedListOfTheCore() throws Exception {
+        Files.writeString(source.resolveSibling("OrderServices.java"), """
+                package demo;
+
+                class OrderServiceFactory {
+                    OrderService create() {
+                        return null;
+                    }
+                }
+
+                class OrderServiceAudit {
+                }
+                """);
+        ok("index_project", Map.of("project", "demo"));
+
+        List<String> expected = application.findSymbols(project.id(), "OrderService", 10).stream()
+                .map(symbol -> symbol.relativePath() + " " + symbol.symbol().qualifiedName()).toList();
+        List<String> actual = ok("find_symbol", Map.of("project", "demo", "query", "OrderService")).path("symbols")
+                .valueStream()
+                .map(symbol -> symbol.path("path").asText() + " " + symbol.at("/symbol/qualifiedName").asText())
+                .toList();
+
+        assertTrue(expected.size() >= 3, expected.toString());
+        assertEquals(expected, actual);
+    }
+
+    /** Le verrou exclusif tenu bloque la première vérification : la seconde est refusée sans attendre. */
+    @Test
+    void aSecondFreshnessCheckOfTheSameProjectIsRefusedWithTheCapacityMessage() throws Exception {
+        ok("index_project", Map.of("project", "demo"));
+        NexusMcpTools shared = new NexusMcpTools(application, JSON);
+        CompletableFuture<McpSchema.CallToolResult> one;
+        CompletableFuture<McpSchema.CallToolResult> other;
+        McpSchema.CallToolResult refused;
+        try (ProjectIndexLockManager.LockHandle ignored =
+                ProjectIndexLockManager.fileBacked(paths).acquire(project.id())) {
+            one = CompletableFuture.supplyAsync(() -> freshness(shared));
+            other = CompletableFuture.supplyAsync(() -> freshness(shared));
+            refused = (McpSchema.CallToolResult) CompletableFuture.anyOf(one, other).get(60, TimeUnit.SECONDS);
+        }
+
+        assertEquals(Boolean.TRUE, refused.isError());
+        JsonNode body = JSON.readTree(text(refused));
+        assertEquals("nexus_tool_error", body.path("error").asText());
+        assertEquals(IndexingCapacityExceededException.PUBLIC_MESSAGE, body.path("message").asText());
+        long accepted = List.of(one.get(60, TimeUnit.SECONDS), other.get(60, TimeUnit.SECONDS)).stream()
+                .filter(result -> !Boolean.TRUE.equals(result.isError())).count();
+        assertEquals(1, accepted);
+    }
+
+    private static McpSchema.CallToolResult freshness(NexusMcpTools tools) {
+        return invoke(tools, "check_index_freshness", Map.of("project", "demo"));
     }
 
     @Test
@@ -133,7 +196,12 @@ class NexusMcpIndexToolsTest {
     }
 
     private McpSchema.CallToolResult invoke(String tool, Map<String, Object> arguments) {
-        return new NexusMcpTools(application, JSON).specifications().stream()
+        return invoke(new NexusMcpTools(application, JSON), tool, arguments);
+    }
+
+    private static McpSchema.CallToolResult invoke(
+            NexusMcpTools tools, String tool, Map<String, Object> arguments) {
+        return tools.specifications().stream()
                 .filter(specification -> specification.tool().name().equals(tool)).findFirst().orElseThrow()
                 .callHandler().apply(null, new McpSchema.CallToolRequest(tool, arguments));
     }

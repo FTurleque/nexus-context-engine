@@ -93,7 +93,8 @@ final class NexusMcpTools {
         return tool(
                 "index_project",
                 "Met à jour l'index NEXUS d'un projet enregistré, de façon incrémentale par défaut. N'écrit rien dans"
-                        + " le dépôt ; refusé si une indexation est déjà en cours.",
+                        + " le dépôt ; refusé si l'index du projet est en cours de mutation"
+                        + " ou de lecture, vérification de fraîcheur comprise.",
                 objectSchema(
                         Map.of(
                                 PROJECT_ARGUMENT, projectProperty(),
@@ -125,7 +126,8 @@ final class NexusMcpTools {
         return tool(
                 "check_index_freshness",
                 "Compare les fichiers courants d'un projet READY à son index, sans rien écrire : fichiers ajoutés,"
-                        + " modifiés et supprimés. Coûte un parcours complet du projet.",
+                        + " modifiés et supprimés. Ne couvre ni un import externe ni la configuration de NEXUS. Coûte un parcours"
+                        + " complet du projet ; une seule vérification à la fois par projet.",
                 objectSchema(Map.of(PROJECT_ARGUMENT, projectProperty()), List.of(PROJECT_ARGUMENT)),
                 arguments -> {
                     NexusApplication.FreshnessOperation operation =

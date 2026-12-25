@@ -357,6 +357,43 @@ class NexusMcpServerIntegrationTest {
         }
     }
 
+    /** Un serveur configuré pour JDT LS refuse une racine non approuvée sans changer l'état du projet. */
+    @Test
+    void deepJavaOnAnUntrustedRootIsRefusedAndTheProjectStaysSearchable(@TempDir Path ownDirectory)
+            throws Exception {
+        Path ownHome = ownDirectory.resolve("own-home");
+        writeOrderService(Files.createDirectories(ownDirectory.resolve("own-root")));
+        try (NexusApplication ownApplication = NexusApplication.create(new NexusPaths(ownHome))) {
+            ProjectDescriptor own = ownApplication.registerProject(ownDirectory.resolve("own-root"), "own");
+            ownApplication.index(own.id(), true, false);
+        }
+
+        McpServerProcess ownServer = startServer(ownHome, Map.of(
+                "NEXUS_JDTLS_HOME", ownDirectory.resolve("jdtls").toString(),
+                "NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS", ""));
+        try {
+            var refused = ownServer.client().callTool(McpSchema.CallToolRequest.builder("index_project")
+                    .arguments(Map.of("project", "own", "deepJava", true)).build());
+            assertEquals(Boolean.TRUE, refused.isError());
+            assertEquals("nexus_tool_error", json(refused).path("error").asText());
+            String message = json(refused).path("message").asText();
+            assertTrue(message.contains("NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS"), message);
+            assertFalse(json(refused).toString().contains("own-root"), message);
+
+            var search = ownServer.client().callTool(McpSchema.CallToolRequest.builder("search_code")
+                    .arguments(Map.of("project", "own", "query", QUERY)).build());
+            assertFalse(Boolean.TRUE.equals(search.isError()));
+            assertEquals("READY", json(search).at("/project/indexStatus").asText());
+            assertTrue(json(search).path("results").size() > 0);
+        } finally {
+            try {
+                ownServer.stop();
+            } finally {
+                deleteWhenReleased(ownDirectory);
+            }
+        }
+    }
+
     @Test
     void findSymbolReturnsTheIndexedSymbol() throws Exception {
         McpSchema.CallToolResult symbolResult = call("find_symbol", Map.of(
@@ -584,6 +621,10 @@ class NexusMcpServerIntegrationTest {
     }
 
     private McpServerProcess startServer(Path home) throws Exception {
+        return startServer(home, Map.of());
+    }
+
+    private McpServerProcess startServer(Path home, Map<String, String> environment) throws Exception {
         ChildCoverage childCoverage = childCoverage();
         List<String> serverArguments = new ArrayList<>();
         serverArguments.add(NATIVE_ACCESS_ARGUMENT);
@@ -597,6 +638,7 @@ class NexusMcpServerIntegrationTest {
 
         ServerParameters parameters = ServerParameters.builder(javaExecutable())
                 .args(serverArguments.toArray(String[]::new))
+                .env(environment)
                 .build();
 
         Set<Long> existingChildren = childProcessIds();
