@@ -1,6 +1,7 @@
 package com.nexus.persistence.sqlite;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.index.RelationKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -57,6 +58,71 @@ class SqliteGraphQueryPlanTest {
 
         assertTrue(plan.contains("project_id=? AND kind=? AND target_ref=?"), plan);
         assertTrue(plan.contains("project_id=? AND kind=? AND target_ref>? AND target_ref<?"), plan);
+    }
+
+    @Test
+    void structuralPlansSeekRelationsByFileAndByTarget() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(tempDir.resolve("structural-plan-home")));
+        insertRelationsOfSeveralProjects(database);
+        String requested = "[\"src/Seed.java\"]";
+
+        for (String after : new String[] {null, "src/Seed.java"}) {
+            String outgoing = queryPlan(
+                    database, SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL,
+                    requested, "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, after, "demo.Last", "CALLS", 64);
+            assertSeeksByIndex(outgoing, "r");
+            assertTrue(outgoing.contains("idx_symbol_relations_file_provider (file_id=?)"), outgoing);
+            assertTrue(outgoing.contains("idx_symbols_qualified_name (qualified_name=?)"), outgoing);
+
+            String incoming = queryPlan(
+                    database, SqliteGraphQueries.STRUCTURAL_INCOMING_SQL,
+                    requested, "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, after, "src/Last.java", 64);
+            assertSeeksByIndex(incoming, "r");
+            assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
+            assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
+        }
+
+        String owners = queryPlan(
+                database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");
+        assertTrue(owners.contains("idx_symbols_qualified_name (qualified_name=?)"), owners);
+    }
+
+    /** Les statistiques d'ANALYZE décrivent ces lignes : le plan ne dépend pas d'une base vide. */
+    private static void insertRelationsOfSeveralProjects(SqliteDatabase database) throws SQLException {
+        try (Connection connection = database.openConnection();
+             PreparedStatement project = connection.prepareStatement("""
+                     INSERT INTO projects(id, name, root_path, source_type, last_indexed_at, index_status)
+                     VALUES (?1, 'plan-test', ?1, 'LOCAL', NULL, 'READY')
+                     """);
+             PreparedStatement file = connection.prepareStatement("""
+                     INSERT INTO indexed_files(
+                         id, project_id, relative_path, language, size_bytes,
+                         content_hash, modified_at, estimated_tokens, category)
+                     VALUES (?, ?, 'src/Seed.java', 'java', 1, 'hash', '2026-12-25T00:00:00Z', 1, 'SOURCE')
+                     """);
+             PreparedStatement relation = connection.prepareStatement("""
+                     INSERT INTO symbol_relations(
+                         project_id, file_id, kind, source_ref, target_ref, confidence, source_provider)
+                     VALUES (?, ?, ?, 'demo.Seed', ?, 1.0, 'jdtls')
+                     """);
+             Statement analyze = connection.createStatement()) {
+            for (int index = 0; index < 3; index++) {
+                String id = "project-" + index;
+                project.setString(1, id);
+                project.executeUpdate();
+                file.setLong(1, index + 1L);
+                file.setString(2, id);
+                file.executeUpdate();
+                for (RelationKind kind : RelationKind.values()) {
+                    relation.setString(1, id);
+                    relation.setLong(2, index + 1L);
+                    relation.setString(3, kind.name());
+                    relation.setString(4, "demo.Target" + kind.ordinal());
+                    relation.executeUpdate();
+                }
+            }
+            analyze.execute("ANALYZE");
+        }
     }
 
     @Test

@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -146,6 +147,34 @@ class SearchServiceIntegrationTest {
 
         assertFalse(results.isEmpty());
         assertEquals(List.of(), fallbackReasons(results));
+    }
+
+    @Test
+    void anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("structural"));
+        write(projectRoot, "src/PaymentGateway.java", """
+                package pay;
+                /** Settles a reconciliation. */
+                interface PaymentGateway {}
+                """);
+        write(projectRoot, "src/StripeGateway.java", """
+                package pay;
+                class StripeGateway implements PaymentGateway {}
+                """);
+        write(projectRoot, "src/Clock.java", """
+                package pay;
+                class Clock {}
+                """);
+
+        List<RankedCandidate> results = indexed(projectRoot).search("reconciliation", true);
+
+        assertEquals(
+                List.of("PaymentGateway.java", "StripeGateway.java"),
+                results.stream().map(result -> result.candidate().path().getFileName().toString()).toList());
+        RankedCandidate implementation = results.getLast();
+        assertEquals(Set.of(SearchSignals.GRAPH), implementation.candidate().signals().keySet());
+        assertTrue(implementation.reasons().stream().anyMatch(reason -> reason.contains("graphe")),
+                implementation.reasons().toString());
     }
 
     private static List<String> fallbackReasons(List<RankedCandidate> results) {
