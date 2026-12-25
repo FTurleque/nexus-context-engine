@@ -68,7 +68,7 @@ Le rapport de `core/target/search-quality/` est le seul produit ; NEXUS CI peut 
 
 ## Performance et mesure
 
-- [Question] Durée ajoutée au build : une indexation lexicale du dépôt. Elle n'est pas mesurée à ce jour ; la tâche 3.3 la relève avant d'activer le test dans le build par défaut.
+- La mesure tourne à la demande, hors du build par défaut ; sa durée est relevée à la tâche 3.3.
 
 ## Compatibilité, migration et retour arrière
 
@@ -77,6 +77,9 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 ## Décisions
 
 - [Décision] Comparaison exacte à la référence, sans tolérance : le classement est déterministe, une tolérance masquerait une régression réelle.
+- [Décision] Cinq familles, celles de la spec ; environ 50 requêtes au total, huit au moins par famille ; K = 3 et K = 10, versionnés tous les deux (mainteneur, 25/12/2026).
+- [Décision] Le build par défaut vérifie l'intégrité du corpus : familles, format, chemins pertinents présents dans le dépôt. La mesure et sa comparaison à la référence s'exécutent avec `-Dnexus.search.quality=true`, dans chaque change qui touche le classement, l'analyse, l'indexation ou `.nexusignore` (mainteneur, 25/12/2026). Tout commit déplace le classement du dépôt vivant : comparée à chaque build, la référence ferait échouer une PR de documentation ou de dépendance.
+- [Décision] Un change mesuré relève d'abord la référence sur son point de départ, avant son code. Un écart déjà présent à ce point vient du contenu du dépôt et se consigne à part ; l'écart du change se lit entre ce relevé et le résultat final.
 - [Décision] Aucun ADR : c'est un outillage de test local au module `core`, réversible sans coût (critères du skill `nexus-adr`).
 - Alternative écartée : un corpus figé copié dans les ressources de test. Il ne dériverait pas, mais ne mesurerait pas le dépôt réel et grossirait le dépôt.
 
@@ -99,6 +102,6 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 | `search-quality-reference-corpus › Le corpus de référence porte sur le dépôt réel` | Exécution sur le dépôt | Traitements et interactions | 2.1 | test non écrit |
 | `search-quality-reference-corpus › Chaque requête déclare sa famille et ses chemins pertinents` | Entrée complète ; Famille inconnue | Composants et responsabilités | 1.2 | test non écrit |
 | `search-quality-reference-corpus › Un chemin pertinent absent fait échouer la mesure` | Fichier déplacé | Erreurs et reprise | 1.2 | test non écrit |
-| `search-quality-reference-corpus › Chaque famille du corpus est représentée` | Famille vide | Composants et responsabilités | 1.1, 1.2 | test non écrit |
+| `search-quality-reference-corpus › Chaque famille du corpus est représentée` | Famille vide | Composants et responsabilités | 1.2, 1.3 | test non écrit |
 | `search-quality-reference-corpus › La mesure produit un rapport par famille` | Rapport complet | Traitements et interactions | 2.2 | test non écrit |
 | `search-quality-reference-corpus › Une valeur inférieure à la référence versionnée échoue` | Régression d'une famille ; Valeur égale ou supérieure ; Famille absente de la référence | Décisions | 2.3 | test non écrit |

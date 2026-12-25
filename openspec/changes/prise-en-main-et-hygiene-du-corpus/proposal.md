@@ -60,5 +60,5 @@ Aucune.
 
 ## Questions ouvertes
 
-- [Question] Exclure aussi `openspec/changes/` hors archive (changements actifs) ? Proposition : non, ils décrivent le travail en cours et sont utiles au contexte.
-- [Question] Le démarrage rapide doit-il recommander un canal d'installation (ZIP, installateur Windows, Docker) ? Proposition : présenter les trois en une ligne chacun et renvoyer aux pages existantes de `docs/user/`.
+- [Décision] Exclure aussi `openspec/changes/` hors archive (changements actifs)  ? Option recommandée retenue à la préparation, réversible : non, ils décrivent le travail en cours et sont utiles au contexte.
+- [Décision] Le démarrage rapide doit-il recommander un canal d'installation (ZIP, installateur Windows, Docker)  ? Option recommandée retenue à la préparation, réversible : présenter les trois en une ligne chacun et renvoyer aux pages existantes de `docs/user/`.
