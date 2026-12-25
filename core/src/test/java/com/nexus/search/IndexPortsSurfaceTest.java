@@ -15,21 +15,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Surface des ports d'index dérivés : l'ouverture d'une session est la seule voie d'écriture, et elle
- * n'a pas d'implémentation par défaut.
+ * Surface des ports d'index dérivés : l'ouverture d'une session est la seule voie d'écriture de
+ * documents, et elle n'a pas d'implémentation par défaut. {@code delete} n'écrit aucun document : il
+ * supprime l'index entier d'un projet retiré.
  */
 class IndexPortsSurfaceTest {
 
     @Test
     void lexicalPortWritesOnlyThroughAnAbstractOpenSession() {
-        assertEquals(Set.of("close", "isPresent", "openSession", "search"), methodNames(SearchIndex.class));
+        assertEquals(Set.of("close", "delete", "isPresent", "openSession", "search"), methodNames(SearchIndex.class));
         assertAbstractOpenSession(SearchIndex.class);
     }
 
     @Test
     void semanticPortWritesOnlyThroughAnAbstractOpenSession() {
         assertEquals(
-                Set.of("close", "dimensions", "disabled", "enabled", "isCompatible", "openSession", "search"),
+                Set.of("close", "delete", "dimensions", "disabled", "enabled", "isCompatible", "openSession", "search"),
                 methodNames(SemanticSearchIndex.class));
         assertAbstractOpenSession(SemanticSearchIndex.class);
     }
