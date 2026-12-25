@@ -114,6 +114,12 @@ nexus index mon-app
 
 Le projet reste enregistré et ses fichiers ne sont pas modifiés.
 
+Cette réindexation enregistre aussi les liens d'héritage entre classes Java, qui rapprochent une implémentation de son interface dans les résultats. Un projet Java resté `READY` ne les gagne que pour les fichiers modifiés depuis ; pour les avoir tous, reconstruire son index :
+
+```text
+nexus index mon-app --rebuild
+```
+
 ## Où sont les données
 
 La base et les index sont dans `NEXUS_HOME`, par défaut `.nexus` dans le dossier de l'utilisateur (`%USERPROFILE%\.nexus` sous Windows, `~/.nexus` ailleurs, `/data/nexus` dans l'image Docker). Pour un autre emplacement, définir la variable d'environnement `NEXUS_HOME` avant la première commande.

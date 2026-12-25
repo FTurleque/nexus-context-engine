@@ -541,7 +541,7 @@ Remove-Item Env:NEXUS_HOME -ErrorAction SilentlyContinue
 | SQLite correct, recherche absente | synchronisation / Lucene |
 | fichier trouvé mais mal classé | signaux / `DeterministicContextRanker` |
 | bonus Git inattendu | `GitRecencyCandidateEnricher` / poids `gitRecencyScore` |
-| voisin pertinent absent | graphe d'imports |
+| voisin pertinent absent | graphe de relations (`SqliteGraphQueries`) |
 | recherche correcte, contexte absent | `ContextFragmentFactory` |
 | contenu dupliqué | `FragmentMerger` |
 | skill pertinent absent | `SkillSelector` / `SkillContextSelector` |

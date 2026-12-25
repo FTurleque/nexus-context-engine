@@ -146,7 +146,7 @@ Les limites sont consommées avant le travail coûteux lorsque possible et un d�
 
 ### JavaParser
 
-Le parcours AST cible directement `TypeDeclaration`, méthodes, constructeurs et imports nécessaires ; il ne parcourt plus arbitrairement tous les `Node` pour retrouver les types.
+Le parcours AST cible directement `TypeDeclaration`, méthodes, constructeurs, imports et supertypes nécessaires ; il ne parcourt plus arbitrairement tous les `Node` pour retrouver les types.
 
 ### SCIP
 

@@ -15,7 +15,7 @@ Ce registre décrit l'état courant après les campagnes **NXA3 + NXA4** et les 
 - le scanner exclut davantage de répertoires/fichiers sensibles (`.ssh`, `.aws`, `.gnupg`, `.kube`, credentials, keystores, etc.) ;
 - `NEXUS_MAX_INDEX_FILES` conserve son nom historique mais borne toutes les entrées non racine rencontrées par le walk, y compris les répertoires et entrées ensuite ignorées ;
 - les rebuilds d'index dérivés ne conservent plus le corpus source complet en heap : les documents sont flushés par batches bornés à 128 fichiers / 16 MiB ;
-- l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 relations d'import** par fichier avant matérialisation des collections de faits ;
+- l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 relations** (imports et supertypes ensemble) par fichier avant matérialisation des collections de faits ;
 - `NEXUS_HOME`, `indexes` et `locks` sont forcés à `0700` sur POSIX ; le fichier SQLite est forcé à `0600` ;
 - les chemins persistants NEXUS durcis concernés sont refusés lorsqu'ils sont symboliques ;
 - sur les filesystems exposant une vue ACL, chaque répertoire/fichier sensible créé ou durci est inspecté, pas seulement la racine `NEXUS_HOME` ;

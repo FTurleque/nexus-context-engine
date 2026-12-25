@@ -75,16 +75,17 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 
-## Graphe d'imports projeté à la demande
+## Graphe de relations projeté à la demande
 
-Le graphe relie des fichiers par les relations `IMPORTS` résolues vers un type défini dans le projet ; un import externe ne crée aucune arête. Il n'est ni matérialisé en entier ni mis en cache, par génération d'index ou autrement ([BE-0087](../architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md)) : à chaque expansion, `GraphNeighborhoodProjection` demande à `IndexRepository.findGraphNeighbors` le seul voisinage des chemins courants, borné à `GraphNeighborhoodProjection.MAX_NEIGHBOR_EDGES` arêtes (`ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`) quelle que soit la taille de l'index. Un ensemble de chemins vide ne déclenche aucune requête.
+Le graphe relie deux fichiers du projet par une relation résolue de genre `IMPORTS`, `EXTENDS`, `IMPLEMENTS` ou `CALLS` (`SqliteGraphQueries.GRAPH_RELATION_KINDS`, liste fermée, [BE-0098](../architecture/adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)). Une relation dont la cible n'est pas définie dans le projet ne crée aucune arête. Le graphe n'est ni matérialisé en entier ni mis en cache, par génération d'index ou autrement ([BE-0087](../architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md)) : à chaque expansion, `GraphNeighborhoodProjection` demande à `IndexRepository.findGraphNeighbors` le seul voisinage des chemins courants, borné à `GraphNeighborhoodProjection.MAX_NEIGHBOR_EDGES` arêtes (`ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`) quelle que soit la taille de l'index. Un ensemble de chemins vide ne déclenche aucune requête.
 
-`SqliteGraphQueries` projette ce voisinage dans les deux sens, sous une seule borne :
+`SqliteGraphQueries` projette ce voisinage en quatre étapes, dans cet ordre et sous une seule borne ; une étape ne lit rien quand la borne est atteinte :
 
-- sortant : imports du fichier, résolus vers le fichier qui définit le type importé. Les imports sont lus par pages triées sur `(source_ref, target_ref)` ; chaque page reprend strictement après le dernier couple lu (pagination par clé, sans `OFFSET`). L'index `(project_id, kind, source_ref)` ne contenant pas `target_ref`, chaque page relit les entrées d'index des chemins demandés et écarte les couples déjà lus avant tri. Seules les arêtes résolues comptent dans la borne : un import externe est parcouru puis écarté ;
-- entrant : fichiers qui importent un type défini dans le fichier (nom qualifié exact ou membre imbriqué du type), dans la part de la borne laissée par le sens sortant.
+1. imports sortants : imports du fichier, résolus vers le fichier qui définit le type importé. Les imports sont lus par pages triées sur `(source_ref, target_ref)` ; chaque page reprend strictement après le dernier couple lu (pagination par clé, sans `OFFSET`). L'index `(project_id, kind, source_ref)` ne contenant pas `target_ref`, chaque page relit les entrées d'index des chemins demandés et écarte les couples déjà lus avant tri. Seules les arêtes résolues comptent dans la borne : un import externe est parcouru puis écarté ;
+2. imports entrants : fichiers qui importent un type défini dans le fichier (nom qualifié exact ou membre imbriqué du type) ;
+3. relations structurelles sortantes et 4. entrantes : héritage, implémentation et appel, [ci-dessous](#openspec-structural-relation-graph).
 
-`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par les index `(project_id, kind, source_ref)` et `(project_id, kind, target_ref)` de `symbol_relations`.
+`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par index dans `symbol_relations` : `(project_id, kind, source_ref)`, `(project_id, kind, target_ref)` et `(file_id, source_provider)`.
 
 `GraphCandidateEnricher` part des candidats directs (meilleur signal parmi lexical, symbole exact, symbole approché et chemin), charge uniquement les `IndexedFile` des voisins et ajoute `graphScore` sur deux sauts :
 
@@ -272,6 +273,117 @@ flowchart TD
 - Limite : le signal de chemin (`pathScore`) et la recherche de symboles SQLite comparent le texte sans pliage.
 - Limite : en recherche fédérée, le repli se décide projet par projet. Le score lexical étant normalisé dans chaque projet, un résultat de repli d'un projet peut égaler un résultat à deux termes d'un autre ; `explain` les distingue.
 - Aucune racinisation : `index` et `indexation` sont deux termes.
+
+## OpenSpec structural-relation-graph
+
+Cette section décrit les relations d'héritage, d'implémentation et d'appel qui relient deux fichiers dans le graphe du classement. Leur enregistrement par l'analyseur Java embarqué est décrit dans [code-intelligence.md](code-intelligence.md#supertypes-java).
+
+### Comportement existant vérifié (structural-relation-graph)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Le fichier porteur d'une relation structurelle est celui de `file_id` : `source_ref` y est un nom de symbole, pas un chemin. | `SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL` |
+| [Existant vérifié] | La cible est le fichier qui définit un symbole de nom qualifié `target_ref`, quel que soit son genre. Quand plusieurs fichiers le définissent, le sens sortant garde le premier par chemin, comme pour un import. | `SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL` |
+| [Existant vérifié] | Un appel vers un membre qu'aucun fournisseur n'a défini comme symbole est rattaché au type nommé avant `#` ou `.`. Ce repli ne vaut pas pour un supertype. | `SqliteGraphNeighborhoodProjectionTest#aCallToAMethodThatIsNotIndexedFallsBackToItsOwnerType`, `#theOwnerFallbackDoesNotApplyToASupertype` |
+| [Existant vérifié] | Une relation dont le porteur définit lui-même la cible ne crée aucune arête, même si un autre fichier définit le même nom. | `SqliteGraphNeighborhoodProjectionTest#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` |
+| [Existant vérifié] | Deux fichiers liés par plusieurs relations comptent pour une seule arête ; une arête déjà fondée par un import ne prend pas la place d'une arête nouvelle. | `SqliteGraphNeighborhoodProjectionTest#severalRelationsBetweenTwoFilesCountAsOneEdge`, `#anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes` |
+| [Existant vérifié] | Ordre de service : sortantes par (chemin, cible, genre), puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
+| [Existant vérifié] | Porteur, cible et voisin sont lus dans le seul projet demandé. | `SqliteGraphNeighborhoodProjectionTest#anotherProjectIsNeverRead` |
+| [Existant vérifié] | Un voisin structurel reçoit les mêmes facteurs de saut et la même raison `explain` qu'un voisin d'import. | `SearchServiceIntegrationTest#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport` |
+
+### Vues (structural-relation-graph)
+
+Vue de composants (organigramme à sous-graphes) — d'où viennent les relations et qui les projette ?
+
+```mermaid
+flowchart LR
+    subgraph indexation["Projets et indexation"]
+        javaparser["JavaParserLanguageAnalyzer : IMPORTS, EXTENDS, IMPLEMENTS"]
+        externes["JDT LS, SCIP, MINOS"]
+    end
+    subgraph persistance["Persistance"]
+        port["IndexRepository.findGraphNeighbors"]
+        queries["SqliteGraphQueries"]
+        table[("symbol_relations")]
+    end
+    subgraph classement["Recherche et classement"]
+        enricher["GraphCandidateEnricher"]
+        projection["GraphNeighborhoodProjection"]
+    end
+    javaparser --> table
+    externes --> table
+    enricher --> projection
+    projection --> port
+    port --> queries
+    queries --> table
+```
+
+Vue de séquence — dans quel ordre les arêtes sont-elles servies sous la borne `M` ?
+
+```mermaid
+sequenceDiagram
+    participant Enricher as GraphCandidateEnricher
+    participant Projection as GraphNeighborhoodProjection
+    participant Repo as IndexRepository
+    participant Queries as SqliteGraphQueries
+    participant Store as SQLite
+    Enricher->>Projection: neighbors(projet, chemins)
+    alt aucun chemin
+        Projection-->>Enricher: voisinage vide, aucune requête
+    else au moins un chemin
+        Projection->>Repo: findGraphNeighbors(projet, chemins, M)
+        Repo->>Queries: projection sous la borne M
+        Queries->>Store: imports sortants, par pages
+        Queries->>Store: imports entrants, dans le reste de M
+        loop reste de M et page pleine
+            Queries->>Store: page de relations structurelles sortantes
+            Queries->>Store: fichiers qui définissent les cibles
+        end
+        loop reste de M et page pleine
+            Queries->>Store: page de porteurs de relations structurelles entrantes
+        end
+        Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
+        Repo-->>Projection: voisinage
+        Projection-->>Enricher: voisinage
+    end
+```
+
+Vue de persistance (entité-relation) — par quelles tables une relation devient-elle une arête ?
+
+```mermaid
+erDiagram
+    INDEXED_FILES ||--o{ SYMBOLS : definit
+    INDEXED_FILES ||--o{ SYMBOL_RELATIONS : porte
+    SYMBOL_RELATIONS {
+        integer id PK
+        text project_id FK
+        integer file_id FK
+        text kind "IMPORTS, EXTENDS, IMPLEMENTS, CALLS, autres"
+        text source_ref "chemin pour IMPORTS, symbole sinon"
+        text target_ref "nom qualifié de la cible"
+        text source_provider
+    }
+    SYMBOLS {
+        integer id PK
+        integer file_id FK
+        text kind
+        text qualified_name
+    }
+    INDEXED_FILES {
+        integer id PK
+        text project_id FK
+        text relative_path
+    }
+```
+
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider`, le sens entrant par `idx_symbol_relations_project_kind_target`. Les deux index sont imposés par `INDEXED BY` : sans cette clause, SQLite choisit pour le sens sortant un parcours de toutes les relations du projet pour chaque genre.
+
+### Écarts et limites (structural-relation-graph)
+
+- Limite : `REFERENCES`, `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` ne créent aucune arête. SCIP ne fournit pas d'appel : un projet enrichi par SCIP seul gagne des arêtes d'implémentation, pas d'appel.
+- Limite : sur un index riche en appels, la borne peut se remplir d'appels ; les imports gardent la priorité, l'héritage et l'implémentation n'en ont pas sur les appels.
+- Limite : chaque page sortante relit toutes les relations des fichiers demandés, `REFERENCES` comprises, avant de trier.
+- Limite : `explain` nomme le signal de graphe sans dire quel fichier ni quel genre de relation l'a fondé.
 
 ## OpenSpec search-quality-reference-corpus
 

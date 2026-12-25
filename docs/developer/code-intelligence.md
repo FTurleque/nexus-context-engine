@@ -40,13 +40,44 @@ La cardinalité et le budget décodé sont vérifiés **avant** que `CodeIntelli
 
 ## JavaParser — baseline embarquée
 
-`JavaParserLanguageAnalyzer` fournit sans installation externe : classes, interfaces, records, enums, annotations, méthodes/constructeurs, signatures, positions et imports.
+`JavaParserLanguageAnalyzer` fournit sans installation externe : classes, interfaces, records, enums, annotations, méthodes/constructeurs, signatures, positions, imports et supertypes déclarés.
 
-Le parcours AST cible directement les catégories nécessaires (`TypeDeclaration`, méthodes, constructeurs, imports) au lieu d'énumérer tous les `Node` du fichier.
+Le parcours AST cible directement les catégories nécessaires (`TypeDeclaration`, méthodes, constructeurs, imports, supertypes) au lieu d'énumérer tous les `Node` du fichier.
 
 ```text
 sourceProvider = javaparser
 ```
+
+### Supertypes Java
+
+Chaque supertype écrit après `extends` ou `implements` donne une relation `EXTENDS` ou `IMPLEMENTS` du type déclarant vers le supertype, quand son nom se résout avec le seul fichier ([BE-0098](../architecture/adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)). Une interface qui en étend une autre donne `EXTENDS`. Aucune relation `CALLS` n'est produite : les appels viennent d'un fournisseur externe.
+
+Vue d'activité (organigramme) — quand l'analyseur enregistre-t-il un supertype ?
+
+```mermaid
+flowchart TD
+    A["supertype déclaré, nom sans arguments de type"] --> S{"son premier segment nomme un type déclaré autour, dans le fichier ?"}
+    S -- oui --> N["aucune relation"]
+    S -- non --> C{"un import explicite finit par ce segment ?"}
+    C -- oui --> R2["relation vers le nom importé"]
+    C -- non --> B{"nom qualifié écrit en toutes lettres ?"}
+    B -- oui --> R["relation vers ce nom"]
+    B -- non --> D{"le fichier a un import à la demande ?"}
+    D -- oui --> N
+    D -- non --> E["relation vers package du fichier + nom"]
+    R --> F{"imports et supertypes ≤ borne par fichier ?"}
+    R2 --> F
+    E --> F
+    F -- oui --> G["relation enregistrée, portée par le fichier"]
+    F -- non --> H["analyse refusée"]
+```
+
+- Un nom est écrit en toutes lettres quand il a plusieurs segments et que le premier ne commence pas par une majuscule. `Map.Entry` se résout donc par l'import de `Map`, et `Report.Section` par le package.
+- Un import à la demande, statique ou non, rend un nom simple ambigu : aucun supertype n'est enregistré pour lui.
+- Limite : un type de `java.lang` n'est pas importé. `extends Exception` donne donc une relation vers `<package>.Exception`, visible dans les usages ; ce type n'existant pas dans le projet, elle ne crée aucune arête de graphe.
+- Limite : un type membre hérité d'une superclasse, employé comme supertype par son nom simple, est attribué au package.
+- Le même fait fourni par JDT LS reste une ligne distincte, avec son propre `sourceProvider` ; le graphe n'en tire qu'une arête.
+- La borne de relations par fichier ([limites actuelles](current-limitations.md)) couvre imports et supertypes. Un fichier dont les imports seuls tiennent dans la borne est refusé si ses supertypes la dépassent, et le refus d'un fichier fait échouer l'indexation du projet.
 
 ## SCIP — import opportuniste borné et confiné
 

@@ -507,6 +507,11 @@ Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation
 projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
 `NOT_INDEXED` n'est ni cherchable ni utilisable en contexte avant cette reconstruction.
 
+Héritage Java : une indexation lancée sur un projet `NOT_INDEXED` réanalyse tous ses fichiers ;
+elle enregistre donc aussi les supertypes ([code-intelligence.md](code-intelligence.md#supertypes-java)).
+Un projet resté `READY` au schéma V026, indexé par un binaire qui n'enregistrait pas les
+supertypes, ne les gagne que pour ses fichiers modifiés : lancer `nexus index <projet> --rebuild`.
+
 Retour arrière : V026 ne change pas le schéma et un binaire antérieur ouvre la base, mais il
 ne contrôle pas la version d'analyse : sur un projet déjà reconstruit, une requête accentuée ne
 trouverait plus les termes pliés. Restaurer la sauvegarde de `NEXUS_HOME` prise avant la mise à
