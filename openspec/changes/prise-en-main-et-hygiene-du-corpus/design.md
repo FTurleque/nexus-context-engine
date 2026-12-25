@@ -99,8 +99,9 @@ Aucune requête du corpus ne cite un chemin exclu ni `docs/sprints/`. Le relevé
 | `contenu-au-dela-de-la-fenetre` | nDCG@3 / nDCG@10 | 0,029608 / 0,176963 | 0,242456 / 0,318471 | 0,242456 / 0,318471 |
 | `ensemble` | nDCG@3 / nDCG@10 | 0,331578 / 0,377297 | 0,398841 / 0,437076 | 0,398841 / 0,437284 |
 
-- Effet de `.nexusignore` : aucune des 48 valeurs de la référence ne baisse. Les archives occupaient des rangs devant la documentation courante ; `docs/developer/immutable-release-publishing.md` passe par exemple du rang 11 au rang 1 pour « publish the exact Docker image qualified by release gates ». Deux chemins reculent d'un rang au-delà de K = 10, sans effet sur la mesure (`ContextDiscoveryLimits.java`, 13 à 14 ; `ProjectIndexingService.java`, 15 à 16).
-- Effet des documents ajoutés ou corrigés : un seul rang change, `docs/developer/scale-regression-benchmark.md`, de 6 à 5 pour « requêtes courtes de symboles par égalité et préfixe ».
+- Effet de `.nexusignore` : aucune des 48 valeurs de la référence ne baisse. Les archives occupaient des rangs devant la documentation courante ; `docs/developer/immutable-release-publishing.md` passe par exemple du rang 11 au rang 1 pour sa requête anglaise. Deux chemins reculent d'un rang au-delà de K = 10, sans effet sur la mesure (`ContextDiscoveryLimits.java`, 13 à 14 ; `ProjectIndexingService.java`, 15 à 16).
+- Effet des documents ajoutés ou corrigés : un seul rang change, `docs/developer/scale-regression-benchmark.md`, de 6 à 5 pour sa requête française.
+- Ce document ne recopie pas le texte des requêtes : un change en cours est indexé, et y citer une requête le classe devant les fichiers jugés pertinents.
 - La référence versionnée est relevée aux valeurs mesurées, sans changement de requête ni de jugement.
 
 ## Compatibilité, migration et retour arrière
