@@ -223,7 +223,7 @@ Le Compose monte la racine choisie en lecture seule :
 Exemple :
 
 ```text
-N:/workspace-dev:/workspace:ro
+C:/projets:/workspace:ro
 ```
 
 Docker Desktop doit avoir accès au lecteur concerné.
