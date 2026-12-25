@@ -550,7 +550,7 @@ Vérifier la fraîcheur d'un index et retirer un projet. Commandes, endpoints et
 | [Existant vérifié] | Une analyse profonde d'une racine absente de `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` est refusée avant tout changement d'état ; JDT LS revérifie la confiance à son démarrage. | `NexusApplicationDeepJavaTrustTest`, `NexusMcpServerIntegrationTest` |
 | [Existant vérifié] | Le retrait prend le verrou exclusif sans attente et une place de `NEXUS_MAX_CONCURRENT_INDEXING` ; s'il est refusé, rien n'est modifié. | `NexusApplicationRemoveProjectTest` |
 | [Existant vérifié] | Un composant symbolique ou une jonction dans le chemin des index ou du workspace JDT LS fait refuser le retrait avant toute suppression ; un lien rencontré dans l'arborescence est supprimé comme lien, sa cible reste intacte. | `PrivateStorageDeletionTest`, `NexusApplicationRemoveProjectTest` |
-| [Existant vérifié] | Le retrait supprime le workspace JDT LS de la racine canonique, sauf si un autre projet enregistré a la même. | `NexusApplicationRemoveProjectTest` |
+| [Existant vérifié] | Le retrait supprime le workspace JDT LS de la racine canonique, sauf si un autre projet enregistré a la même. Si le registre est illisible à cette étape, le workspace est conservé et nommé dans l'erreur. | `NexusApplicationRemoveProjectTest` |
 | [Existant vérifié] | La suppression SQLite retire dans la même transaction les faits du projet, par cascade, et ses lignes FTS5, par le signal de vidage de la projection de recherche. | `SqliteProjectRepositoryDeleteTest` |
 | [Existant vérifié] | Un répertoire d'index sans projet enregistré produit un avertissement au démarrage, avec dix identifiants au plus ; NEXUS ne le supprime pas de lui-même. | `NexusApplicationRemoveProjectTest` |
 
@@ -578,7 +578,7 @@ sequenceDiagram
         else verrou obtenu
             App->>Storage: requireRemovable, refus des liens symboliques
             App->>Projects: delete(projectId), une transaction
-            App->>Storage: remove(projet, projets restants), caches fermés puis répertoires supprimés
+            App->>Storage: remove(projet, registre), caches fermés puis répertoires supprimés
             alt un fichier dérivé résiste
                 Storage-->>App: IOException
                 App-->>Surface: erreur, projet retiré et répertoire à supprimer
@@ -627,7 +627,7 @@ classDiagram
     }
     class DerivedIndexStorage {
         ~requireRemovable(ProjectDescriptor)
-        ~remove(ProjectDescriptor, List~ProjectDescriptor~)
+        ~remove(ProjectDescriptor, ProjectRepository)
         ~reportOrphans(ProjectRepository)
     }
     NexusApplication --> FreshnessOperation
@@ -659,5 +659,5 @@ Un état `INDEXING` laissé par un arrêt brutal, sans verrou tenu, se retire co
 
 - Limite : NEXUS signale les répertoires d'index orphelins sans les supprimer.
 - Limite : la fraîcheur n'est vérifiée qu'à la demande ; rien ne surveille les fichiers. Elle porte sur les fichiers que le scan retient, ni sur les imports externes, ni sur la configuration de NEXUS.
-- Limite : sans `SecureDirectoryStream` (Windows NTFS), la suppression relève l'identité de chaque répertoire avant de l'ouvrir et la revalide avant chaque entrée. Une substitution faite entre la revalidation et la suppression, ou restaurée avant elle (ABA), n'est pas détectée ([SEC-0082](../architecture/adr/SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.md)). Avec `SecureDirectoryStream`, chaque suppression est relative à un répertoire ouvert sans suivre de lien.
+- Limite : sans `SecureDirectoryStream` (Windows NTFS), la suppression relève l'identité de chaque répertoire avant de l'ouvrir et la revalide avant chaque entrée. Une substitution faite entre la revalidation et la suppression, ou restaurée avant elle (ABA), n'est pas détectée ([SEC-0082](../architecture/adr/SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.md)). Avec `SecureDirectoryStream`, chaque suppression est relative à un répertoire ouvert sans suivre de lien depuis `NEXUS_HOME`. Le parent de `NEXUS_HOME` n'est jamais ouvert.
 - Limite : un projet de même racine enregistré puis analysé en profondeur par un autre processus pendant la fin du retrait peut perdre son workspace JDT LS ; c'est un cache, une nouvelle analyse le reconstruit.

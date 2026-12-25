@@ -57,6 +57,7 @@ Le champ `constraints` existe encore dans certains contrats DTO/records pour com
 ### Code Intelligence externe
 
 - JDT LS reste opt-in ;
+- un échec de JDT LS (démarrage, délai, protocole) sur une racine approuvée fait passer le projet en `FAILED`, quel que soit le canal, `index_project` avec `deepJava` par MCP compris ; ses recherches sont refusées jusqu'à une indexation réussie, que l'indexation standard suffit à rétablir ;
 - `--deep-java` exige désormais que la racine canonique exacte du repository figure dans `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` avant le démarrage du subprocess ; une racine parente n'approuve pas implicitement ses descendants ;
 - cette frontière de confiance est distincte de l'authentification REST : un appel REST autorisé ne peut pas forcer JDT LS à démarrer sur un repository qui n'est pas localement approuvé ;
 - les tâches externes sont bornées en temps et à **8 workers actifs maximum** à l'échelle JVM ;

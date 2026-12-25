@@ -136,7 +136,7 @@ classDiagram
     }
     class DerivedIndexStorage {
         ~requireRemovable(ProjectDescriptor project)
-        ~remove(ProjectDescriptor project, List~ProjectDescriptor~ remaining)
+        ~remove(ProjectDescriptor project, ProjectRepository projects)
         ~reportOrphans(ProjectRepository projects)
     }
     NexusApplication --> FreshnessOperation
@@ -255,7 +255,7 @@ Noms arrêtés (mainteneur, 25/12/2026).
 
 - Non applicable pour le schéma. [Décision] `ProjectRepository.delete` supprime la ligne `projects` dans une transaction ; les clés étrangères en cascade suppriment le reste. Un test vérifie qu'aucune ligne du projet ne subsiste dans aucune table qui porte `project_id`, tables FTS5 dérivées comprises. Les triggers de V008 mettent les suppressions FTS5 en file jusqu'à la génération d'index suivante, qui n'arrive jamais pour un projet retiré : `delete` déclenche donc le vidage (`search_projection_flush_signal`) dans la même transaction.
 - [Décision] Un composant symbolique du chemin des index ou du workspace JDT LS fait refuser le retrait avant la suppression SQLite ; le message nomme le répertoire relativement à `NEXUS_HOME` et dit que rien n'est supprimé. Un fichier qui résiste (segment Lucene ouvert par un autre processus sous Windows) laisse le projet retiré et rend une erreur qui nomme `NEXUS_HOME/indexes/<projectId>`, jamais le répertoire commun des index.
-- [Décision du pilote] Le retrait supprime aussi `NEXUS_HOME/jdtls-workspaces/<uuid>`, sous le même verrou. Ce nom vient de la racine canonique, pas du projet : le workspace est gardé si un autre projet enregistré a la même. Le registre est relu après la suppression SQLite ; un projet de même racine enregistré ensuite et analysé pendant la suppression peut perdre ce cache reconstructible.
+- [Décision du pilote] Le retrait supprime aussi `NEXUS_HOME/jdtls-workspaces/<uuid>`, sous le même verrou. Ce nom vient de la racine canonique, pas du projet : le workspace est gardé si un autre projet enregistré a la même. Le registre est relu après la suppression des index ; s'il est illisible, le workspace est conservé et nommé dans l'erreur ; un projet de même racine enregistré ensuite et analysé pendant la suppression peut perdre ce cache reconstructible.
 - [Décision] Ordre du retrait : SQLite d'abord (le projet cesse d'être servi), répertoires d'index ensuite. Un arrêt entre les deux laisse des répertoires orphelins sans effet fonctionnel ; ils sont supprimés au retrait suivant du même identifiant, qui n'arrivera pas, donc signalés par un avertissement de démarrage qui nomme dix identifiants au plus. [Proposition] Nettoyage des répertoires orphelins au démarrage : hors de ce change.
 
 ## Transactions, concurrence et idempotence
@@ -271,7 +271,7 @@ Noms arrêtés (mainteneur, 25/12/2026).
 - [Décision] Le retrait ne supprime que des chemins calculés par `NexusPaths` sous `NEXUS_HOME`, revalidés composant par composant sans suivre de lien (règles de `PrivateStoragePolicy`) ; jamais un chemin fourni par l'appelant, jamais la racine du dépôt.
 - [Décision] REST `DELETE` : authentification par jeton et politique de racines existantes ; hors loopback, mêmes exigences d'exposition (ARCH-0005).
 - [Décision] MCP : pas de retrait, pas d'enregistrement. L'indexation par MCP est bornée par `NEXUS_MAX_CONCURRENT_INDEXING` ; `deepJava` reste soumis à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'un appel ne peut pas élargir. `CodeIntelligenceProvider.requireAuthorized` porte ce contrôle dans le domaine : `ProjectIndexingService` l'appelle avant `INDEXING`, le refus est une erreur d'argument sans chemin et le projet reste `READY`. Le lanceur JDT LS garde son contrôle au démarrage du processus.
-- [Décision] La suppression parcourt l'arborescence par `SecureDirectoryStream` quand le provider l'offre. Sinon, elle relève l'identité de chaque répertoire avant de l'ouvrir et la revalide avant chaque entrée supprimée ; comme dans SEC-0082, ce repli ne détecte ni une substitution après la dernière revalidation, ni un ABA.
+- [Décision] La suppression parcourt l'arborescence par `SecureDirectoryStream` quand le provider l'offre, depuis `NEXUS_HOME` dont l'identité est contrôlée avant et après l'ouverture ; le parent de `NEXUS_HOME` n'est pas ouvert. Sinon, elle relève l'identité de chaque répertoire avant de l'ouvrir et la revalide avant chaque entrée supprimée ; comme dans SEC-0082, ce repli ne détecte ni une substitution après la dernière revalidation, ni un ABA.
 - [Risque] Un contenu de dépôt malveillant incite un assistant à relancer l'indexation en boucle → chaque appel est borné, refusé s'il y en a déjà un, et ne produit aucun effet hors `NEXUS_HOME`.
 
 ## Erreurs et reprise
@@ -319,6 +319,17 @@ Ajouts seulement. Un client MCP existant voit trois outils de plus. Retour arri�
 - Tests à écrire : un test par endpoint REST et par outil MCP ajouté (`openspec/specs/adapter-contract-tests/spec.md`), avec non-fuite ; scénarios de fraîcheur, de retrait, de parité symboles et usages ; test de cascade SQLite ; test de divergences déclarées.
 - Tests existants à mettre à jour : `NexusMcpToolSchemaContractTest` (schémas figés), `CliOutputParityTest`, `NexusRestOutputParityTest`, `NexusMcpOutputParityTest`, `NexusCliTest` (aide et usage), contrat `scripts/release/test-mcp-protocol.ps1` s'il liste les outils.
 - Contrôles : `bash .claude/scripts/contracts.sh`, `scripts/openspec/check-mermaid.mjs`.
+
+## Conclusions des revues
+
+Revues du 25/12/2026 par `nexus-reviewer` et `nexus-security-auditor`, puis contre-vérification des corrections. Aucun constat bloquant.
+
+| Revue | Constats | Suite |
+|---|---|---|
+| `nexus-reviewer` et `nexus-security-auditor` | confiance JDT LS vérifiée après le changement d'état ; fraîcheur sans borne de concurrence ; message d'échec partiel qui nomme le répertoire commun ; preuves manquantes ou inexactes ; workspace JDT LS survivant au retrait ; refus symbolique illisible en CLI ; portée de « à jour », index occupé par une lecture, références périmées ; fenêtre entre contrôle et parcours de la suppression ; lecteur en cache après un retrait par un autre processus | corrigés ; la fenêtre résiduelle du repli sans `SecureDirectoryStream` et le lecteur en cache sont des limites documentées |
+| Contre-vérification | constats précédents résolus ; deux défauts mineurs : registre relu avant la suppression des index, ouverture du parent de `NEXUS_HOME` | corrigés, avec un test pour chacun |
+
+- [Reste antérieur] Un échec de JDT LS sur une racine approuvée rend le projet `FAILED`. Ce comportement précède le change, qui le rend accessible par MCP avec `deepJava` ; il est décrit dans `docs/developer/current-limitations.md`.
 
 ## Traçabilité
 
