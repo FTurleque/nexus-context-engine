@@ -153,6 +153,23 @@ La raison `explain` est le seul signal ajouté.
 - [Décision] La sélection des quatre meilleures lignes se fait en un passage, sans trier toutes les lignes.
 - Mesure : rapport du corpus de référence avant et après (`corpus-de-reference-qualite-recherche`), familles en langage naturel.
 
+### Mesure du corpus de référence (25/12/2026, même poste)
+
+`RepositoryReferenceCorpusTest` avec `-Dnexus.search.quality=true`, avant sur `6361f5ed`, après sur l'arbre de travail du change (code, tests et documentation durable).
+
+| Famille | Relevé | precision@3 | rappel@3 | mrr@3 | ndcg@3 | precision@10 | rappel@10 | mrr@10 | ndcg@10 |
+|---|---|---|---|---|---|---|---|---|---|
+| langage-naturel-anglais | avant | 0,233333 | 0,175000 | 0,550000 | 0,293856 | 0,130000 | 0,333333 | 0,587500 | 0,328538 |
+| langage-naturel-anglais | après | 0,233333 | 0,175000 | 0,550000 | 0,293856 | 0,130000 | 0,333333 | 0,587500 | 0,328538 |
+| langage-naturel-francais | avant | 0,366667 | 0,330238 | 0,616667 | 0,431707 | 0,210000 | 0,598810 | 0,666667 | 0,514662 |
+| langage-naturel-francais | après | 0,366667 | 0,330238 | 0,633333 | 0,437851 | 0,210000 | 0,598810 | 0,683333 | 0,518699 |
+| ensemble | avant | 0,240000 | 0,386048 | 0,483333 | 0,398841 | 0,112000 | 0,513095 | 0,510556 | 0,437516 |
+| ensemble | après | 0,240000 | 0,386048 | 0,486667 | 0,400070 | 0,112000 | 0,513095 | 0,513889 | 0,438324 |
+
+- Les trois autres familles sont identiques à six décimales. Aucune valeur ne baisse par rapport au point de départ.
+- Le corpus mesure le classement des fichiers, que ce change ne modifie pas : les hausses viennent du contenu indexé du dépôt (deux requêtes déplacées d'un rang), pas du choix des fenêtres. Le corpus ne mesure donc pas la qualité des fenêtres ; elle est prouvée par les scénarios de la spec.
+- Deux valeurs restent sous la référence versionnée, déjà au point de départ et inchangées : `contenu-au-dela-de-la-fenetre` mrr@10 0,298611 (référence 0,300397) et ndcg@10 0,318196 (référence 0,318471). Le test échoue donc avant et après. Ni la référence ni les jugements ne sont modifiés.
+
 ## Compatibilité, migration et retour arrière
 
 Aucune donnée persistée. Retour arrière : rétablir l'arrêt à la quatrième correspondance et retirer l'appel à `QueryStopWords`.
@@ -162,6 +179,10 @@ Aucune donnée persistée. Retour arrière : rétablir l'arrêt à la quatrième
 - [Décision] Note par nombre de termes distincts, sans pondération par rareté. Alternative écartée : IDF lu dans Lucene, qui couplerait la matérialisation à l'index dérivé et à son verrou.
 - [Décision] Liste de mots vides propre au cœur. Cherché : JDK 21 (aucune liste), `lucene-core` 10.6.1 (`pom.xml:45`) qui ne fournit que `StandardAnalyzer` sans liste française ; `lucene-analysis-common`, qui porte les listes par langue, n'est pas une dépendance (`core/pom.xml:32-37`). Une liste courte et relue vaut mieux qu'une dépendance ajoutée pour elle seule.
 - [Décision] Liste fermée des mots vides (mainteneur, 25/12/2026). Français : `le`, `la`, `les`, `l`, `un`, `une`, `des`, `du`, `de`, `d`, `au`, `aux`, `et`, `ou`, `ni`, `mais`, `donc`, `que`, `qui`, `quoi`, `dont`, `ce`, `cet`, `cette`, `ces`, `se`, `sa`, `ses`, `leur`, `leurs`, `notre`, `nos`, `votre`, `vos`, `il`, `elle`, `ils`, `elles`, `nous`, `vous`, `je`, `tu`, `est`, `sont`, `être`, `ont`, `avoir`, `pour`, `par`, `avec`, `sans`, `sous`, `sur`, `dans`, `en`, `vers`, `chez`, `entre`, `comme`, `si`, `ne`, `pas`, `quand`, `comment`, `quel`, `quelle`, `quels`, `quelles`. Anglais : `the`, `a`, `an`, `of`, `to`, `at`, `are`, `was`, `were`, `be`, `been`, `being`, `have`, `had`, `that`, `these`, `those`, `it`, `its`, `their`, `our`, `your`, `which`, `what`, `how`, `who`, `does`, `did`. Comparaison en minuscules, avec et sans signes diacritiques. Aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL n'y figure (`for`, `if`, `in`, `is`, `as`, `with`, `from`, `by`, `on`, `and`, `or`, `not`, `where`, `this`, `do`) ; un test le vérifie et tout mot en conflit est retiré.
+- [Décision] Application de la règle « tout mot en conflit est retiré » : `to`, `at` et `are` sont des mots réservés de SQL-92, SQL:2016 et SQL:2023 (annexe C de la documentation de PostgreSQL 16) ; ils ne figurent pas dans `QueryStopWords`.
+- [À confirmer par le mainteneur] `of` est réservé par les mêmes normes, mais le scénario approuvé « Requête faite seulement de mots vides » (requête `the of`) exige qu'il soit un mot vide : les deux sources se contredisent. `of` est gardé pour respecter la spec, et `QueryStopWordsTest` le nomme comme seule exception. Recommandation : garder l'exception. Autre option : retirer `of` et écrire le scénario avec `the an`.
+- [Décision] Diacritiques : un mot de la liste est reconnu sous sa forme accentuée et sans accents (`être`, `etre`). Un autre mot accentué n'est pas ramené à un mot de la liste : `sûr` n'est pas écarté par `sur`.
+- [Décision] La raison du choix des fenêtres est portée par le fragment comme les raisons du candidat ; `BudgetedContextSelector` retire toutes les raisons quand `explain` est faux (`core/src/main/java/com/nexus/context/BudgetedContextSelector.java:140`), pour la CLI, REST et MCP, fédération comprise.
 - [Décision] Aucun ADR : BE-0072 fixe le budget et la sélection, pas le choix des fenêtres ; le changement reste local à `ContextFragmentFactory`.
 
 ## Risques / Compromis
@@ -173,7 +194,7 @@ Aucune donnée persistée. Retour arrière : rétablir l'arrêt à la quatrième
 ## Stratégie de vérification
 
 - Tests existants à garder verts : `ContextFragmentFactoryFileWindowsTest` (12 tests).
-- Tests à écrire : ligne mieux notée plus bas, terme répété, trois scénarios de mots vides, raison `explain`, test unitaire de `QueryStopWords`.
+- Tests ajoutés : ligne mieux notée plus bas, terme répété, trois scénarios de mots vides, raison `explain` présente, absente sans `explain` et absente hors fenêtre, test unitaire de `QueryStopWords`.
 - Commande : `./mvnw -B -ntp -pl core test -Dtest=ContextFragmentFactoryFileWindowsTest,QueryStopWordsTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 - Diagrammes : `scripts/openspec/check-mermaid.mjs` (procédure de `docs/developer/openspec.md`).
 
@@ -183,6 +204,20 @@ Aucune donnée persistée. Retour arrière : rétablir l'arrêt à la quatrième
 |---|---|---|---|---|
 | `context-file-fragments › Au-delà du seuil, chaque ligne qui contient un terme ouvre une fenêtre de cinq lignes de part et d'autre` | Terme au milieu du fichier ; Termes près des bords ; Terme d'un seul caractère | Activité | 2.3 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
 | `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre` | Cinq occurrences éloignées ; Occurrences proches comptées avant fusion | Activité | 2.3 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
-| `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre` | Ligne mieux notée plus bas dans le fichier ; Même terme répété sur une ligne | Modèle de domaine, Activité | 2.1, 2.2 | test non écrit |
-| `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | Requête en français avec mots vides ; Requête faite seulement de mots vides ; Mot vide inclus dans un identifiant | Composants, Activité | 1.2, 2.1, 2.2 | test non écrit |
-| `context-file-fragments › Le choix des fenêtres est expliqué` | Lignes écartées ; Sans explication | Séquence, Contrats d'interface | 3.1, 3.2 | test non écrit |
+| `context-file-fragments › Au plus quatre lignes correspondantes ouvrent une fenêtre` | Ligne mieux notée plus bas dans le fichier ; Même terme répété sur une ligne | Modèle de domaine, Activité | 2.1, 2.2 | `ContextFragmentFactoryFileWindowsTest#aBetterScoredLineFurtherDownReplacesTheLowestTiedLine`, `#repeatingATermDoesNotRaiseTheScoreOfALine` |
+| `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | Requête en français avec mots vides ; Requête faite seulement de mots vides ; Mot vide inclus dans un identifiant | Composants, Activité | 1.2, 2.1, 2.2 | `ContextFragmentFactoryFileWindowsTest#frenchStopWordsDoNotOpenAWindow`, `#aQueryMadeOnlyOfStopWordsKeepsItsTerms`, `#anIdentifierThatContainsAStopWordStillOpensItsWindow` ; `QueryStopWordsTest` |
+| `context-file-fragments › Le choix des fenêtres est expliqué` | Lignes écartées ; Sans explication | Séquence, Contrats d'interface | 3.1, 3.2 | `ContextFragmentFactoryFileWindowsTest#explainedWindowsGiveTheMatchingAndRetainedLineCounts`, `#windowsAreNotExplainedWithoutExplain`, `#aFragmentThatIsNotAWindowCarriesNoWindowReason` |
+
+## Lignes de matrice prêtes à copier
+
+À ajouter à la section `## context-file-fragments` de `docs/developer/openspec-traceability.md` à l'archivage, en ajustant la date du dossier archivé et en remplaçant `VUE` par le lien de vue des lignes voisines. Les lignes existantes restent exactes : aucune n'est à remplacer.
+
+```text
+| Au plus quatre lignes correspondantes ouvrent une fenêtre | Ligne mieux notée plus bas dans le fichier | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 2.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#aBetterScoredLineFurtherDownReplacesTheLowestTiedLine | couvert |
+| Au plus quatre lignes correspondantes ouvrent une fenêtre | Même terme répété sur une ligne | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 2.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#repeatingATermDoesNotRaiseTheScoreOfALine | couvert |
+| Un mot vide de la requête n'est pas un terme retenu | Requête en français avec mots vides | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 2.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#frenchStopWordsDoNotOpenAWindow<br>core/src/test/java/com/nexus/search/QueryStopWordsTest.java#stopWordsAreDroppedAndTheOrderOfTheOthersIsKept | couvert |
+| Un mot vide de la requête n'est pas un terme retenu | Requête faite seulement de mots vides | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 2.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#aQueryMadeOnlyOfStopWordsKeepsItsTerms<br>core/src/test/java/com/nexus/search/QueryStopWordsTest.java#aQueryMadeOnlyOfStopWordsKeepsThemAll | couvert |
+| Un mot vide de la requête n'est pas un terme retenu | Mot vide inclus dans un identifiant | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 2.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#anIdentifierThatContainsAStopWordStillOpensItsWindow<br>core/src/test/java/com/nexus/search/QueryStopWordsTest.java#anIdentifierThatContainsAStopWordIsKept | couvert |
+| Le choix des fenêtres est expliqué | Lignes écartées | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 3.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#explainedWindowsGiveTheMatchingAndRetainedLineCounts | couvert |
+| Le choix des fenêtres est expliqué | Sans explication | VUE | 2026-12-25-fenetres-de-contexte-par-pertinence › 3.1 | core/src/test/java/com/nexus/context/ContextFragmentFactoryFileWindowsTest.java#windowsAreNotExplainedWithoutExplain | couvert |
+```
