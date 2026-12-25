@@ -32,8 +32,8 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné et 
 
 ## 6. Validation complète
 
-- [ ] 6.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 6.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD, étape 9 comprise.
+- [x] 6.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Preuve : `BUILD SUCCESS` sous Windows sur `fe2f84ef`, 1 931 tests, 28 sautés, 0 échec ; `coverage_floors.py --platform windows` PASS.
+- [x] 6.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD, étape 9 comprise. Preuve : `SELF-SMOKE SUCCESS` sur `fe2f84ef`, étape 9 comprise.
 
 ## Workflow follow-up
 
