@@ -4,11 +4,13 @@
 
 ## Contexte
 
-- [Existant vérifié] `GraphCandidateEnricher` part des candidats directs, demande le voisinage de leurs chemins à `GraphNeighborhoodProjection`, attribue `seedScore × 0,65` au premier saut et `× 0,35` au second (`core/src/main/java/com/nexus/ranking/graph/GraphCandidateEnricher.java:24-25`, `:49-88`). Il ne connaît que des chemins de fichiers.
+Les références `chemin:ligne` de cette section décrivent le point de départ du change, `2fbf4424`.
+
+- [Existant vérifié] `GraphCandidateEnricher` part des candidats directs, demande le voisinage de leurs chemins à `GraphNeighborhoodProjection`, attribue `seedScore × 0,65` au premier saut et `× 0,35` au second (`core/src/main/java/com/nexus/ranking/graph/GraphCandidateEnricher.java:24-25`, `:50-89`). Il ne connaît que des chemins de fichiers.
 - [Existant vérifié] `GraphNeighborhoodProjection.neighbors` délègue à `IndexRepository.findGraphNeighbors(projectId, chemins, MAX_NEIGHBOR_EDGES)` (`core/src/main/java/com/nexus/ranking/graph/GraphNeighborhoodProjection.java:34`).
-- [Existant vérifié] Sens sortant : `OUTGOING_GRAPH_SQL` sélectionne les couples `(source_ref, target_ref)` des relations `IMPORTS` dont `source_ref` est un chemin demandé, par pages reprises après le dernier couple lu ; `TARGET_TYPE_OWNERS_SQL` résout chaque `target_ref` vers le fichier qui définit ce type (`core/src/main/java/com/nexus/persistence/sqlite/SqliteGraphQueries.java:33-55`).
-- [Existant vérifié] Sens entrant : `INCOMING_GRAPH_SQL` part des types définis dans les chemins demandés et cherche les relations `IMPORTS` dont `target_ref` est ce type ou l'un de ses membres, par l'index `idx_symbol_relations_project_kind_target` (`SqliteGraphQueries.java:59-88`).
-- [Existant vérifié] `symbol_relations` porte `project_id`, `file_id`, `kind`, `source_ref`, `target_ref`, `confidence`, `source_provider` (`core/src/main/resources/db/migration/V001__initial_schema.sql:66-77`). Pour une relation `IMPORTS` de l'analyseur embarqué, `source_ref` est le chemin relatif du fichier (`core/src/main/java/com/nexus/index/java/JavaParserLanguageAnalyzer.java:123-129`) ; pour les relations JDT, c'est le nom qualifié d'un symbole, et le fichier porteur est le premier argument d'`addRelation` (`core/src/main/java/com/nexus/index/jdt/JdtRelationCollector.java:49-54`, `:71-76`, `:143-149`).
+- [Existant vérifié] Sens sortant : `OUTGOING_GRAPH_SQL` sélectionne les couples `(source_ref, target_ref)` des relations `IMPORTS` dont `source_ref` est un chemin demandé, par pages reprises après le dernier couple lu ; `TARGET_TYPE_OWNERS_SQL` résout chaque `target_ref` vers le fichier qui définit ce type (`core/src/main/java/com/nexus/persistence/sqlite/SqliteGraphQueries.java:31-57`).
+- [Existant vérifié] Sens entrant : `INCOMING_GRAPH_SQL` part des types définis dans les chemins demandés et cherche les relations `IMPORTS` dont `target_ref` est ce type ou l'un de ses membres, par l'index `idx_symbol_relations_project_kind_target` (`SqliteGraphQueries.java:61-94`).
+- [Existant vérifié] `symbol_relations` porte `project_id`, `file_id`, `kind`, `source_ref`, `target_ref`, `confidence`, `source_provider` (`core/src/main/resources/db/migration/V001__initial_schema.sql:66-77`). Pour une relation `IMPORTS` de l'analyseur embarqué, `source_ref` est le chemin relatif du fichier (`core/src/main/java/com/nexus/index/java/JavaParserLanguageAnalyzer.java:123-129`) ; pour les relations JDT, c'est le nom qualifié d'un symbole, et le fichier porteur est le premier argument d'`addRelation` (`core/src/main/java/com/nexus/index/jdt/JdtRelationCollector.java:49-54`, `:71-76`, `:144-149`).
 - [Existant vérifié] `SqliteGraphQueryPlanTest` vérifie les plans des requêtes existantes ; `SqliteGraphNeighborhoodProjectionTest` la borne, les imports non résolus, la pagination et le déterminisme (BE-0087, « Compliance and Enforcement »).
 - [Existant vérifié] L'analyse Java refuse un fichier au-delà de la borne de relations par fichier (`JavaParserLanguageAnalyzer.java:118-122`).
 
@@ -68,9 +70,10 @@ Trait plein : existant ; pointillé : ajouté. Le changement est contenu dans `S
 ## Modèle de domaine et invariants
 
 - [Décision] Fichier porteur d'une relation structurelle : le fichier désigné par `file_id`, et non `source_ref`. Pour `IMPORTS`, la requête existante sur `source_ref` est conservée telle quelle.
-- [Décision] Cible : le fichier qui définit le symbole dont le nom qualifié est `target_ref`. Pour `EXTENDS` et `IMPLEMENTS`, la cible est un type (genres de `TARGET_TYPE_OWNERS_SQL`) ; pour `CALLS`, un symbole de genre `METHOD` ou `CONSTRUCTOR`, ou à défaut le type dont `target_ref` est un membre (même règle de préfixe que le sens entrant existant).
-- [Décision] Genres du graphe : `IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`. Liste fermée, portée par une constante unique (mainteneur, 25/12/2026). `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` n'y entrent pas.
-- Invariants : une arête relie deux fichiers distincts du même projet ; un couple de fichiers ne compte qu'une fois quel que soit le nombre de relations qui le fondent ; ordre de service `IMPORTS` sortant, `IMPORTS` entrant, puis structurel sortant, puis structurel entrant, chacun trié par chemin source puis chemin voisin.
+- [Décision] Cible : le fichier qui définit un symbole, de n'importe quel genre, dont le nom qualifié est `target_ref`. JDT LS et SCIP rendent aussi des `IMPLEMENTS` entre méthodes : les limiter aux types contredirait l'exigence, qui relie le porteur au fichier qui définit la cible. Pour `CALLS`, à défaut de symbole, le type dont `target_ref` est un membre ; le séparateur est `.`, comme pour les imports, ou `#`, employé par JDT LS et l'analyseur embarqué.
+- [Décision] Une relation dont le porteur définit lui-même la cible est interne : elle est écartée dans la requête, avant la pagination et la résolution. Sans cela, un homonyme dans un autre module créerait une arête fausse.
+- [Décision] Genres du graphe : `IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`. Liste fermée, portée par une constante unique, `SqliteGraphQueries.GRAPH_RELATION_KINDS` (mainteneur, 25/12/2026). `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` n'y entrent pas.
+- Invariants : une arête relie deux fichiers distincts du même projet ; un couple de fichiers ne compte qu'une fois quel que soit le nombre de relations qui le fondent ; ordre de service `IMPORTS` sortant, `IMPORTS` entrant, puis structurel sortant, puis structurel entrant. Les sens sortants sont triés par chemin source puis cible (puis genre pour le structurel), clé de leur pagination ; les sens entrants par chemin source puis chemin voisin.
 
 ## Traitements et interactions
 
@@ -94,7 +97,7 @@ sequenceDiagram
         opt reste de M > 0
             Queries->>Store: relations structurelles sortantes, par pages
             Queries->>Store: propriétaires des cibles
-            Queries->>Store: relations structurelles entrantes, dans le reste de M
+            Queries->>Store: relations structurelles entrantes, par pages, dans le reste de M
         end
         Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
         Repo-->>Projection: voisinage
@@ -108,19 +111,25 @@ Une cible sans propriétaire dans le projet est écartée sans consommer `M`, co
 
 ```mermaid
 flowchart TD
-    A["supertype déclaré par extends ou implements"] --> B{"nom qualifié écrit en toutes lettres ?"}
-    B -- oui --> R["relation vers ce nom"]
-    B -- non --> C{"un import explicite finit par ce nom simple ?"}
+    A["supertype déclaré par extends ou implements"] --> S{"son premier segment nomme un type déclaré autour, dans le fichier ?"}
+    S -- oui --> N["aucune relation"]
+    S -- non --> C{"un import explicite finit par ce segment ?"}
     C -- oui --> R2["relation vers le nom importé"]
-    C -- non --> D{"le fichier a un import à la demande ?"}
-    D -- oui --> N["aucune relation"]
-    D -- non --> E["relation vers package du fichier + nom simple"]
+    C -- non --> B{"nom qualifié écrit en toutes lettres ?"}
+    B -- oui --> R["relation vers ce nom"]
+    B -- non --> D{"le fichier a un import à la demande ?"}
+    D -- oui --> N
+    D -- non --> E["relation vers package du fichier + nom"]
     R --> F{"total des relations ≤ borne par fichier ?"}
     R2 --> F
     E --> F
     F -- oui --> G["relation enregistrée, portée par le fichier"]
     F -- non --> H["analyse refusée, message existant"]
 ```
+
+- [Décision] Un type membre d'un type englobant, ou local au bloc englobant, masque les imports et le package : le nom ne désigne pas un type du package, aucune relation n'est enregistrée. Un `Base` imbriqué ne crée donc pas de lien vers un `Base` homonyme du package.
+- [Décision] Un nom à plusieurs segments est écrit en toutes lettres quand le premier ne commence pas par une majuscule ; sinon, c'est un type membre (`Map.Entry`), résolu par son premier segment.
+- [Décision] Un import statique à la demande compte comme import à la demande : il peut importer des types membres.
 
 Adaptation : un organigramme tient lieu de diagramme d'activité UML. Une cible ainsi nommée mais absente du projet (par exemple une classe de `java.lang`) ne crée aucune arête à la projection.
 
@@ -164,7 +173,24 @@ erDiagram
 
 Schéma existant, non modifié. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
-- Index : `idx_symbol_relations_project_kind_target` sert le sens entrant (`V003`) ; pour le sens sortant par `file_id`, `idx_symbol_relations_file_provider` (`V012`) est candidat. À confirmer par `EXPLAIN QUERY PLAN` (tâche 1.1) ; à défaut, une migration `CREATE INDEX IF NOT EXISTS` est ajoutée (skill `nexus-schema-migration`, DATA-0020) et cette section est mise à jour.
+### Plans et décision (tâche 1.1)
+
+- [Décision] Aucune migration. `V026` reste la dernière : les plans des deux requêtes cherchent par des index existants, sans parcours de `symbol_relations`.
+
+| Requête | Accès à `symbol_relations` | Autres accès |
+|---|---|---|
+| `STRUCTURAL_OUTGOING_SQL` | `SEARCH r USING INDEX idx_symbol_relations_file_provider (file_id=?)` (`V012`) | `indexed_files` par son index unique `(project_id, relative_path)` ; `idx_symbols_qualified_name` pour écarter une relation interne |
+| `STRUCTURAL_INCOMING_SQL`, égalité | `SEARCH r USING INDEX idx_symbol_relations_project_kind_target (project_id=? AND kind=? AND target_ref=?)` (`V003`) | symboles des chemins demandés par `file_id` ; porteur par clé primaire |
+| `STRUCTURAL_INCOMING_SQL`, préfixes `.` et `#` | même index, `(project_id=? AND kind=? AND target_ref>? AND target_ref<?)` | idem |
+| `TARGET_SYMBOL_OWNERS_SQL` | aucun | `idx_symbols_qualified_name (qualified_name=?)` |
+
+- `INDEXED BY` est nécessaire au sens sortant : sans lui, SQLite choisit `idx_symbol_relations_project_kind_target (project_id=? AND kind=?)` et relit toutes les relations du projet pour chaque genre.
+- `idx_symbol_relations_file_provider` ne porte ni `kind` ni `target_ref` : chaque page relit les relations des fichiers demandés, `REFERENCES` comprises, puis trie. Un index `(file_id, kind, target_ref)` l'éviterait ; la mesure ci-dessous ne le justifie pas.
+- Preuve : `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, sur trois projets, tous les genres et des statistiques `ANALYZE`, première page et suivantes.
+
+### Relations d'un même fait par plusieurs fournisseurs (tâche 2.3)
+
+`IndexWriteSession` ne déduplique pas : `SqliteFileWriter` supprime puis réécrit les relations `javaparser` du fichier, `SqliteProviderWriter` celles du fournisseur externe. La clé d'un fait comprend donc `source_provider`. Un supertype fourni aussi par JDT LS donne deux lignes de provenance distincte, que `find_usages` rend toutes deux, comme pour deux fournisseurs externes ; aucune n'est répétée par une réindexation. Limite et ordre (`kind`, source, cible, fournisseur) sont inchangés : les lignes `EXTENDS` et `IMPLEMENTS` passent avant `IMPORTS` et peuvent occuper des places d'un résultat limité. Le graphe n'en tire qu'une arête.
 
 ## Transactions, concurrence et idempotence
 
@@ -179,6 +205,8 @@ Lectures seules sur une connexion, sous le verrou partagé de lecture existant ;
 
 Aucune erreur nouvelle. Le refus d'analyse au-delà de la borne de relations par fichier existe déjà et s'applique au total imports et supertypes.
 
+[Écart] Un fichier dont les imports tiennent dans la borne (10 000) et dont les supertypes la dépassent est refusé, et ce refus fait échouer l'indexation du projet : ses imports ne sont alors pas enregistrés. L'exigence « Borne de relations par fichier » le demande. Seul un fichier de près de 10 000 imports et supertypes est concerné ; aucun import n'est écarté en silence.
+
 ## Observabilité
 
 Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent le signal de graphe quand il contribue.
@@ -187,11 +215,52 @@ Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent
 
 - [Décision] Les requêtes structurelles ne s'exécutent que s'il reste de la borne après les imports, et sont paginées par clé.
 - Coût sur un index riche en relations JDT (`CALLS` nombreux) : mesuré sur le poste avec le volet graphe du « Scale Benchmark », avant et après en mesures alternées (tâche 4.2). Aucun budget n'est modifié par ce design.
-- Mesure de qualité : corpus de référence avant et après, avec et sans relations JDT.
+- Mesure de qualité : corpus de référence avant et après, avec les relations de l'analyseur embarqué. JDT LS n'a pas été lancé : l'effet des `CALLS` sur le classement du dépôt n'est pas mesuré.
+
+### Mesure du corpus de référence (25/12/2026, même poste)
+
+Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de chaque famille sont identiques à six décimales.
+
+| Famille | precision@3 | rappel@3 | mrr@3 | ndcg@3 | precision@10 | rappel@10 | mrr@10 | ndcg@10 |
+|---|---|---|---|---|---|---|---|---|
+| identifiant-exact | 0,400000 | 1,000000 | 0,950000 | 0,963093 | 0,120000 | 1,000000 | 0,950000 | 0,963093 |
+| langage-naturel-anglais | 0,233333 | 0,175000 | 0,600000 | 0,311175 | 0,130000 | 0,333333 | 0,637500 | 0,339707 |
+| langage-naturel-francais | 0,366667 | 0,330238 | 0,633333 | 0,437851 | 0,210000 | 0,598810 | 0,683333 | 0,518138 |
+| fichier-hors-java-et-markdown | 0,033333 | 0,100000 | 0,050000 | 0,063093 | 0,010000 | 0,100000 | 0,050000 | 0,063093 |
+| contenu-au-dela-de-la-fenetre | 0,166667 | 0,325000 | 0,250000 | 0,242456 | 0,090000 | 0,533333 | 0,298611 | 0,317165 |
+| ensemble | 0,240000 | 0,386048 | 0,496667 | 0,403534 | 0,112000 | 0,513095 | 0,523889 | 0,440239 |
+
+- Un seul rang change dans `queries.tsv` : pour une requête de `fichier-hors-java-et-markdown`, `V005__enforce_symbol_range_constraints.sql` passe du rang 11 au rang 12, au-delà de la fenêtre mesurée.
+- `mrr@10` et `ndcg@10` de `contenu-au-dela-de-la-fenetre` sont sous la référence versionnée (0,300397 et 0,318471) au point de départ comme après : le change ne les déplace pas.
+- Les pages écrites par ce change déplacent ensuite des rangs. En français, `docs/developer/code-intelligence.md` passe du rang 5 au rang 3 et `docs/developer/scale-regression-benchmark.md` du rang 5 au rang 4, chacune pour une requête qui la juge pertinente. Aucune valeur ne baisse.
+
+| Famille | Relevé | precision@3 | rappel@3 | ndcg@3 | ndcg@10 |
+|---|---|---|---|---|---|
+| langage-naturel-francais | départ | 0,366667 | 0,330238 | 0,437851 | 0,518138 |
+| langage-naturel-francais | code et documentation | 0,400000 | 0,344524 | 0,461315 | 0,522734 |
+| ensemble | départ | 0,240000 | 0,386048 | 0,403534 | 0,440239 |
+| ensemble | code et documentation | 0,246667 | 0,388905 | 0,408227 | 0,441158 |
+
+- La référence versionnée reçoit ces hausses, comme le demande sa règle de mise à jour. Elles viennent du contenu du dépôt, pas du classement.
+
+### Coût du voisinage (25 et 26/12/2026, même poste, autres travaux en cours)
+
+`GraphScaleRegressionBenchmarkTest`, profil `ci` (100 000 symboles, 100 000 relations, 1 000 fichiers), processus alternés. Chaque passe prend le p95 de trois enrichissements, soit le plus lent.
+
+| Relations | Code | Passes | p95, médiane (extrêmes) | Fichiers portés par le graphe |
+|---|---|---|---|---|
+| imports seuls | départ | 10 | 67,1 ms (51,4 à 146,6) | 120 |
+| imports seuls | change | 10 | 71,6 ms (56,9 à 113,7) | 120 |
+| 90 % d'appels | départ | 5 | 71,7 ms (63,8 à 78,0) | 172 |
+| 90 % d'appels | change | 5 | 119,8 ms (102,9 à 403,0) | 291 |
+
+- Imports seuls : les imports remplissent la borne aux deux sauts, aucune requête structurelle n'est lancée ; l'écart est dans la dispersion.
+- 90 % d'appels : les relations structurelles coûtent environ 50 ms de plus pour les deux sauts et rapprochent 119 fichiers de plus. Le budget du graphe est de 15 000 ms. La variante est ajoutée au banc par `nexus.scale.benchmark.callPercent`, à 0 par défaut : le profil budgété ne change pas.
+- [Écart] `verify-scale-budgets.py` n'a pas pu conclure sur ce poste : `NativeContextDiscoveryBudgetBenchmarkTest` dépasse son délai de 15 000 ms avec le code de départ comme avec celui du change, en suite et seul, et ne rend pas de rapport. Il mesure la lecture de 1 000 skills, sans le graphe. Le workflow « Scale Benchmark » de la pull request apporte cette preuve.
 
 ## Compatibilité, migration et retour arrière
 
-- Projets Java existants : l'héritage apparaît pour les fichiers réanalysés ; `index --rebuild` pour tous. Annoncé en note de version.
+- Projets Java existants : l'héritage n'est enregistré que pour un fichier réanalysé. Un projet que `V026` a repassé à `NOT_INDEXED` n'a besoin que d'un `index` ordinaire : tout état autre que `READY` impose une reconstruction complète, qui réanalyse chaque fichier (`ProjectIndexingService.java:226`, `IndexDocumentPublisher.java:153`), même si ses faits canoniques sont conservés. Un projet déjà `READY` au schéma `V026` demande `index --rebuild`. Annoncé dans `docs/user/quickstart.md`, le dépôt n'ayant pas de fichier de notes de version.
 - Retour arrière : restreindre la constante des genres à `IMPORTS` rétablit le comportement actuel sans toucher aux données.
 
 ## Décisions
@@ -210,7 +279,7 @@ Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent
 
 ## Stratégie de vérification
 
-- Tests à écrire : cas d'héritage dans `JavaParserLanguageAnalyzerTest` (quatre scénarios), cas structurels dans `SqliteGraphNeighborhoodProjectionTest` (dix scénarios des exigences de voisinage), plans dans `SqliteGraphQueryPlanTest`, un test d'intégration de recherche où le signal de graphe vient d'une relation `IMPLEMENTS`.
+- Tests ajoutés : cas d'héritage dans `JavaParserLanguageAnalyzerTest`, usages et provenance dans `EmbeddedSupertypeRelationsTest`, cas structurels dans `SqliteGraphNeighborhoodProjectionTest`, plans dans `SqliteGraphQueryPlanTest`, un test d'intégration de recherche où le signal de graphe vient d'une relation `IMPLEMENTS`.
 - Tests existants à garder verts : `GraphNeighborhoodProjectionTest`, `SqliteGraphNeighborhoodProjectionTest`, `SqliteGraphQueryPlanTest`, `GoldenSearchCorpusTest`, `FederatedGoldenSearchCorpusTest`, `scripts/release/test-operational-doc-contracts.sh` (refus de « ProjectGraph cache »).
 - Contrôles : `archgate check --base HEAD`, `bash .claude/scripts/contracts.sh`, `scripts/openspec/check-mermaid.mjs`.
 
@@ -218,12 +287,40 @@ Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `structural-relation-graph › Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers` | Implémentation, du contrat vers l'implémentation ; Implémentation, de l'implémentation vers le contrat ; Appel ; Relation interne au fichier | Composants, Persistance, Séquence | 3.1, 3.2, 3.4 | test non écrit |
-| `structural-relation-graph › Une relation non résolue ne crée pas d'arête et ne consomme pas la borne` | Superclasse externe ; Relations externes avant une relation résolue | Séquence | 3.1, 3.2 | test non écrit |
-| `structural-relation-graph › Les autres genres de relation ne créent pas d'arête` | Référence simple | Modèle de domaine | 3.1, 3.2 | test non écrit |
-| `structural-relation-graph › La borne d'arêtes du voisinage est commune à tous les genres` | À la borne ; Au-delà de la borne ; Deux projections identiques | Séquence, Modèle de domaine | 3.1, 3.2 | test non écrit |
-| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête | Persistance | 1.1, 3.3 | test non écrit |
-| `structural-relation-graph › L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté` | Import explicite ; Même package ; Import à la demande ; Borne de relations par fichier | Activité | 2.1, 2.2 | test non écrit |
+| `structural-relation-graph › Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers` | Implémentation, du contrat vers l'implémentation ; Implémentation, de l'implémentation vers le contrat ; Appel ; Relation interne au fichier | Composants, Persistance, Séquence | 3.1, 3.2, 3.4 | `SqliteGraphNeighborhoodProjectionTest`, `SearchServiceIntegrationTest` |
+| `structural-relation-graph › Une relation non résolue ne crée pas d'arête et ne consomme pas la borne` | Superclasse externe ; Relations externes avant une relation résolue | Séquence | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
+| `structural-relation-graph › Les autres genres de relation ne créent pas d'arête` | Référence simple | Modèle de domaine | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
+| `structural-relation-graph › La borne d'arêtes du voisinage est commune à tous les genres` | À la borne ; Au-delà de la borne ; Deux projections identiques | Séquence, Modèle de domaine | 3.1, 3.2 | `SqliteGraphNeighborhoodProjectionTest` |
+| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête | Persistance | 1.1, 3.3 | `SqliteGraphQueryPlanTest` |
+| `structural-relation-graph › L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté` | Import explicite ; Même package ; Import à la demande ; Borne de relations par fichier | Activité | 2.1, 2.2 | `JavaParserLanguageAnalyzerTest` |
+
+### Lignes de matrice
+
+À l'archivage, avec la spec de référence, le pilote ajoute à `docs/developer/openspec-traceability.md` la ligne de page durable et la section ci-dessous. Marqueurs à remplacer : `PAGE` par un lien de texte `docs/developer/search-ranking.md` et `VUE` par un lien de texte `search-ranking.md#openspec-structural-relation-graph`, tous deux vers `search-ranking.md#openspec-structural-relation-graph` ; `ARCHIVE` par le nom du dossier archivé.
+
+```text
+| `structural-relation-graph` | PAGE |
+
+## structural-relation-graph
+
+| Exigence | Scénario | Vue ou conception | Tâche | Test ou preuve | Statut |
+|---|---|---|---|---|---|
+| Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers | Implémentation, du contrat vers l'implémentation | VUE | ARCHIVE › 3.4 | core/src/test/java/com/nexus/search/SearchServiceIntegrationTest.java#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport<br>core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#anImplementationIsLinkedToItsContractInBothDirections | couvert |
+| Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers | Implémentation, de l'implémentation vers le contrat | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#anImplementationIsLinkedToItsContractInBothDirections | couvert |
+| Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers | Appel | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#aCallIsLinkedToTheFileThatDefinesTheMethodInBothDirections | couvert |
+| Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers | Relation interne au fichier | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#aRelationInsideOneFileCreatesNoEdge<br>core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName | couvert |
+| Une relation non résolue ne crée pas d'arête et ne consomme pas la borne | Superclasse externe | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#anExternalSuperclassCreatesNoEdge | couvert |
+| Une relation non résolue ne crée pas d'arête et ne consomme pas la borne | Relations externes avant une relation résolue | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#externalRelationsDoNotConsumeTheBoundEvenAcrossPages | couvert |
+| Les autres genres de relation ne créent pas d'arête | Référence simple | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theOtherRelationKindsCreateNoEdge | couvert |
+| La borne d'arêtes du voisinage est commune à tous les genres | À la borne | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theBoundIsReachedExactlyThenKeepsTheImportFirst | couvert |
+| La borne d'arêtes du voisinage est commune à tous les genres | Au-delà de la borne | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theBoundIsReachedExactlyThenKeepsTheImportFirst | couvert |
+| La borne d'arêtes du voisinage est commune à tous les genres | Deux projections identiques | VUE | ARCHIVE › 3.1 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#theSameNeighborhoodIsProjectedTwice | couvert |
+| Le voisinage structurel est lu par index, sans parcours complet | Plan de requête | VUE | ARCHIVE › 3.3 | core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphQueryPlanTest.java#structuralPlansSeekRelationsByFileAndByTarget | couvert |
+| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Import explicite | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#anExplicitImportResolvesTheImplementedInterface | couvert |
+| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Même package | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#theFilePackageResolvesASupertypeThatIsNotImported | couvert |
+| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Import à la demande | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#anOnDemandImportLeavesTheSimpleNameUnresolved | couvert |
+| L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté | Borne de relations par fichier | VUE | ARCHIVE › 2.1 | core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#refusesImportsAndSupertypesAboveTheRelationLimit<br>core/src/test/java/com/nexus/index/java/JavaParserLanguageAnalyzerTest.java#acceptsImportsAndSupertypesUpToTheRelationLimit | couvert |
+```
 
 ## Questions ouvertes
 
