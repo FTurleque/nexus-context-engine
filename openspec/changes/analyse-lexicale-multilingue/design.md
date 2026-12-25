@@ -194,7 +194,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 - Cause, requête par requête : pour la première famille, `docs/developer/release-and-recovery.md` passe du rang 8 au rang 10, son score lexical de 0,27160 à 0,26705, derrière deux fichiers à 0,002 près. Pour la seconde, `docs/developer/large-scale-search.md` passe du rang 9 au rang 10 derrière un ADR que le pliage rapproche de la requête.
 - Essai, non retenu : ne pas plier un jeton d'une seule lettre rend 0,318196 à la première famille sans changer les autres familles. La baisse vient donc de `à`, confondu avec `a`. Cette exception contredit l'exigence « La casse et les signes diacritiques ne distinguent pas deux termes ».
 - Essai, non retenu : retirer les mots vides de la requête lexicale porte cette famille à 0,374096, mais le français descend à 0,511037, sous sa référence ; ce changement est hors du périmètre.
-- La référence versionnée n'est pas modifiée : la décision sur la baisse revient au pilote (tâche 4.1 ouverte).
+- [Décision du pilote, 25/12/2026] Le change est gardé : la baisse de `contenu-au-dela-de-la-fenetre` découle de l'exigence sur les signes diacritiques, et les autres écarts à la référence sont des hausses. La référence versionnée reçoit les valeurs qui montent ; aucune n'est abaissée. `mrr@10` et `ndcg@10` de `contenu-au-dela-de-la-fenetre` y gardent leur valeur : la mesure à la demande échoue sur ces deux lignes.
 
 ### Coût d'indexation (25/12/2026, même poste, autres travaux en cours)
 
