@@ -55,4 +55,4 @@ Aucune.
 
 ## Questions ouvertes
 
-Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.
+Deux, posées dans `design.md` (Décisions) : le libellé de l'exigence sur le chemin absent et le lanceur du test opt-in. Les autres sont tranchées par les décisions du mainteneur du 25/12/2026, consignées dans le même fichier.

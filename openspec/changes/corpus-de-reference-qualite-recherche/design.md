@@ -36,7 +36,7 @@ Non applicable : aucun record, port ou modèle de production n'est modifié ; le
 
 ## Traitements et interactions
 
-Le test (1) charge et valide le corpus, (2) indexe le dépôt dans un `NEXUS_HOME` temporaire, (3) vérifie que chaque chemin pertinent est indexé, (4) exécute chaque requête avec `limit = 20`, comme le test existant (`GoldenSearchCorpusTest.java:80`), (5) agrège par famille, (6) écrit le rapport, (7) compare à la référence.
+Le test (1) charge et valide le corpus, (2) indexe le dépôt dans un `NEXUS_HOME` temporaire, (3) vérifie que chaque chemin pertinent d'un type pris en charge est indexé, (4) exécute chaque requête avec `limit = 20`, comme le test existant (`GoldenSearchCorpusTest.java:80`), (5) agrège par famille, (6) écrit le rapport, (7) compare à la référence.
 
 ## États et transitions
 
@@ -68,7 +68,7 @@ Le rapport de `core/target/search-quality/` est le seul produit ; NEXUS CI peut 
 
 ## Performance et mesure
 
-- La mesure tourne à la demande, hors du build par défaut ; sa durée est relevée à la tâche 3.3.
+- La mesure tourne à la demande, hors du build par défaut ; `RepositoryReferenceCorpusTest` dure 46 s sur le poste Windows du mainteneur (indexation du dépôt et 50 requêtes), 50 s avec Maven (25/12/2026).
 
 ## Compatibilité, migration et retour arrière
 
@@ -81,6 +81,9 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 - [Décision] Le build par défaut vérifie l'intégrité du corpus : familles, format, chemins pertinents présents dans le dépôt. La mesure et sa comparaison à la référence s'exécutent avec `-Dnexus.search.quality=true`, dans chaque change qui touche le classement, l'analyse, l'indexation ou `.nexusignore` (mainteneur, 25/12/2026). Tout commit déplace le classement du dépôt vivant : comparée à chaque build, la référence ferait échouer une PR de documentation ou de dépendance.
 - [Décision] Un change mesuré relève d'abord la référence sur son point de départ, avant son code. Un écart déjà présent à ce point vient du contenu du dépôt et se consigne à part ; l'écart du change se lit entre ce relevé et le résultat final.
 - [Décision] Aucun ADR : c'est un outillage de test local au module `core`, réversible sans coût (critères du skill `nexus-adr`).
+- [Décision] Un chemin pertinent est contrôlé sur le disque, casse comprise. La mesure exige en plus qu'il soit indexé quand le scanner prend en charge son type ; un fichier d'un autre type reste dans la mesure, y compte zéro et porte la mention `non indexé` dans le détail par requête. Sans cela, la famille `fichier-hors-java-et-markdown` ne pourrait pas avoir la référence basse décrite plus haut.
+- [Question] L'exigence `› Un chemin pertinent absent fait échouer la mesure` dit « ne désigne aucun fichier indexé », ce que la famille `fichier-hors-java-et-markdown` contredit tant que ces types ne sont pas indexés. Recommandation : écrire « ne désigne aucun fichier du dépôt, ou désigne un fichier d'un type pris en charge par le scanner mais absent de l'index ».
+- [Question] `openspec/specs/test-suite-reliability/spec.md` (`› Chaque test opt-in a un lanceur automatisé`) demande un workflow pour tout test désactivé par une propriété ; `RepositoryReferenceCorpusTest` n'en a pas. Recommandation : un job de `measurement-tools.yml` réservé à `workflow_dispatch`, pour que la mesure reste à la demande.
 - Alternative écartée : un corpus figé copié dans les ressources de test. Il ne dériverait pas, mais ne mesurerait pas le dépôt réel et grossirait le dépôt.
 
 ## Risques / Compromis
@@ -91,7 +94,7 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 
 ## Stratégie de vérification
 
-- Tests à écrire : `RepositoryReferenceCorpusTest` et un test unitaire du chargeur de corpus (famille inconnue, famille vide, chemin absent).
+- Tests à écrire : `RepositoryReferenceCorpusTest`, un test unitaire du chargeur de corpus (famille inconnue, famille vide, chemin absent) et un test du rapport et de sa comparaison à la référence.
 - Commande : `./mvnw -B -ntp -pl core test -Dtest=RepositoryReferenceCorpusTest -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 - Contrats : `bash .claude/scripts/contracts.sh`.
 
@@ -99,9 +102,9 @@ Retirer le test et ses deux ressources suffit ; rien n'est persisté ni publié.
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `search-quality-reference-corpus › Le corpus de référence porte sur le dépôt réel` | Exécution sur le dépôt | Traitements et interactions | 2.1 | test non écrit |
-| `search-quality-reference-corpus › Chaque requête déclare sa famille et ses chemins pertinents` | Entrée complète ; Famille inconnue | Composants et responsabilités | 1.2 | test non écrit |
-| `search-quality-reference-corpus › Un chemin pertinent absent fait échouer la mesure` | Fichier déplacé | Erreurs et reprise | 1.2 | test non écrit |
-| `search-quality-reference-corpus › Chaque famille du corpus est représentée` | Famille vide | Composants et responsabilités | 1.2, 1.3 | test non écrit |
-| `search-quality-reference-corpus › La mesure produit un rapport par famille` | Rapport complet | Traitements et interactions | 2.2 | test non écrit |
-| `search-quality-reference-corpus › Une valeur inférieure à la référence versionnée échoue` | Régression d'une famille ; Valeur égale ou supérieure ; Famille absente de la référence | Décisions | 2.3 | test non écrit |
+| `search-quality-reference-corpus › Le corpus de référence porte sur le dépôt réel` | Exécution sur le dépôt | Traitements et interactions | 2.1, 3.1 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusTest.java#searchQualityStaysAtOrAboveTheVersionedBaseline` ; `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#readsLfAndCrlfCorporaIdentically` |
+| `search-quality-reference-corpus › Chaque requête déclare sa famille et ses chemins pertinents` | Entrée complète ; Famille inconnue | Composants et responsabilités | 1.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#keepsACompleteEntry`, `#rejectsAnUnknownFamily` |
+| `search-quality-reference-corpus › Un chemin pertinent absent fait échouer la mesure` | Fichier déplacé | Erreurs et reprise | 1.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAMissingRelevantPath`, `#rejectsAPathWhoseCaseDiffersFromTheRepository` |
+| `search-quality-reference-corpus › Chaque famille du corpus est représentée` | Famille vide | Composants et responsabilités | 1.2, 1.3 | `core/src/test/java/com/nexus/search/RepositoryReferenceCorpusLoaderTest.java#rejectsAFamilyWithoutAnyQuery`, `#repositoryCorpusIsValidAndRepresentative` |
+| `search-quality-reference-corpus › La mesure produit un rapport par famille` | Rapport complet | Traitements et interactions | 2.2 | `core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#reportsOneLinePerFamilyAndOneOverallLine`, `#ranksBeyondTheCutOffDoNotCount` |
+| `search-quality-reference-corpus › Une valeur inférieure à la référence versionnée échoue` | Régression d'une famille ; Valeur égale ou supérieure ; Famille absente de la référence | Décisions | 2.3 | `core/src/test/java/com/nexus/search/RepositoryReferenceReportTest.java#rejectsAValueOneStepBelowTheBaseline`, `#acceptsEqualAndHigherValues`, `#rejectsAFamilyWithoutBaseline` |
