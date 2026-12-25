@@ -64,9 +64,10 @@ flowchart LR
     rest --> app
     mcp --> app
     app -->|index, existant| indexing
-    app -.->|fraîcheur : scan sans écriture| scanner
+    app -.->|fraîcheur| indexing
+    indexing -.->|scan sans écriture| scanner
     app -.->|retrait| projects
-    app -.->|retrait| derived
+    app -.->|retrait, par DerivedIndexStorage| derived
 ```
 
 ### Vue de cas d'utilisation (organigramme, adaptation UML)
@@ -124,13 +125,26 @@ classDiagram
         +delete(UUID projectId)
     }
     class NexusApplication {
-        +freshness(UUID projectId) IndexFreshness
-        +removeProject(UUID projectId)
+        +freshness(UUID projectId) FreshnessOperation
+        +removeProject(UUID projectId) ProjectDescriptor
     }
-    NexusApplication --> IndexFreshness
+    class FreshnessOperation {
+        <<record>>
+        +ProjectDescriptor project
+        +IndexFreshness freshness
+        +long durationMs
+    }
+    class DerivedIndexStorage {
+        ~requireRemovable(UUID projectId)
+        ~remove(UUID projectId)
+        ~reportOrphans(ProjectRepository projects)
+    }
+    NexusApplication --> FreshnessOperation
+    FreshnessOperation --> IndexFreshness
     NexusApplication --> ProjectRepository
-    NexusApplication --> SearchIndex
-    NexusApplication --> SemanticSearchIndex
+    NexusApplication --> DerivedIndexStorage
+    DerivedIndexStorage --> SearchIndex
+    DerivedIndexStorage --> SemanticSearchIndex
 ```
 
 - [Décision] `stale` est vrai si et seulement si au moins un des trois nombres est non nul.
@@ -146,7 +160,6 @@ sequenceDiagram
     actor Agent as Assistant IA
     participant Mcp as NexusMcpTools
     participant App as NexusApplication
-    participant Scanner as ProjectScanner
     participant Indexing as ProjectIndexingService
     Agent->>Mcp: check_index_freshness(projet)
     Mcp->>App: freshness(projectId)
@@ -154,9 +167,9 @@ sequenceDiagram
         App-->>Mcp: ProjectNotReadyException
         Mcp-->>Agent: erreur project_not_ready
     else projet READY
-        App->>Scanner: scan sous les bornes existantes
-        Scanner-->>App: fichiers courants
-        App-->>Mcp: IndexFreshness
+        App->>Indexing: freshness(projet), scan sous les bornes existantes
+        Indexing-->>App: IndexFreshness
+        App-->>Mcp: FreshnessOperation
         Mcp-->>Agent: stale, ajoutés, modifiés, supprimés
     end
     opt index périmé
@@ -197,8 +210,9 @@ sequenceDiagram
             Lock-->>App: ProjectIndexBusyException
             App-->>Surface: erreur d'index occupé, rien n'est modifié
         else verrou obtenu
+            App->>Derived: refuser un composant symbolique, avant toute suppression
             App->>Projects: delete(projectId)
-            Note over Projects: cascade SQLite : fichiers, symboles, relations, générations
+            Note over Projects: cascade SQLite : fichiers, symboles, relations, générations, puis vidage FTS5
             App->>Derived: invalider les caches, supprimer les répertoires d'index
             App-->>Surface: confirmation
         end
@@ -232,17 +246,18 @@ Noms arrêtés (mainteneur, 25/12/2026).
 - MCP : `index_project` (`project`, `rebuild`, `deepJava`), `inspect_index` (`project`), `check_index_freshness` (`project`). Schémas avec `additionalProperties: false`, comme les outils existants (`adapters/mcp-java/src/main/java/com/nexus/mcp/McpToolSchemas.java`).
 - Sorties : `PublicOutput.SymbolSearch` et `PublicOutput.Usages` existants pour les symboles et usages ; `PublicOutput.Index` et `PublicOutput.IndexStatistics` existants pour MCP ; nouveau `PublicOutput.Freshness` (`project`, `stale`, `addedFiles`, `changedFiles`, `removedFiles`, `lastIndexedAt`, `durationMs`) ; noms réels des records existants à relire à la tâche 2.1.
 - Limites : `ResultLimitPolicy` (défaut et maximum) pour symboles et usages sur les trois canaux (`openspec/specs/query-parameter-normalization/spec.md`, « Les limites par défaut viennent de la politique commune »).
-- Déclaration de divergences dans `PublicOutputSchema` : `MCP_ONLY_OPERATIONS` vide ; nouvelle liste des opérations absentes de MCP : enregistrement et retrait de projet.
+- Déclaration de divergences dans `PublicOutputSchema` : `MCP_ONLY_OPERATIONS` vide ; nouvelle liste des opérations absentes de MCP : enregistrement et retrait de projet (`OPERATIONS_ABSENT_FROM_MCP`). `OPERATIONS` porte les noms de chaque opération par canal ; `undeclaredOperations` nomme une opération exposée sans déclaration, ou déclarée et absente. `minos-import`, propre à la CLI, est déclaré dans `CLI_ONLY_OPERATIONS`.
 
 ## Persistance et intégrité
 
-- Non applicable pour le schéma. [Décision] `ProjectRepository.delete` supprime la ligne `projects` dans une transaction ; les clés étrangères en cascade suppriment le reste. Un test vérifie qu'aucune ligne du projet ne subsiste dans aucune table qui porte `project_id`, tables FTS5 dérivées comprises (triggers existants).
-- [Décision] Ordre du retrait : SQLite d'abord (le projet cesse d'être servi), répertoires d'index ensuite. Un arrêt entre les deux laisse des répertoires orphelins sans effet fonctionnel ; ils sont supprimés au retrait suivant du même identifiant, qui n'arrivera pas, donc signalés par un diagnostic de démarrage. [Proposition] Nettoyage des répertoires orphelins au démarrage : hors de ce change.
+- Non applicable pour le schéma. [Décision] `ProjectRepository.delete` supprime la ligne `projects` dans une transaction ; les clés étrangères en cascade suppriment le reste. Un test vérifie qu'aucune ligne du projet ne subsiste dans aucune table qui porte `project_id`, tables FTS5 dérivées comprises. Les triggers de V008 mettent les suppressions FTS5 en file jusqu'à la génération d'index suivante, qui n'arrive jamais pour un projet retiré : `delete` déclenche donc le vidage (`search_projection_flush_signal`) dans la même transaction.
+- [Décision] Un composant symbolique du chemin des index fait refuser le retrait avant la suppression SQLite. Un fichier d'index qui résiste (segment Lucene ouvert par un autre processus sous Windows) laisse le projet retiré et rend une erreur qui nomme le répertoire à supprimer.
+- [Décision] Ordre du retrait : SQLite d'abord (le projet cesse d'être servi), répertoires d'index ensuite. Un arrêt entre les deux laisse des répertoires orphelins sans effet fonctionnel ; ils sont supprimés au retrait suivant du même identifiant, qui n'arrivera pas, donc signalés par un avertissement de démarrage qui nomme dix identifiants au plus. [Proposition] Nettoyage des répertoires orphelins au démarrage : hors de ce change.
 
 ## Transactions, concurrence et idempotence
 
 - Fraîcheur : verrou partagé de lecture pendant le scan, comme toute lecture (`docs/architecture/overview.md`, invariant 11) ; deux vérifications concurrentes sont permises.
-- Retrait : verrou exclusif obtenu sans attente ; échec immédiat s'il est tenu. Un second retrait du même identifiant échoue en « projet introuvable ».
+- Retrait : verrou exclusif obtenu sans attente ; échec immédiat s'il est tenu. Il prend une place de `NEXUS_MAX_CONCURRENT_INDEXING` : une capacité saturée le refuse aussi. Un second retrait du même identifiant échoue en « projet introuvable ».
 - Indexation par MCP : mêmes verrous et même budget que les autres canaux, aucune file d'attente.
 
 ## Sécurité et isolation
@@ -255,7 +270,7 @@ Noms arrêtés (mainteneur, 25/12/2026).
 
 ## Erreurs et reprise
 
-Erreurs réutilisées : projet introuvable (argument), `project_not_ready`, `project_index_busy`, capacité d'indexation, bornes de scan. Aucun code d'erreur nouveau. Les messages publics ne contiennent pas de chemin (`PublicDiagnosticPolicy`).
+Erreurs réutilisées : projet introuvable (argument), `project_not_ready`, `project_index_busy`, capacité d'indexation, bornes de scan. Aucun code d'erreur nouveau : en MCP, la saturation garde `nexus_tool_error` avec le message public de REST, constante du cœur `IndexingCapacityExceededException.PUBLIC_MESSAGE`. Les messages publics ne contiennent pas de chemin (`PublicDiagnosticPolicy`).
 
 ## Observabilité
 
@@ -263,7 +278,14 @@ Journal `INFO` au retrait d'un projet (identifiant, pas de chemin) ; `durationMs
 
 ## Performance et mesure
 
-- Durée d'une vérification de fraîcheur sur un grand dépôt : équivalente à un scan d'indexation sans changement. Mesurée à la tâche 5.1 ; aucun seuil n'est posé.
+- Durée d'une vérification de fraîcheur sur un grand dépôt : équivalente à un scan d'indexation sans changement. Aucun seuil n'est posé. Relevé du 25/12/2026, Windows 10, JDK 24, poste chargé à 100 % par d'autres builds : les rapports comptent, pas les durées.
+
+| Corpus | Fichiers | Indexation complète | Vérifications de fraîcheur |
+|---|---:|---:|---|
+| Dépôt de référence (export du HEAD) | 1 249 | 346,6 s | 131,9 s ; 135,7 s ; 78,4 s |
+| Corpus du « Scanner Corpus Benchmark », profil `ci` (petits fichiers) | 2 000 | 199,9 s | 55,5 s ; 54,2 s |
+
+  Le coût est celui du scan : quatre piles relevées pendant une vérification sont toutes dans la revalidation de chemin de `SafeFileIO` (repli Windows de SEC-0082), appelée par `ProjectScanner`. Le profil `full` (10 000 fichiers) et Linux ne sont pas mesurés.
 - Les nouvelles recherches de symboles et d'usages en CLI et REST réutilisent les chemins bornés existants (`openspec/specs/symbol-search-scoping/spec.md`).
 
 ## Compatibilité, migration et retour arrière
@@ -295,13 +317,13 @@ Ajouts seulement. Un client MCP existant voit trois outils de plus. Retour arri�
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `project-lifecycle-operations › MCP expose l'indexation d'un projet avec le contrat des autres canaux` | Indexation incrémentale par MCP ; Indexation déjà en cours ; Budget d'indexation concurrente saturé ; Projet inconnu | Séquence « rafraîchir par MCP », Contrats d'interface | 3.1 | test non écrit |
-| `project-lifecycle-operations › MCP expose les statistiques d'index` | Projet prêt ; Projet non prêt | Contrats d'interface | 3.2 | test non écrit |
-| `project-lifecycle-operations › La fraîcheur d'un index se vérifie à la demande sans écriture` | Index à jour ; Fichiers modifiés depuis l'indexation ; Projet non prêt ; Corpus au-delà des bornes de scan | Domaine, Séquence « rafraîchir par MCP » | 2.2 | test non écrit |
-| `project-lifecycle-operations › La fraîcheur d'un index se vérifie à la demande sans écriture` | Même résultat sur les trois canaux | Contrats d'interface | 3.3 | test non écrit |
-| `project-lifecycle-operations › La CLI et REST exposent la recherche de symboles et d'usages` | Symboles sur les trois canaux ; Usages sur les trois canaux ; Limite au-delà du maximum | Composants, Contrats d'interface | 4.1, 4.2 | test non écrit |
-| `project-lifecycle-operations › Un projet peut être retiré par la CLI et par REST` | Retrait d'un projet indexé ; Recherche après retrait ; Retrait pendant une indexation ; Retrait répété ; Autres projets intacts | Séquence « retrait », États, Persistance et intégrité | 2.3, 4.3 | test non écrit |
-| `project-lifecycle-operations › Les divergences entre canaux sont déclarées` | Liste des outils MCP ; Divergence non déclarée ; Aucune opération propre à MCP | Cas d'utilisation, Contrats d'interface | 4.4 | test non écrit |
+| `project-lifecycle-operations › MCP expose l'indexation d'un projet avec le contrat des autres canaux` | Indexation incrémentale par MCP ; Indexation déjà en cours ; Budget d'indexation concurrente saturé ; Projet inconnu | Séquence « rafraîchir par MCP », Contrats d'interface | 3.1 | adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#anAssistantDetectsAndRefreshesAStaleIndex<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#indexingAProjectUnderMutationIsRefusedAsBusy<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#indexingBeyondTheCapacityIsRefusedWithTheCapacityMessage<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#unknownProjectsAndInvalidArgumentsAreRefusedWithoutEchoingAPath |
+| `project-lifecycle-operations › MCP expose les statistiques d'index` | Projet prêt ; Projet non prêt | Contrats d'interface | 3.2 | adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#anAssistantDetectsAndRefreshesAStaleIndex<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#readsOfANotReadyProjectAreRefused |
+| `project-lifecycle-operations › La fraîcheur d'un index se vérifie à la demande sans écriture` | Index à jour ; Fichiers modifiés depuis l'indexation ; Projet non prêt ; Corpus au-delà des bornes de scan | Domaine, Séquence « rafraîchir par MCP » | 2.2 | core/src/test/java/com/nexus/application/NexusApplicationFreshnessTest.java#anUnchangedProjectIsUpToDate<br>core/src/test/java/com/nexus/application/NexusApplicationFreshnessTest.java#countsAddedChangedAndRemovedFilesWithoutWritingAnything<br>core/src/test/java/com/nexus/application/NexusApplicationFreshnessTest.java#refusesEveryStatusOtherThanReady<br>core/src/test/java/com/nexus/application/NexusApplicationFreshnessTest.java#appliesTheScanEntryBoundAtTheLimitAndRefusesOneMoreEntry |
+| `project-lifecycle-operations › La fraîcheur d'un index se vérifie à la demande sans écriture` | Même résultat sur les trois canaux | Contrats d'interface | 3.3 | core/src/test/java/com/nexus/cli/NexusCliProjectLifecycleTest.java#freshnessCountsTheChangesWithoutNamingAFile<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#freshnessCountsTheChangesWithoutNamingAFile<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpIndexToolsTest.java#anAssistantDetectsAndRefreshesAStaleIndex |
+| `project-lifecycle-operations › La CLI et REST exposent la recherche de symboles et d'usages` | Symboles sur les trois canaux ; Usages sur les trois canaux ; Limite au-delà du maximum | Composants, Contrats d'interface | 4.1, 4.2 | core/src/test/java/com/nexus/cli/NexusCliProjectLifecycleTest.java#symbolsMatchThePublicContract<br>core/src/test/java/com/nexus/cli/NexusCliProjectLifecycleTest.java#usagesMatchThePublicContract<br>core/src/test/java/com/nexus/cli/NexusCliProjectLifecycleTest.java#symbolAndUsageLimitsAreThoseOfSearch<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#symbolsMatchThePublicContract<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#usagesMatchThePublicContract<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#symbolAndUsageBoundsAreThoseOfSearch<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpOutputParityTest.java#symbolToolsMatchThePublicContract |
+| `project-lifecycle-operations › Un projet peut être retiré par la CLI et par REST` | Retrait d'un projet indexé ; Recherche après retrait ; Retrait pendant une indexation ; Retrait répété ; Autres projets intacts | Séquence « retrait », États, Persistance et intégrité | 2.3, 4.3 | core/src/test/java/com/nexus/application/NexusApplicationRemoveProjectTest.java#removesTheProjectAndItsIndexesButNoRepositoryFileAndNoOtherProject<br>core/src/test/java/com/nexus/application/NexusApplicationRemoveProjectTest.java#aRemovedProjectIsUnknownToSearchesAndToASecondRemoval<br>core/src/test/java/com/nexus/application/NexusApplicationRemoveProjectTest.java#refusesWhileAnIndexingOrAReadHoldsTheProjectAndChangesNothing<br>core/src/test/java/com/nexus/persistence/sqlite/SqliteProjectRepositoryDeleteTest.java#deletesEveryRowOfTheProjectAndNoneOfTheOther<br>core/src/test/java/com/nexus/cli/NexusCliProjectLifecycleTest.java#removeDropsTheProjectAndKeepsItsFiles<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#deleteRemovesTheProjectAndKeepsItsFiles<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#deleteIsRefusedWhileAnIndexMutationHoldsTheProject<br>adapters/rest-quarkus/src/test/java/com/nexus/api/NexusProjectLifecycleResourceTest.java#deleteWithoutTheConfiguredTokenIsUnauthorizedAndChangesNothing |
+| `project-lifecycle-operations › Les divergences entre canaux sont déclarées` | Liste des outils MCP ; Divergence non déclarée ; Aucune opération propre à MCP | Cas d'utilisation, Contrats d'interface | 4.4 | core/src/test/java/com/nexus/exposure/PublicOutputSchemaTest.java#everyMcpToolHasACliAndARestEquivalent<br>core/src/test/java/com/nexus/exposure/PublicOutputSchemaTest.java#registrationAndRemovalAreTheDeclaredOperationsAbsentFromMcp<br>core/src/test/java/com/nexus/exposure/PublicOutputSchemaTest.java#anUndeclaredDivergenceNamesTheOperation<br>adapters/mcp-java/src/test/java/com/nexus/mcp/NexusMcpOutputParityTest.java#theToolsAreExactlyTheDeclaredOperationsWithoutRegistrationNorRemoval |
 
 ## Questions ouvertes
 
