@@ -21,7 +21,7 @@ Faits relus au HEAD `9701c2c8` de `main` (25/12/2026).
 - [Décision] `REFERENCES` reste hors du graphe : une référence par usage saturerait la borne et rapprocherait presque tous les fichiers.
 - [Décision] Les appels ne viennent que de JDT LS ou de SCIP ; l'analyseur embarqué n'en produit pas (BE-0071).
 - [Décision] Les poids et les facteurs de saut ne changent pas (`core/src/main/java/com/nexus/ranking/graph/GraphCandidateEnricher.java:24-25`).
-- [Décision] Un ADR nouveau complète BE-0071 et BE-0087 ; statut « proposée » jusqu'à l'acceptation du mainteneur.
+- [Décision] Un ADR nouveau complète BE-0071 et BE-0087 : BE-0098, acceptée le 25/12/2026.
 
 ## Type de changement
 
@@ -60,5 +60,4 @@ Aucune. `query-path-performance › Le voisinage sortant est paginé par clé` p
 
 ## Questions ouvertes
 
-- [Question] Les nouvelles requêtes sont-elles servies par les index existants ? À établir par `EXPLAIN QUERY PLAN` (tâche 1.1). Si un parcours complet de `symbol_relations` subsiste, une migration d'index est ajoutée et son numéro fixé à ce moment.
-- [Question] `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` : aucun fournisseur relu n'émet `USES` ; les deux autres sont des liens de navigation. Proposition : hors du graphe. À confirmer par le mainteneur à la tâche 1.2.
+Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.

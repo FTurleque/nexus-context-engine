@@ -69,7 +69,7 @@ Trait plein : existant ; pointillé : ajouté. Le changement est contenu dans `S
 
 - [Décision] Fichier porteur d'une relation structurelle : le fichier désigné par `file_id`, et non `source_ref`. Pour `IMPORTS`, la requête existante sur `source_ref` est conservée telle quelle.
 - [Décision] Cible : le fichier qui définit le symbole dont le nom qualifié est `target_ref`. Pour `EXTENDS` et `IMPLEMENTS`, la cible est un type (genres de `TARGET_TYPE_OWNERS_SQL`) ; pour `CALLS`, un symbole de genre `METHOD` ou `CONSTRUCTOR`, ou à défaut le type dont `target_ref` est un membre (même règle de préfixe que le sens entrant existant).
-- [Décision] Genres du graphe : `IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`. Liste fermée, portée par une constante unique.
+- [Décision] Genres du graphe : `IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`. Liste fermée, portée par une constante unique (mainteneur, 25/12/2026). `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` n'y entrent pas.
 - Invariants : une arête relie deux fichiers distincts du même projet ; un couple de fichiers ne compte qu'une fois quel que soit le nombre de relations qui le fondent ; ordre de service `IMPORTS` sortant, `IMPORTS` entrant, puis structurel sortant, puis structurel entrant, chacun trié par chemin source puis chemin voisin.
 
 ## Traitements et interactions
@@ -164,7 +164,7 @@ erDiagram
 
 Schéma existant, non modifié. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
-- [Question] Index : `idx_symbol_relations_project_kind_target` sert le sens entrant (`V003`) ; pour le sens sortant par `file_id`, `idx_symbol_relations_file_provider` (`V012`) est candidat. À confirmer par `EXPLAIN QUERY PLAN` (tâche 1.1) ; à défaut, une migration `CREATE INDEX IF NOT EXISTS` est ajoutée (skill `nexus-schema-migration`, DATA-0020) et cette section est mise à jour.
+- Index : `idx_symbol_relations_project_kind_target` sert le sens entrant (`V003`) ; pour le sens sortant par `file_id`, `idx_symbol_relations_file_provider` (`V012`) est candidat. À confirmer par `EXPLAIN QUERY PLAN` (tâche 1.1) ; à défaut, une migration `CREATE INDEX IF NOT EXISTS` est ajoutée (skill `nexus-schema-migration`, DATA-0020) et cette section est mise à jour.
 
 ## Transactions, concurrence et idempotence
 
@@ -186,7 +186,7 @@ Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent
 ## Performance et mesure
 
 - [Décision] Les requêtes structurelles ne s'exécutent que s'il reste de la borne après les imports, et sont paginées par clé.
-- [Question] Coût sur un index riche en relations JDT (`CALLS` nombreux) : à mesurer par le « Scale Benchmark », volet graphe, avant et après en mesures alternées (tâche 4.2). Aucun budget n'est modifié par ce design.
+- Coût sur un index riche en relations JDT (`CALLS` nombreux) : mesuré sur le poste avec le volet graphe du « Scale Benchmark », avant et après en mesures alternées (tâche 4.2). Aucun budget n'est modifié par ce design.
 - Mesure de qualité : corpus de référence avant et après, avec et sans relations JDT.
 
 ## Compatibilité, migration et retour arrière
@@ -196,7 +196,7 @@ Inchangée. Les métriques de candidats et de signaux du mode `explain` montrent
 
 ## Décisions
 
-- [Décision] ADR `BE-0098 — Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues`, statut « proposée ». Il complète BE-0071 (définition du graphe) et BE-0087 (projection à la demande, borne, pagination), sans changer leurs interdits : pas de matérialisation, pas de cache, pas d'`OFFSET`, pas de graphe d'appels par JavaParser.
+- [Décision] ADR `BE-0098 — Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues`, acceptée le 25/12/2026. Il complète BE-0071 (définition du graphe) et BE-0087 (projection à la demande, borne, pagination), sans changer leurs interdits : pas de matérialisation, pas de cache, pas d'`OFFSET`, pas de graphe d'appels par JavaParser.
 - [Décision] `REFERENCES` hors du graphe. Alternative écartée : l'inclure avec un poids faible, ce qui demanderait un poids par genre et une mesure qui n'existe pas.
 - [Décision] Résolution des supertypes par règles syntaxiques sûres seulement. Cherché : JavaParser 3.29.0 (`pom.xml:43`) fournit un résolveur de symboles dans un module séparé (`javaparser-symbol-solver-core`), absent des dépendances et coûteux (il charge le chemin de classes) ; il n'est pas ajouté. Les trois règles retenues ne demandent que l'AST du fichier.
 - [Décision] Aucun poids par genre : la borne et l'ordre de service suffisent tant que le corpus de référence ne montre pas le contraire.

@@ -6,9 +6,9 @@ Prérequis : `corpus-de-reference-qualite-recherche` est fusionné.
 
 ## 1. Décisions préalables
 
-- [ ] 1.1 Écrire les requêtes structurelles sortante et entrante sur une base de test peuplée (relations de plusieurs projets, plusieurs genres) et relever leur `EXPLAIN QUERY PLAN`. Si un parcours complet de `symbol_relations` subsiste, concevoir l'index et fixer le numéro de migration (`ls core/src/main/resources/db/migration | sort | tail -1` sur `main` à jour). Couvre `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet`. Vérifier : plans et décision consignés dans `design.md` (Persistance et intégrité), la `[Question]` de `proposal.md` retirée.
-- [ ] 1.2 Faire confirmer par le mainteneur la liste fermée des genres du graphe (`IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`). Couvre `› Les autres genres de relation ne créent pas d'arête`. Vérifier : décision consignée dans `design.md` (Décisions), la `[Question]` retirée.
-- [ ] 1.3 Rédiger l'ADR `BE-0098` (skill `nexus-adr`) et le faire accepter. Vérifier : `archgate check --base HEAD` ; statut « acceptée » daté avant le groupe 3.
+- [ ] 1.1 Écrire les requêtes structurelles sortante et entrante sur une base de test peuplée (relations de plusieurs projets, plusieurs genres) et relever leur `EXPLAIN QUERY PLAN`. Si un parcours complet de `symbol_relations` subsiste, concevoir l'index et fixer le numéro de migration (`ls core/src/main/resources/db/migration | sort | tail -1` sur `main` à jour). Couvre `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet`. Vérifier : plans et décision consignés dans `design.md` (Persistance et intégrité).
+- [x] 1.2 Confirmer la liste fermée des genres du graphe (`IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`). Couvre `› Les autres genres de relation ne créent pas d'arête`. Preuve : décision du mainteneur du 25/12/2026, `design.md`.
+- [x] 1.3 Rédiger l'ADR `BE-0098` et le faire accepter. Preuve : `docs/architecture/adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md`, acceptée le 25/12/2026.
 
 ## 2. Héritage par l'analyseur Java embarqué
 
@@ -25,8 +25,8 @@ Prérequis : `corpus-de-reference-qualite-recherche` est fusionné.
 
 ## 4. Mesure et non-régression
 
-- [ ] 4.1 Exécuter le corpus de référence avant et après, sur le même poste. Vérifier : rapport joint à la PR ; aucune valeur sous la référence d'avant ; référence relevée dans ce change si des valeurs montent.
-- [ ] 4.2 Exécuter le « Scale Benchmark », volet graphe, avant et après en mesures alternées sur le même runner. Vérifier : `python scripts/verify-scale-budgets.py` vert sans budget modifié, valeurs consignées dans `design.md` (Performance et mesure), la `[Question]` retirée.
+- [ ] 4.1 Exécuter le corpus de référence avant et après, sur le même poste. Vérifier : valeurs consignées dans `design.md` ; aucune valeur sous la référence d'avant ; référence relevée dans ce change si des valeurs montent.
+- [ ] 4.2 Exécuter sur le poste le volet graphe du « Scale Benchmark », avant et après en mesures alternées. Vérifier : `python scripts/verify-scale-budgets.py` vert sans budget modifié, valeurs consignées dans `design.md` (Performance et mesure).
 - [ ] 4.3 Exécuter les tests existants du classement et des adaptateurs. Vérifier : `TEST(GoldenSearchCorpusTest,FederatedGoldenSearchCorpusTest)` et `./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java -am test -Djacoco.skip=true` verts, décomptes consignés.
 
 ## 5. Documentation durable

@@ -58,5 +58,4 @@ Aucune. Les specs existantes ne décrivent ni l'analyseur ni la coordination des
 
 ## Questions ouvertes
 
-- [Question] Numéro de la migration d'invalidation : le suivant de la dernière migration de `main` au moment de l'implémentation (tâche 1.1).
-- [Question] La racinisation : à mesurer sur le corpus de référence (tâche 5.1) avant toute décision.
+Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.

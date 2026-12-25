@@ -6,7 +6,7 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné.
 
 ## 1. Version d'analyse et invalidation
 
-- [ ] 1.1 Relire le dernier numéro de migration sur `main` à jour et fixer celui de ce change. Vérifier : `ls core/src/main/resources/db/migration | sort | tail -1` consigné dans `design.md` (Persistance et intégrité), la `[Question]` de `proposal.md` retirée.
+- [ ] 1.1 Relire le dernier numéro de migration sur `main` à jour et fixer celui de ce change. Vérifier : `ls core/src/main/resources/db/migration | sort | tail -1` consigné dans `design.md` (Persistance et intégrité).
 - [ ] 1.2 Ajouter la migration d'invalidation (commentaire SQL en français, forme de `V025`), l'enregistrer dans `SchemaMigrator.java` et écrire son test de mise à niveau : base à la migration précédente avec un projet `READY`, puis projet `NOT_INDEXED`, génération incrémentée, fichiers et symboles conservés ; une recherche sur ce projet lève `ProjectNotReadyException` ; une indexation le rend `READY`. Skill `nexus-schema-migration`, DATA-0020. Couvre `lexical-text-analysis › Un projet indexé avec une autre version d'analyse n'est pas servi` (« Projet indexé avant la mise à jour », « Réindexation après la mise à jour »). Vérifier : `TEST(SchemaMigrator*Test)` ; ajuster les tests qui comptent les migrations.
 - [ ] 1.3 Écrire la version d'analyse dans les données de commit Lucene et l'exiger dans `isPresent` ; tests « Index restauré d'une autre version » (index sans la clé, indexation incrémentale, reconstruction complète constatée par `fullSearchRebuild`) et « Index à la version courante » (aucun document réécrit). Couvre la même exigence. Vérifier : `TEST(LuceneSearchIndexTest,LuceneSearchIndexSessionTest,ProjectIndexingPublicationTest)`.
 
@@ -24,13 +24,13 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné.
 
 ## 4. Mesure et non-régression
 
-- [ ] 4.1 Exécuter le corpus de référence avant et après, sur le même poste ; mettre à jour la référence versionnée dans ce change si des valeurs montent. Vérifier : rapport joint à la PR ; aucune valeur sous la référence d'avant.
-- [ ] 4.2 Relever le coût d'indexation par les bancs existants (workflows « Scanner Corpus Benchmark » et « Lucene lifecycle benchmark »), avant et après, en mesures alternées sur le même runner. Vérifier : valeurs consignées dans `design.md` (Performance et mesure), la `[Question]` retirée ; aucun budget existant dépassé (`scripts/verify-benchmark-thresholds.py`).
+- [ ] 4.1 Exécuter le corpus de référence avant et après, sur le même poste ; mettre à jour la référence versionnée dans ce change si des valeurs montent. Vérifier : valeurs consignées dans `design.md` ; aucune valeur sous la référence d'avant.
+- [ ] 4.2 Relever sur le poste le coût d'indexation avant et après, en mesures alternées, avec les programmes des bancs « Scanner Corpus Benchmark » et « Lucene lifecycle benchmark ». Vérifier : valeurs consignées dans `design.md` (Performance et mesure) ; aucun budget existant dépassé (`scripts/verify-benchmark-thresholds.py`).
 - [ ] 4.3 Exécuter les tests des adaptateurs. Vérifier : `./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java -am test -Djacoco.skip=true` vert, décomptes consignés.
 
 ## 5. Racinisation (mesure seulement)
 
-- [ ] 5.1 Sur une branche de mesure non fusionnée, ajouter `lucene-analysis-common` et un filtre de racinisation légère français et anglais sur le champ `content` seul, exécuter le corpus de référence et consigner l'écart par famille. Aucune exigence couverte : c'est la réponse à la `[Question]` de `design.md`. Vérifier : tableau avant et après dans `design.md` (Questions ouvertes) ; décision du mainteneur consignée (change dédié ou abandon).
+- [ ] 5.1 Sur une branche de mesure locale, jamais fusionnée, ajouter `lucene-analysis-common` et un filtre de racinisation légère français et anglais sur le champ `content` seul, exécuter le corpus de référence et consigner l'écart par famille. Aucune exigence couverte. Vérifier : tableau avant et après dans `design.md` (Questions ouvertes) ; aucune dépendance ajoutée à la branche livrée.
 
 ## 6. Documentation durable
 

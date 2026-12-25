@@ -167,7 +167,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 - [Décision] Le repli n'exécute une seconde requête que lorsque la première ne rend rien : le chemin nominal garde une seule requête.
 - [Décision] Pliage par jeton, sans allocation quand le jeton est ASCII (cas majoritaire du code).
 - Mesure : corpus de référence, familles en langage naturel, avant et après, sur le même poste. Aucun seuil n'est posé ici.
-- [Question] Coût d'indexation du pliage sur un grand corpus : à relever par `Scanner Corpus Benchmark` et `Lucene lifecycle benchmark` existants (tâche 4.2).
+- Coût d'indexation du pliage sur un grand corpus : relevé sur le poste à la tâche 4.2 ; les workflows « Scanner Corpus Benchmark » et « Lucene lifecycle benchmark » appliquent leurs seuils à la PR.
 
 ## Compatibilité, migration et retour arrière
 
@@ -205,4 +205,4 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 
 ## Questions ouvertes
 
-- [Question] Racinisation : mesure à la tâche 5.1, décision dans un change ultérieur.
+Racinisation : mesurée à la tâche 5.1, hors de ce change. Le relevé est rendu au mainteneur, qui décide d'un change dédié ou de l'abandon.

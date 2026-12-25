@@ -6,7 +6,7 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné et 
 
 ## 1. Mots vides
 
-- [ ] 1.1 Faire arrêter par le mainteneur la liste fermée des mots vides français et anglais (question ouverte de `proposal.md`). Couvre `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`. Vérifier : liste consignée dans `design.md` (Décisions), la `[Question]` retirée.
+- [x] 1.1 Arrêter la liste fermée des mots vides français et anglais. Couvre `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu`. Preuve : décision du mainteneur du 25/12/2026, `design.md` (Décisions).
 - [ ] 1.2 Écrire `QueryStopWords` dans `com.nexus.search` et son test `QueryStopWordsTest` : un mot de la liste est écarté, un identifiant qui le contient (`deploy` pour `de`) est gardé, une requête faite seulement de mots vides les garde tous, l'ordre des termes retenus est stable. Couvre la même exigence. Vérifier : `TEST(QueryStopWordsTest,CoreArchitectureTest)` ; `CoreArchitectureTest` prouve qu'aucune arête de package n'est ajoutée.
 
 ## 2. Choix des fenêtres
@@ -22,7 +22,7 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné et 
 
 ## 4. Mesure et non-régression
 
-- [ ] 4.1 Exécuter le corpus de référence avant et après le changement, sur le même poste, et consigner les valeurs des familles en langage naturel. Vérifier : rapport de `core/target/search-quality/` joint à la PR ; aucune valeur sous la référence versionnée.
+- [ ] 4.1 Exécuter le corpus de référence avant et après le changement, sur le même poste, et consigner les valeurs des familles en langage naturel. Vérifier : valeurs du rapport de `core/target/search-quality/` consignées dans `design.md` ; aucune valeur sous la référence versionnée.
 - [ ] 4.2 Exécuter les tests des adaptateurs qui consomment le contexte. Vérifier : `./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java -am test -Djacoco.skip=true` vert, décomptes consignés.
 
 ## 5. Documentation durable
