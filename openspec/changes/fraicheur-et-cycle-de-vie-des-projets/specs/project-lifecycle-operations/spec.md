@@ -31,6 +31,12 @@ MCP SHALL exposer un outil qui indexe un projet désigné par son identifiant ou
 - **WHEN** l'outil d'indexation MCP est appelé avec un nom qui ne désigne aucun projet
 - **THEN** le résultat est une erreur d'argument qui ne contient aucun chemin
 
+#### Scenario: Analyse profonde d'une racine non approuvée
+- **GIVEN** un projet `READY` dont la racine ne figure pas dans la liste de confiance JDT LS de l'opérateur
+- **WHEN** l'indexation est demandée avec l'analyse Java profonde
+- **THEN** elle est refusée par une erreur d'argument qui ne contient aucun chemin absolu
+- **AND** le projet reste `READY` et ses recherches répondent
+
 ### Requirement: MCP expose les statistiques d'index
 MCP SHALL exposer un outil qui rend les statistiques d'index d'un projet `READY`, avec les mêmes clés que `inspect` en CLI JSON et en REST.
 
@@ -74,6 +80,20 @@ Les trois canaux SHALL exposer une vérification de fraîcheur qui compare l'ét
 - **THEN** la vérification échoue avec le message de corpus trop volumineux du scan
 - **AND** l'index n'est pas modifié
 
+### Requirement: Les vérifications de fraîcheur simultanées sont bornées
+Un processus NEXUS SHALL exécuter au plus deux vérifications de fraîcheur à la fois, et une seule par projet, sans consommer de place d'indexation. Une vérification au-delà de cette borne SHALL être refusée sans attente par l'erreur de capacité d'indexation existante.
+
+#### Scenario: Troisième vérification simultanée
+- **GIVEN** deux vérifications de fraîcheur en cours sur deux autres projets
+- **WHEN** la fraîcheur d'un troisième projet est vérifiée
+- **THEN** la vérification est refusée avec l'erreur de capacité, sans mise en file d'attente
+- **AND** elle est acceptée dès qu'une place est rendue
+
+#### Scenario: Seconde vérification du même projet
+- **GIVEN** une vérification de fraîcheur en cours sur un projet
+- **WHEN** la fraîcheur du même projet est vérifiée par REST ou par MCP
+- **THEN** REST répond `503` `indexing_busy` avec `Retry-After`, et MCP rend l'erreur de capacité avec le même message public
+
 ### Requirement: La CLI et REST exposent la recherche de symboles et d'usages
 La CLI et REST SHALL exposer la recherche de symboles et la recherche d'usages d'un projet `READY`, avec les mêmes paramètres, la même limite par défaut, la même limite maximale et les mêmes clés de sortie que les outils MCP existants.
 
@@ -92,7 +112,7 @@ La CLI et REST SHALL exposer la recherche de symboles et la recherche d'usages d
 - **THEN** la demande est refusée avec la même erreur d'argument que par MCP
 
 ### Requirement: Un projet peut être retiré par la CLI et par REST
-La CLI et REST SHALL permettre de retirer un projet : après le retrait, le projet n'apparaît plus dans la liste, n'est plus servi, et ses faits canoniques et ses index dérivés sont supprimés de `NEXUS_HOME`. Le retrait SHALL NOT modifier ni supprimer aucun fichier du dépôt du projet.
+La CLI et REST SHALL permettre de retirer un projet : après le retrait, le projet n'apparaît plus dans la liste, n'est plus servi, et ses faits canoniques, ses index dérivés et son workspace JDT LS sont supprimés de `NEXUS_HOME`. Un workspace partagé avec un autre projet de même racine canonique SHALL être conservé. Un répertoire symbolique SHALL faire refuser le retrait avant toute suppression. Le retrait SHALL NOT modifier ni supprimer aucun fichier du dépôt du projet.
 
 #### Scenario: Retrait d'un projet indexé
 - **GIVEN** un projet `READY` avec ses index lexical et sémantique
@@ -120,6 +140,16 @@ La CLI et REST SHALL permettre de retirer un projet : après le retrait, le proj
 - **GIVEN** deux projets `READY`
 - **WHEN** le premier est retiré
 - **THEN** le second reste `READY` et ses résultats de recherche sont inchangés
+
+#### Scenario: Répertoire dérivé symbolique
+- **GIVEN** un projet dont un répertoire d'index sous `NEXUS_HOME` est un lien symbolique
+- **WHEN** le retrait est demandé
+- **THEN** il est refusé, rien n'est supprimé et le message nomme ce répertoire relativement à `NEXUS_HOME`, sans chemin absolu
+
+#### Scenario: Fichier d'index encore ouvert par un autre processus
+- **GIVEN** un fichier d'index que le système refuse de supprimer
+- **WHEN** le retrait est demandé
+- **THEN** le projet est retiré du registre et l'erreur nomme `NEXUS_HOME/indexes/<identifiant>`, jamais le répertoire commun des index
 
 ### Requirement: Les divergences entre canaux sont déclarées
 Toute opération de cycle de vie exposée par un canal et absente d'un autre SHALL figurer dans la déclaration de divergences de la projection publique. Le retrait d'un projet et l'enregistrement d'un projet SHALL être absents de MCP, et MCP SHALL NOT exposer d'opération absente de la CLI et de REST.
