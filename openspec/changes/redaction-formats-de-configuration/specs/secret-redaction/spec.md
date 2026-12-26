@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: La valeur associée à un nom sensible par une paire nom et valeur est redigée
-Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entrée `value` du même objet, de la même entrée de liste ou du même élément XML SHALL être remplacée par `[REDACTED]`. Le nom reste visible. Un commentaire, une chaîne ou un objet imbriqué placé entre les deux entrées ne les sépare pas. Un contenu dont l'imbrication dépasse la borne et qui porte un nom sensible est refusé.
+Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entrée `value` du même objet, de la même entrée de liste ou du même élément XML SHALL être remplacée par `[REDACTED]`. Le nom reste visible. Ce qui se trouve entre les deux entrées du même objet ne les sépare pas. Un contenu dont l'imbrication dépasse la borne et qui porte un nom sensible est refusé.
 
 #### Scenario: Variable d'environnement YAML
 - **GIVEN** une ligne `  - name: DB_PASSWORD` suivie d'une ligne `    value: FAKEpass123`
@@ -34,6 +34,25 @@ Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entré
 - **WHEN** le contenu est redigé
 - **THEN** il est refusé en entier et aucune valeur n'est publiée
 
+#### Scenario: Ouvrants nombreux dans un commentaire
+- **GIVEN** une ligne de commentaire qui porte 129 parenthèses ouvrantes, suivie d'une paire à nom sensible
+- **WHEN** le contenu est redigé
+- **THEN** la valeur de la paire est remplacée par `[REDACTED]`
+
+#### Scenario: Paire commentée
+- **GIVEN** les lignes `# - name: DB_PASSWORD` et `#   value: FAKEpass123`
+- **WHEN** le contenu est redigé
+- **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
+
+#### Scenario: Action de modèle entre les deux entrées
+- **GIVEN** les lignes `- name: DB_PASSWORD`, `{{- if .Values.a }}` et `  value: FAKEpass123`
+- **WHEN** le contenu est redigé
+- **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
+
+#### Scenario: Membres séparés par un point-virgule
+- **WHEN** les contenus `{ name = "DB_PASSWORD"; value = "FAKEpass123"; }` et `String name = "password"; String value = compute();` sont redigés
+- **THEN** `FAKEpass123` n'apparaît pas dans le premier texte rendu et le second est inchangé
+
 #### Scenario: Nom ordinaire
 - **GIVEN** une ligne `  - name: LOG_LEVEL` suivie d'une ligne `    value: debug`
 - **WHEN** le contenu est redigé
@@ -59,7 +78,7 @@ La valeur d'une clé sensible écrite en scalaire YAML de bloc, en heredoc ou de
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
 
 ### Requirement: Une déclaration de déploiement à nom sensible est redigée
-La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une affectation `?=` ou du `default` d'un bloc Terraform `variable` SHALL être masquée quand le nom déclaré est une clé sensible.
+La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, avec ou sans paramètres, d'une affectation `?=` ou du `default` d'un bloc Terraform `variable` SHALL être masquée quand le nom déclaré est une clé sensible.
 
 #### Scenario: Instruction ENV à séparateur blanc
 - **GIVEN** le contenu `ENV DB_PASSWORD FAKEpass123`
@@ -81,8 +100,8 @@ La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une aff
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
 
 #### Scenario: Directive et affectation conditionnelle
-- **WHEN** les contenus `#define DB_PASSWORD "FAKEpass123"` et `DB_PASSWORD ?= FAKEpass123` sont redigés
-- **THEN** `FAKEpass123` n'apparaît dans aucun des deux textes rendus
+- **WHEN** les contenus `#define DB_PASSWORD "FAKEpass123"`, `#define DB_PASSWORD(x) "FAKEpass123"` et `DB_PASSWORD ?= FAKEpass123` sont redigés
+- **THEN** `FAKEpass123` n'apparaît dans aucun des textes rendus
 
 #### Scenario: Instruction ENV ordinaire
 - **WHEN** le contenu `ENV PATH /opt/bin` est redigé
