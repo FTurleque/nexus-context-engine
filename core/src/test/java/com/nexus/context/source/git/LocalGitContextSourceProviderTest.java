@@ -61,6 +61,22 @@ class LocalGitContextSourceProviderTest {
     }
 
     @Test
+    void unreadableExclusionsMakeTheGitContextUnavailableWithoutFailing() throws Exception {
+        write("src/OrderService.java", "class OrderService {}\n");
+        try (Git git = Git.init().setDirectory(temporaryDirectory.toFile()).call()) {
+            commitAll(git, "change order workflow");
+        }
+
+        GitContextResult result = new LocalGitContextSourceProvider((root, budget) -> {
+            throw new java.io.IOException("illisible");
+        }).discover(new GitContextQuery(
+                project(), "order", List.of(Path.of("src/OrderService.java")), true));
+
+        assertTrue(result.fragments().isEmpty());
+        assertTrue(result.diagnostics().getFirst().contains("contexte Git indisponible"), result.diagnostics().toString());
+    }
+
+    @Test
     void buildsOnlyGitContextRelatedToTargetPaths() throws Exception {
         Path target = write("src/OrderService.java", "class OrderService {}\n");
         Path coupled = write("src/OrderRepository.java", "class OrderRepository {}\n");

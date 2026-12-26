@@ -67,21 +67,23 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
 
     @Override
     public GitContextResult discover(GitContextQuery query) throws IOException {
-        ServablePaths servable = new ServablePaths(
-                exclusions.open(query.project().rootPath(), query.discoveryBudget()));
-        Set<String> projectTargets = servable.retain(normalizedTargets(query.targetPaths()));
-        if (projectTargets.isEmpty()) {
-            return new GitContextResult(List.of(), true, true, 0, 0, 0, List.of());
-        }
-
+        Set<String> requestedTargets = normalizedTargets(query.targetPaths());
         List<String> diagnostics = new ArrayList<>();
         HistoryScan scan = new HistoryScan();
-        try (Repository repository = repositoryLocator.open(query.project().rootPath());
-             Git git = new Git(repository);
-             RevWalk revWalk = new RevWalk(repository)) {
-            TargetMapping targets = targetMapping(repository, query, projectTargets);
-            scanHistory(git, revWalk, repository, query, targets, servable, scan);
-            return assemble(git, query, targets, scan, diagnostics);
+        try {
+            ServablePaths servable = new ServablePaths(
+                    exclusions.open(query.project().rootPath(), query.discoveryBudget()));
+            Set<String> projectTargets = servable.retain(requestedTargets);
+            if (projectTargets.isEmpty()) {
+                return new GitContextResult(List.of(), true, true, 0, 0, 0, List.of());
+            }
+            try (Repository repository = repositoryLocator.open(query.project().rootPath());
+                 Git git = new Git(repository);
+                 RevWalk revWalk = new RevWalk(repository)) {
+                TargetMapping targets = targetMapping(repository, query, projectTargets);
+                scanHistory(git, revWalk, repository, query, targets, servable, scan);
+                return assemble(git, query, targets, scan, diagnostics);
+            }
         } catch (ContextDiscoveryLimitExceededException limitExceeded) {
             throw limitExceeded;
         } catch (RepositoryNotFoundException exception) {
