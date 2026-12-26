@@ -9,6 +9,7 @@ import com.nexus.search.candidate.LineRange;
 import com.nexus.search.semantic.SemanticIndexProvenance;
 import com.nexus.search.semantic.SemanticSearchHit;
 import com.nexus.search.semantic.SemanticVectorDocument;
+import com.nexus.testsupport.LogCapture;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.store.Directory;
@@ -29,6 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -343,6 +345,31 @@ class LuceneSemanticSearchIndexTest {
                 paths.subList(0, 5));
         assertEquals(paths, paths(index.search(project, QUERY, 10)));
         assertEquals(35, index.search(project, QUERY, 500).size());
+    }
+
+    /** Trois fichiers demandés : les deux premiers remplissent une requête chacun, la troisième rend le dernier. */
+    @Test
+    void theNumberOfRequestsIsBoundedAndAnIncompleteSearchIsReported() throws Exception {
+        NexusPaths home = new NexusPaths(temporaryDirectory.resolve("request-limit"));
+        UUID project = UUID.randomUUID();
+        List<SemanticVectorDocument> documents = new ArrayList<>();
+        IntStream.rangeClosed(1, 3).forEach(rank -> documents.add(segment("a.java", rank, 1.0f, 0.01f * rank)));
+        IntStream.rangeClosed(1, 6).forEach(rank -> documents.add(segment("b.java", rank, 1.0f, 0.2f + 0.01f * rank)));
+        documents.add(segment("c.java", 1, 1.0f, 1.0f));
+        SemanticIndexWrites.rebuild(new LuceneSemanticSearchIndex(home, 2), project, documents);
+
+        try (LogCapture capture = LogCapture.attach(LuceneSemanticSearchIndex.class)) {
+            assertEquals(List.of("a.java", "b.java", "c.java"),
+                    paths(new LuceneSemanticSearchIndex(home, 2, 3).search(project, QUERY, 3)));
+            assertEquals(List.of(), capture.records());
+
+            assertEquals(List.of("a.java", "b.java"),
+                    paths(new LuceneSemanticSearchIndex(home, 2, 2).search(project, QUERY, 3)));
+            assertEquals(1, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().getFirst().getLevel());
+            assertTrue(capture.records().getFirst().getMessage().contains("arrêtée à sa borne de travail"));
+        }
+        assertEquals(16, LuceneSemanticSearchIndex.MAX_RETRIEVAL_ROUNDS);
     }
 
     @Test

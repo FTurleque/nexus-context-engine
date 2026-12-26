@@ -86,13 +86,19 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
 
     private final NexusPaths paths;
     private final int dimensions;
+    private final int maxRetrievalRounds;
 
     public LuceneSemanticSearchIndex(NexusPaths paths, int dimensions) {
+        this(paths, dimensions, MAX_RETRIEVAL_ROUNDS);
+    }
+
+    LuceneSemanticSearchIndex(NexusPaths paths, int dimensions, int maxRetrievalRounds) {
         this.paths = Objects.requireNonNull(paths, "paths");
         if (dimensions <= 0 || dimensions > 1024) {
             throw new IllegalArgumentException("La dimension de l'index sémantique doit être comprise entre 1 et 1024");
         }
         this.dimensions = dimensions;
+        this.maxRetrievalRounds = maxRetrievalRounds;
     }
 
     @Override
@@ -382,7 +388,7 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
     /**
      * Rend jusqu'à {@code limit} fichiers, chacun par son meilleur segment. Tant qu'il en manque, une nouvelle
      * requête exclut les fichiers trouvés et double le nombre de segments demandés : un fichier très découpé
-     * n'occupe qu'une requête. Le travail est borné à {@link #MAX_RETRIEVAL_ROUNDS} requêtes d'au plus
+     * n'occupe qu'une requête. Le travail est borné à {@link #MAX_RETRIEVAL_ROUNDS} requêtes par défaut, chacune d'au plus
      * {@link ResultLimitPolicy#MAX_INTERNAL_RETRIEVAL_LIMIT} segments (ou {@code limit}, s'il est plus grand).
      */
     List<SemanticSearchHit> search(IndexSearcher searcher, float[] queryVector, int limit) throws IOException {
@@ -394,7 +400,7 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
         int requested = Math.min(limit, documents);
         Map<String, SegmentHit> bestByPath = new HashMap<>();
         boolean exhausted = false;
-        for (int round = 0; round < MAX_RETRIEVAL_ROUNDS && !exhausted && bestByPath.size() < limit; round++) {
+        for (int round = 0; round < maxRetrievalRounds && !exhausted && bestByPath.size() < limit; round++) {
             Query query = new KnnFloatVectorQuery(
                     VECTOR_FIELD, queryVector, requested, excluding(bestByPath.keySet()));
             ScoreDoc[] nearest = searcher.search(query, requested).scoreDocs;
