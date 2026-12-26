@@ -40,6 +40,12 @@ final class RealSemanticBenchmarkCorpus {
 
     static final String CORPUS_PROPERTY = "nexus.semantic.realBenchmark.corpus";
 
+    /**
+     * Segments embarqués par fichier : un seul en CI (BE-0097), davantage pour une mesure sur le poste. Sans
+     * cette propriété, le volume de la qualification ne dépend pas du découpage.
+     */
+    static final String SEGMENTS_PROPERTY = "nexus.semantic.realBenchmark.segments";
+
     /** Tranches du corpus {@code pr} : répertoire relatif à la racine, motif glob relatif à ce répertoire. */
     static final List<Slice> PR_SLICES = List.of(
             new Slice("docs/developer", "**"),
@@ -56,17 +62,20 @@ final class RealSemanticBenchmarkCorpus {
      * volume croît à chaque sprint sans rien ajouter à la mesure. {@code rapport-supervisor/} est un
      * dossier local ignoré par Git : l'exclure donne le même corpus sur un poste et sur un checkout propre.
      * {@code scripts/tests/} et {@code scripts/release/fixtures/} sont des sources de test hors {@code src/test/}.
-     * {@code .claude/agent-memory/} est produit par la clôture des sprints ; le runbook de baseline date de
-     * l'itération 16.
+     * {@code .claude/agent-memory/} est produit par la clôture des sprints, et la matrice
+     * {@code openspec-traceability.md} par l'archivage des changements ; {@code scripts/archive/} est archivé, et
+     * le runbook de baseline date de l'itération 16.
      */
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
             ".claude/agent-memory/",
             "docs/developer/large-scale-baseline-runbook.md",
+            "docs/developer/openspec-traceability.md",
             "openspec/changes/",
             "docs/project/audits/",
             "docs/project/history/",
             "docs/project/rapport-supervisor/",
             "docs/project/sprints/",
+            "scripts/archive/",
             "scripts/release/fixtures/",
             "scripts/tests/");
 
@@ -118,6 +127,18 @@ final class RealSemanticBenchmarkCorpus {
         String id() {
             return name().toLowerCase(Locale.ROOT);
         }
+    }
+
+    /** Configuration sémantique de la qualification : poids RRF demandé, segments de {@link #SEGMENTS_PROPERTY}. */
+    static SemanticSearchConfiguration semanticConfiguration(EmbeddingProvider provider, double semanticWeight) {
+        return SemanticSearchConfiguration.enabled(provider, semanticWeight, segmentsPerFile());
+    }
+
+    static int segmentsPerFile() {
+        return SemanticSearchConfiguration.boundedPositiveInt(
+                SEGMENTS_PROPERTY,
+                System.getProperty(SEGMENTS_PROPERTY, "1"),
+                SemanticSearchConfiguration.MAX_SEGMENTS_PER_FILE_LIMIT);
     }
 
     record Slice(String directory, String glob) {

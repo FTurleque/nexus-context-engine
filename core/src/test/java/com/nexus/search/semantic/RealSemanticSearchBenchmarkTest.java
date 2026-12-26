@@ -10,6 +10,9 @@ import com.nexus.search.semantic.SemanticBenchmarkSupport.Aggregate;
 import com.nexus.search.semantic.SemanticBenchmarkSupport.OllamaSettings;
 import com.nexus.search.semantic.SemanticBenchmarkSupport.RetrievalMeasurement;
 import com.nexus.search.semantic.ollama.OllamaEmbeddingProvider;
+import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.store.Directory;
+import org.apache.lucene.store.FSDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -59,7 +62,8 @@ class RealSemanticSearchBenchmarkTest {
         NexusPaths semanticPaths = new NexusPaths(temporaryDirectory.resolve("semantic-home"));
         NexusApplication semantic = NexusApplication.create(
                 semanticPaths,
-                SemanticSearchConfiguration.enabled(provider));
+                RealSemanticBenchmarkCorpus.semanticConfiguration(
+                        provider, SemanticSearchConfiguration.DEFAULT_SEMANTIC_RRF_WEIGHT));
         ProjectDescriptor semanticProject = semantic.registerProject(corpusRoot, "nexus-real-semantic-enabled");
         NexusApplication.IndexOperation semanticIndex = semantic.index(semanticProject.id(), true, false);
 
@@ -82,6 +86,8 @@ class RealSemanticSearchBenchmarkTest {
         report.put("localEndpoint", isLocalEndpoint(ollama.baseUri()));
         report.put("corpus", corpus.id());
         report.put("corpusFiles", baselineIndex.report().scannedFiles());
+        report.put("maxSegmentsPerFile", RealSemanticBenchmarkCorpus.segmentsPerFile());
+        report.put("semanticSegments", segmentCount(semanticPaths.projectSemanticLuceneIndex(semanticProject.id())));
         report.put("corpusSymbols", baselineIndex.report().statistics().symbols());
         report.put("corpusRelations", baselineIndex.report().statistics().relations());
         report.put("queries", RealSemanticBenchmarkCorpus.queries().size());
@@ -111,6 +117,12 @@ class RealSemanticSearchBenchmarkTest {
                 semanticAggregate.mrrAt3(),
                 semanticAggregate.recallAt3(),
                 output);
+    }
+
+    private static int segmentCount(Path index) throws IOException {
+        try (Directory directory = FSDirectory.open(index); DirectoryReader reader = DirectoryReader.open(directory)) {
+            return reader.numDocs();
+        }
     }
 
     private RetrievalMeasurement runQuery(
