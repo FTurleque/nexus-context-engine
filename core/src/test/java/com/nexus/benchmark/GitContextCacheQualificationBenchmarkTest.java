@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.nexus.testsupport.GitExclusions.PROJECT_RULES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -73,7 +74,7 @@ class GitContextCacheQualificationBenchmarkTest {
         int commitsPerRepository = profile.equals("full") ? FULL_COMMITS : CI_COMMITS;
         List<RepoFixture> repositories = createRepresentativeRepositories(repositoryCount, commitsPerRepository);
 
-        LocalGitContextSourceProvider baseline = new LocalGitContextSourceProvider();
+        LocalGitContextSourceProvider baseline = new LocalGitContextSourceProvider(PROJECT_RULES);
         PrototypeCache warmCache = new PrototypeCache(CACHE_CAPACITY);
         for (RepoFixture fixture : repositories) {
             warmCache.discover(fixture.query());
@@ -173,7 +174,7 @@ class GitContextCacheQualificationBenchmarkTest {
         for (int index = 0; index < projects; index++) {
             fixtures.add(createRepository("federated-scope-" + index, 3));
         }
-        PersistentGitContextSourceProvider provider = new PersistentGitContextSourceProvider();
+        PersistentGitContextSourceProvider provider = new PersistentGitContextSourceProvider(PROJECT_RULES);
         for (RepoFixture fixture : fixtures) {
             provider.discover(fixture.query());
         }
@@ -200,7 +201,7 @@ class GitContextCacheQualificationBenchmarkTest {
         int misses = cache.misses();
         Files.writeString(fixture.target(), "class Service { int head = 2; }\n");
         commitAll(fixture.root(), "head changes target");
-        GitContextResult expected = new LocalGitContextSourceProvider().discover(fixture.query());
+        GitContextResult expected = new LocalGitContextSourceProvider(PROJECT_RULES).discover(fixture.query());
         GitContextResult actual = cache.discover(fixture.query());
         assertEquals(expected, actual);
         assertTrue(cache.misses() > misses);
@@ -215,7 +216,7 @@ class GitContextCacheQualificationBenchmarkTest {
         int misses = cache.misses();
         Files.writeString(fixture.target(), "class Service { int staged = 3; }\n");
         runGit(fixture.root(), "add", "src/Service.java");
-        GitContextResult expected = new LocalGitContextSourceProvider().discover(fixture.query());
+        GitContextResult expected = new LocalGitContextSourceProvider(PROJECT_RULES).discover(fixture.query());
         GitContextResult actual = cache.discover(fixture.query());
         assertEquals(expected, actual);
         assertTrue(cache.misses() > misses);
@@ -229,7 +230,7 @@ class GitContextCacheQualificationBenchmarkTest {
         cache.discover(fixture.query());
         int misses = cache.misses();
         Files.writeString(fixture.target(), "class Service { int dirty = 4; }\n");
-        GitContextResult expected = new LocalGitContextSourceProvider().discover(fixture.query());
+        GitContextResult expected = new LocalGitContextSourceProvider(PROJECT_RULES).discover(fixture.query());
         GitContextResult actual = cache.discover(fixture.query());
         assertEquals(expected, actual);
         assertTrue(cache.misses() > misses);
@@ -245,7 +246,7 @@ class GitContextCacheQualificationBenchmarkTest {
         int misses = cache.misses();
         runGit(fixture.root(), "mv", "src/Service.java", "src/RenamedService.java");
         runGit(fixture.root(), "commit", "-m", "rename target service");
-        GitContextResult expected = new LocalGitContextSourceProvider().discover(fixture.query(renamedTarget));
+        GitContextResult expected = new LocalGitContextSourceProvider(PROJECT_RULES).discover(fixture.query(renamedTarget));
         GitContextResult actual = cache.discover(fixture.query(renamedTarget));
         assertEquals(expected, actual);
         assertTrue(cache.misses() > misses);
@@ -272,7 +273,7 @@ class GitContextCacheQualificationBenchmarkTest {
         String afterHead = gitOutput(fixture.root(), "rev-parse", "HEAD").trim();
         assertNotEquals(beforeHead, afterHead);
 
-        GitContextResult expected = new LocalGitContextSourceProvider().discover(fixture.query());
+        GitContextResult expected = new LocalGitContextSourceProvider(PROJECT_RULES).discover(fixture.query());
         GitContextResult actual = cache.discover(fixture.query());
         assertEquals(expected, actual);
         assertTrue(cache.misses() > misses);
@@ -298,7 +299,7 @@ class GitContextCacheQualificationBenchmarkTest {
         assertTrue(cache.hits() > hits);
 
         Files.writeString(linked.target(), "class Service { int linkedDirty = 7; }\n");
-        GitContextResult expectedLinked = new LocalGitContextSourceProvider().discover(linked.query());
+        GitContextResult expectedLinked = new LocalGitContextSourceProvider(PROJECT_RULES).discover(linked.query());
         GitContextResult linkedAfter = cache.discover(linked.query());
         GitContextResult mainAfter = cache.discover(fixture.query());
         assertEquals(expectedLinked, linkedAfter);
@@ -447,7 +448,7 @@ class GitContextCacheQualificationBenchmarkTest {
     private static final class PrototypeCache {
         private final int capacity;
         private final LinkedHashMap<CacheKey, Entry> entries = new LinkedHashMap<>(16, 0.75f, true);
-        private final LocalGitContextSourceProvider delegate = new LocalGitContextSourceProvider();
+        private final LocalGitContextSourceProvider delegate = new LocalGitContextSourceProvider(PROJECT_RULES);
         private int hits;
         private int misses;
         private int evictions;

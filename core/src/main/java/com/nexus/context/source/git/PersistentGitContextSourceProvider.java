@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -30,8 +31,9 @@ import java.util.Set;
 /**
  * Cache mémoire borné du contexte Git pour les processus NEXUS longue durée.
  *
- * <p>Le résultat n'est réutilisé que si HEAD, le statut ciblé et les diffs
- * staged/unstaged des chemins cibles sont inchangés. Le cache ne persiste rien
+ * <p>Le résultat n'est réutilisé que si l'index du projet, HEAD, le statut ciblé et les diffs
+ * staged/unstaged des chemins cibles sont inchangés : une règle d'ignore modifiée prend effet
+ * à l'indexation suivante. Le cache ne persiste rien
  * sur disque et ne remplace jamais {@link LocalGitContextSourceProvider} comme
  * source de vérité.</p>
  */
@@ -49,13 +51,13 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
     private int misses;
     private int evictions;
 
-    public PersistentGitContextSourceProvider() {
-        this(GitRepositoryLocator.system());
+    public PersistentGitContextSourceProvider(GitPathExclusions exclusions) {
+        this(exclusions, GitRepositoryLocator.system());
     }
 
     /** Le cache et son délégué local partagent la même règle de découverte du dépôt. */
-    PersistentGitContextSourceProvider(GitRepositoryLocator repositoryLocator) {
-        this(new LocalGitContextSourceProvider(repositoryLocator), DEFAULT_CAPACITY, repositoryLocator);
+    PersistentGitContextSourceProvider(GitPathExclusions exclusions, GitRepositoryLocator repositoryLocator) {
+        this(new LocalGitContextSourceProvider(exclusions, repositoryLocator), DEFAULT_CAPACITY, repositoryLocator);
     }
 
     PersistentGitContextSourceProvider(GitContextSourceProvider delegate, int capacity) {
@@ -161,6 +163,7 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
     }
 
     private record Fingerprint(
+            Instant lastIndexedAt,
             String workTree,
             String head,
             String status,
@@ -196,7 +199,8 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
                 String unstaged = diffDigest(git, targets, false, query.discoveryBudget());
                 query.discoveryBudget().checkpoint();
 
-                return new Fingerprint(workTree.toString(), head, status, staged, unstaged);
+                return new Fingerprint(
+                        query.project().lastIndexedAt(), workTree.toString(), head, status, staged, unstaged);
             } catch (GitAPIException exception) {
                 throw new IOException("Impossible de valider le cache de contexte Git", exception);
             }

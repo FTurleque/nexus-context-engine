@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.nexus.testsupport.GitExclusions.PROJECT_RULES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,7 +91,7 @@ class PersistentGitContextSourceProviderTest {
         ProjectDescriptor project = project(projectRoot, "nested");
         GitContextQuery query = new GitContextQuery(project, "service", List.of(Path.of("src/Service.java")), true);
         PersistentGitContextSourceProvider provider = new PersistentGitContextSourceProvider(
-                new GitRepositoryLocator(entry -> GitRepositoryLocator.Ownership.OTHER_ACCOUNT));
+                PROJECT_RULES, new GitRepositoryLocator(entry -> GitRepositoryLocator.Ownership.OTHER_ACCOUNT));
 
         GitContextResult first = provider.discover(query);
         GitContextResult second = provider.discover(query);
@@ -152,7 +153,7 @@ class PersistentGitContextSourceProviderTest {
         assertEquals(1, statistics.get("hits"));
         assertEquals(1, statistics.get("misses"));
         assertEquals(0, statistics.get("evictions"));
-        assertTrue(new LocalGitContextSourceProvider().cacheStatistics().isEmpty());
+        assertTrue(new LocalGitContextSourceProvider(PROJECT_RULES).cacheStatistics().isEmpty());
     }
 
     @Test
@@ -220,7 +221,7 @@ class PersistentGitContextSourceProviderTest {
     }
 
     private static final class CountingProvider implements GitContextSourceProvider {
-        private final LocalGitContextSourceProvider delegate = new LocalGitContextSourceProvider();
+        private final LocalGitContextSourceProvider delegate = new LocalGitContextSourceProvider(PROJECT_RULES);
         private int calls;
 
         @Override

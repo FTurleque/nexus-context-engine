@@ -15,8 +15,10 @@ import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -46,13 +48,15 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
     private static final Path GIT_HISTORY_WORK = Path.of(NEXUS_DIRECTORY, "git", "history");
     static final Path GIT_DIFF_WORK = Path.of(NEXUS_DIRECTORY, "git", "working-tree-diff");
 
+    private final GitPathExclusions exclusions;
     private final GitRepositoryLocator repositoryLocator;
 
-    public LocalGitContextSourceProvider() {
-        this(GitRepositoryLocator.system());
+    public LocalGitContextSourceProvider(GitPathExclusions exclusions) {
+        this(exclusions, GitRepositoryLocator.system());
     }
 
-    LocalGitContextSourceProvider(GitRepositoryLocator repositoryLocator) {
+    LocalGitContextSourceProvider(GitPathExclusions exclusions, GitRepositoryLocator repositoryLocator) {
+        this.exclusions = Objects.requireNonNull(exclusions, "exclusions");
         this.repositoryLocator = Objects.requireNonNull(repositoryLocator, "repositoryLocator");
     }
 
@@ -63,7 +67,9 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
 
     @Override
     public GitContextResult discover(GitContextQuery query) throws IOException {
-        Set<String> projectTargets = normalizedTargets(query.targetPaths());
+        ServablePaths servable = new ServablePaths(
+                exclusions.open(query.project().rootPath(), query.discoveryBudget()));
+        Set<String> projectTargets = servable.retain(normalizedTargets(query.targetPaths()));
         if (projectTargets.isEmpty()) {
             return new GitContextResult(List.of(), true, true, 0, 0, 0, List.of());
         }
@@ -74,7 +80,7 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
              Git git = new Git(repository);
              RevWalk revWalk = new RevWalk(repository)) {
             TargetMapping targets = targetMapping(repository, query, projectTargets);
-            scanHistory(git, revWalk, repository, query, targets, scan);
+            scanHistory(git, revWalk, repository, query, targets, servable, scan);
             return assemble(git, query, targets, scan, diagnostics);
         } catch (ContextDiscoveryLimitExceededException limitExceeded) {
             throw limitExceeded;
@@ -104,6 +110,7 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
             Repository repository,
             GitContextQuery query,
             TargetMapping targets,
+            ServablePaths servable,
             HistoryScan scan) throws IOException, GitAPIException {
         for (RevCommit commit : git.log().setMaxCount(MAX_COMMITS).call()) {
             query.discoveryBudget().checkpoint();
@@ -118,7 +125,7 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
             scan.countChangedPaths(changedGitPaths.size());
             Set<String> touchedGitTargets = intersection(changedGitPaths, targets.gitTargets());
             if (!touchedGitTargets.isEmpty()) {
-                recordCommit(commit, changedGitPaths, touchedGitTargets, targets, scan);
+                recordCommit(commit, changedGitPaths, touchedGitTargets, targets, servable, scan);
             }
         }
     }
@@ -128,10 +135,13 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
             Set<String> changedGitPaths,
             Set<String> touchedGitTargets,
             TargetMapping targets,
-            HistoryScan scan) {
-        List<String> changedProjectPaths = changedGitPaths.stream()
-                .map(path -> toProjectPath(targets.projectPrefix(), path))
-                .filter(Objects::nonNull)
+            ServablePaths servable,
+            HistoryScan scan) throws IOException {
+        List<String> changedProjectPaths = servable.retain(changedGitPaths.stream()
+                        .map(path -> toProjectPath(targets.projectPrefix(), path))
+                        .filter(Objects::nonNull)
+                        .toList())
+                .stream()
                 .sorted()
                 .toList();
         CommitSummary summary = new CommitSummary(
@@ -153,9 +163,8 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
             }
         }
 
-        for (String changedGitPath : changedGitPaths) {
-            String projectPath = toProjectPath(targets.projectPrefix(), changedGitPath);
-            if (projectPath != null && !targets.projectTargets().contains(projectPath)) {
+        for (String projectPath : changedProjectPaths) {
+            if (!targets.projectTargets().contains(projectPath)) {
                 scan.coChanges.merge(projectPath, 1, Integer::sum);
             }
         }
@@ -266,6 +275,42 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         String message = exception.getMessage();
         String type = exception.getClass().getSimpleName();
         return message == null || message.isBlank() ? type : type + ": " + message;
+    }
+
+    /** Chemins du projet que le scan retiendrait : les autres ne sont ni lus, ni nommés. */
+    private static final class ServablePaths {
+
+        private final GitPathExclusions.ExcludedFiles excluded;
+        private final Map<String, Boolean> decisions = new HashMap<>();
+
+        private ServablePaths(GitPathExclusions.ExcludedFiles excluded) {
+            this.excluded = excluded;
+        }
+
+        Set<String> retain(Collection<String> projectPaths) throws IOException {
+            Set<String> retained = new LinkedHashSet<>();
+            for (String projectPath : projectPaths) {
+                Boolean servable = decisions.get(projectPath);
+                if (servable == null) {
+                    servable = isServable(projectPath);
+                    decisions.put(projectPath, servable);
+                }
+                if (Boolean.TRUE.equals(servable)) {
+                    retained.add(projectPath);
+                }
+            }
+            return retained;
+        }
+
+        private boolean isServable(String projectPath) throws IOException {
+            Path relativeFile;
+            try {
+                relativeFile = new RepositoryPath(projectPath).toPath(FileSystems.getDefault());
+            } catch (IllegalArgumentException notRepresentable) {
+                return false;
+            }
+            return !excluded.contains(relativeFile);
+        }
     }
 
     /** Cibles du projet et leur écriture dans le repository Git (le projet peut être un sous-dossier). */

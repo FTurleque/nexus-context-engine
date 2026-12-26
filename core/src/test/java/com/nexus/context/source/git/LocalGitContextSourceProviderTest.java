@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.nexus.testsupport.GitExclusions.PROJECT_RULES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -50,7 +51,7 @@ class LocalGitContextSourceProviderTest {
             Files.writeString(target, "class OrderService { void process() {} void localChange() {} }\n");
         }
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(),
                 "change order workflow",
                 List.of(Path.of("src/OrderService.java")),
@@ -93,7 +94,7 @@ class LocalGitContextSourceProviderTest {
             Files.writeString(target, "class OrderService { void process() {} void localChange() {} }\n");
         }
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(projectRoot),
                 "order service",
                 List.of(Path.of("src/OrderService.java")),
@@ -131,7 +132,7 @@ class LocalGitContextSourceProviderTest {
                 attackerRoot.resolve(".git"),
                 "gitdir: " + externalGitDir + System.lineSeparator());
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(attackerRoot),
                 "shared service",
                 List.of(Path.of("src/SharedService.java")),
@@ -165,7 +166,7 @@ class LocalGitContextSourceProviderTest {
                     .call();
         }
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(),
                 "future service",
                 List.of(Path.of("src/FutureService.java")),
@@ -192,7 +193,7 @@ class LocalGitContextSourceProviderTest {
             Files.writeString(target, changed);
         }
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(),
                 "large service",
                 List.of(Path.of("src/LargeService.java")),
@@ -243,7 +244,7 @@ class LocalGitContextSourceProviderTest {
     void degradesGracefullyOutsideAGitRepository() throws Exception {
         write("src/Service.java", "class Service {}\n");
 
-        GitContextResult result = new LocalGitContextSourceProvider().discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
                 project(),
                 "service",
                 List.of(Path.of("src/Service.java")),
@@ -266,7 +267,7 @@ class LocalGitContextSourceProviderTest {
         GitRepositoryLocator foreignParent =
                 new GitRepositoryLocator(entry -> GitRepositoryLocator.Ownership.OTHER_ACCOUNT);
 
-        GitContextResult result = new LocalGitContextSourceProvider(foreignParent).discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES, foreignParent).discover(new GitContextQuery(
                 project(projectRoot),
                 "order service",
                 List.of(Path.of("src/OrderService.java")),
@@ -297,7 +298,7 @@ class LocalGitContextSourceProviderTest {
         GitRepositoryLocator ownedParent =
                 new GitRepositoryLocator(entry -> GitRepositoryLocator.Ownership.CURRENT_USER);
 
-        GitContextResult result = new LocalGitContextSourceProvider(ownedParent).discover(new GitContextQuery(
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES, ownedParent).discover(new GitContextQuery(
                 project(projectRoot),
                 "order service",
                 List.of(Path.of("src/OrderService.java")),
