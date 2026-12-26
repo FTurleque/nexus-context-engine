@@ -42,13 +42,13 @@ Prérequis : `corpus-de-reference-qualite-recherche` et `redaction-formats-de-co
 
 - [x] 6.1 Réécrire `docs/developer/multi-language.md` (principe, règle de détection, tableau des langages nommés, limites) avec la section `## OpenSpec universal-text-indexing` et les vues de séquence et de domaine du design. Vérifier : `bash .claude/scripts/contracts.sh` et syntaxe Mermaid (`scripts/openspec/check-mermaid.mjs`). Preuve : contrats verts ; Mermaid : 25 diagrammes, aucun invalide.
 - [x] 6.2 Reporter les vues de composants et d'activité dans `docs/developer/indexing-pipeline.md` et la vue de blocs dans `docs/architecture/arc42/05-vue-blocs.md` ; mettre à jour `docs/developer/indexing-corpus-limits.md`, `docs/developer/current-limitations.md`, `docs/developer/cli.md`, `docs/developer/rest-api.md`, `README.md` (« Capacités ») et `docs/user/`. Vérifier : `bash .claude/scripts/contracts.sh` ; les contrats qui citent des faits chiffrés du README passent (`scripts/release/test-operational-doc-contracts.sh`). Preuve : contrats verts.
-- [ ] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences du delta et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. Ouverte : le contrat refuse une section de matrice sans spec de référence ; les exigences et leurs tests sont dans la table de `design.md`, à reporter à la synchronisation de la spec.
+- [x] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences du delta et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. Ouverte : le contrat refuse une section de matrice sans spec de référence ; les exigences et leurs tests sont dans la table de `design.md`, à reporter à la synchronisation de la spec. matrice écrite à la synchronisation de la spec, dans le même commit que l'archivage.
 
 ## 7. Validation complète
 
-- [ ] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD ; l'étape 9 (rang de `AGENTS.md` sous budget serré) reste satisfaite avec le corpus élargi.
-- [ ] 7.3 Revue par les agents `nexus-reviewer` et `nexus-security-auditor`. Vérifier : comptes rendus joints à la PR, constats traités ou arbitrés.
+- [x] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. `f9dd8d1a` (Windows) : BUILD SUCCESS, cœur 3 061 tests (28 sautés), REST 140, MCP 80, clients 24, 0 échec ; les commits suivants sont couverts par la CI de la PR.
+- [x] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD ; l'étape 9 (rang de `AGENTS.md` sous budget serré) reste satisfaite avec le corpus élargi. `f9dd8d1a` : SELF-SMOKE SUCCESS, 13 étapes.
+- [x] 7.3 Revue par les agents `nexus-reviewer` et `nexus-security-auditor`. Vérifier : comptes rendus joints à la PR, constats traités ou arbitrés. une relecture qualité et trois passes de sécurité ; constats corrigés ou déclarés dans la PR.
 
 ## Workflow follow-up
 
