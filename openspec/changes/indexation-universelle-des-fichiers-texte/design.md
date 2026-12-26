@@ -295,13 +295,13 @@ Diagnostics agrégés du rapport d'indexation (binaires, générés, ISO-8859-1)
   |---|---|---|---|---|---|---|
   | identifiant-exact | 0,400 → 0,400 | 1,000 → 1,000 | 0,950 → 0,900 | 0,963 → 0,926 | 1,000 → 1,000 | 0,963 → 0,926 |
   | langage-naturel-anglais | 0,233 → 0,233 | 0,175 → 0,175 | 0,600 → 0,550 | 0,311 → 0,294 | 0,300 → 0,300 | 0,326 → 0,312 |
-  | langage-naturel-francais | 0,367 → 0,367 | 0,311 → 0,311 | 0,583 → 0,583 | 0,432 → 0,432 | 0,599 → 0,565 | 0,516 → 0,502 |
+  | langage-naturel-francais | 0,367 → 0,367 | 0,311 → 0,311 | 0,583 → 0,583 | 0,432 → 0,432 | 0,599 → 0,599 | 0,516 → 0,516 |
   | fichier-hors-java-et-markdown | 0,033 → 0,233 | 0,100 → 0,600 | 0,050 → 0,483 | 0,063 → 0,513 | 0,100 → 0,700 | 0,063 → 0,549 |
   | contenu-au-dela-de-la-fenetre | 0,167 → 0,133 | 0,325 → 0,225 | 0,250 → 0,200 | 0,243 → 0,179 | 0,508 → 0,408 | 0,305 → 0,251 |
-  | ensemble | 0,240 → 0,273 | 0,382 → 0,462 | 0,487 → 0,543 | 0,402 → 0,469 | 0,501 → 0,595 | 0,435 → 0,508 |
+  | ensemble | 0,240 → 0,273 | 0,382 → 0,462 | 0,487 → 0,543 | 0,402 → 0,469 | 0,501 → 0,601 | 0,435 → 0,511 |
 
   [Décision] L'écart de quatre familles est accepté dans ce change : il est consigné ici, et aucune valeur de la référence n'est abaissée (pilote, 26/12/2026). Trois l'étaient déjà sur le point de départ, et `identifiant-exact` le devient. Cause : des fichiers nouvellement indexés passent devant le fichier jugé pertinent, par exemple `docker-compose.yml.template` devant la classe qui déclare une variable. Une page (`indexing-pipeline.md`, rang 10 → 11) descend parce qu'elle s'est allongée. Seules les lignes en hausse de `fichier-hors-java-et-markdown` et d'`ensemble` sont relevées dans la référence. Le classement et les jugements ne changent pas dans ce change.
-- Qualification sémantique réelle : volume du corpus `full` de 2 872 904 à 2 887 845 caractères, plafond 2 900 000, après exclusion de `.claude/agent-memory/` et du runbook de baseline de l'itération 16. La spec, une fois archivée, ajoutera environ 9 200 caractères. BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
+- Qualification sémantique réelle : volume du corpus `full` de 2 872 904 à 2 887 573 caractères, plafond 2 900 000, après exclusion de `.claude/agent-memory/` et du runbook de baseline de l'itération 16. La spec, une fois archivée, ajoutera au plus 12 000 caractères, la part comptée par fichier ; le tableau de traçabilité n'ajoute rien, sa page dépassant déjà cette part. BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
 
 ## Compatibilité, migration et retour arrière
 

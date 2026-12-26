@@ -114,8 +114,6 @@ Les intégrations externes passent par `ExternalTaskRunner` :
 - breaker par provider ouvert tant qu'un worker timeouté reste vivant ;
 - ouverture du breaker et démarrage d'un nouveau worker linéarisés afin d'éviter une relance après une vérification devenue obsolète.
 
-Le provider JDT ajoute ses propres bornes administratives : **3600 secondes maximum** pour `NEXUS_JDTLS_TIMEOUT_SECONDS` et **10000 symboles maximum** pour `NEXUS_JDTLS_MAX_SYMBOLS`.
-
 Un provider tiers peut toujours ignorer une interruption. NEXUS ne revendique donc pas une isolation processus absolue, mais l'accumulation de workers JVM est bornée.
 
 ## Workspace et lecture seule

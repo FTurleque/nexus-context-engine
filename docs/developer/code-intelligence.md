@@ -164,9 +164,7 @@ end_line >= start_line
 
 Les recherches symboliques/usages utilisent les requêtes repository ciblées et les projections de graphe sont bornées.
 
-La recherche lexicale Lucene borne également une requête analysée à **128 termes uniques** avant expansion sur les cinq champs de recherche, afin de rester sous le budget de clauses Lucene par défaut.
-
-Les providers externes lourds restent optionnels et doivent rester bornés avant toute généralisation.
+La recherche lexicale Lucene borne également une requête analysée à **128 termes uniques** avant expansion sur les cinq champs de recherche.
 
 ## Confiance et provenance
 
