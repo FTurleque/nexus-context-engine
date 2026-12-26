@@ -54,6 +54,7 @@ C4Component
         Component(indexing, "ProjectIndexingService", "Java", "Indexation single-flight + revalidation")
         Component(derivedStorage, "DerivedIndexStorage", "Java", "Suppression des index d'un projet retiré, sous NEXUS_HOME seulement")
         Component(scanner, "ProjectScanner", "Java", "Scan, ignores, hash, exclusions sensibles")
+        Component(textDecoder, "ProjectTextDecoder", "Java", "Texte ou binaire, encodage")
         Component(pathGuard, "ProjectPathGuard", "Java", "Confinement filesystem")
         Component(externalRunner, "ExternalTaskRunner", "Java", "Timeout + max 8 tâches externes actives")
         Component(search, "SearchService", "Java", "Recherche ciblée + Lucene borné")
@@ -79,6 +80,8 @@ C4Component
     Rel(app, fedContext, "Contexte fédéré")
     Rel(indexing, scanner, "Scanne")
     Rel(scanner, pathGuard, "Valide chemins")
+    Rel(scanner, textDecoder, "Classe le contenu")
+    Rel(contextBuilder, textDecoder, "Décode les fragments")
     Rel(indexing, externalRunner, "Exécute providers externes")
     Rel(indexing, sqlite, "Persiste")
     Rel(indexing, lucene, "Indexe")
@@ -166,6 +169,7 @@ end_line >= start_line
 
 ## 5.5 Frontières de sécurité des blocs
 
+- `ProjectScanner` : tout fichier texte non exclu, les fichiers sensibles jamais ouverts (BE-0096).
 - `ProjectPathGuard` : chemins projet canoniques, traversal/symlinks refusés.
 - `NexusPaths` : stockage persistant privé sur POSIX et chemins persistants symboliques durcis refusés.
 - `JdtJsonRpcFrameReader` : message 16 MiB, headers 64 KiB, ligne 8 KiB, backlog 256.
@@ -186,7 +190,7 @@ flowchart TD
     idx["index (modèle, ports, SearchDocument, SemanticIndexing)"]
     scan["index.scan"]
     lock["index.lock (verrou de projet, jauge de capacité)"]
-    rules["scan.rules (ProjectIgnoreMatcher)"]
+    rules["scan.rules (ProjectIgnoreMatcher, SensitiveFiles)"]
     srch["search"]
     cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger)"]
     rank["ranking"]

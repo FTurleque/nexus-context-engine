@@ -57,7 +57,7 @@ La stratégie de branche est explicite : `main` est la seule branche d'intégrat
 
 ## Capacités
 
-- indexation locale incrémentale avec détection fail-closed des mutations concurrentes ;
+- indexation locale incrémentale de tout fichier texte, avec détection fail-closed des mutations concurrentes ;
 - SQLite canonique et index Lucene reconstructibles ;
 - JavaParser, Markdown, SCIP opportuniste borné, JDT LS opt-in et import MINOS ;
 - recherche fichier/symbole/graphe/Git ;

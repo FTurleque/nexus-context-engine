@@ -7,7 +7,7 @@ NEXUS applique des budgets séparés au walk filesystem, au volume de sources in
 | Limite | Défaut | Portée |
 |---|---:|---|
 | `NEXUS_MAX_INDEX_FILES` | `100000` | nombre d'entrées non racine rencontrées par le walk : fichiers, répertoires et entrées ensuite ignorées |
-| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | volume cumulé des sources supportées, sûres et sous la limite par fichier |
+| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | volume cumulé des fichiers non exclus, sûrs et sous la limite par fichier |
 | `NEXUS_MAX_FILE_SIZE_BYTES` | `8388608` (8 MiB) | taille maximale d'un fichier individuel, plafond configurable 256 MiB |
 | batch index dérivé | `128` documents | nombre maximal de contenus source retenus simultanément avant flush Lucene |
 | batch index dérivé | `16777216` octets (16 MiB) | volume source maximal retenu simultanément avant flush Lucene |
@@ -19,20 +19,20 @@ Les valeurs configurables doivent être strictement positives. Une configuration
 `NEXUS_MAX_INDEX_FILES` conserve son nom historique pour compatibilité, mais sa sémantique est désormais celle d'un **budget d'entrées visitées**. Le compteur est consommé :
 
 - pour chaque répertoire non racine rencontré, avant la décision de descendre ou d'ignorer le sous-arbre ;
-- pour chaque fichier/entrée rencontré, avant le filtre d'ignore et avant le filtre de langage.
+- pour chaque fichier/entrée rencontré, avant le filtre d'ignore.
 
-Ainsi, des millions de petits fichiers binaires, d'extensions inconnues ou de répertoires vides ne peuvent pas contourner le budget global du walk. Un sous-arbre ignoré consomme l'entrée correspondant à sa racine, mais ses descendants ne sont naturellement pas visités.
+Ainsi, des millions de petits fichiers binaires ou de répertoires vides ne peuvent pas contourner le budget global du walk. Un sous-arbre ignoré consomme l'entrée correspondant à sa racine, mais ses descendants ne sont naturellement pas visités.
 
 ## Sémantique du volume cumulatif
 
 Le volume est ajouté uniquement après les contrôles suivants :
 
-1. type de source supporté ;
+1. exclusions intégrées et règles d'ignore ;
 2. refus des symlinks/entrées non régulières ;
 3. confinement `ProjectPathGuard` ;
 4. limite individuelle `NEXUS_MAX_FILE_SIZE_BYTES`.
 
-Un fichier rejeté par la limite individuelle consomme le budget de traversal mais pas le budget d'octets indexables puisqu'il n'est ni hashé ni analysé. La somme utilise un contrôle anti-overflow avant addition.
+Un fichier rejeté par la limite individuelle consomme le budget de traversal mais pas le budget d'octets indexables puisqu'il n'est pas lu. Un fichier binaire ne débite que les octets lus avant son premier octet nul ; un fichier d'ignore est débité deux fois, comme règle puis comme texte indexé. La somme utilise un contrôle anti-overflow avant addition.
 
 ## Heap borné pendant les rebuilds dérivés
 
@@ -56,6 +56,8 @@ Lors d'un rebuild, les index dérivés sont d'abord remis à zéro puis remplis 
 L'index sémantique reçoit lui aussi uniquement le batch courant ; la liste de vecteurs produite par `SemanticIndexingService` est donc bornée par ce même batch au lieu de couvrir tout le corpus.
 
 ## Comportement en dépassement
+
+Tout fichier texte compte, configuration et scripts compris : un dépôt qui porte de gros jeux de données peut atteindre ces bornes. Écarter ces répertoires par `.nexusignore` avant de relever une borne.
 
 Le scanner lève immédiatement une `IOException` précise dès l'entrée `N+1` ou le premier octet cumulatif au-delà de la borne. Il ne renvoie pas un corpus tronqué.
 

@@ -1,173 +1,123 @@
 # Support multi-langage
 
-Ce chapitre décrit le support multi-langage courant de NEXUS.
-
-## Principe
-
 NEXUS sépare deux niveaux :
 
-```text
-fichier reconnu
-   │
-   ├── niveau 1 : scan + SQLite + Lucene + ContextBundle
-   │             support lexical natif
-   │
-   └── niveau 2 : symboles + relations
-                 analyseur embarqué ou Code Intelligence externe
+- **lexical** : scan, SQLite, Lucene, contexte. Il couvre tout fichier texte non exclu, quel que soit son langage ([BE-0096](../architecture/adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md)) ;
+- **structurel** : symboles et relations, donnés par un analyseur embarqué (JavaParser pour Java, analyse documentaire pour Markdown) ou par une source externe.
+
+Un langage est donc utile au moteur sans parser embarqué. Un fichier sans symbole ne contribue simplement pas à la recherche symbolique ni au graphe, et NEXUS ne fabrique pas de symboles approximatifs par regex.
+
+## OpenSpec universal-text-indexing
+
+### Texte ou binaire
+
+`ProjectTextDecoder` décide sur les octets, dans cet ordre. L'indexation et le contexte appliquent la même règle.
+
+| Contenu | Décision |
+|---|---|
+| marque UTF-16 en tête | texte UTF-16 |
+| un octet nul | binaire, non indexé |
+| UTF-8 valide, avec ou sans marque | texte UTF-8 |
+| autre | texte ISO-8859-1 |
+
+La marque est retirée du texte. Le rapport d'indexation donne deux nombres, sans chemin : fichiers binaires écartés et fichiers décodés en ISO-8859-1. Un fichier devenu binaire après son indexation n'est pas servi en contexte (`CONTEXT_READ_REFUSED`).
+
+### Langage
+
+`SourceLanguage` est un registre fermé. Le langage vient du nom exact du fichier, puis de son extension, puis de l'interpréteur de sa première ligne `#!` (chemin, `env`, options et version ignorés) ; à défaut, `text`. Il décrit un fichier sans jamais décider de son indexation.
+
+| Catégorie | Langages nommés |
+|---|---|
+| `SOURCE` | `astro`, `batch`, `c`, `clojure`, `cmake`, `cpp`, `csharp`, `css`, `dart`, `dockerfile`, `elixir`, `erlang`, `fsharp`, `go`, `graphql`, `groovy`, `haskell`, `hcl`, `html`, `java`, `javascript`, `julia`, `kotlin`, `lua`, `makefile`, `nix`, `objective-c`, `perl`, `php`, `powershell`, `protobuf`, `python`, `r`, `ruby`, `rust`, `scala`, `shell`, `sql`, `svelte`, `swift`, `typescript`, `visual-basic`, `vue`, `zig` |
+| `RESOURCE` | `ini`, `json`, `properties`, `toml`, `xml`, `yaml` |
+| `DOCUMENTATION` | `asciidoc`, `markdown`, `restructuredtext`, et `text` en `.txt` |
+| `OTHER` | `text` |
+
+Le chemin l'emporte sur cette catégorie pour les instructions, skills et profils d'agents. Une source devient `TEST` sous `src/test`, `src/it`, `test`, `tests` ou `__tests__`, ou par son nom : `*Test.java`, `*Tests.java`, `*IT.java`, `*Test.kt`, `*Tests.kt`, `test_*.py`, `*_test.py`, `*.test.*` et `*.spec.*` en JavaScript et TypeScript.
+
+`nexus inspect`, REST et MCP rendent `filesByLanguage`, le nombre de fichiers par langage, trié par identifiant ; la somme est `files`.
+
+### Exclusions
+
+Elles précèdent toute ouverture d'un fichier : voir [règles d'exclusion](indexing-pipeline.md#6-règles-dexclusion-et-sécurité-filesystem), où figurent les fichiers sensibles et générés.
+
+### Vues
+
+Vue de séquence (UML) — comment un fichier traverse-t-il l'indexation ?
+
+```mermaid
+sequenceDiagram
+    participant Service as ProjectIndexingService
+    participant Scanner as ProjectScanner
+    participant Decoder as ProjectTextDecoder
+    participant Publisher as IndexDocumentPublisher
+    participant Store as SQLite et Lucene
+    Service->>Scanner: scanWithDiagnostics(racine)
+    loop chaque fichier non exclu, sous les bornes
+        Scanner->>Decoder: blocs lus pour le SHA-256
+        alt octet nul
+            Decoder-->>Scanner: BINARY, lecture arrêtée
+        else texte
+            Decoder-->>Scanner: UTF_8, UTF_16_BOM ou ISO_8859_1
+            Scanner->>Scanner: langage et catégorie
+        end
+    end
+    Scanner-->>Service: fichiers et diagnostics agrégés
+    Service->>Publisher: publish(fichiers modifiés)
+    Publisher->>Decoder: decode(instantané vérifié par SHA-256)
+    Publisher->>Store: faits canoniques et documents
 ```
 
-Un langage peut donc être utile au moteur sans parser structurel embarqué.
+Vue de domaine (UML) — quelle forme ont le registre et les statistiques ?
 
-## Langages reconnus
-
-| Langage | Extensions | Support lexical natif | Structure embarquée |
-|---|---|---:|---|
-| Java | `.java` | oui | JavaParser |
-| Markdown | `.md` | oui | analyse documentaire |
-| Kotlin | `.kt`, `.kts` | oui | non |
-| TypeScript | `.ts`, `.tsx` | oui | non |
-| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | oui | non |
-| Python | `.py` | oui | non |
-| SQL | `.sql` | oui | non |
-
-La colonne « structure embarquée » décrit uniquement ce que le cœur sait extraire sans source externe.
-
-## `SourceLanguage`
-
-`SourceLanguage` centralise la détection par extension :
-
-```text
-Path
-  ↓
-SourceLanguage.detect(path)
-  ↓
-ScannedFile.language
+```mermaid
+classDiagram
+    class SourceLanguage {
+        <<registre>>
+        +id() String
+        +category() FileCategory
+        +detect(Path file, String firstLine) SourceLanguage
+    }
+    class ProjectTextDecoder {
+        <<utilitaire>>
+        +classify(byte[] content) TextKind
+        +decode(byte[] content) String
+    }
+    class TextKind {
+        <<enumeration>>
+        UTF_8
+        UTF_16_BOM
+        ISO_8859_1
+        BINARY
+    }
+    class IndexStatistics {
+        <<record>>
+        +long files
+        +long symbols
+        +long relations
+        +SortedMap filesByLanguage
+    }
+    ProjectTextDecoder --> TextKind
+    IndexStatistics ..> SourceLanguage : clés
 ```
 
-Cette centralisation évite de dupliquer la liste des langages dans le scanner, le ranking ou le `ContextBuilder`.
+### Limites
 
-## Analyse structurelle
+- Un format binaire sans octet nul est pris pour du texte ISO-8859-1 ; `.nexusignore` l'écarte.
+- Un texte UTF-16 sans marque est tenu pour binaire.
+- Les extraits de diff Git et l'en-tête d'un `SKILL.md` sont lus en UTF-8, avec remplacement des octets invalides.
 
-Lorsqu'un `LanguageAnalyzer` supporte le fichier :
+## Structure externe
 
-```text
-fichier
-→ analyseur
-→ CodeSymbol / SymbolRelation
-```
+- **SCIP** : un `index.scip` à la racine est importé pendant l'indexation.
+- **MINOS** : `nexus minos-import` lit un export explicite, avec `sourceProvider=minos`.
+- **`CodeIntelligenceProvider`** : analyse profonde activée explicitement ; JDT Language Server pour Java.
 
-Sinon :
-
-```text
-fichier
-→ AnalysisResult vide
-→ fichier toujours persisté/indexé lexicalement
-```
-
-NEXUS ne fabrique pas des symboles approximatifs par regex uniquement pour remplir le modèle.
-
-## Sources structurelles externes
-
-Les langages non couverts par un parser embarqué peuvent recevoir des faits par :
-
-### SCIP
-
-Un `index.scip` présent à la racine est importé opportunément pendant l'indexation.
-
-### MINOS
-
-Un export MINOS peut être importé explicitement :
-
-```text
-MINOS nexus-export
-→ JSON
-→ NEXUS minos-import
-```
-
-L'import reste indépendant de l'indexation normale et conserve `sourceProvider=minos`.
-
-### Providers
-
-`CodeIntelligenceProvider` permet d'ajouter une analyse profonde explicitement activée. Le provider livré aujourd'hui est JDT Language Server pour Java.
-
-La structure externe est normalisée vers le même modèle NEXUS ; le `ContextBuilder` ne connaît pas son fournisseur.
-
-## Recherche lexicale
-
-Tous les langages reconnus alimentent `LuceneSearchIndex` avec :
-
-- chemin ;
-- langage ;
-- catégorie ;
-- contenu ;
-- termes de code normalisés ;
-- symboles éventuels lorsqu'une source structurelle les fournit.
-
-Ils bénéficient du ranking lexical, du signal de chemin, de la récence Git et du pipeline de contexte.
-
-Sans symbole/relations, un fichier ne contribue simplement pas à la recherche symbolique ou au graphe.
-
-## Contexte
-
-Le pipeline ne branche pas sur le langage :
-
-```text
-SearchCandidate
-   ↓
-ContextFragmentFactory
-   ↓
-FragmentMerger
-   ↓
-BudgetedContextSelector
-   ↓
-ContextBundle
-```
-
-Un fichier Python/TypeScript/Kotlin sélectionné est donc injecté sous les mêmes invariants de budget qu'un fichier Java.
-
-## Détection des tests
-
-Le scanner reconnaît notamment :
-
-- `src/test`, `src/it`, `test`, `tests`, `__tests__` ;
-- Java : `*Test.java`, `*Tests.java`, `*IT.java` ;
-- Kotlin : `*Test.kt`, `*Tests.kt` ;
-- Python : `test_*.py`, `*_test.py` ;
-- JS/TS : `*.test.*`, `*.spec.*` pour les extensions supportées.
-
-Cette détection affecte `FileCategory.TEST` ; elle ne prétend pas analyser le framework de test utilisé.
+Ces faits rejoignent le même modèle. SCIP et MINOS n'ajoutent rien sur un fichier absent du scan.
 
 ## Ajouter un langage
 
-### Support lexical
+- **Le nommer** : une constante dans `SourceLanguage`, un test de détection ; une convention de test seulement si elle est déterministe. Ni le classement ni `DefaultContextBuilder` ne branchent sur le langage.
+- **Extraire sa structure** : préférer un index ou un provider existant, mesurer le besoin, normaliser vers `CodeSymbol` et `SymbolRelation`, garder la provenance, rendre la dépendance optionnelle, et écrire un ADR si la décision est structurante.
 
-1. ajouter le langage/extensions dans `SourceLanguage` ;
-2. ajouter les conventions de test uniquement si elles sont déterministes ;
-3. ajouter des tests de détection/indexation/recherche ;
-4. vérifier qu'aucune branche n'est nécessaire dans `DefaultContextBuilder`.
-
-### Support structurel
-
-1. préférer un standard/index/provider existant lorsqu'il fournit de meilleurs faits qu'un parser maison ;
-2. mesurer le besoin ;
-3. normaliser vers `CodeSymbol` / `SymbolRelation` ;
-4. conserver la provenance ;
-5. rendre la dépendance optionnelle ;
-6. documenter par ADR si la décision est structurante.
-
-## Limites actuelles
-
-Le support natif structurel reste principalement Java. Ce choix n'est pas considéré comme un défaut tant qu'un besoin mesuré ne justifie pas un nouveau parser embarqué.
-
-Le principal chantier de scale multi-langage est plutôt transversal : rendre les recherches de symboles/relations ciblées afin que les données ajoutées par SCIP, JDT ou MINOS restent efficaces à grand volume.
-
-Voir :
-
-- [`code-intelligence.md`](code-intelligence.md) ;
-- [`minos-code-intelligence.md`](minos-code-intelligence.md) ;
-- [`current-limitations.md`](current-limitations.md) ;
-- [`../roadmap.md`](../project/governance/ROADMAP.md), Itération 19.
-
-## Validation
-
-Le projet polyglotte synthétique, la détection des langages et les recherches Python/TypeScript/SQL sont couverts par les tests du reactor (`MultiLanguageIndexingIntegrationTest`, `SourceLanguageTest`). La validation d'une itération passe par `scripts/validate-phase-6.ps1` et `scripts/self-smoke.ps1` (voir [`ci-and-supply-chain.md`](ci-and-supply-chain.md)).
+Voir [`code-intelligence.md`](code-intelligence.md), [`minos-code-intelligence.md`](minos-code-intelligence.md) et [`current-limitations.md`](current-limitations.md).

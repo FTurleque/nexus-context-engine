@@ -45,7 +45,7 @@ nexus inspect mon-app
 
 `index` annonce le nombre de fichiers, de symboles et de relations. `inspect` affiche l'état du projet : `READY` signifie que la recherche et le contexte sont disponibles. `nexus project list` liste les projets enregistrés.
 
-NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même syntaxe, écarte en plus ce qui ne sert pas au contexte, par exemple des archives.
+Tout fichier texte est indexé, quel que soit son langage ; `inspect` donne le nombre de fichiers par langage. Les fichiers de secrets connus (`.env`, clés, états Terraform) et les fichiers générés (verrous de dépendances, `*.min.js`) sont écartés. NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même syntaxe, écarte en plus ce qui ne sert pas au contexte, par exemple des archives, ou réinclut un fichier généré : `!package-lock.json`.
 
 ## 3. Chercher
 

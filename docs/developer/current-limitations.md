@@ -12,7 +12,7 @@ Ce registre décrit l'état courant après les campagnes **NXA3 + NXA4** et les 
 - SCIP relit ses sources canoniques via la même frontière et vérifie ses bounds protobuf sans overflow arithmétique ;
 - skills/customisations projet utilisent la frontière commune ;
 - la découverte native partage `ContextDiscoveryLimits` avant sélection de tokens ;
-- le scanner exclut davantage de répertoires/fichiers sensibles (`.ssh`, `.aws`, `.gnupg`, `.kube`, credentials, keystores, etc.) ;
+- tout fichier texte non exclu est indexé ([multi-language.md](multi-language.md)) ; les fichiers sensibles sont écartés par leur chemin, sur une liste fermée dont les limites sont dans [indexing-pipeline.md](indexing-pipeline.md#fichiers-sensibles) ;
 - `NEXUS_MAX_INDEX_FILES` conserve son nom historique mais borne toutes les entrées non racine rencontrées par le walk, y compris les répertoires et entrées ensuite ignorées ;
 - les rebuilds d'index dérivés ne conservent plus le corpus source complet en heap : les documents sont flushés par batches bornés à 128 fichiers / 16 MiB ;
 - l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 imports** par fichier avant matérialisation des collections de faits. Un supertype ne fait pas refuser un fichier : au-delà de 10 000 relations (imports et supertypes ensemble), de 1 048 576 caractères de supertypes, ou quand sa référence est trop longue, il est omis avec le diagnostic `INDEX_SUPERTYPE_LIMIT` ;

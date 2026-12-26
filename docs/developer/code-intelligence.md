@@ -149,7 +149,7 @@ Invariants :
 
 ## Multi-langage
 
-Le scanner reconnaît nativement Java, Markdown, Kotlin, TypeScript, JavaScript, Python et SQL. Java possède l'analyseur structurel embarqué dédié ; les autres langages restent indexés lexicalement et peuvent être enrichis par un provider/importer explicite.
+Tout fichier texte est indexé lexicalement ([multi-language.md](multi-language.md)). Java possède l'analyseur structurel embarqué dédié ; les autres langages peuvent être enrichis par un provider/importer explicite.
 
 ## Persistance et fusion
 
