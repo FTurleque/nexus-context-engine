@@ -454,7 +454,7 @@ public final class PublicOutput {
 
     /** Compteurs d'un index ; {@code filesByLanguage} est trié par identifiant de langage. */
     public record IndexStatistics(
-            long files, long symbols, long relations, SortedMap<String, Long> filesByLanguage) {
+            long files, long symbols, long relations, Map<String, Long> filesByLanguage) {
         public IndexStatistics {
             filesByLanguage = sorted(filesByLanguage);
         }

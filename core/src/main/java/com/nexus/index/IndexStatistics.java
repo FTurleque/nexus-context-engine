@@ -2,7 +2,6 @@ package com.nexus.index;
 
 import java.util.Collections;
 import java.util.Map;
-import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -11,7 +10,7 @@ import java.util.TreeMap;
  * @param filesByLanguage nombre de fichiers par identifiant de langage, trié par identifiant ; la somme
  *         des nombres est {@code files}
  */
-public record IndexStatistics(long files, long symbols, long relations, SortedMap<String, Long> filesByLanguage) {
+public record IndexStatistics(long files, long symbols, long relations, Map<String, Long> filesByLanguage) {
 
     public IndexStatistics {
         filesByLanguage = Collections.unmodifiableSortedMap(new TreeMap<>(filesByLanguage));
@@ -26,6 +25,6 @@ public record IndexStatistics(long files, long symbols, long relations, SortedMa
                 filesByLanguage.values().stream().mapToLong(Long::longValue).sum(),
                 symbols,
                 relations,
-                new TreeMap<>(filesByLanguage));
+                filesByLanguage);
     }
 }
