@@ -4,11 +4,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,7 +50,15 @@ class SensitiveFilesTest {
             ".env.production", ".env~", ".env-prod", ".env_prod", "wp-config.php", "wp-config.php.bak",
             "wp-config.php~", "terraform.tfstate.backup", "terraform.tfstate.1700000000.backup",
             ".docker/config.json", "secrets/api_token", "secrets/db.txt", "secrets/prod/api_token",
-            "secrets/.token-value"})
+            "secrets/.token-value", "secrets/db.password", "secrets/db.secret", "secrets/db.token", "secrets/db.pass",
+            ".bash_history", ".zsh_history", ".sh_history", ".psql_history", ".mysql_history", ".python_history",
+            ".s3cfg", ".boto", ".terraformrc", "terraform.rc", ".mylogin.cnf",
+            "application_default_credentials.json", "service-account.json", "local.settings.json", "key.properties",
+            "backup.agekey", ".azure/accessTokens.json", ".azure/cli/state.py", ".config/gcloud/credentials.db",
+            ".config/gh/hosts.yml", "prod.env.local", "credentials-prod.json", "credentials_old.csv", "secrets-prod",
+            "secrets.prod.yaml", "kubeconfig-staging", "kubeconfig.prod.conf", "credentials.txt",
+            "terraform.tfstate.lock.info", "server.key.old", "#.env#", ".id_rsa.swp", "shadow-",
+            "credentials.json.2024-01-31"})
     void excludesTheFileAtAnyDepthAndInAnyCase(String path) throws Exception {
         ProjectIgnoreMatcher matcher = new ProjectIgnoreMatcher(root);
 
@@ -61,9 +71,59 @@ class SensitiveFilesTest {
             "config.json", "docker/config.json", ".docker/nested/config.json", ".docker/config.json.md",
             "wp-config-sample.php", "auth.json", "secrets/Vault.java", "secrets/vault.yaml", "secrets.md",
             "src/shadow.css", "src/shadow.c", "environment.ts", "env", "tfstate.md", "token.java", "credentials.java",
-            "mes-secrets/lisezmoi.txt", "secrets", "id_rsa.pub"})
+            "mes-secrets/lisezmoi.txt", "secrets", "id_rsa.pub", "build-1.sh", "Environment.java",
+            "secrets/SecretService.java", "secrets/SecretService.java.bak", "secrets-rotation.md", "credentials.go",
+            "credentials-store.ts", "kubeconfig_test.go", "notes.bak", "config/gcloud/readme.py", "src/hosts.yml",
+            ".yarnrc.yml", "NuGet.Config", "pip.conf", "history.sh", "#notes#", "-", "~"})
     void keepsNeighbouringFiles(String path) throws Exception {
         assertFalse(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("copies")
+    void excludesTheCopiesOfASensitiveFile(String path) throws Exception {
+        assertTrue(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
+    }
+
+    static Stream<String> copies() {
+        return Stream.of(
+                        ".pgpass", ".netrc", ".htpasswd", "id_rsa", "server.key", "credentials.json", "prod.tfvars",
+                        "prod.env", "shadow", ".docker/config.json", ".config/gh/hosts.yml", "secrets/db.password",
+                        "secrets/db.txt", "secrets/api_token", "secrets-prod.yaml", "wp-config.php", ".env")
+                .flatMap(path -> Stream.of(
+                                "~", "-", ".bak", ".backup", ".old", ".orig", ".save", ".swp", ".tmp", ".copy",
+                                ".disabled", ".1", "-2", "_20240131", ".2024-01-31", ".20240131T235959Z",
+                                ".bak.old~", ".1.bak")
+                        .map(suffix -> path + suffix));
+    }
+
+    @Test
+    void anEditorAutosaveIsACopy() throws Exception {
+        assertTrue(new ProjectIgnoreMatcher(root).isIgnored(root.resolve("conf/#credentials.json#"), false));
+    }
+
+    @Test
+    void copyMarksAreRemovedUpToTheirBound() throws Exception {
+        ProjectIgnoreMatcher matcher = new ProjectIgnoreMatcher(root);
+
+        assertTrue(matcher.isIgnored(root.resolve("id_rsa" + ".bak".repeat(SensitiveFiles.MAX_COPY_MARKS)), false));
+        assertFalse(matcher.isIgnored(
+                root.resolve("id_rsa" + ".bak".repeat(SensitiveFiles.MAX_COPY_MARKS + 1)), false));
+    }
+
+    @Test
+    void aFileNamedOutsideTheTraversalFollowsTheRulesOfItsDirectories() throws Exception {
+        Files.createDirectories(root.resolve("app/config"));
+        Files.writeString(root.resolve("app/.nexusignore"), "config/*.local\n");
+        Files.writeString(root.resolve(".gitignore"), "vendor/\n");
+        ProjectIgnoreMatcher matcher = new ProjectIgnoreMatcher(root);
+
+        assertTrue(matcher.isFileIgnored(Path.of("app/config/db.local")));
+        assertTrue(matcher.isFileIgnored(Path.of("vendor/gone/Lib.java")), "répertoire exclu et disparu");
+        assertTrue(matcher.isFileIgnored(Path.of("deploy/.pgpass")), "répertoire disparu");
+        assertFalse(matcher.isFileIgnored(Path.of("app/config/App.java")));
+        assertFalse(matcher.isFileIgnored(Path.of("gone/App.java")));
+        assertFalse(matcher.isFileIgnored(Path.of("App.java")));
     }
 
     @Test

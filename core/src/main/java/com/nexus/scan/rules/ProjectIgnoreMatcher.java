@@ -142,24 +142,57 @@ public final class ProjectIgnoreMatcher {
         loadIgnoreFile(safeDirectory, ".nexusignore", nexusScopes);
     }
 
+    /** Décision d'exclusion d'un chemin. */
+    public enum Decision {
+        KEPT,
+        /** Écarté par une exclusion intégrée ou par une règle du projet. */
+        EXCLUDED,
+        /** Écarté parce que son nom est celui d'un fichier généré et qu'aucune règle ne le réinclut. */
+        GENERATED
+    }
+
     public boolean isIgnored(Path path, boolean directory) {
+        return decide(path, directory) != Decision.KEPT;
+    }
+
+    /**
+     * Décide pour un fichier désigné hors parcours, par exemple par l'historique Git, qu'il existe encore ou
+     * non. Un fichier sous un répertoire exclu l'est aussi ; les fichiers d'ignore des répertoires présents
+     * sont chargés au passage.
+     */
+    public boolean isFileIgnored(Path relativeFile) throws IOException {
+        Path file = projectRoot.resolve(relativeFile).normalize();
+        Path current = projectRoot;
+        for (Path segment : projectRoot.relativize(file.getParent())) {
+            current = current.resolve(segment);
+            if (isIgnored(current, true)) {
+                return true;
+            }
+            if (Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+                registerDirectory(current);
+            }
+        }
+        return isIgnored(file, false);
+    }
+
+    public Decision decide(Path path, boolean directory) {
         Path normalizedPath = path.toAbsolutePath().normalize();
         if (!normalizedPath.startsWith(projectRoot)) {
             throw new IllegalArgumentException("Le chemin n'appartient pas au projet : " + normalizedPath);
         }
 
         Path relativePath = projectRoot.relativize(normalizedPath);
-        if (relativePath.getNameCount() == 0) {
-            return false;
+        if (relativePath.toString().isEmpty()) {
+            return Decision.KEPT;
         }
 
-        if (isBuiltInExcluded(relativePath, directory)) {
-            return true;
+        if (isBuiltInExcluded(relativePath, directory)
+                || evaluate(gitScopes, normalizedPath, directory).orElse(false)) {
+            return Decision.EXCLUDED;
         }
-
-        return evaluate(gitScopes, normalizedPath, directory).orElse(false)
-                || evaluate(nexusScopes, normalizedPath, directory)
-                        .orElseGet(() -> !directory && isGenerated(relativePath));
+        return evaluate(nexusScopes, normalizedPath, directory)
+                .map(excluded -> Boolean.TRUE.equals(excluded) ? Decision.EXCLUDED : Decision.KEPT)
+                .orElseGet(() -> !directory && isGenerated(relativePath) ? Decision.GENERATED : Decision.KEPT);
     }
 
     private void loadIgnoreFile(
