@@ -59,7 +59,7 @@ public final class FileHasher {
     public interface BlockObserver {
 
         /** Retourne {@code false} pour arrêter la lecture après ce bloc. */
-        boolean accept(byte[] buffer, int length);
+        boolean accept(byte[] buffer, int length) throws IOException;
     }
 
     private static boolean read(Path file, long maxBytes, BlockObserver observer) throws IOException {

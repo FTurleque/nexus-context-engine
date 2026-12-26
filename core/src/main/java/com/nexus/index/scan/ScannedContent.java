@@ -4,6 +4,7 @@ import com.nexus.index.FileHasher;
 import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.ProjectTextDecoder.TextKind;
 
+import java.io.IOException;
 import java.util.Arrays;
 
 /**
@@ -13,9 +14,8 @@ import java.util.Arrays;
  * vide.</p>
  *
  * @param firstLine première ligne, limitée à {@value #FIRST_LINE_BYTES} octets
- * @param readBytes octets effectivement lus
  */
-record ScannedContent(TextKind kind, String sha256, String firstLine, long readBytes) {
+record ScannedContent(TextKind kind, String sha256, String firstLine) {
 
     /** Borne d'une ligne d'interpréteur, celle du noyau Linux ; le reste de la ligne est ignoré. */
     static final int FIRST_LINE_BYTES = 256;
@@ -25,10 +25,16 @@ record ScannedContent(TextKind kind, String sha256, String firstLine, long readB
 
         private final ProjectTextDecoder.Classifier classifier = new ProjectTextDecoder.Classifier();
         private final byte[] head = new byte[FIRST_LINE_BYTES];
+        private final ProjectScanner.ReadDebit debit;
         private long readBytes;
 
+        Observer(ProjectScanner.ReadDebit debit) {
+            this.debit = debit;
+        }
+
         @Override
-        public boolean accept(byte[] buffer, int length) {
+        public boolean accept(byte[] buffer, int length) throws IOException {
+            debit.consume(length);
             if (readBytes < FIRST_LINE_BYTES) {
                 int kept = (int) readBytes;
                 System.arraycopy(buffer, 0, head, kept, Math.min(length, FIRST_LINE_BYTES - kept));
@@ -43,7 +49,7 @@ record ScannedContent(TextKind kind, String sha256, String firstLine, long readB
             String firstLine = kind == TextKind.BINARY
                     ? ""
                     : firstLine(Arrays.copyOf(head, (int) Math.min(readBytes, FIRST_LINE_BYTES)));
-            return new ScannedContent(kind, sha256, firstLine, readBytes);
+            return new ScannedContent(kind, sha256, firstLine);
         }
     }
 

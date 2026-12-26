@@ -79,12 +79,18 @@ public final class ProjectScanner {
     /** Seul point d'ouverture du contenu d'un fichier de projet par le scan. */
     @FunctionalInterface
     interface ContentReader {
-        ScannedContent read(Path file, long maxBytes) throws IOException;
+        ScannedContent read(Path file, long maxBytes, ReadDebit debit) throws IOException;
+    }
+
+    /** Débite chaque bloc lu du budget d'octets du scan, et échoue au bloc qui le dépasse. */
+    @FunctionalInterface
+    interface ReadDebit {
+        void consume(int bytes) throws IOException;
     }
 
     /** Lit un fichier une seule fois : son hash, sa nature et sa première ligne viennent des mêmes blocs. */
-    static ScannedContent readContent(Path file, long maxBytes) throws IOException {
-        ScannedContent.Observer observer = new ScannedContent.Observer();
+    static ScannedContent readContent(Path file, long maxBytes, ReadDebit debit) throws IOException {
+        ScannedContent.Observer observer = new ScannedContent.Observer(debit);
         String sha256 = FileHasher.sha256(file, maxBytes, observer).orElse("");
         return observer.finish(sha256);
     }
@@ -115,6 +121,7 @@ public final class ProjectScanner {
         long[] consumedBytes = {0L};
         int[] binaryFiles = {0};
         int[] latin1Files = {0};
+        int[] generatedFiles = {0};
         ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(
                 root,
                 (ignoreFile, bytes) -> consumeByteBudget(
@@ -139,7 +146,12 @@ public final class ProjectScanner {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 consumeVisitedEntry(visitedEntries);
-                if (ignoreMatcher.isIgnored(file, false)) {
+                ProjectIgnoreMatcher.Decision decision = ignoreMatcher.decide(file, false);
+                if (decision != ProjectIgnoreMatcher.Decision.KEPT) {
+                    if (decision == ProjectIgnoreMatcher.Decision.GENERATED) {
+                        skippedFiles[0]++;
+                        generatedFiles[0]++;
+                    }
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -176,12 +188,9 @@ public final class ProjectScanner {
                     return FileVisitResult.CONTINUE;
                 }
 
-                consumeByteBudget(consumedBytes, size, "octets indexables");
-
-                ScannedContent content = contentReader.read(safeFile, maxFileSizeBytes);
+                ScannedContent content = contentReader.read(safeFile, maxFileSizeBytes,
+                        bytes -> consumeByteBudget(consumedBytes, bytes, "octets indexables"));
                 if (content.kind() == TextKind.BINARY) {
-                    // Seuls les octets lus restent au débit : la lecture s'arrête au premier octet nul.
-                    consumedBytes[0] -= Math.max(0L, size - content.readBytes());
                     skippedFiles[0]++;
                     binaryFiles[0]++;
                     return FileVisitResult.CONTINUE;
@@ -211,6 +220,9 @@ public final class ProjectScanner {
         }
         if (latin1Files[0] > 0) {
             diagnostics.add("fichiers hors UTF-8 décodés en ISO-8859-1 : " + latin1Files[0]);
+        }
+        if (generatedFiles[0] > 0) {
+            diagnostics.add("fichiers générés non indexés : " + generatedFiles[0]);
         }
         return new ProjectScanResult(files, skippedFiles[0], diagnostics);
     }

@@ -67,15 +67,39 @@ class ScanWideningIncrementalIndexingTest {
         assertTrue(searchIndex.search(project.id(), "widening_marker", 5).isEmpty());
     }
 
+    @Test
+    void aFileWhoseLanguageChangesIsRewrittenWithoutAContentChange() throws Exception {
+        Path root = Files.createDirectory(temporaryDirectory.resolve("project"));
+        Files.writeString(root.resolve("tool"), "#!/usr/bin/env python3\nprint('a')\n");
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projects = new SqliteProjectRepository(database);
+        IndexRepository index = new SqliteIndexRepository(database);
+        LuceneSearchIndex searchIndex = new LuceneSearchIndex(paths);
+        ProjectDescriptor project = new ProjectRegistry(projects).register(root, "language");
+        ProjectIndexingService withoutShebang = service(projects, index, searchIndex, new ProjectScanner(
+                ProjectFileLimits.DEFAULT_MAX_FILE_SIZE_BYTES, ProjectScanLimits.defaults(),
+                (file, maxBytes, debit) -> {
+                    ScannedContent content = ProjectScanner.readContent(file, maxBytes, debit);
+                    return new ScannedContent(content.kind(), content.sha256(), "");
+                }));
+        ProjectIndexingService delivered = service(projects, index, searchIndex, new ProjectScanner());
+        assertEquals(Set.of("text"), withoutShebang.index(project.id()).statistics().filesByLanguage().keySet());
+
+        assertEquals("{python=1}", delivered.index(project.id()).statistics().filesByLanguage().toString());
+        assertEquals(0, delivered.index(project.id()).changedFiles());
+    }
+
     private static ProjectIndexingService service(ProjectRepository projects, IndexRepository index,
             LuceneSearchIndex searchIndex, ProjectScanner scanner) {
         return ProjectIndexingServices.of(
                 projects, index, scanner, List.of(new JavaParserLanguageAnalyzer()), searchIndex);
     }
 
-    private static ScannedContent readJavaOnly(Path file, long maxBytes) throws IOException {
+    private static ScannedContent readJavaOnly(Path file, long maxBytes, ProjectScanner.ReadDebit debit)
+            throws IOException {
         return file.toString().endsWith(".java")
-                ? ProjectScanner.readContent(file, maxBytes)
-                : new ScannedContent(TextKind.BINARY, "", "", 0L);
+                ? ProjectScanner.readContent(file, maxBytes, debit)
+                : new ScannedContent(TextKind.BINARY, "", "");
     }
 }

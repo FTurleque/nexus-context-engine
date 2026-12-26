@@ -258,9 +258,9 @@ class ProjectScannerTest {
         write("depasse.txt", "x".repeat(21));
         write("voisin.txt", "voisin");
         List<String> opened = new ArrayList<>();
-        ProjectScanner scanner = new ProjectScanner(20L, ProjectScanLimits.defaults(), (file, maxBytes) -> {
+        ProjectScanner scanner = new ProjectScanner(20L, ProjectScanLimits.defaults(), (file, maxBytes, debit) -> {
             opened.add(file.getFileName().toString());
-            return ProjectScanner.readContent(file, maxBytes);
+            return ProjectScanner.readContent(file, maxBytes, debit);
         });
 
         ProjectScanResult result = scanner.scanWithDiagnostics(temporaryDirectory);
@@ -268,7 +268,35 @@ class ProjectScannerTest {
         assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"),
                 result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"), opened.stream().sorted().toList());
-        assertEquals(List.of("depasse.txt ignoré : 21 octets > limite 20 octets"), result.diagnostics());
+        assertEquals(
+                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1"),
+                result.diagnostics());
+    }
+
+    @Test
+    void countsGeneratedFilesInOneDiagnosticWithoutNamingThem() throws Exception {
+        write("web/package-lock.json", "{}");
+        write("web/app.min.js", "a");
+        write("ignored/yarn.lock", "# verrou");
+        write(".gitignore", "ignored/yarn.lock\n");
+        write("voisin.txt", "voisin");
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("fichiers générés non indexés : 2"), result.diagnostics());
+        assertEquals(2, result.skippedFiles());
+    }
+
+    @Test
+    void aBinaryFileIsDebitedBlockByBlock() throws Exception {
+        writeBytes("logo.png", new byte[300_000]);
+        int block = 16 * 1024;
+
+        assertEquals(1, new ProjectScanner(1_000_000L, 10, block).scanWithDiagnostics(temporaryDirectory).skippedFiles());
+        ProjectScanner tooSmall = new ProjectScanner(1_000_000L, 10, block - 1L);
+        IOException failure = assertThrows(IOException.class, () -> tooSmall.scan(temporaryDirectory));
+        assertTrue(failure.getMessage().contains(block + " octets indexables > limite " + (block - 1)),
+                failure.getMessage());
     }
 
     @Test
