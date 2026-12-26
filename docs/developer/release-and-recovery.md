@@ -771,7 +771,13 @@ indexés avec la recherche sémantique activée sont concernés.
   et le graphe répondent normalement.
 - L'indexation suivante du projet (`nexus index <projet>`, REST ou MCP) reconstruit tout l'index
   sémantique, même sans fichier modifié. Sa durée suit le nombre de segments : prévoir plus de temps
-  qu'avec un vecteur par fichier sur un dépôt aux fichiers longs ([mesures](semantic-search.md#coût-du-découpage)).
+  qu'avec un vecteur par fichier sur un dépôt aux fichiers longs ([mesures](../project/history/decoupage-semantique-mesures-2026-12-26.md)).
+- Le fournisseur d'embeddings reçoit jusqu'à 32 segments par fichier (256 au plus) au lieu d'un : le
+  texte situé après les 12 000 premiers caractères d'un fichier lui parvient, redigé comme le début. À
+  savoir avant de monter avec un Ollama distant ; `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE=1` limite
+  l'envoi au premier segment, `.nexusignore` retire un fichier de l'indexation.
+- Le nombre de segments est borné par fichier, pas par projet : la durée et le volume envoyé croissent
+  avec la taille du dépôt.
 - Changer `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` change aussi le profil et entraîne la même reconstruction.
 
 Retour arrière : un binaire antérieur tient l'index `content-v14` pour incompatible et le reconstruit
