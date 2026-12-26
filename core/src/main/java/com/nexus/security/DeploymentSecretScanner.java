@@ -79,12 +79,23 @@ final class DeploymentSecretScanner {
         int key = afterKeyword(text, keyword);
         if (key < 0) return -1;
         int keyEnd = keyEnd(text, key);
-        int value = skipHorizontal(text, keyEnd);
-        boolean separated = value > keyEnd && value < end && text.charAt(value) != '=' && text.charAt(value) != ':';
+        int parameters = text.startsWith("#", keyword) ? macroParametersEnd(text, keyEnd, end) : keyEnd;
+        int value = skipHorizontal(text, parameters);
+        // Une macro à paramètres sans littéral est du code : #define TOKEN(x) call(x).
+        if (parameters > keyEnd && (value >= end || !isQuote(text.charAt(value)))) return -1;
+        boolean separated = value > parameters && value < end && text.charAt(value) != '=' && text.charAt(value) != ':';
         if (!separated || !isSensitiveKey(text, key, keyEnd)) return -1;
         boolean canonical = keyword > word || text.startsWith("ENV", keyword) || text.startsWith("ARG", keyword)
                 || text.startsWith("#" + DEFINE, keyword);
         return canonical || isSingleWord(text, value, end) ? value : -1;
+    }
+
+    /** Position après la liste de paramètres collée au nom d'une macro, ou {@code nameEnd} sans liste. */
+    private static int macroParametersEnd(String text, int nameEnd, int end) {
+        if (!text.startsWith("(", nameEnd)) return nameEnd;
+        int index = nameEnd;
+        while (index < end && text.charAt(index) != ')') index++;
+        return index < end ? index + 1 : nameEnd;
     }
 
     /** Vrai quand la ligne placée en {@code line} ouvre une instruction Docker {@code ENV} ou {@code ARG}. */

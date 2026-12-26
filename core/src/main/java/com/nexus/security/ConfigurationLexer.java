@@ -8,7 +8,8 @@ import static com.nexus.security.SecretAssignmentScanner.newline;
  * Lecture lexicale commune aux fichiers de configuration : commentaires, littéraux cités, heredocs et
  * groupes entre crochets. Le type du fichier n'est pas connu : une forme douteuse, comme un {@code /*}
  * sans fermeture, est lue comme du texte ordinaire. Une recherche sans résultat est retenue et n'est pas
- * refaite plus loin, donc une lecture vers l'avant coûte un travail linéaire.
+ * refaite plus loin : une lecture vers l'avant coûte un travail linéaire. Un lecteur ne revient pas en
+ * arrière ; une seconde lecture prend un nouvel objet.
  */
 final class ConfigurationLexer {
     /** Imbrication admise de {@code ${…}} dans un littéral ; au-delà, le littéral finit à sa première quote. */
@@ -23,8 +24,13 @@ final class ConfigurationLexer {
     private int unclosedQuote;
     /** Fin de la zone où un {@code ${} est lu comme du texte, faute de fermeture. */
     private int unclosedTemplate;
-    /** Prochain {@code *}{@code /} à partir de la dernière position demandée. */
+    /**
+     * À partir de la dernière position demandée : prochain {@code *}{@code /}, prochain qui n'est pas collé à
+     * un nom de fichier, et fin de ligne.
+     */
     private int commentClose = -1;
+    private int plainCommentClose = -1;
+    private int currentLineEnd = -1;
 
     ConfigurationLexer(String text, MultilineSecretValue values) {
         this.text = text;
@@ -41,11 +47,35 @@ final class ConfigurationLexer {
         if (!blank && BEFORE_COMMENT.indexOf(before) < 0) return -1;
         if (text.startsWith("//", index)) return lineEnd(text, index, limit);
         if (!text.startsWith("/*", index)) return -1;
-        if (commentClose < index + 2) {
-            int close = text.indexOf("*/", index + 2);
-            commentClose = close < 0 ? Integer.MAX_VALUE : close;
+        int close = blockCommentClose(index + 2);
+        return close == Integer.MAX_VALUE ? -1 : Math.min(limit, close + 2);
+    }
+
+    /**
+     * Position du {@code *}{@code /} qui ferme un commentaire dont le texte commence en {@code from}. Sur une
+     * autre ligne, un {@code *}{@code /} collé à un mot appartient à un motif de fichiers
+     * ({@code **}{@code /*.java}) : le {@code /*} qui le précède est alors un argument, pas un commentaire.
+     */
+    private int blockCommentClose(int from) {
+        if (commentClose < from) commentClose = nextCommentClose(from);
+        if (currentLineEnd < from) currentLineEnd = lineEnd(text, from);
+        if (commentClose < currentLineEnd) return commentClose;
+        if (plainCommentClose < from) {
+            plainCommentClose = nextCommentClose(from);
+            while (plainCommentClose != Integer.MAX_VALUE && !endsWord(plainCommentClose + 2)) {
+                plainCommentClose = nextCommentClose(plainCommentClose + 2);
+            }
         }
-        return commentClose == Integer.MAX_VALUE ? -1 : Math.min(limit, commentClose + 2);
+        return plainCommentClose;
+    }
+
+    private int nextCommentClose(int from) {
+        int close = text.indexOf("*/", from);
+        return close < 0 ? Integer.MAX_VALUE : close;
+    }
+
+    private boolean endsWord(int index) {
+        return index >= text.length() || SecretAssignmentScanner.blank(text.charAt(index)) || BEFORE_COMMENT.indexOf(text.charAt(index)) >= 0;
     }
 
     private boolean isDiffSign(int index) {

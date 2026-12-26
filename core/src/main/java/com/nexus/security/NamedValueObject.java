@@ -30,6 +30,12 @@ final class NamedValueObject {
     private boolean secret;
     /** Vrai quand une valeur suit le dernier nom. */
     private boolean valued;
+    /** Vrai quand la dernière entrée est un membre affecté : un nom, ou une valeur citée. */
+    private boolean memberAssigned;
+    /** Vrai quand un {@code ;} suit cette entrée. */
+    private boolean crossed;
+    /** Vrai quand un nom commenté suit le nom de l'objet : les valeurs commentées ensuite sont les siennes. */
+    private boolean commentNamed;
     /** Valeurs lues tant qu'aucun nom n'est sensible. */
     private List<Entry> waiting = List.of();
 
@@ -47,7 +53,38 @@ final class NamedValueObject {
         keyed = false;
         secret = false;
         valued = false;
+        memberAssigned = false;
+        crossed = false;
+        commentNamed = false;
         waiting = List.of();
+    }
+
+    boolean isNamed() {
+        return named || keyed;
+    }
+
+    void assignMember(boolean assigned) {
+        memberAssigned = assigned;
+        crossed = false;
+    }
+
+    /** Passe un {@code ;} et retourne vrai quand l'objet continue derrière lui. */
+    boolean crossStatement() {
+        crossed = memberAssigned;
+        return crossed;
+    }
+
+    boolean isCrossed() {
+        return crossed;
+    }
+
+    /** Masque une valeur commentée quand le nom de l'objet, déjà lu, est sensible. */
+    void addCommentedValue(Entry entry, List<Entry> masked) {
+        if (secret && !commentNamed) masked.add(entry);
+    }
+
+    void addCommentedName() {
+        commentNamed = true;
     }
 
     /** Ajoute une valeur, à {@code masked} si le nom de l'objet est déjà connu pour sensible. */
@@ -74,6 +111,7 @@ final class NamedValueObject {
         line = lineStart;
         keyed |= key;
         named |= !key;
+        commentNamed = false;
         secret |= sensitive;
         valued = false;
         if (secret) {

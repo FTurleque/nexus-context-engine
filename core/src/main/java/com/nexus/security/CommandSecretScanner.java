@@ -13,13 +13,15 @@ import static com.nexus.security.SecretAssignmentScanner.skipHorizontal;
 /**
  * Secrets passés à une commande reconnue : mot de passe de {@code curl -u utilisateur:motdepasse} et
  * littéral de {@code ConvertTo-SecureString}. Une variable reste visible. La passe lit un texte déjà
- * redigé et ne fait que le masquer davantage ; chaque argument est lu un nombre borné de fois.
+ * redigé et ne fait que le masquer davantage ; chaque caractère est lu un nombre borné de fois.
  */
 final class CommandSecretScanner {
     private static final String CURL = "curl";
     private static final String CURL_EXE = ".exe";
     /** Littéraux de plusieurs lignes lus dans une même commande ; la lecture reprend ensuite après le premier. */
     private static final int MAX_MULTILINE_LITERALS = 4;
+    /** Commandes emboîtées, chacune lue dans le littéral de la précédente, qui peuvent suivre un littéral de plusieurs lignes. */
+    private static final int MAX_REREADINGS = 4;
     private static final String LONG_USER_OPTION = "--user";
     private static final String SECURE_STRING = "ConvertTo-SecureString";
     /** {@code -AsPlainText} ou son abréviation. */
@@ -41,6 +43,15 @@ final class CommandSecretScanner {
     /** Fin de la première ligne d'un littéral multiligne de la commande lue, ou {@code -1}, et leur nombre. */
     private int resumeAt;
     private int multilineLiterals;
+    /** Fin de la partie déjà lue par une commande, et nombre de commandes ouvertes depuis dans cette partie. */
+    private int readTo;
+    private int rereadings;
+    /** Dernière suite de lignes de commentaire passée entre deux lignes prolongées. */
+    private int commentsFrom;
+    private int commentsTo;
+    /** Fin de la zone où une apostrophe, puis un guillemet, n'ouvre aucun littéral envoyé à {@code ConvertTo-SecureString}. */
+    private int unopenedApostrophe;
+    private int unopenedQuote;
 
     private CommandSecretScanner(String text) {
         this.text = text;
@@ -76,8 +87,11 @@ final class CommandSecretScanner {
                 && (SecretAssignmentScanner.horizontal(text.charAt(end)) || nextArgument(end) >= 0 && text.charAt(end) == '\\');
         if (!arguments) return end;
         resumeAt = -1;
-        multilineLiterals = 0;
+        rereadings = command < readTo ? rereadings + 1 : 0;
+        // Au-delà, la commande finit avec sa ligne et ne fait plus revenir en arrière.
+        multilineLiterals = rereadings < MAX_REREADINGS ? 0 : MAX_MULTILINE_LITERALS;
         int next = scanCurlArguments(end);
+        readTo = Math.max(readTo, next);
         return resumeAt >= 0 ? resumeAt : next;
     }
 
@@ -109,12 +123,22 @@ final class CommandSecretScanner {
         int index = skipHorizontal(text, from);
         while (index + 1 < text.length() && "\\^`".indexOf(text.charAt(index)) >= 0 && newline(text.charAt(index + 1))) {
             index = skipHorizontal(text, nextLine(text, index + 1));
-            while (index < text.length() && text.charAt(index) == '#') {
-                index = skipHorizontal(text, nextLine(text, lineEnd(text, index)));
-            }
+            if (index < text.length() && text.charAt(index) == '#') index = afterCommentLines(index);
         }
         boolean ends = index >= text.length() || newline(text.charAt(index)) || "|;&`".indexOf(text.charAt(index)) >= 0;
         return ends ? -1 : index;
+    }
+
+    /** Début de la ligne qui suit les commentaires placés en {@code comment}, blancs exclus ; une suite déjà lue ne l'est plus. */
+    private int afterCommentLines(int comment) {
+        if (comment >= commentsFrom && comment < commentsTo) return commentsTo;
+        int index = comment;
+        while (index < text.length() && text.charAt(index) == '#') {
+            index = skipHorizontal(text, nextLine(text, lineEnd(text, index)));
+        }
+        commentsFrom = comment;
+        commentsTo = index;
+        return index;
     }
 
     /**
@@ -210,7 +234,23 @@ final class CommandSecretScanner {
         if (quoted || text.charAt(end - 1) == ';') close--;
         boolean literal = quoted && quote == '\'';
         if (password >= close || !literal && isVariable(password, close)) return;
-        mask(password, close);
+        char open = quoted ? 0 : enclosingQuote(start, colon);
+        boolean closesInside = open != 0 && text.substring(password, close).indexOf(open) >= 0;
+        boolean written = mask(password, close);
+        // Sans sa quote fermante, une passe suivante chercherait la prochaine plus loin dans le texte.
+        if (written && closesInside) output.append(open);
+    }
+
+    /** Quote du littéral qui contient la position {@code index} de l'argument placé en {@code start}, ou {@code 0}. */
+    private char enclosingQuote(int start, int index) {
+        char quote = 0;
+        for (int position = start; position < index; position++) {
+            char c = text.charAt(position);
+            if (c == '\\' && quote != '\'') position++;
+            else if (quote == 0 && isQuote(c)) quote = c;
+            else if (c == quote) quote = 0;
+        }
+        return quote;
     }
 
     /** Vrai quand un seul littéral, sur une ou plusieurs lignes, occupe tout l'argument {@code [start, end)}. */
@@ -222,12 +262,14 @@ final class CommandSecretScanner {
     /** Premier {@code :} placé hors d'une expression {@code ${…}} et du préfixe {@code $env:}, ou {@code -1}. */
     private int passwordSeparator(int start, int end) {
         int index = start;
+        boolean closed = true;
         while (index < end) {
             if (text.startsWith("$env:", index)) {
                 index += "$env:".length();
-            } else if (text.startsWith("${", index)) {
+            } else if (closed && text.startsWith("${", index)) {
                 int close = text.indexOf("}", index, end);
-                index = close < 0 ? index + 2 : close + 1;
+                closed = close >= 0;
+                index = closed ? close + 1 : index + 2;
             } else if (text.charAt(index) == ':') {
                 return index;
             } else {
@@ -265,8 +307,9 @@ final class CommandSecretScanner {
     /** Quote ouvrante du littéral PowerShell fermé en {@code close}, ou {@code -1} ; une quote doublée ou échappée n'ouvre rien. */
     private int pipedLiteralOpen(int close) {
         char quote = text.charAt(close);
+        int unopened = Math.max(copied, quote == '"' ? unopenedQuote : unopenedApostrophe);
         int index = close - 1;
-        while (index >= copied && !newline(text.charAt(index))) {
+        while (index >= unopened && !newline(text.charAt(index))) {
             if (text.charAt(index) != quote) {
                 index--;
                 continue;
@@ -277,6 +320,8 @@ final class CommandSecretScanner {
             if ((index - first & 1) == 0 && !escaped) return first;
             index = first - 1;
         }
+        if (quote == '"') unopenedQuote = close;
+        else unopenedApostrophe = close;
         return -1;
     }
 
@@ -361,12 +406,14 @@ final class CommandSecretScanner {
         return VARIABLE.matcher(text).region(from, to).matches();
     }
 
-    private void mask(int from, int to) {
+    /** Masque {@code [from, to)} ; retourne faux quand cette partie l'est déjà. */
+    private boolean mask(int from, int to) {
         SecretAssignmentScanner.requireWithinLimit(to - from);
         // La reprise après un littéral multiligne peut relire un argument déjà masqué.
-        if (from < copied) return;
+        if (from < copied) return false;
         output.append(text, copied, from).append(REDACTED);
         MultilineSecretValue.appendNewlines(text, from, to, output);
         copied = to;
+        return true;
     }
 }

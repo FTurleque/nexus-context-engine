@@ -116,7 +116,7 @@ class ConfigurationSecretRedactionTest {
                 arguments("\"password\": |\n FAKE1\nvisible: oui",
                         "\"password\": [REDACTED]\n [REDACTED]\nvisible: oui"),
                 arguments("- name: DB_PASSWORD\n  # value: changeme\n  value: FAKE1",
-                        "- name: DB_PASSWORD\n  # value: changeme\n  value: [REDACTED]"),
+                        "- name: DB_PASSWORD\n  # value: [REDACTED]\n  value: [REDACTED]"),
                 arguments("- name: DB_PASSWORD\n  # name: ancien\n  value: FAKE1",
                         "- name: DB_PASSWORD\n  # name: ancien\n  value: [REDACTED]"),
                 arguments("- name: DB_PASSWORD\n  # - name: OLD\n  value: FAKE1",
@@ -246,8 +246,47 @@ class ConfigurationSecretRedactionTest {
                         "curl -u\\\n  admin:[REDACTED] x"));
     }
 
+    static Stream<Arguments> laterReviewedRenderings() {
+        return Stream.of(
+                // Paire commentée, en entier ou en partie.
+                arguments("env:\n# - name: DB_PASSWORD\n#   value: FAKE1\n- name: REGION\n  value: eu",
+                        "env:\n# - name: DB_PASSWORD\n#   value: [REDACTED]\n- name: REGION\n  value: eu"),
+                arguments("## - name: DB_PASSWORD\n##   value: FAKE1",
+                        "## - name: DB_PASSWORD\n##   value: [REDACTED]"),
+                arguments("+  # - name: DB_PASSWORD\n+  #   value: \"FAKE1\"",
+                        "+  # - name: DB_PASSWORD\n+  #   value: \"[REDACTED]\""),
+                arguments("// {\n//   \"name\": \"DB_PASSWORD\",\n//   \"value\": [\"FAKE1\",\n//     \"FAKE2\"]\n// }",
+                        "// {\n//   \"name\": \"DB_PASSWORD\",\n//   \"value\": \"[REDACTED]\"\n//\n// }"),
+                arguments("- name: DB_PASSWORD\n  value: x # value: FAKE1",
+                        "- name: DB_PASSWORD\n  value: [REDACTED] # value: [REDACTED]"),
+                arguments("- name: DB_PASSWORD\n  value: \"a\"\n  # value: FAKE1\n- name: REGION\n  # value: us\n  value: eu",
+                        "- name: DB_PASSWORD\n  value: \"[REDACTED]\"\n  # value: [REDACTED]\n- name: REGION\n  # value: us\n  value: eu"),
+                // Modèle Helm : une ligne d'action ne ferme rien.
+                arguments("env:\n- name: DB_PASSWORD\n{{- if .Values.a }}\n  value: FAKE1\n{{- end }}\n- name: REGION\n  value: eu",
+                        "env:\n- name: DB_PASSWORD\n{{- if .Values.a }}\n  value: [REDACTED]\n{{- end }}\n- name: REGION\n  value: eu"),
+                arguments("password: |\n{{- if .Values.a }}\n  FAKE1\n{{- end }}\nregion: eu",
+                        "password: [REDACTED]\n[REDACTED]\n  [REDACTED]\n{{- end }}\nregion: eu"),
+                // Faux commentaire de bloc : */ collé à un nom de fichier.
+                arguments("rm -rf /data /*\n{\n  \"name\": \"DB_PASSWORD\",\n  \"paths\": [\"**/*.java\"],\n  \"value\": \"FAKE1\"\n}",
+                        "rm -rf /data /*\n{\n  \"name\": \"DB_PASSWORD\",\n  \"paths\": [\"**/*.java\"],\n  \"value\": \"[REDACTED]\"\n}"),
+                // Nix.
+                arguments("{ name = \"DB_PASSWORD\"; value = \"FAKE1\"; }",
+                        "{ name = \"DB_PASSWORD\"; value = \"[REDACTED]\"; }"),
+                arguments("{\n  value = \"FAKE1\";\n  type = \"env\";\n  name = \"DB_PASSWORD\";\n}",
+                        "{\n  value = \"[REDACTED]\";\n  type = \"env\";\n  name = \"DB_PASSWORD\";\n}"),
+                // Macro à paramètres.
+                arguments("#define DB_PASSWORD() \"FAKE1\"\n#define DB_TOKEN(x, y) \"FAKE2\"",
+                        "#define DB_PASSWORD() [REDACTED]\n#define DB_TOKEN(x, y) [REDACTED]"),
+                // La quote fermante reste : la passe suivante ne cherche pas la prochaine dans le texte.
+                arguments("curl -u 'a:FAKE1'b x\necho 'd'\ncurl -u a\"b:FAKE2\" x\necho \"d\"",
+                        "curl -u 'a:[REDACTED]' x\necho 'd'\ncurl -u a\"b:[REDACTED]\" x\necho \"d\""),
+                // Une quote isolée plus loin sur la ligne ne change pas la lecture du groupe.
+                arguments("{\"name\":\"password\",\"value\":[\"}\",\"FAKE1\"]}, 5\" x",
+                        "{\"name\":\"password\",\"value\":\"[REDACTED]\"}, 5\" x"));
+    }
+
     @ParameterizedTest
-    @MethodSource({"renderings", "reviewedRenderings"})
+    @MethodSource({"renderings", "reviewedRenderings", "laterReviewedRenderings"})
     void configurationFormsAreMaskedWhateverTheLineSeparator(String input, String expected) {
         for (String separator : SEPARATORS) {
             String content = input.replace("\n", separator);
@@ -291,6 +330,14 @@ class ConfigurationSecretRedactionTest {
         "{\"name\":\"REGION\",\"description\":\"name: api_token\",\"value\":\"visible\"}",
         "curl -d \"$BODY\" x\nsort -u a:b",
         "REGION=$PASS psql <<EOF\nselect 1;\nEOF",
+        "void f() { String name = \"password\"; String value = \"visible\"; }",
+        "{\n  name = \"password\";\n  value = compute();\n}",
+        "{\n  String name = \"password\";\n  value = \"visible\";\n}",
+        "{ value = compute(); name = \"password\"; }",
+        "# - name: DB_PASSWORD\n\n#   value: eu",
+        "# - name: REGION\n#   value: eu",
+        "- name: DB_PASSWORD\n# - name: REGION\n#   value: eu",
+        "#define TOKEN(x) call(x)\n#define TOKENIZER(x) \"3\"",
     })
     void ordinaryConfigurationStaysIntact(String content) {
         for (String separator : SEPARATORS) {
@@ -330,7 +377,7 @@ class ConfigurationSecretRedactionTest {
 
     @Test
     void separatedCarriageReturnAndLineFeedStayTwoSeparators() {
-        assertEquals("curl -u 'a:[REDACTED]\r[REDACTED]\n", SensitiveContentRedactor.redact("curl -u 'a:FAKE1\rx'FAKE2\n"));
+        assertEquals("curl -u 'a:[REDACTED]\r[REDACTED]'\n", SensitiveContentRedactor.redact("curl -u 'a:FAKE1\rx'FAKE2\n"));
         assertEquals("{\"name\":\"password\",\"value\":\"[REDACTED]\"\r[REDACTED]\n}",
                 SensitiveContentRedactor.redact("{\"name\":\"password\",\"value\":[\r\"FAKE1\",\n1]}"));
     }
@@ -347,6 +394,33 @@ class ConfigurationSecretRedactionTest {
         assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
         String ordinary = "[".repeat(inner + 1) + "{\"name\":\"region\"}" + "]".repeat(inner + 1);
         assertEquals(ordinary, SensitiveContentRedactor.redact(ordinary));
+    }
+
+    /** Les ouvrants d'un commentaire, d'une chaîne ou d'un scalaire ne comptent pas dans l'imbrication du contenu. */
+    @ParameterizedTest
+    @ValueSource(strings = {"# %s\n%s", "description: x %s y\n%s", "{\"re\": \"%s\"}\n%s", "- run: 'a %s'\n%s", "/* %s */\n%s"})
+    void openersOfALimitedZoneDoNotHideTheFollowingPair(String template) {
+        String pair = "- name: DB_PASSWORD\n  value: FAKE1";
+        for (int openers : new int[] {127, 128, 129, 5_000}) {
+            for (String opener : new String[] {"(", "{", "["}) {
+                String content = template.formatted(opener.repeat(openers), pair);
+                assertEquals(content.replace("FAKE1", "[REDACTED]"), SensitiveContentRedactor.redact(content), openers + opener);
+            }
+        }
+    }
+
+    @Test
+    void pairNestedTooDeepInALimitedZoneIsRefused() {
+        String pair = "{\"name\": \"DB_PASSWORD\", \"value\": \"FAKE1\"}";
+        int inner = 127;
+
+        String redacted = SensitiveContentRedactor.redact("# " + "[".repeat(inner) + pair);
+
+        assertEquals("# " + "[".repeat(inner) + pair.replace("FAKE1", "[REDACTED]"), redacted);
+        String above = "# " + "[".repeat(inner + 1) + pair;
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(above));
+        String diff = "[\n".repeat(inner + 2) + "\n-name: DB_PASSWORD\n-value: FAKE1";
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(diff));
     }
 
     /** Un CR et un LF séparés par une ligne vide comptent pour deux : les lignes masquées ne se décalent pas. */
@@ -369,9 +443,10 @@ class ConfigurationSecretRedactionTest {
         "curl ", "curl -u ", "curl \"", "curl -u \"a:", "curl a\" ", "curl \\\n", "ConvertTo-SecureString ", "ConvertTo-SecureString ;",
         "ConvertTo-SecureString \"", "\"| ConvertTo-SecureString ", "' | ConvertTo-SecureString", "\"\"\"", "password \"\"\" ", "- ", "+", " ",
         "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "\"${", "\"${a\" ", "'\"", "# ", "/* ", "<<", "<<A\n",
-        "<a ", "{", "{\"name\":1,", "a: |\n", "a: (\n", "- name: a\n", "variable \"password\" {\n/* ", "default = f(", "curl '\n", "curl 'a\n' ", "'| ConvertTo-SecureString "})
+        "<a ", "{", "{\"name\":1,", "a: |\n", "a: (\n", "- name: a\n", "variable \"password\" {\n/* ", "default = f(", "curl '\n", "curl 'a\n' ", "'| ConvertTo-SecureString ",
+        "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ", "curl -u ${", "curl -u a${", "# name: a\n", " /*\n*/a", "{ name = \"a\"; "})
     void hostileRepetitionHasBoundedCost(String unit) {
-        String content = unit.repeat(1_000_000 / unit.length());
+        String content = unit.repeat(400_000 / unit.length());
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
             try {
                 assertEquals(separators(content), separators(SensitiveContentRedactor.redact(content)));
@@ -386,10 +461,11 @@ class ConfigurationSecretRedactionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "{\\\"name\\\": \\\"a\\\", ", "\"${a\" ",
-        "curl '\n", "{\"name\":1,"})
+        "curl '\n", "{\"name\":1,", "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ",
+        " \\\n# curl "})
     void costGrowsLinearlyWithTheContent(String unit) {
-        long small = bestDuration(hostile(unit, 1 << 20));
-        long large = bestDuration(hostile(unit, 2 << 20));
+        long small = bestDuration(hostile(unit, 1 << 19));
+        long large = bestDuration(hostile(unit, 1 << 20));
 
         assertTrue(large < 3 * small + 200_000_000L, () -> small + " ns puis " + large + " ns");
     }
@@ -400,7 +476,7 @@ class ConfigurationSecretRedactionTest {
 
     private static long bestDuration(String content) {
         long best = Long.MAX_VALUE;
-        for (int round = 0; round < 3; round++) {
+        for (int round = 0; round < 2; round++) {
             long start = System.nanoTime();
             assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
                 try {

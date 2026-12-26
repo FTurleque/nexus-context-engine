@@ -156,9 +156,13 @@ final class MultilineSecretValue {
             int lineEnd = lineEnd(text, line);
             int first = SecretAssignmentScanner.skipHorizontal(text, keyColumn > 0 ? afterDiffSign(text, line) : line);
             if (first < lineEnd) {
-                if (first - line <= keyColumn) break;
-                requireWithinLimit(lineEnd - bodyStart);
-                end = lineEnd;
+                boolean inside = first - line > keyColumn;
+                // Une action de modèle ({{- if … }}) s'écrit à n'importe quel retrait sans fermer le scalaire.
+                if (!inside && !text.startsWith("{{", first)) break;
+                if (inside) {
+                    requireWithinLimit(lineEnd - bodyStart);
+                    end = lineEnd;
+                }
             }
             line = nextLine(text, lineEnd);
         }

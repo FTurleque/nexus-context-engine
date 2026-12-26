@@ -18,12 +18,13 @@ final class ConfigurationScope {
 
     private final Kind kind;
     private final ConfigurationScope parent;
-    /** Nombre de portées ouvertes, littéraux et commentaires exclus. */
+    /** Nombre de portées ouvertes depuis la zone limitée la plus proche : ses crochets ne comptent pas dehors. */
     private final int nesting;
     /** Crochets ouverts depuis la zone opaque la plus proche, par sorte. */
     private final int[] groups = new int[OPENERS.length()];
     private char closer;
     private int column = -1;
+    private int start;
     private int limit = Integer.MAX_VALUE;
     private String terminator;
     private char enclosing;
@@ -90,28 +91,29 @@ final class ConfigurationScope {
         return scope;
     }
 
-    ConfigurationScope literal(int limit, char quote) {
-        ConfigurationScope scope = limitedTo(limit);
+    ConfigurationScope literal(int start, int limit, char quote) {
+        ConfigurationScope scope = limitedTo(start, limit);
         scope.enclosing = quote;
         return scope;
     }
 
-    ConfigurationScope comment(int limit) {
-        ConfigurationScope scope = limitedTo(limit);
+    ConfigurationScope comment(int start, int limit) {
+        ConfigurationScope scope = limitedTo(start, limit);
         scope.comment = true;
         return scope;
     }
 
     /** Scalaire YAML sur une ligne ; {@code shared} quand il est la valeur d'une entrée, dont il garde l'objet. */
-    ConfigurationScope plainScalar(int limit, boolean shared) {
-        ConfigurationScope scope = limitedTo(limit);
+    ConfigurationScope plainScalar(int start, int limit, boolean shared) {
+        ConfigurationScope scope = limitedTo(start, limit);
         scope.shared = shared;
         if (shared) scope.object = object;
         return scope;
     }
 
-    private ConfigurationScope limitedTo(int limit) {
-        ConfigurationScope scope = new ConfigurationScope(Kind.OPAQUE, this, nesting);
+    private ConfigurationScope limitedTo(int start, int limit) {
+        ConfigurationScope scope = new ConfigurationScope(Kind.OPAQUE, this, 0);
+        scope.start = start;
         scope.limit = Math.min(limit, limit());
         scope.limited = scope;
         return scope;
@@ -120,6 +122,11 @@ final class ConfigurationScope {
     /** Fin de la zone limitée la plus proche, ou {@link Integer#MAX_VALUE}. */
     int limit() {
         return limited == null ? Integer.MAX_VALUE : limited.limit;
+    }
+
+    /** Début de la zone limitée la plus proche, ou {@code -1}. */
+    int limitedStart() {
+        return limited == null ? -1 : limited.start;
     }
 
     /** Portée qui reste ouverte en {@code index}. */
@@ -194,9 +201,18 @@ final class ConfigurationScope {
         return object;
     }
 
-    /** Un point-virgule sépare deux instructions : les entrées suivantes forment un autre objet. */
+    /** Objet que commente une entrée placée à même un commentaire, ou {@code null} ailleurs. */
+    NamedValueObject commentedObject() {
+        return comment && limited == this ? parent.object : null;
+    }
+
+    /**
+     * Un point-virgule sépare deux instructions : les entrées suivantes forment un autre objet. Entre
+     * accolades, des membres affectés un à un ({@code { name = "a"; value = "b"; }}) restent dans le même.
+     */
     void endStatement() {
-        if (!shared) object.clear();
+        boolean members = closer == '}' && object.crossStatement();
+        if (!shared && !members) object.clear();
         inline.clear();
     }
 
@@ -206,13 +222,13 @@ final class ConfigurationScope {
 
     /**
      * Objet auquel appartient une entrée de la ligne {@code lineStart} : celui de la portée quand l'entrée
-     * ouvre sa ligne ({@code leading}), suit une virgule ou suit une autre entrée sur la même ligne ; sinon
+     * ouvre sa ligne ({@code leading}), suit une virgule, suit le {@code ;} d'un membre ou suit une autre entrée sur la même ligne ; sinon
      * un objet propre à la ligne.
      */
     NamedValueObject objectFor(int lineStart, boolean leading) {
         boolean member = switch (kind) {
             case TAG -> true;
-            case GROUP -> leading || separated || object.isEmpty();
+            case GROUP -> leading || separated || object.isEmpty() || object.isCrossed();
             case MAPPING -> leading;
             default -> false;
         };

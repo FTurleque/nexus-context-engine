@@ -24,12 +24,14 @@ import static com.nexus.security.SecretAssignmentScanner.skipHorizontal;
  *
  * <p>La passe lit une fois, de gauche à droite, un texte déjà redigé et tient la pile des portées
  * ouvertes ({@link ConfigurationScope}). Un commentaire, une chaîne ou un objet imbriqué a sa portée : placé
- * entre un nom et sa valeur, il ne les sépare pas et n'apporte pas son propre nom.</p>
+ * entre un nom et sa valeur, il ne les sépare pas et n'apporte pas son propre nom. Des lignes de
+ * commentaire qui se suivent ont en plus leur lecture, sans leur marque : une paire commentée y est lue
+ * comme une autre.</p>
  */
 final class NamedValueSecretScanner {
     /**
-     * Portées ouvertes à la fois. Au-delà, un contenu qui porte un nom sensible est refusé : ses paires ne
-     * sont plus attribuables.
+     * Portées ouvertes à la fois dans le contenu, ou dans un même commentaire, littéral ou scalaire. Au-delà,
+     * le contenu est refusé si cette zone porte un nom sensible : ses paires ne sont plus attribuables.
      */
     private static final int MAX_NESTING = 128;
     /** Longueur lue d'un nom ou d'une clé YAML : au-delà, ce n'est pas une clé. */
@@ -67,6 +69,71 @@ final class NamedValueSecretScanner {
     }
 
     static String redact(String text) {
+        return redactPairs(redactCommentedLines(text));
+    }
+
+    /** Masque les paires de chaque suite d'au moins deux lignes de commentaire. */
+    private static String redactCommentedLines(String text) {
+        StringBuilder output = new StringBuilder();
+        int copied = 0;
+        int line = 0;
+        while (line < text.length()) {
+            int start = line;
+            int lines = 0;
+            StringBuilder uncommented = new StringBuilder();
+            int marker = commentMarkerEnd(text, line);
+            while (marker >= 0) {
+                int next = nextLine(text, lineEnd(text, marker));
+                uncommented.append(text, line, marker);
+                int mark = uncommented.length() - 1;
+                while (mark >= 0 && "#/".indexOf(uncommented.charAt(mark)) >= 0) uncommented.setCharAt(mark--, ' ');
+                uncommented.append(text, marker, next);
+                lines++;
+                line = next;
+                marker = line < text.length() ? commentMarkerEnd(text, line) : -1;
+            }
+            if (lines == 0) line = nextLine(text, lineEnd(text, line));
+            if (lines < 2) continue;
+            String content = uncommented.toString();
+            String redacted = redactPairs(content);
+            if (redacted.equals(content)) continue;
+            output.append(text, copied, start);
+            appendCommented(text, start, redacted, output);
+            copied = line;
+        }
+        return copied == 0 ? text : output.append(text, copied, text.length()).toString();
+    }
+
+    /** Position après les {@code #} ou le {@code //} qui ouvrent la ligne placée en {@code line}, ou {@code -1}. */
+    private static int commentMarkerEnd(String text, int line) {
+        int first = skipHorizontal(text, MultilineSecretValue.afterDiffSign(text, line));
+        if (text.startsWith("//", first)) return first + 2;
+        int end = first;
+        while (text.startsWith("#", end)) end++;
+        return end > first ? end : -1;
+    }
+
+    /** Écrit {@code redacted} en rendant à chaque ligne la marque de commentaire de {@code text}, lu depuis {@code start}. */
+    private static void appendCommented(String text, int start, String redacted, StringBuilder output) {
+        int original = start;
+        int line = 0;
+        while (line < redacted.length()) {
+            int end = lineEnd(redacted, line);
+            int next = nextLine(redacted, end);
+            int marker = commentMarkerEnd(text, original);
+            int from = line;
+            while (from < end && from - line < marker - original && horizontalOrSign(redacted.charAt(from))) from++;
+            output.append(text, original, marker).append(redacted, from, next);
+            original = nextLine(text, lineEnd(text, marker));
+            line = next;
+        }
+    }
+
+    private static boolean horizontalOrSign(char c) {
+        return horizontal(c) || c == '+' || c == '-';
+    }
+
+    private static String redactPairs(String text) {
         NamedValueSecretScanner scanner = new NamedValueSecretScanner(text);
         scanner.scan();
         return scanner.masked.isEmpty() ? text : scanner.render();
@@ -76,54 +143,85 @@ final class NamedValueSecretScanner {
         int cursor = 0;
         startLine(0);
         while (cursor < text.length()) {
-            if (top.nesting() > MAX_NESTING) {
-                if (secretName || holdsSecretName(cursor)) throw new OversizedSecretException();
-                return;
-            }
             top = top.at(cursor);
+            if (top.nesting() > MAX_NESTING) {
+                cursor = skipDeepZone(cursor);
+                continue;
+            }
             if (newline(text.charAt(cursor))) {
                 cursor = nextLine(text, cursor);
                 startLine(cursor);
                 continue;
             }
-            if (cursor == plainStart) top = top.plainScalar(lineEnd(text, cursor), plainEntry);
+            if (cursor == plainStart) top = top.plainScalar(cursor, lineEnd(text, cursor), plainEntry);
             Entry entry = entryAt(cursor);
             if (entry == null) {
                 cursor = readCharacter(cursor);
             } else {
-                join(entry);
+                join(entry, cursor);
                 leading = false;
                 cursor = entry.value();
             }
         }
     }
 
-    private boolean holdsSecretName(int from) {
-        for (int index = from; index < text.length(); index++) {
+    /**
+     * Passe la zone limitée, ou la suite du contenu, dont l'imbrication dépasse la borne ; un nom sensible y
+     * fait refuser le contenu. Retourne la fin de cette zone, qui n'est relue qu'une fois.
+     */
+    private int skipDeepZone(int cursor) {
+        boolean limited = top.limitedStart() >= 0;
+        int from = limited ? top.limitedStart() : cursor;
+        int end = bound();
+        if (!limited && secretName || holdsSecretName(from, end)) throw new OversizedSecretException();
+        for (int index = end; index > from && lineStart < from; index--) {
+            if (newline(text.charAt(index - 1))) lineStart = index;
+        }
+        leading = false;
+        return end;
+    }
+
+    private boolean holdsSecretName(int from, int end) {
+        for (int index = from; index < end; index++) {
             Entry entry = entryAt(index);
             if (entry != null && !entry.holdsValue() && namesSecret(entry)) return true;
         }
         return false;
     }
 
-    private void join(Entry entry) {
+    private void join(Entry entry, int key) {
         // Un attribut de balise s'écrit avec = : un : montre que le < précédent n'en ouvrait pas.
         if (top.kind() == Kind.TAG && !entry.assigned()) top = top.parent();
         boolean opensLine = entry.column() >= 0;
         if (opensLine && (item || top.kind() != Kind.GROUP && top.kind() != Kind.TAG)) {
             top = top.entriesAt(entry.column(), item);
         }
+        boolean member = entry.assigned() && (opensLine || opensStatement(key));
+        boolean literal = isQuote(text.charAt(entry.value()));
+        // Derrière un ;, seul un membre affecté à un littéral prolonge l'objet : value = compute() est du code.
+        if (top.object().isCrossed() && !(member && (literal || !entry.holdsValue()))) top.object().clear();
         NamedValueObject object = top.objectFor(lineStart, opensLine);
+        NamedValueObject commented = top.commentedObject();
         if (entry.holdsValue()) {
             boolean scalar = top.kind() == Kind.MAPPING && opensLine && !entry.quotedKey() && !entry.assigned();
             object.addValue(new Entry(entry.keyword(), entry.value(), entry.column(), entry.quotedKey(), entry.assigned(),
                     scalar, entry.enclosing()), lineStart, masked);
+            if (commented != null && !object.isNamed()) commented.addCommentedValue(entry, masked);
         } else {
             boolean sensitive = namesSecret(entry);
             secretName |= sensitive;
             boolean diff = MultilineSecretValue.afterDiffSign(text, lineStart) > lineStart && !item;
             object.addName(entry.keyword(), sensitive, lineStart, diff, masked);
+            if (commented != null) commented.addCommentedName();
         }
+        object.assignMember(member && (literal || !entry.holdsValue()));
+    }
+
+    /** Vrai quand la clé placée en {@code key} suit une accolade ouvrante ou un point-virgule. */
+    private boolean opensStatement(int key) {
+        int before = key - 1;
+        while (before >= 0 && horizontal(text.charAt(before))) before--;
+        return before >= 0 && "{;".indexOf(text.charAt(before)) >= 0;
     }
 
     /** Ouvre le corps annoncé par la ligne précédente, ferme les portées que le retrait termine et lit la clé YAML. */
@@ -138,7 +236,9 @@ final class NamedValueSecretScanner {
         blockColumn = -1;
         heredocTerminator = null;
         int first = skipHorizontal(text, listDashAt(start) ? start : MultilineSecretValue.afterDiffSign(text, start));
-        boolean ignored = first >= text.length() || newline(text.charAt(first)) || lexer.commentEnd(first, text.length()) >= 0;
+        // Une action de modèle ({{- if … }}) s'écrit à n'importe quel retrait sans rien fermer.
+        boolean ignored = first >= text.length() || newline(text.charAt(first)) || text.startsWith("{{", first)
+                || lexer.commentEnd(first, text.length()) >= 0;
         if (ignored) return;
         top = top.atIndentation(first - start);
         if (top.heredoc() != null && values.terminates(start, top.heredoc().terminator())) {
@@ -205,7 +305,7 @@ final class NamedValueSecretScanner {
         if (isQuote(c)) return readQuote(index);
         int comment = top.isComment() || top.kind() == Kind.TAG ? -1 : lexer.commentEnd(index, bound());
         if (comment >= 0) {
-            top = top.comment(comment);
+            top = top.comment(index, comment);
             return index + 1;
         }
         switch (c) {
@@ -240,7 +340,7 @@ final class NamedValueSecretScanner {
         if (index == bound() - 1 && top.enclosing() == quote) return index + 1;
         if (MultilineSecretValue.tripleQuoteAt(text, index) != null) return index + 3;
         int end = lexer.literalEnd(index, bound());
-        if (end >= 0) top = top.literal(end, quote);
+        if (end >= 0) top = top.literal(index, end, quote);
         return index + 1;
     }
 
@@ -281,7 +381,7 @@ final class NamedValueSecretScanner {
     }
 
     private boolean startsWord(int index) {
-        boolean diffSign = index == lineStart + 1 && text.charAt(lineStart) == '-';
+        boolean diffSign = index > 0 && text.charAt(index - 1) == '-' && (index == 1 || newline(text.charAt(index - 2)));
         return index == 0 || diffSign || !isIdentifierCharacter(text.charAt(index - 1));
     }
 
@@ -334,24 +434,26 @@ final class NamedValueSecretScanner {
 
     private String render() {
         masked.sort(Comparator.comparingInt(Entry::value));
+        // Les valeurs sont relues depuis le début : les recherches vaines retenues pendant la lecture ne valent plus.
+        ConfigurationLexer reader = new ConfigurationLexer(text, values);
         StringBuilder output = new StringBuilder(text.length());
         int copied = 0;
         for (Entry entry : masked) {
             // Une valeur déjà couverte par le masque d'une valeur précédente n'est pas reprise.
             if (entry.value() < copied) continue;
             output.append(text, copied, entry.value());
-            copied = appendMask(entry, output);
+            copied = appendMask(entry, reader, output);
         }
         return output.append(text, copied, text.length()).toString();
     }
 
     /** Écrit le masque de la valeur et retourne sa fin. Un groupe entier devient une chaîne quand sa clé est citée. */
-    private int appendMask(Entry entry, StringBuilder output) {
+    private int appendMask(Entry entry, ConfigurationLexer reader, StringBuilder output) {
         int value = entry.value();
         char first = text.charAt(value);
         boolean group = (first == '{' || first == '[') && !text.startsWith(REDACTED, value);
         if (group) {
-            int end = lexer.groupEnd(value);
+            int end = reader.groupEnd(value);
             output.append(entry.quotedKey() ? '"' + REDACTED + '"' : REDACTED);
             MultilineSecretValue.appendNewlines(text, value, end, output);
             return end;
