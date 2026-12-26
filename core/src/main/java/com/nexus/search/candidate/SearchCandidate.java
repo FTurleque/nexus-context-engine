@@ -6,13 +6,26 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 
+/** Candidat de recherche ; {@code semanticRange}, nullable, est la plage du segment sémantique le mieux noté. */
 public record SearchCandidate(
         String id,
         CandidateType type,
         Path path,
         CodeSymbol symbol,
         String excerpt,
-        Map<String, Double> signals) {
+        Map<String, Double> signals,
+        LineRange semanticRange) {
+
+    /** Candidat sans plage sémantique. */
+    public SearchCandidate(
+            String id,
+            CandidateType type,
+            Path path,
+            CodeSymbol symbol,
+            String excerpt,
+            Map<String, Double> signals) {
+        this(id, type, path, symbol, excerpt, signals, null);
+    }
 
     public SearchCandidate {
         Objects.requireNonNull(id, "id");

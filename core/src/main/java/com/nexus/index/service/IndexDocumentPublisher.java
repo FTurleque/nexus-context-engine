@@ -109,7 +109,7 @@ final class IndexDocumentPublisher {
             }
 
             if (requirements.anyDocument() && documentBatch.shouldFlushBefore(scannedFile.sizeBytes())) {
-                flushBatches(publication, documentBatch, pendingUpdates);
+                flushBatches(publication, documentBatch, pendingUpdates, diagnostics);
             }
 
             String snapshotContent = readVerifiedSnapshot(scannedFile);
@@ -134,7 +134,7 @@ final class IndexDocumentPublisher {
                         scannedFile, analysis, snapshotContent, requirements, excludedPaths, diagnostics);
             }
         }
-        flushBatches(publication, documentBatch, pendingUpdates);
+        flushBatches(publication, documentBatch, pendingUpdates, diagnostics);
         removeStaleDocuments(publication, excludedPaths, fullRebuild, semanticFullRebuild);
 
         return new PublishOutcome(updatedFiles, updatedLanguages);
@@ -205,7 +205,7 @@ final class IndexDocumentPublisher {
                 requirements.semantic(),
                 scannedFile.sizeBytes());
         if (sink.documentBatch().reachedLimit()) {
-            flushBatches(sink.publication(), sink.documentBatch(), sink.pendingUpdates());
+            flushBatches(sink.publication(), sink.documentBatch(), sink.pendingUpdates(), diagnostics);
         }
     }
 
@@ -252,13 +252,14 @@ final class IndexDocumentPublisher {
     private void flushBatches(
             IndexPublication publication,
             IndexDocumentBatch batch,
-            PendingUpdates pendingUpdates) throws IOException {
+            PendingUpdates pendingUpdates,
+            List<String> diagnostics) throws IOException {
         if (!batch.isEmpty()) {
             if (!batch.lexicalDocuments.isEmpty()) {
                 publication.applyLexical(batch.lexicalDocuments, Set.of());
             }
             if (semanticIndexingService.enabled() && !batch.semanticDocuments.isEmpty()) {
-                publication.applySemantic(batch.semanticDocuments, Set.of());
+                diagnostics.addAll(publication.applySemantic(batch.semanticDocuments, Set.of()));
             }
             batch.clear();
         }

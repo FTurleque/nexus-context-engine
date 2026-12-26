@@ -1,11 +1,11 @@
 package com.nexus.context;
 
-import com.nexus.context.QueryWindowSelector.LineRange;
 import com.nexus.context.QueryWindowSelector.WindowSelection;
 import com.nexus.context.model.ContextFragment;
 import com.nexus.index.CodeSymbol;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
+import com.nexus.search.candidate.LineRange;
 import com.nexus.security.OversizedSecretException;
 import com.nexus.security.ProjectPathGuard;
 import com.nexus.security.PublicDiagnosticPolicy;
@@ -37,7 +37,8 @@ import java.util.Objects;
  * <p>Les symboles utilisent leurs bornes AST. Les candidats fichier servent de
  * repli : le fichier complet est conservé lorsqu'il est court, sinon des
  * fenêtres lexicales sont extraites autour des lignes qui contiennent le plus de
- * termes distincts de la requête ({@link QueryWindowSelector}). Les secrets
+ * termes distincts de la requête ({@link QueryWindowSelector}), ou, sans ligne
+ * correspondante, la plage de leur segment sémantique. Les secrets
  * à forte confiance sont expurgés avant la construction des fragments retournés.</p>
  */
 public final class ContextFragmentFactory {
@@ -184,7 +185,8 @@ public final class ContextFragmentFactory {
                     .toList();
             if (symbolCandidates.isEmpty()) {
                 fragments.addAll(fileFragments(
-                        relativePath, lines, candidates.getFirst(), tokenBudget, windowSelector, budget));
+                        relativePath, lines, candidates.getFirst(), semanticRange(relativePath, lines, candidates),
+                        tokenBudget, windowSelector, budget));
                 return;
             }
             for (RankedCandidate candidate : symbolCandidates) {
@@ -228,6 +230,29 @@ public final class ContextFragmentFactory {
         }
     }
 
+    /**
+     * Plage sémantique du candidat le mieux classé qui en porte une, ou {@code null}. Une plage qui dépasse le
+     * contenu courant date d'un autre contenu : elle est ignorée.
+     */
+    private static LineRange semanticRange(Path relativePath, List<String> lines, List<RankedCandidate> candidates) {
+        LineRange range = candidates.stream()
+                .map(candidate -> candidate.candidate().semanticRange())
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        if (range == null || range.endLine() <= lines.size()) {
+            return range;
+        }
+        LOGGER.log(
+                System.Logger.Level.WARNING,
+                "Skipping stale semantic range {0}-{1} for {2} ({3} source line(s))",
+                range.startLine(),
+                range.endLine(),
+                relativePath,
+                lines.size());
+        return null;
+    }
+
     private static ContextFragment symbolFragment(
             Path relativePath,
             List<String> lines,
@@ -262,6 +287,7 @@ public final class ContextFragmentFactory {
             Path relativePath,
             List<String> lines,
             RankedCandidate candidate,
+            LineRange semanticRange,
             int tokenBudget,
             QueryWindowSelector windowSelector,
             ContextMaterializationBudget materializationBudget) throws ContextMaterializationLimitExceededException {
@@ -284,7 +310,7 @@ public final class ContextFragmentFactory {
                     candidate.reasons()));
         }
 
-        WindowSelection windows = windowSelector.select(lines, relativePath, materializationBudget);
+        WindowSelection windows = windowSelector.select(lines, semanticRange, relativePath, materializationBudget);
         List<String> reasons = windowReasons(candidate.reasons(), windows);
         List<ContextFragment> fragments = new ArrayList<>(windows.ranges().size());
         for (LineRange range : windows.ranges()) {

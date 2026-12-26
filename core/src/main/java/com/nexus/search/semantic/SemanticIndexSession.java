@@ -12,7 +12,10 @@ import java.util.Set;
  */
 public interface SemanticIndexSession extends AutoCloseable {
 
-    /** Applique un lot de vecteurs et de suppressions, sans le rendre visible. */
+    /**
+     * Applique un lot de vecteurs et de suppressions, sans le rendre visible. Les segments fournis pour un
+     * chemin remplacent tous ceux de l'index : un appel porte donc tous les segments d'un fichier.
+     */
     void applyChanges(List<SemanticVectorDocument> documents, Set<String> removedRelativePaths)
             throws IOException;
 

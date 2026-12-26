@@ -1,12 +1,17 @@
 package com.nexus.search.semantic;
 
 import com.nexus.index.FileCategory;
+import com.nexus.config.NexusPaths;
+import com.nexus.index.SearchDocument;
+import com.nexus.index.SemanticIndexing;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
 import com.nexus.search.candidate.SearchSignals;
+import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,12 +45,16 @@ class SemanticSearchStrategyTest {
                         "docs/architecture.md",
                         FileCategory.DOCUMENTATION,
                         "Découplage du domaine et des adaptateurs",
-                        0.92d),
+                        0.92d,
+                        12,
+                        40),
                 new SemanticSearchHit(
                         ".github/copilot-instructions.md",
                         FileCategory.INSTRUCTION,
                         "instructions",
-                        0.99d)));
+                        0.99d,
+                        1,
+                        1)));
 
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
         List<SearchCandidate> candidates = strategy.search(project(), "séparer le domaine de l'infrastructure", 5);
@@ -56,6 +65,57 @@ class SemanticSearchStrategyTest {
         assertEquals(CandidateType.DOCUMENTATION, candidate.type());
         assertEquals(temporaryDirectory.resolve("docs/architecture.md"), candidate.path());
         assertEquals(0.92d, candidate.signals().get(SearchSignals.SEMANTIC), 0.000001d);
+        assertEquals(new LineRange(12, 40), candidate.semanticRange());
+    }
+
+    @Test
+    void aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment() throws Exception {
+        String filler = "ligne sans rapport avec le sujet recherché\n";
+        String subject = "la dernière fonction renouvelle les jetons\n";
+
+        LineRange longRange = subjectRange(filler.repeat(900) + subject);
+        assertEquals(901, longRange.endLine());
+        assertTrue(longRange.startLine() > 1);
+
+        assertEquals(new LineRange(1, 4), subjectRange(filler.repeat(3) + subject));
+    }
+
+    /** Plage rendue pour le document, seul proche de la requête parmi vingt autres. */
+    private LineRange subjectRange(String content) throws Exception {
+        EmbeddingProvider provider = new EmbeddingProvider() {
+            @Override
+            public String modelId() {
+                return "test-topic";
+            }
+
+            @Override
+            public int dimensions() {
+                return 2;
+            }
+
+            @Override
+            public float[] embed(String text) {
+                return text.contains("jetons") ? new float[]{1.0f, 0.0f} : new float[]{0.0f, 1.0f};
+            }
+        };
+        UUID projectId = UUID.randomUUID();
+        SemanticSearchIndex index = new LuceneSemanticSearchIndex(
+                new NexusPaths(temporaryDirectory.resolve("home")), 2);
+        List<SearchDocument> documents = new java.util.ArrayList<>();
+        for (int number = 0; number < 20; number++) {
+            documents.add(new SearchDocument("other" + number + ".txt", "text", FileCategory.SOURCE, "autre", List.of()));
+        }
+        documents.add(new SearchDocument("subject.txt", "text", FileCategory.SOURCE, content, List.of()));
+        try (SemanticIndexing.Session session =
+                new SemanticIndexingService(provider, index).openSession(projectId, "fp", true)) {
+            session.applyChanges(documents, Set.of());
+            session.commit();
+        }
+
+        SearchCandidate first = new SemanticSearchStrategy(provider, index)
+                .search(project(projectId), "rotation des jetons", 5).getFirst();
+        assertEquals("file:subject.txt", first.id());
+        return first.semanticRange();
     }
 
     @Test

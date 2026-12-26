@@ -354,6 +354,8 @@ class LuceneLifecycleQualificationBenchmarkTest {
                     "src/generated/SemanticLifecycleDoc" + index + ".java",
                     FileCategory.SOURCE,
                     "semantic lifecycle document " + index,
+                    1,
+                    1,
                     vectorFor(index)));
         }
         return List.copyOf(documents);
@@ -364,6 +366,8 @@ class LuceneLifecycleQualificationBenchmarkTest {
                 "src/generated/SemanticLifecycleDoc0.java",
                 FileCategory.SOURCE,
                 "semantic lifecycle update " + sequence,
+                1,
+                    1,
                 vectorFor(sequence + 10_000));
     }
 

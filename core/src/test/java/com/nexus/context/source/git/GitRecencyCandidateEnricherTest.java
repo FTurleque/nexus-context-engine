@@ -4,6 +4,7 @@ import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.testsupport.SymbolicLinks;
@@ -105,12 +106,16 @@ class GitRecencyCandidateEnricherTest {
             commitAll(git, "change nested order service");
         }
 
-        SearchCandidate candidate = candidate("order", target);
+        SearchCandidate plain = candidate("order", target);
+        LineRange range = new LineRange(3, 9);
+        SearchCandidate candidate = new SearchCandidate(plain.id(), plain.type(), plain.path(), plain.symbol(),
+                plain.excerpt(), plain.signals(), range);
         List<SearchCandidate> enriched = new GitRecencyCandidateEnricher().enrich(
                 project(projectRoot),
                 List.of(candidate));
 
         assertEquals(1.0d, enriched.getFirst().signals().get(SearchSignals.GIT_RECENCY), 0.000001d);
+        assertEquals(range, enriched.getFirst().semanticRange());
     }
 
     @Test

@@ -31,10 +31,11 @@ public final class CandidateMerger {
 
         CodeSymbol symbol = left.symbol() != null ? left.symbol() : right.symbol();
         String excerpt = !left.excerpt().isBlank() ? left.excerpt() : right.excerpt();
+        LineRange semanticRange = left.semanticRange() != null ? left.semanticRange() : right.semanticRange();
         Path path = left.path();
         CandidateType type = preferredType(left.type(), right.type());
 
-        return new SearchCandidate(left.id(), type, path, symbol, excerpt, signals);
+        return new SearchCandidate(left.id(), type, path, symbol, excerpt, signals, semanticRange);
     }
 
     private static CandidateType preferredType(CandidateType left, CandidateType right) {

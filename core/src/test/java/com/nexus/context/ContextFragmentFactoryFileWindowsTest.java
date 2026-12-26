@@ -7,6 +7,7 @@ import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
 import com.nexus.token.TokenEstimator;
 import org.junit.jupiter.api.Test;
@@ -362,6 +363,71 @@ class ContextFragmentFactoryFileWindowsTest {
         assertEquals(1, result.diagnostics().size());
         assertTrue(result.diagnostics().getFirst().startsWith("CONTEXT_READ_REFUSED"),
                 result.diagnostics().getFirst());
+    }
+
+    @Test
+    void withoutAnyMatchTheRangeOfTheSemanticSegmentIsServed() throws IOException {
+        Path source = write("Semantic.txt", lines(3_000, Set.of(), FILLER));
+
+        List<ContextFragment> fragments = semanticFragments(source, new LineRange(2_400, 2_650));
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 2_400, 2_650);
+        assertTrue(fragments.getFirst().content().startsWith(FILLER + " 2400" + System.lineSeparator()));
+        assertEquals(List.of("fixture"), fragments.getFirst().reasons());
+    }
+
+    @Test
+    void aMatchingLineTakesPrecedenceOverTheRangeOfTheSemanticSegment() throws IOException {
+        Path source = write("SemanticMatch.txt", lines(3_000, Set.of(100), FILLER));
+
+        List<ContextFragment> fragments = semanticFragments(source, new LineRange(2_400, 2_650));
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 95, 105);
+    }
+
+    @Test
+    void aSemanticRangeBeyondTheCurrentContentFallsBackToTheFirstLines() throws IOException {
+        Path source = write("Stale.txt", lines(200, Set.of(), FILLER));
+
+        assertRange(semanticFragments(source, new LineRange(150, 200)).getFirst(), 150, 200);
+        assertRange(semanticFragments(source, new LineRange(150, 201)).getFirst(), 1, 40);
+    }
+
+    @Test
+    void theRangeOfALowerRankedCandidateOfTheSameFileIsUsed() throws IOException {
+        Path source = write("Ranked.txt", lines(200, Set.of(), FILLER));
+
+        List<ContextFragment> fragments = new ContextFragmentFactory(text -> text.length()).create(project(), TERM,
+                List.of(candidate(source), candidate(source, new LineRange(50, 90))), BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 50, 90);
+    }
+
+    @Test
+    void aSegmentLargerThanTheBudgetIsTruncatedInsteadOfBeingDropped() throws IOException {
+        Path source = write("Large.txt", lines(3_000, Set.of(), FILLER));
+
+        List<ContextItem> items = selectedItems(semanticFragments(source, new LineRange(2_000, 2_900)), true);
+
+        assertEquals(1, items.size());
+        assertTrue(items.getFirst().truncated());
+        assertEquals(2_000, items.getFirst().startLine());
+        assertTrue(items.getFirst().endLine() > 2_000 && items.getFirst().endLine() < 2_900);
+        assertTrue(items.getFirst().estimatedTokens() <= BUDGET);
+    }
+
+    private List<ContextFragment> semanticFragments(Path source, LineRange range) throws IOException {
+        return new ContextFragmentFactory(text -> text.length())
+                .create(project(), TERM, List.of(candidate(source, range)), BUDGET);
+    }
+
+    private static RankedCandidate candidate(Path source, LineRange range) {
+        return new RankedCandidate(new SearchCandidate(
+                source.toString(), CandidateType.FILE, source, null, "", Map.of(), range),
+                1.0d, Map.of(), List.of("fixture"));
     }
 
     private void assertWindowAround100(String line, String query) throws IOException {

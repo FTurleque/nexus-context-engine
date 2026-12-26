@@ -62,7 +62,8 @@ public interface SemanticSearchIndex extends AutoCloseable {
     void delete(UUID projectId) throws IOException;
 
     /**
-     * Recherche les documents sémantiquement les plus proches pour un projet.
+     * Recherche les fichiers sémantiquement les plus proches pour un projet : au plus {@code limit}
+     * chemins distincts, chacun par son segment le mieux noté, par note décroissante puis par chemin.
      */
     List<SemanticSearchHit> search(UUID projectId, float[] queryVector, int limit) throws IOException;
 

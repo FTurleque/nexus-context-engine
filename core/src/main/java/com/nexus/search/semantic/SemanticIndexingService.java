@@ -1,9 +1,11 @@
 package com.nexus.search.semantic;
 
-import com.nexus.index.CodeSymbol;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.SearchDocument;
+import com.nexus.search.semantic.DocumentSegmenter.DocumentSegment;
+import com.nexus.search.semantic.DocumentSegmenter.Segmentation;
 import com.nexus.security.OversizedSecretException;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SensitiveContentRedactor;
 
 import java.io.IOException;
@@ -25,12 +27,14 @@ public final class SemanticIndexingService implements SemanticIndexing {
     public static final int DEFAULT_MAX_EMBEDDING_CHARS = 12_000;
     public static final int DEFAULT_EXCERPT_CHARS = 320;
     public static final int DEFAULT_BATCH_SIZE = 32;
-    private static final int CONTENT_PROFILE_VERSION = 13;
+    private static final int CONTENT_PROFILE_VERSION = 14;
 
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;
     private final int maxEmbeddingChars;
     private final int batchSize;
+    private final int maxSegmentsPerFile;
+    private final DocumentSegmenter segmenter;
     private final EmbeddingRetryPolicy retryPolicy;
     private final EmbeddingRetryPolicy.Pause pause;
 
@@ -56,6 +60,16 @@ public final class SemanticIndexingService implements SemanticIndexing {
             int maxEmbeddingChars,
             int batchSize) {
         this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, batchSize,
+                SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE);
+    }
+
+    public SemanticIndexingService(
+            EmbeddingProvider embeddingProvider,
+            SemanticSearchIndex semanticSearchIndex,
+            int maxEmbeddingChars,
+            int batchSize,
+            int maxSegmentsPerFile) {
+        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, batchSize, maxSegmentsPerFile,
                 EmbeddingRetryPolicy.DEFAULT, EmbeddingRetryPolicy.Pause.sleeping());
     }
 
@@ -68,6 +82,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
             SemanticSearchIndex semanticSearchIndex,
             int maxEmbeddingChars,
             int batchSize,
+            int maxSegmentsPerFile,
             EmbeddingRetryPolicy retryPolicy,
             EmbeddingRetryPolicy.Pause pause) {
         this.embeddingProvider = Objects.requireNonNull(embeddingProvider, "embeddingProvider");
@@ -85,8 +100,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
         if (batchSize <= 0 || batchSize > 256) {
             throw new IllegalArgumentException("batchSize must be between 1 and 256");
         }
+        SemanticSearchConfiguration.requireMaxSegmentsPerFile(maxSegmentsPerFile);
         this.maxEmbeddingChars = maxEmbeddingChars;
         this.batchSize = batchSize;
+        this.maxSegmentsPerFile = maxSegmentsPerFile;
+        this.segmenter = new DocumentSegmenter(maxEmbeddingChars, maxSegmentsPerFile);
         this.retryPolicy = Objects.requireNonNull(retryPolicy, "retryPolicy");
         this.pause = Objects.requireNonNull(pause, "pause");
     }
@@ -96,11 +114,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
     }
 
     public String profileId() {
-        return profileId(maxEmbeddingChars);
+        return profileId(maxEmbeddingChars, maxSegmentsPerFile);
     }
 
     public static String defaultProfileId() {
-        return profileId(DEFAULT_MAX_EMBEDDING_CHARS);
+        return profileId(DEFAULT_MAX_EMBEDDING_CHARS, SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE);
     }
 
     @Override
@@ -133,9 +151,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
 
         @Override
-        public void applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
-            delegate.applyChanges(vectorize(documents), removedRelativePaths);
+            List<String> diagnostics = new ArrayList<>();
+            delegate.applyChanges(vectorize(documents, diagnostics), removedRelativePaths);
+            return List.copyOf(diagnostics);
         }
 
         @Override
@@ -148,75 +168,92 @@ public final class SemanticIndexingService implements SemanticIndexing {
             delegate.close();
         }
 
-        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents) throws IOException {
-            Objects.requireNonNull(documents, "documents");
-            if (documents.isEmpty()) {
-                return List.of();
-            }
-
-            List<String> redactedContents = new ArrayList<>(documents.size());
-            documents = redactOnce(documents, redactedContents);
-
-            List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
-            int documentIndex = 0;
-            while (documentIndex < documents.size()) {
-                int batchCapacity = Math.min(batchSize, documents.size() - documentIndex);
-                List<SearchDocument> batch = new ArrayList<>(batchCapacity);
-                List<String> texts = new ArrayList<>(batchCapacity);
-                List<String> contents = new ArrayList<>(batchCapacity);
-                int batchChars = 0;
-
-                while (documentIndex < documents.size() && batch.size() < batchSize) {
-                    SearchDocument document = documents.get(documentIndex);
-                    String content = redactedContents.get(documentIndex);
-                    String text = embeddingText(document, content);
-                    if (!batch.isEmpty() && text.length() > maxEmbeddingChars - batchChars) {
-                        break;
-                    }
-                    batch.add(document);
-                    texts.add(text);
-                    contents.add(content);
-                    batchChars += text.length();
-                    documentIndex++;
-                }
-
-                List<float[]> embedded = embedBatch(List.copyOf(texts));
-                if (embedded.size() != batch.size()) {
-                    throw new IOException(
-                            "Le provider d'embeddings " + embeddingProvider.modelId()
-                                    + " a produit " + embedded.size() + " vecteur(s) pour " + batch.size() + " document(s)");
-                }
-                for (int index = 0; index < batch.size(); index++) {
-                    SearchDocument document = batch.get(index);
-                    float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
-                    validateDimensions(vector);
-                    vectors.add(new SemanticVectorDocument(
-                            document.relativePath(),
-                            document.category(),
-                            excerpt(document.relativePath(), contents.get(index)),
-                            vector));
-                }
-            }
-            return List.copyOf(vectors);
-        }
-
         /**
-         * Redige chaque document une seule fois ; embedding et extrait partent de ce texte. Un document
-         * que la redaction refuse est écarté seul. Renvoie les documents retenus, alignés sur
-         * {@code redactedContents}.
+         * Redige chaque document une seule fois, avant son découpage : aucune valeur sensible n'est coupée en
+         * deux segments avant d'être masquée, et embedding et extrait partent de ce texte. Un document que la
+         * redaction refuse est écarté seul.
          */
-        private static List<SearchDocument> redactOnce(List<SearchDocument> documents, List<String> redactedContents) {
-            List<SearchDocument> redactable = new ArrayList<>(documents.size());
+        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents, List<String> diagnostics)
+                throws IOException {
+            Objects.requireNonNull(documents, "documents");
+            List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
+            SegmentBatch batch = new SegmentBatch();
             for (SearchDocument document : documents) {
+                String content;
                 try {
-                    redactedContents.add(document.safeContent());
-                    redactable.add(document);
+                    content = document.safeContent();
                 } catch (OversizedSecretException exception) {
                     LOGGER.log(System.Logger.Level.WARNING, "Document exclu de l'index sémantique : "
                             + document.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
+                    continue;
+                }
+                Segmentation segmentation = segmenter.segment(document, content);
+                if (segmentation.uncoveredLines() > 0) {
+                    diagnostics.add(segmentLimitDiagnostic(document, segmentation.uncoveredLines()));
+                }
+                for (DocumentSegment segment : segmentation.segments()) {
+                    if (!batch.accepts(segment)) {
+                        embedInto(vectors, batch);
+                        batch = new SegmentBatch();
+                    }
+                    batch.add(document, segment);
                 }
             }
-            return redactable;
+            embedInto(vectors, batch);
+            return List.copyOf(vectors);
+        }
+
+        private String segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
+            return PublicDiagnosticPolicy.internal().text(
+                    "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : " + document.relativePath()
+                            + " (borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
+                            + uncoveredLines + " ligne(s) non couverte(s))");
+        }
+
+        /** Segments d'une requête au fournisseur : au plus {@code batchSize}, et une fenêtre de texte cumulé. */
+        private final class SegmentBatch {
+            private final List<SearchDocument> documents = new ArrayList<>();
+            private final List<DocumentSegment> segments = new ArrayList<>();
+            private final List<String> texts = new ArrayList<>();
+            private int chars;
+
+            private boolean accepts(DocumentSegment segment) {
+                return texts.isEmpty()
+                        || (texts.size() < batchSize && segment.length() <= maxEmbeddingChars - chars);
+            }
+
+            private void add(SearchDocument document, DocumentSegment segment) {
+                documents.add(document);
+                segments.add(segment);
+                texts.add(segment.text());
+                chars += segment.length();
+            }
+        }
+
+        private void embedInto(List<SemanticVectorDocument> vectors, SegmentBatch batch) throws IOException {
+            if (batch.texts.isEmpty()) {
+                return;
+            }
+            List<float[]> embedded = embedBatch(List.copyOf(batch.texts));
+            if (embedded.size() != batch.texts.size()) {
+                throw new IOException(
+                        "Le provider d'embeddings " + embeddingProvider.modelId()
+                                + " a produit " + embedded.size() + " vecteur(s) pour " + batch.texts.size()
+                                + " segment(s)");
+            }
+            for (int index = 0; index < embedded.size(); index++) {
+                SearchDocument document = batch.documents.get(index);
+                DocumentSegment segment = batch.segments.get(index);
+                float[] vector = Objects.requireNonNull(embedded.get(index), "embedding vector");
+                validateDimensions(vector);
+                vectors.add(new SemanticVectorDocument(
+                        document.relativePath(),
+                        document.category(),
+                        excerpt(document.relativePath(), segment.content()),
+                        segment.lines().startLine(),
+                        segment.lines().endLine(),
+                        vector));
+            }
         }
 
         private void validateDimensions(float[] vector) throws IOException {
@@ -226,25 +263,6 @@ public final class SemanticIndexingService implements SemanticIndexing {
                                 + " a produit un vecteur de dimension " + vector.length
                                 + " au lieu de " + embeddingProvider.dimensions());
             }
-        }
-
-        private String embeddingText(SearchDocument document, String redactedContent) {
-            StringBuilder text = new StringBuilder();
-            text.append("path: ").append(document.relativePath()).append('\n');
-            text.append("language: ").append(document.language()).append('\n');
-            if (!document.symbols().isEmpty()) {
-                text.append("symbols:");
-                for (CodeSymbol symbol : document.symbols()) {
-                    text.append(' ').append(symbol.name());
-                }
-                text.append('\n');
-            }
-            int remaining = Math.max(0, maxEmbeddingChars - text.length());
-            if (remaining > 0) {
-                text.append(redactedContent, 0, safePrefixEnd(redactedContent, remaining));
-            }
-            String candidate = text.toString();
-            return candidate.substring(0, safePrefixEnd(candidate, maxEmbeddingChars));
         }
 
         /**
@@ -299,15 +317,17 @@ public final class SemanticIndexingService implements SemanticIndexing {
                 profileId());
     }
 
-    private static String profileId(int maxEmbeddingChars) {
+    /** La borne de segments entre dans le profil : la changer change ce que l'index couvre. */
+    private static String profileId(int maxEmbeddingChars, int maxSegmentsPerFile) {
         return "content-v" + CONTENT_PROFILE_VERSION
                 + ";redactionPolicy=" + SensitiveContentRedactor.POLICY_VERSION
                 + ";maxEmbeddingChars=" + maxEmbeddingChars
+                + ";maxSegmentsPerFile=" + maxSegmentsPerFile
                 + ";excerptChars=" + DEFAULT_EXCERPT_CHARS;
     }
 
     /**
-     * Extrait d'un document (AUD-PRF-05) : les {@link #DEFAULT_EXCERPT_CHARS} premiers caractères du contenu
+     * Extrait d'un segment (AUD-PRF-05) : les {@link #DEFAULT_EXCERPT_CHARS} premiers caractères du contenu
      * redigé, suites de {@code \s} réduites à une espace, rogné comme {@link String#trim()}, sans couper une
      * paire de substitution ; le chemin relatif quand rien ne reste. Un seul balayage, tampon de
      * {@code DEFAULT_EXCERPT_CHARS + 1} caractères : une fois plein, il s'arrête au premier caractère
@@ -372,7 +392,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
      * publique reste exprimée en chars pour compatibilité, mais le préfixe produit
      * reste toujours une chaîne Unicode valide.
      */
-    private static int safePrefixEnd(CharSequence value, int maxChars) {
+    static int safePrefixEnd(CharSequence value, int maxChars) {
         int end = Math.clamp(maxChars, 0, value.length());
         if (end > 0
                 && end < value.length()
