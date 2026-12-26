@@ -39,12 +39,12 @@ Prérequis : `fenetres-de-contexte-par-pertinence` (même capacité `context-fil
 
 - [x] 6.1 Mettre à jour `docs/developer/semantic-search.md` : section `## OpenSpec semantic-embedding-indexing` (comportement vérifié, vues de composants, de séquence, de domaine et d'activité), profil `content-v14`, coût, borne. Vérifier : `bash .claude/scripts/contracts.sh` et syntaxe Mermaid (`scripts/openspec/check-mermaid.mjs`). Preuve : contrats verts (4), 23 diagrammes valides.
 - [x] 6.2 Mettre à jour `docs/developer/context-building.md` (section `## OpenSpec context-file-fragments`), `docs/developer/current-limitations.md`, `README.md` et `docs/architecture/overview.md` (profil), la note de version et `docs/user/` (reconstruction de l'index sémantique). Vérifier : `bash .claude/scripts/contracts.sh` ; `git grep -n "content-v13" -- README.md docs` ne renvoie plus que les relevés datés et l'historique. Preuve : contrats verts (4) ; `content-v13` n'apparaît plus dans `README.md` ni `docs`, hors relevés datés. Note de version : `release-and-recovery.md`, « Mise à niveau du profil sémantique `content-v14` ».
-- [ ] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences ajoutées et modifiée et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`.
+- [x] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences ajoutées et modifiée et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. Preuve : treize lignes ajoutées à la matrice, une par scénario ; contrats verts (4) à l'archivage.
 
 ## 7. Validation complète
 
-- [ ] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD.
+- [x] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Preuve : `BUILD SUCCESS` le 26/12/2026 sur `2821b671` ; cœur 3 132 tests (28 sautés), REST 140, MCP 80, clients 24, 0 échec.
+- [x] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD. Preuve : `SELF-SMOKE SUCCESS` sur le même HEAD.
 
 ## Workflow follow-up
 

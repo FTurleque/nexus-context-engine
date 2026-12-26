@@ -4,7 +4,7 @@ Relevé du change OpenSpec `decoupage-semantique-par-segments` (tâches 5.1 et 5
 
 ## Verdict
 
-- Aucune métrique ne passe sous son seuil. Le découpage n'apporte pas de gain mesuré sur ce banc, qui ne vise que des sujets traités au début des fichiers.
+- Aucune métrique ne passe sous son seuil, mais les trois baissent par rapport au code de `main` : `recallAt3` de 0,389 à 0,306, `hitAt3` de 0,833 à 0,667 et `mrrAt3` de 0,667 à 0,444 avec 32 segments au plus. Ce banc ne vise que des sujets traités au début des fichiers : il ne mesure pas l'apport du découpage pour un sujet placé plus loin.
 - L'indexation complète du dépôt passe de 220 s à 276 s, et l'index vectoriel de 4,79 Mo à 6,08 Mo, d'un segment à 32 segments par fichier.
 
 ## Conditions
