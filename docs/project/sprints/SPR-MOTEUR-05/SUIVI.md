@@ -5,4 +5,4 @@ Suivi local déclaré par le pilote. CI et fusion non vérifiées.
 
 | Change | Vague | Tâches | État |
 |---|---:|---:|---|
-| decoupage-semantique-par-segments | 1 | 2/21 | Prêt |
+| decoupage-semantique-par-segments | 1 | 21/21 | Intégré localement |
