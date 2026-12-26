@@ -20,6 +20,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -217,7 +218,7 @@ class CliOutputParityTest {
         assertEquals(NexusCli.EXIT_SUCCESS, cli("project", "add", root.toString(), "never-indexed"));
 
         assertEquals(cli("search", "never-indexed", "order"), cli("inspect", "never-indexed"));
-        assertFalse(cli("inspect", "never-indexed") == NexusCli.EXIT_SUCCESS);
+        assertNotEquals(NexusCli.EXIT_SUCCESS, cli("inspect", "never-indexed"));
     }
 
     /** Copie du JSON d'un contexte dont une clé de {@code metadata} est renommée sur place. */

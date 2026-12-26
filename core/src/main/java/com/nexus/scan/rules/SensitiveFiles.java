@@ -48,8 +48,11 @@ final class SensitiveFiles {
             ".env", ".token", ".htpasswd", ".kubeconfig", ".ovpn", ".nmconnection", ".publishsettings",
             "_credentials.csv", "_accesskeys.csv");
 
+    /** {@code prod.env.local}, mais pas un fichier de code ou de documentation comme {@code vite.env.d.ts}. */
+    private static final String NAMED_ENVIRONMENT = ".env.";
+
     /** Début de nom : le fichier et ses variantes accolées ({@code .env.local}, {@code wp-config.php.bak}). */
-    private static final List<String> PREFIXES = List.of(".env.", ".env~", ".env-", ".env_", "wp-config.php");
+    private static final List<String> PREFIXES = List.of(NAMED_ENVIRONMENT, ".env~", ".env-", ".env_", "wp-config.php");
 
     /**
      * Nom qui annonce des secrets, avec une extension de données ou sans extension. {@code credentials-store}
@@ -59,11 +62,8 @@ final class SensitiveFiles {
             "(?!.*\\.schema\\.json$)(?:kubeconfig-[^.]*"
                     + "|(?:credentials|(?:application-)?secrets|kubeconfig)(?:_[^.]*"
                     + "|-(?:[^.]*[-_])?(?:prod|production|preprod|staging|stage|dev|development|test|qa|uat|int"
-                    + "|integration|recette|sandbox|demo|local|live|ci|default)[0-9]*(?:[-_][^.]*)?"
+                    + "|integration|recette|sandbox|demo|local|live|ci|default)\\d*(?:[-_][^.]*)?"
                     + "|[-._](?:.*\\.)?(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt)))");
-
-    /** {@code prod.env.local}, mais pas un fichier de code ou de documentation comme {@code vite.env.d.ts}. */
-    private static final String NAMED_ENVIRONMENT = ".env.";
 
     /** Liste fermée : {@code scan.rules} ne dépend pas de {@code SourceLanguage}. Un script peut porter des valeurs. */
     static final Set<String> CODE_EXTENSIONS = Set.of(
@@ -78,12 +78,12 @@ final class SensitiveFiles {
      */
     private static final Pattern COPY_MARK = Pattern.compile("(?:[~-]"
             + "|[._ -]{1,3}(?:bak|backup|old|orig|original|save|sav|swp|swo|tmp|copy|copie|disabled|rpmsave|rpmnew"
-            + "|dpkg-old|dpkg-dist)(?: ?[0-9]+)?"
-            + "| ?\\([0-9]+\\)"
-            + "|[._-][0-9]+(?:t[0-9]+z?)?)$");
+            + "|dpkg-old|dpkg-dist)(?: ?\\d+)?"
+            + "| ?\\(\\d+\\)"
+            + "|[._-]\\d+(?:t\\d+z?)?)$");
 
     /** Marque de copie en début de nom : {@code "copie de "}, {@code "copy (2) of "}. */
-    private static final Pattern COPY_PREFIX = Pattern.compile("^cop(?:ie|y)(?: ?\\([0-9]+\\))? (?:de|of) ");
+    private static final Pattern COPY_PREFIX = Pattern.compile("^cop(?:ie|y)(?: ?\\(\\d+\\))? (?:de|of) ");
 
     /** Nombre maximal de marques de copie retirées d'un nom. */
     static final int MAX_COPY_MARKS = 16;
