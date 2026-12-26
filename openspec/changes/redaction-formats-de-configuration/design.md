@@ -26,6 +26,8 @@ Voir `proposal.md`. Procédures : skills `nexus-redaction-change` et `nexus-sche
 
 ## Performance et mesure
 
+- [Exigence] Le coût croît linéairement : `ConfigurationSecretRedactionTest#costGrowsLinearlyWithTheContent` compare un contenu hostile et son double.
+
 - [Existant vérifié] `.github/workflows/redaction-throughput-benchmark.yml` mesure le débit sur toute PR qui touche `core/src/main/java/com/nexus/security/**`. Aucun seuil ne change.
 
 ## Compatibilité, migration et retour arrière
@@ -35,8 +37,12 @@ Le retour à un binaire antérieur reconstruit les dérivés, car la version de 
 ## Décisions
 
 - [Décision] Pas d'ADR : DATA-0074 couvre l'invalidation, et le choix des formes relève de la spec.
-- [Décision] Les lignes d'une valeur multiligne sont repérées avant les passes de la v13 et masquées après elles, par leur rang ; les autres formes sont des passes ajoutées en dernier. Le résultat de la v13 n'est donc que masqué davantage, et aucune valeur qu'elle cache ne redevient visible.
+- [Décision] Les lignes d'une valeur multiligne sont repérées avant les passes de la v13 et masquées après elles, par leur rang ; les autres formes sont des passes ajoutées en dernier. Sur une même passe, le résultat de la v13 n'est donc que masqué davantage. Entre deux passes de `redactMarked`, une valeur qui commence par `#` derrière une clé que la v14 masque (`curl -u admin:token: #x`) reste visible : limite déclarée.
 - [Décision] Une triple quote collée à un mot, à un point ou à un accent grave n'ouvre pas de valeur : elle ferme une docstring qui cite une clé sensible.
+- [Décision] `NamedValueSecretScanner` et `DeploymentSecretScanner` partagent une lecture lexicale, `ConfigurationLexer` : commentaires, littéraux cités avec leurs expressions `${…}`, heredocs et groupes. Une recherche sans résultat est mémorisée, donc la lecture reste linéaire.
+- [Décision] Une paire appartient à la portée qui l'entoure (`ConfigurationScope`) : groupe, balise, entrées YAML d'un même retrait ou zone opaque. Les crochets d'un commentaire, d'une chaîne ou d'un scalaire YAML non cité ne comptent pas hors de cette zone. Au-delà de 128 portées, un contenu qui porte un nom sensible est refusé ; sans nom sensible, il reste tel quel.
+- [Décision] `ENV` et `ARG` se lisent sans tenir compte de la casse. Hors majuscules et sans `ONBUILD`, la valeur est un seul mot ou un littéral : la prose qui commence par `arg` ou `env` reste intacte.
+- [Décision] Une déclaration, une liste ou un objet est masqué en entier. Un masquage en trop est accepté et déclaré, jamais une valeur partielle.
 - [Décision] La forme est reconnue par le texte seul, sans connaître le type du fichier : la redaction s'applique aussi aux diffs et aux extraits.
 
 ## Risques / Compromis
@@ -48,11 +54,11 @@ Le retour à un binaire antérieur reconstruit les dérivés, car la version de 
 
 | Exigence › scénario | Tâche | Preuve |
 |---|---|---|
-| Paire nom et valeur (quatre scénarios) | 1.1, 1.2 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « paire », « attributs XML ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
+| Paire nom et valeur (quatre scénarios) | 1.1, 1.2, 1.6 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « paire », « attributs XML ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact`, `#pairIsReadAtTheNestingBoundAndRefusedJustAbove` |
 | Valeur sur plusieurs lignes (YAML, heredoc, continuation) | 1.1, 1.3 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « scalaire YAML », « heredoc », « continuation ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#valueIsMaskedAtTheBoundAndRefusedJustAbove`, `#mixedLineSeparatorsDoNotShiftTheMaskedLines` |
 | Triple quote › trois scénarios | 1.1, 1.3 | `SensitiveContentRedactorTest#tripleQuotedValueIsRedactedWholeOnItsLine` ; `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « triple quote sur plusieurs lignes ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator` |
 | Déclarations de déploiement (`ENV`, `#define`, `variable`, `?=`) | 1.1, 1.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « instruction », « directive », « affectation ?= », « valeur par défaut Terraform ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
 | Commandes (`curl -u`, `ConvertTo-SecureString`) | 1.1, 1.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « curl », « ConvertTo-SecureString ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
 | Formats hors périmètre | 1.1 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas `KNOWN_LIMIT`), `#probeCountsItsCasesIncludingTheNineteenAuditFormats` |
-| La redaction marquée est bornée et stable | 1.5 | `SensitiveContentRedactorIdempotenceTest` ; `ConfigurationSecretRedactionTest#hostileRepetitionHasBoundedCost`, `#generatedConfigurationKeepsItsLineSeparatorsAndStabilizes` |
+| La redaction marquée est bornée et stable | 1.5, 1.6 | `SensitiveContentRedactorIdempotenceTest` ; `ConfigurationSecretRedactionTest#hostileRepetitionHasBoundedCost`, `#costGrowsLinearlyWithTheContent`, `#generatedConfigurationKeepsItsLineSeparatorsAndStabilizes` |
 | Invalidation des index dérivés | 2.1, 2.2 | `SchemaMigratorConfigurationFormatUpgradeTest#upgradesRealV026SchemaOnceAndRebuildsDerivedIndexesUnderTheNewPolicy`, `#freshDatabaseRecordsV027WithChecksum` ; `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` |

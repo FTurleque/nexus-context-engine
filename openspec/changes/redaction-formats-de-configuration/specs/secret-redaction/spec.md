@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: La valeur associée à un nom sensible par une paire nom et valeur est redigée
-Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entrée `value` du même objet, de la même entrée de liste ou du même élément XML SHALL être remplacée par `[REDACTED]`. Le nom reste visible.
+Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entrée `value` du même objet, de la même entrée de liste ou du même élément XML SHALL être remplacée par `[REDACTED]`. Le nom reste visible. Un commentaire, une chaîne ou un objet imbriqué placé entre les deux entrées ne les sépare pas. Un contenu dont l'imbrication dépasse la borne et qui porte un nom sensible est refusé.
 
 #### Scenario: Variable d'environnement YAML
 - **GIVEN** une ligne `  - name: DB_PASSWORD` suivie d'une ligne `    value: FAKEpass123`
@@ -19,6 +19,20 @@ Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entré
 - **GIVEN** le contenu `<property name="password" value="FAKEpass123"/>`
 - **WHEN** il est redigé
 - **THEN** le texte rendu vaut `<property name="password" value="[REDACTED]"/>`
+
+#### Scenario: Commentaire ou objet imbriqué entre les deux entrées
+- **GIVEN** les lignes `- name: DB_PASSWORD`, `  # value: changeme` et `  value: FAKEpass123`, puis le contenu `{"name":"DB_PASSWORD","meta":{"name":"x"},"value":"FAKEpass123"}`
+- **WHEN** chacun est redigé
+- **THEN** `FAKEpass123` n'apparaît dans aucun des deux textes rendus
+
+#### Scenario: Liste de valeurs
+- **WHEN** le contenu `{"name":"DB_PASSWORD","value":["FAKE1","FAKE2"]}` est redigé
+- **THEN** le texte rendu vaut `{"name":"DB_PASSWORD","value":"[REDACTED]"}`
+
+#### Scenario: Imbrication au-delà de la borne
+- **GIVEN** une paire à nom sensible placée sous 129 portées ouvertes
+- **WHEN** le contenu est redigé
+- **THEN** il est refusé en entier et aucune valeur n'est publiée
 
 #### Scenario: Nom ordinaire
 - **GIVEN** une ligne `  - name: LOG_LEVEL` suivie d'une ligne `    value: debug`
@@ -52,8 +66,17 @@ La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une aff
 - **WHEN** il est redigé
 - **THEN** le texte rendu vaut `ENV DB_PASSWORD [REDACTED]`
 
+#### Scenario: Instruction ENV prolongée
+- **GIVEN** les lignes `ENV DB_PASSWORD FAKE1 \`, `# note` et `  FAKE2`
+- **WHEN** le contenu est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans le texte rendu et la ligne `# note` y reste
+
+#### Scenario: Prose qui commence par un mot-clé
+- **WHEN** le contenu `arg password is required for login` est redigé
+- **THEN** le texte est inchangé
+
 #### Scenario: Valeur par défaut Terraform
-- **GIVEN** une ligne `variable "db_password" {`, une ligne `  default = "FAKEpass123"` et une ligne `}`
+- **GIVEN** une ligne `variable "db_password" {`, une ligne `  # ancien } bloc`, une ligne `  default = "FAKEpass123"` et une ligne `}`
 - **WHEN** le contenu est redigé
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
 
