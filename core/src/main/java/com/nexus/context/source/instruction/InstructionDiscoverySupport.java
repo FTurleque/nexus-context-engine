@@ -163,7 +163,7 @@ final class InstructionDiscoverySupport {
             ContextDiscoveryBudget budget) throws IOException {
         ProjectPathGuard pathGuard = new ProjectPathGuard(project.rootPath());
         Path safeFile = pathGuard.requireRegularFile(file);
-        return budget.readUtf8NoFollow(safeFile);
+        return budget.readTextNoFollow(safeFile);
     }
 
     static Path relative(ProjectDescriptor project, Path absolutePath) throws IOException {

@@ -42,7 +42,7 @@ class ContextDiscoveryLimitsTest {
         Files.writeString(file, "abcd");
         ContextDiscoveryBudget budget = new ContextDiscoveryLimits(10, 10, 4, 10_000).newBudget();
 
-        assertEquals("abcd", budget.readUtf8NoFollow(file));
+        assertEquals("abcd", budget.readTextNoFollow(file));
         assertEquals(4L, budget.snapshot().cumulativeBytes());
     }
 
@@ -52,7 +52,7 @@ class ContextDiscoveryLimitsTest {
         Files.writeString(file, "abcde");
         ContextDiscoveryBudget budget = new ContextDiscoveryLimits(10, 10, 4, 10_000).newBudget();
 
-        assertThrows(ContextDiscoveryLimitExceededException.class, () -> budget.readUtf8NoFollow(file));
+        assertThrows(ContextDiscoveryLimitExceededException.class, () -> budget.readTextNoFollow(file));
         assertTrue(budget.snapshot().cumulativeBytes() <= 4L);
     }
 

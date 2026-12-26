@@ -325,6 +325,19 @@ class ContextFragmentFactoryFileWindowsTest {
     }
 
     @Test
+    void aFileThatBecameBinaryAfterItsIndexingIsRefused() throws IOException {
+        Path source = write("Replaced.txt", "needle\0binaire");
+
+        var result = materialize(source, TERM, text -> text.length(), unlimited());
+
+        assertEquals(List.of(), result.fragments());
+        assertEquals(1, result.diagnostics().size());
+        assertTrue(result.diagnostics().getFirst().startsWith("CONTEXT_READ_REFUSED"),
+                result.diagnostics().getFirst());
+        assertFalse(result.diagnostics().getFirst().contains(temporaryDirectory.toString()));
+    }
+
+    @Test
     void theTermLimitIsNotReportedWhenNoWindowIsChosen() throws IOException {
         Path source = write("Short.txt", FILLER);
 

@@ -14,12 +14,12 @@ import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchIndexSession;
 import com.nexus.security.Closeables;
 import com.nexus.security.OversizedSecretException;
+import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.RedactedText;
 import com.nexus.security.SafeFileIO;
 import com.nexus.security.SensitiveContentRedactor;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -170,7 +170,7 @@ final class IndexDocumentPublisher {
             throw new IOException(
                     "Le fichier a changé pendant l'indexation : " + scannedFile.relativePath());
         }
-        return new String(snapshotBytes, StandardCharsets.UTF_8);
+        return ProjectTextDecoder.decode(snapshotBytes);
     }
 
     /**

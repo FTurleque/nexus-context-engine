@@ -1,5 +1,6 @@
 package com.nexus.context.source;
 
+import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
@@ -10,7 +11,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -63,14 +63,15 @@ public final class ContextDiscoveryBudget {
     }
 
     /**
-     * Lit un fichier UTF-8 en débitant exactement les octets physiquement traversés.
+     * Lit un fichier texte, décodé par {@link ProjectTextDecoder}, en débitant exactement les
+     * octets physiquement traversés.
      *
      * <p>La lecture et le débit du budget partagent le même verrou. La dernière lecture
      * est limitée au budget restant plus un octet sentinelle : un fichier qui grossit
      * entre sa découverte et son ouverture ne peut donc plus contourner le plafond
      * cumulatif via un {@code Files.size()} devenu obsolète.</p>
      */
-    public String readUtf8NoFollow(Path path) throws IOException {
+    public String readTextNoFollow(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
         try (InputStream input = budgeted(SafeFileIO.newInputStreamNoFollow(path), path);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -81,7 +82,7 @@ public final class ContextDiscoveryBudget {
                     output.write(buffer, 0, read);
                 }
             }
-            return output.toString(StandardCharsets.UTF_8);
+            return ProjectTextDecoder.decode(output.toByteArray());
         }
     }
 

@@ -127,7 +127,7 @@ public final class ContextFragmentFactory {
             try {
                 Path absolutePath = requireReadableCandidate(pathGuard, candidatePath);
                 Path relativePath = pathGuard.root().relativize(absolutePath);
-                String content = SensitiveContentRedactor.redact(materializationBudget.readUtf8NoFollow(absolutePath));
+                String content = SensitiveContentRedactor.redact(materializationBudget.readTextNoFollow(absolutePath));
                 List<String> lines = materializeLines(content, relativePath);
                 int sourceLineCount = lines.size();
                 List<RankedCandidate> symbolCandidates = entry.getValue().stream()

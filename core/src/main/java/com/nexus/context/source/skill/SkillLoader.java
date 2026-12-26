@@ -40,7 +40,7 @@ public final class SkillLoader {
                 continue;
             }
 
-            String content = budget.readUtf8NoFollow(definition);
+            String content = budget.readTextNoFollow(definition);
             List<String> reasons = new ArrayList<>(match.reasons());
             reasons.add("SKILL.md complet chargé après sélection des métadonnées");
             if (!match.skill().resources().isEmpty()) {
