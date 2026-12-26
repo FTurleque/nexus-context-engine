@@ -1,5 +1,6 @@
 package com.nexus.persistence.sqlite;
 
+import com.nexus.search.lucene.RawLexicalIndex;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.application.NexusApplication;
@@ -87,7 +88,7 @@ class SchemaMigratorSecretFormatUpgradeTest {
             writer.addDocument(document);
         }
         var lexical = new com.nexus.search.lucene.LuceneSearchIndex(paths);
-        assertFalse(lexical.search(id, TOKEN_VALUE, 10).isEmpty());
+        assertTrue(RawLexicalIndex.containsTerm(paths, id, TOKEN_VALUE));
 
         try (var app = NexusApplication.create(paths)) {
             assertEquals(IndexStatus.NOT_INDEXED, app.getProject(id).indexStatus());

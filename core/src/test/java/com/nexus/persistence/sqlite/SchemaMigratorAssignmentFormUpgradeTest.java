@@ -3,6 +3,7 @@ package com.nexus.persistence.sqlite;
 import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.project.IndexStatus;
+import com.nexus.search.lucene.RawLexicalIndex;
 import com.nexus.security.PrivateStoragePolicy;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.document.Document;
@@ -56,7 +57,7 @@ class SchemaMigratorAssignmentFormUpgradeTest {
         createV022DatabaseWithReadyProject(paths, id, root);
         writeLegacyLuceneIndexContaining(paths, id, Map.of("parser.md", parser));
         var lexical = new com.nexus.search.lucene.LuceneSearchIndex(paths);
-        assertFalse(lexical.search(id, LEAK_TERM, 10).isEmpty());
+        assertTrue(RawLexicalIndex.containsTerm(paths, id, LEAK_TERM));
 
         try (var app = NexusApplication.create(paths)) {
             assertEquals(IndexStatus.NOT_INDEXED, app.getProject(id).indexStatus());

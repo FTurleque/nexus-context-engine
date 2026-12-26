@@ -209,8 +209,8 @@ public final class LuceneSearchIndex implements SearchIndex {
 
     /** Le statut {@code READY} ne prouve pas la version d'un index restauré ou écrit par un autre binaire. */
     private static void requireCurrentVersions(UUID projectId, IndexSearcher searcher) throws IOException {
-        if (searcher.getIndexReader() instanceof DirectoryReader reader
-                && !hasCurrentVersions(reader.getIndexCommit().getUserData())) {
+        DirectoryReader reader = (DirectoryReader) searcher.getIndexReader();
+        if (!hasCurrentVersions(reader.getIndexCommit().getUserData())) {
             throw ProjectNotReadyException.incompatibleLexicalIndex(projectId);
         }
     }
