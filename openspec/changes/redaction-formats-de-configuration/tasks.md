@@ -25,5 +25,5 @@ Commande de test ciblé, notée `TEST(<classes>)` ci-dessous : `./mvnw -B -ntp -
 
 ## 4. Validation complète
 
-- [ ] 4.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows), `scripts/self-smoke.ps1`, `archgate check`. Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris.
-- [ ] 4.2 Relecture par l'agent `nexus-security-auditor`. Vérifier : aucun constat bloquant ouvert.
+- [x] 4.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows), `scripts/self-smoke.ps1`, `archgate check`. Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Preuve, sur `57d15579` sous Windows : `BUILD SUCCESS`, core 2 176 tests dont 28 sautés, REST 139, MCP 80, clients 24, 0 échec ; `SELF-SMOKE SUCCESS` ; contrats en PASS ; `archgate check --base HEAD` 62 règles sur 63, la seule en échec étant celle de BE-0096, que satisfait `indexation-universelle-des-fichiers-texte` sur la même branche.
+- [x] 4.2 Relecture par l'agent `nexus-security-auditor`. Vérifier : aucun constat bloquant ouvert. Preuve : quatre passages de l'auditeur le 26/12/2026 ; dernier verdict « fusion possible, aucun motif bloquant » sur `57d15579` ; limite de coût en escalier consignée dans `design.md`.
