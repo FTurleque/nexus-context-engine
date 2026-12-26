@@ -8,7 +8,7 @@ Documentation durable : docs/developer/multi-language.md#openspec-universal-text
 ## ADDED Requirements
 
 ### Requirement: Tout fichier texte non exclu est indexé quelle que soit son extension
-Un fichier régulier du projet qui n'est écarté par aucune exclusion ni aucune borne, et dont le contenu est du texte, SHALL être indexé : il est persisté, cherchable par la recherche lexicale et utilisable dans un contexte, que son extension soit connue, inconnue ou absente.
+Un fichier régulier du projet qui n'est écarté par aucune exclusion ni aucune borne, et dont le contenu est du texte, SHALL être indexé : il est persisté, cherchable par la recherche lexicale et utilisable dans un contexte, que son extension soit connue, inconnue ou absente. Les instructions, les profils d'agents et les fichiers sous un répertoire de skills SHALL être indexés sans figurer dans la recherche générique : leur propre parcours les donne au contexte.
 
 #### Scenario: Extension hors de la liste historique
 - **GIVEN** un projet qui contient `.github/workflows/ci.yml`, fichier texte
@@ -30,8 +30,14 @@ Un fichier régulier du projet qui n'est écarté par aucune exclusion ni aucune
 - **WHEN** un contexte est construit pour une requête dont les termes ne figurent que dans ce fichier
 - **THEN** le contexte contient un fragment de `scripts/deploy.sh`
 
+#### Scenario: Script d'un skill
+- **GIVEN** un projet qui contient `.claude/skills/deploy/scripts/run.py`, fichier texte
+- **WHEN** le projet est indexé puis interrogé avec un terme présent seulement dans ce fichier
+- **THEN** ce fichier fait partie des fichiers indexés
+- **AND** il ne figure pas dans les résultats de recherche
+
 ### Requirement: Un fichier binaire n'est pas indexé
-Un fichier dont le contenu contient un octet nul SHALL être tenu pour binaire et ne pas être indexé, sauf s'il commence par une marque d'ordre d'octets UTF-16. Les fichiers binaires écartés SHALL être signalés par un diagnostic unique qui donne leur nombre.
+Un fichier dont le contenu contient un octet nul SHALL être tenu pour binaire et ne pas être indexé, sauf s'il commence par une marque d'ordre d'octets UTF-16 et que son texte ne contient pas le caractère U+0000. La construction de contexte SHALL refuser un contenu binaire avec un diagnostic, sans échouer. Les fichiers binaires écartés SHALL être signalés par un diagnostic unique qui donne leur nombre.
 
 #### Scenario: Image
 - **GIVEN** un projet qui contient `logo.png`
@@ -49,8 +55,19 @@ Un fichier dont le contenu contient un octet nul SHALL être tenu pour binaire e
 - **WHEN** le projet est indexé puis interrogé avec un mot du fichier
 - **THEN** `notes.txt` figure dans les résultats
 
+#### Scenario: Texte UTF-32 avec marque d'ordre d'octets
+- **GIVEN** un projet qui contient `notes.txt` encodé en UTF-32 petit-boutiste avec sa marque, dont les deux premiers octets sont ceux d'UTF-16
+- **WHEN** le projet est indexé
+- **THEN** `notes.txt` ne fait pas partie des fichiers indexés
+
+#### Scenario: Instruction binaire
+- **GIVEN** un projet indexé dont `AGENTS.md` contient un octet nul
+- **WHEN** un contexte est construit
+- **THEN** le contexte est servi sans `AGENTS.md`
+- **AND** un diagnostic nomme ce fichier par son chemin relatif
+
 ### Requirement: Le texte est décodé par une règle fixe
-Le contenu d'un fichier texte SHALL être décodé selon sa marque d'ordre d'octets quand il en a une, sinon en UTF-8 quand le contenu est de l'UTF-8 valide, sinon en ISO-8859-1. L'indexation et la construction de contexte SHALL appliquer la même règle. Les fichiers décodés en ISO-8859-1 SHALL être signalés par un diagnostic unique qui donne leur nombre.
+Le contenu d'un fichier texte SHALL être décodé en UTF-16 quand il en porte la marque d'ordre d'octets, sinon en UTF-8 quand le contenu, marque UTF-8 comprise, est de l'UTF-8 valide, sinon en ISO-8859-1. Les marques SHALL être retirées du texte. L'indexation et la construction de contexte SHALL appliquer la même règle. Les fichiers décodés en ISO-8859-1 SHALL être signalés par un diagnostic unique qui donne leur nombre.
 
 #### Scenario: UTF-8 valide
 - **GIVEN** un fichier UTF-8 sans marque d'ordre d'octets qui contient `déploiement`
@@ -62,6 +79,11 @@ Le contenu d'un fichier texte SHALL être décodé selon sa marque d'ordre d'oct
 - **WHEN** le projet est indexé
 - **THEN** le fichier est indexé, son contenu décodé en ISO-8859-1
 - **AND** le rapport d'indexation contient un diagnostic sur les fichiers décodés en ISO-8859-1, avec le nombre 1
+
+#### Scenario: Marque UTF-8 suivie d'octets invalides
+- **GIVEN** un fichier qui commence par la marque UTF-8 et contient un octet `0xE9` isolé
+- **WHEN** le projet est indexé
+- **THEN** son contenu est décodé en ISO-8859-1, sans la marque
 
 #### Scenario: Même contenu à l'indexation et en contexte
 - **GIVEN** le même fichier non UTF-8, indexé
@@ -97,7 +119,7 @@ Le langage d'un fichier indexé SHALL être déterminé, dans cet ordre, par son
 - **THEN** les langages du projet contiennent `go`
 
 ### Requirement: Les exclusions et les bornes existantes précèdent la lecture du contenu
-Les règles d'ignore, la liste des fichiers et suffixes sensibles, la taille maximale par fichier et les bornes de scan SHALL être appliquées avant toute lecture du contenu d'un fichier, et un fichier qu'elles écartent SHALL NOT être indexé quel que soit son contenu.
+Les règles d'ignore, la liste des fichiers et suffixes sensibles, la taille maximale par fichier et les bornes de scan SHALL être appliquées avant toute lecture du contenu d'un fichier, et un fichier qu'elles écartent SHALL NOT être indexé quel que soit son contenu. La copie d'un fichier sensible, reconnue à sa marque de copie, SHALL être écartée comme lui. Le volume total SHALL être débité des octets lus, au fil de la lecture.
 
 #### Scenario: Fichier sensible au contenu textuel
 - **GIVEN** un projet qui contient `.env.production`, fichier texte
@@ -108,6 +130,11 @@ Les règles d'ignore, la liste des fichiers et suffixes sensibles, la taille max
 - **GIVEN** un projet qui contient `deploy.pem`
 - **WHEN** le projet est indexé
 - **THEN** `deploy.pem` ne fait pas partie des fichiers indexés
+
+#### Scenario: Copie d'un fichier sensible
+- **GIVEN** un projet qui contient `.pgpass.bak`, `id_rsa~` et `build-1.sh`
+- **WHEN** le projet est indexé
+- **THEN** seul `build-1.sh` fait partie des fichiers indexés
 
 #### Scenario: Fichier au-delà de la taille maximale
 - **GIVEN** une taille maximale par fichier de `N` octets et un fichier texte de `N + 1` octets
@@ -123,6 +150,19 @@ Les règles d'ignore, la liste des fichiers et suffixes sensibles, la taille max
 - **GIVEN** un projet dont `.nexusignore` contient `vendor/` et qui contient `vendor/lib.c`
 - **WHEN** le projet est indexé
 - **THEN** `vendor/lib.c` ne fait pas partie des fichiers indexés
+
+### Requirement: Le contexte Git applique les exclusions du scan
+Le contexte Git SHALL n'inclure ni diff, ni chemin d'historique, d'un fichier que le scan exclut, présent ou supprimé.
+
+#### Scenario: Répertoire remplacé par un fichier
+- **GIVEN** un dépôt Git qui suivait `deploy/.pgpass`, où `deploy` est maintenant un fichier texte indexé
+- **WHEN** un contexte retient `deploy`
+- **THEN** le diff servi ne contient aucune ligne de `deploy/.pgpass`
+
+#### Scenario: Fichier exclu dans l'historique
+- **GIVEN** un commit qui modifie `src/OrderService.java` et `infra/client-acme-prod.tfvars`
+- **WHEN** un contexte retient `src/OrderService.java`
+- **THEN** le contexte cite ce commit sans nommer `infra/client-acme-prod.tfvars`
 
 ### Requirement: Les statistiques d'index donnent le nombre de fichiers par langage
 La sortie de `inspect` SHALL donner, en plus des totaux existants, le nombre de fichiers indexés par langage, trié par identifiant de langage, avec les mêmes clés sur la CLI en JSON et sur REST.
@@ -149,7 +189,7 @@ Sur un projet `READY` indexé par une version qui ne reconnaissait pas un fichie
 - **AND** `App.java` n'est pas réécrit
 
 ### Requirement: Les fichiers générés connus sont exclus par défaut
-Un fichier dont le nom figure dans la liste intégrée des fichiers générés (verrouillage de dépendances, `*.min.js`, `*.min.css`, `*.map`) SHALL être exclu de l'index, sauf si une négation de `.nexusignore` le réinclut.
+Un fichier dont le nom figure dans la liste intégrée des fichiers générés (verrouillage de dépendances, `*.min.js`, `*.min.css`, `*.map`) SHALL être exclu de l'index, sauf si une négation de `.nexusignore` le réinclut. Les fichiers écartés à ce titre SHALL être signalés par un diagnostic unique qui donne leur nombre, sans chemin.
 
 #### Scenario: Fichier de verrouillage
 - **GIVEN** un projet qui contient `package-lock.json` et `package.json`
