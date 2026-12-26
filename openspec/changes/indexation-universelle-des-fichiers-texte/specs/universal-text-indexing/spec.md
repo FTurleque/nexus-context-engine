@@ -147,3 +147,16 @@ Sur un projet `READY` indexé par une version qui ne reconnaissait pas un fichie
 - **THEN** le rapport compte un fichier modifié ou ajouté, `ci.yml`
 - **AND** le rapport n'indique pas de reconstruction complète de l'index lexical
 - **AND** `App.java` n'est pas réécrit
+
+### Requirement: Les fichiers générés connus sont exclus par défaut
+Un fichier dont le nom figure dans la liste intégrée des fichiers générés (verrouillage de dépendances, `*.min.js`, `*.min.css`, `*.map`) SHALL être exclu de l'index, sauf si une négation de `.nexusignore` le réinclut.
+
+#### Scenario: Fichier de verrouillage
+- **GIVEN** un projet qui contient `package-lock.json` et `package.json`
+- **WHEN** le projet est indexé
+- **THEN** `package.json` est indexé et `package-lock.json` ne l'est pas
+
+#### Scenario: Réinclusion par le projet
+- **GIVEN** le même projet, avec la ligne `!package-lock.json` dans `.nexusignore`
+- **WHEN** le projet est indexé
+- **THEN** `package-lock.json` est indexé

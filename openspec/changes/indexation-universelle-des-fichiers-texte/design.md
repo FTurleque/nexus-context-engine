@@ -127,7 +127,7 @@ classDiagram
 - [Décision] `SourceLanguage.detect` ne rend plus un `Optional` : tout fichier texte a un langage, `text` par défaut. L'ordre est nom exact, extension, interpréteur de première ligne.
 - [Décision] Règle « binaire » : marque UTF-16 en tête → texte UTF-16 ; sinon un octet nul n'importe où → binaire ; sinon UTF-8 strict (`CharsetDecoder` avec `CodingErrorAction.REPORT`) → UTF-8 ; sinon ISO-8859-1, qui décode toute suite d'octets. La marque UTF-8 est retirée du texte.
 - [Décision] Catégories : langages de programmation et de script → `SOURCE` (ou `TEST` selon les règles de chemin existantes) ; formats de configuration et de données (`yaml`, `json`, `xml`, `toml`, `properties`, `ini`) → `RESOURCE` ; `text` → `OTHER` ; Markdown reste `DOCUMENTATION`.
-- [Proposition] `.rst`, `.adoc` et `.txt` → `DOCUMENTATION` (question ouverte de `proposal.md`).
+- [Décision] `.rst`, `.adoc` et `.txt` → `DOCUMENTATION` (mainteneur, 25/12/2026).
 - Invariants conservés : la détection ne dépend que des octets de l'instantané vérifié par SHA-256 ; même contenu, même décision ; aucune branche par langage dans `DefaultContextBuilder` ni dans le classement.
 
 ## Traitements et interactions
@@ -214,8 +214,8 @@ Inchangé : une mutation d'index par projet sous `ProjectIndexLockManager`, publ
 ## Sécurité et isolation
 
 - [Décision] Les exclusions par nom et par suffixe restent évaluées avant toute ouverture du fichier ; la classification du contenu ne s'applique qu'aux fichiers qui les ont passées.
-- [Risque assumé à lever avant activation] La liste blanche d'extensions était une barrière implicite. Avec ce change, tout fichier texte non listé comme sensible est indexé, donc exposé à la recherche et au contexte après redaction. La liste sensible est étendue à la tâche 1.1, sous revue `nexus-security-auditor`.
-- [Existant vérifié] La redaction s'applique avant l'index lexical, avant l'embedding et à la frontière du contexte (`README.md`, « Sémantique, Ollama et secrets ») ; elle s'applique aux nouveaux fichiers sans changement. La redaction reste une liste fermée de formes (`openspec/config.yaml`, « Faits constatés ») : les formats de configuration ajoutés (`yaml`, `toml`, `ini`, `tfvars`) doivent être passés au banc de redaction (tâche 1.3).
+- [Risque assumé à lever avant activation] La liste blanche d'extensions était une barrière implicite. Avec ce change, tout fichier texte non listé comme sensible est indexé, donc exposé à la recherche et au contexte après redaction. La liste sensible est étendue (mainteneur, 25/12/2026) : `*.tfstate`, `*.tfstate.backup`, `*.tfvars`, `*.tfvars.json`, `.htpasswd`, `id_ecdsa`, `id_dsa`, `.dockercfg`, `.docker/config.json`, `kubeconfig`, `*.kubeconfig`, `*.ovpn`, `wp-config.php`, `.pgpass`, `.my.cnf`, `.vault_pass`.
+- [Existant vérifié] La redaction s'applique avant l'index lexical, avant l'embedding et à la frontière du contexte (`README.md`, « Sémantique, Ollama et secrets ») ; elle s'applique aux nouveaux fichiers sans changement. La redaction reste une liste fermée de formes (`openspec/config.yaml`, « Faits constatés ») : les formats de configuration ajoutés (`yaml`, `toml`, `ini`, `tfvars`) sont couverts par `redaction-formats-de-configuration`, intégré avant ce change.
 - Lecture : toujours par `ProjectPathGuard` et `SafeFileIO`.
 
 ## Erreurs et reprise
@@ -230,8 +230,8 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 ## Performance et mesure
 
 - [Décision] La classification se fait dans la lecture déjà faite pour le SHA-256 : pas de seconde lecture au scan.
-- [Question] Effet sur la durée d'indexation et la taille des index : à mesurer par « Scanner Corpus Benchmark », « Indexing heap benchmark » et « Scale Benchmark » avant et après, en mesures alternées (tâche 5.2). Aucun budget n'est modifié par ce design ; un dépassement se traite par une décision explicite du mainteneur, jamais par un seuil abaissé.
-- [Question] Effet sur la qualification sémantique réelle : le corpus `full` grossit ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) fait échouer le build s'il est dépassé. Réexamen exigé par BE-0091 (tâche 5.3).
+- Effet sur la durée d'indexation et la taille des index : à mesurer par « Scanner Corpus Benchmark », « Indexing heap benchmark » et « Scale Benchmark » avant et après, en mesures alternées (tâche 5.2). Aucun budget n'est modifié par ce design ; un dépassement se traite par une décision explicite du mainteneur, jamais par un seuil abaissé.
+- Qualification sémantique réelle : BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
 
 ## Compatibilité, migration et retour arrière
 
@@ -241,10 +241,13 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 
 ## Décisions
 
-- [Décision] Nouvel ADR `BE-0096 — Indexer tout fichier texte, reconnu par son contenu`, statut « proposée », qui remplace BE-0038 pour le niveau lexical et reprend ses interdits (pas de branche par langage, pas de symbole approximatif). BE-0038 reçoit la mention « Remplacé par ». Skill `nexus-adr` ; contrôle `archgate check --base HEAD`.
+- [Décision] Nouvel ADR `BE-0096 — Indexer tout fichier texte, reconnu par son contenu`, acceptée le 25/12/2026, qui remplace BE-0038 pour le niveau lexical et reprend ses interdits (pas de branche par langage, pas de symbole approximatif). BE-0038 reçoit la mention « Remplacé par ». Skill `nexus-adr` ; contrôle `archgate check --base HEAD`.
 - [Décision] La règle Archgate `source-language-declares-decided-extensions` est remplacée par une règle qui vérifie que `ProjectScanner` ne filtre plus par extension et que le langage par défaut existe.
 - [Décision] Octet nul comme critère binaire. Cherché dans le JDK 21 : `Files.probeContentType` dépend de la plateforme et de l'extension, donc non déterministe entre Windows et Linux ; `CharsetDecoder` en mode strict sert au test UTF-8. Aucune bibliothèque de détection (Tika, ICU) n'est une dépendance et aucune n'est ajoutée.
 - [Décision] Repli ISO-8859-1 plutôt qu'exclusion : la règle est fixe, tout fichier texte reste cherchable par ses identifiants ASCII, et le diagnostic dit combien de fichiers sont concernés. Alternative écartée : détection statistique d'encodage, non déterministe.
+- [Décision] Fichiers générés exclus par défaut, réversible par une négation dans `.nexusignore` (mainteneur, 25/12/2026) : `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `poetry.lock`, `Pipfile.lock`, `composer.lock`, `Gemfile.lock`, `go.sum`, `*.min.js`, `*.min.css`, `*.map`.
+- [Décision] Le corpus de la qualification sémantique garde sept langages et un segment par fichier (BE-0097).
+- [Décision] `.nexusignore` du dépôt exclut `core/src/test/resources/corpus/` : indexés, les fichiers de requêtes répondraient à leurs propres requêtes et fausseraient la mesure.
 - Alternative écartée : allonger la liste d'extensions. Elle laisse toujours un langage dehors et doit être gouvernée à chaque demande.
 
 ## Risques / Compromis
@@ -270,9 +273,10 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 | `universal-text-indexing › Le texte est décodé par une règle fixe` | UTF-8 valide ; Octets non UTF-8 ; Même contenu à l'indexation et en contexte | Composants, Modèle de domaine | 2.1, 2.2, 2.3 | test non écrit |
 | `universal-text-indexing › Le langage d'un fichier vient d'une règle fermée` | Extension connue ; Nom de fichier exact ; Interpréteur de première ligne ; Langage par défaut ; Langage ajouté au projet | Modèle de domaine | 3.1 | test non écrit |
 | `universal-text-indexing › Les exclusions et les bornes existantes précèdent la lecture du contenu` | Fichier sensible au contenu textuel ; Suffixe sensible ; Fichier au-delà de la taille maximale ; Fichier à la taille maximale ; Fichier ignoré par `.nexusignore` | Activité, Sécurité et isolation | 1.1, 3.3 | test non écrit |
+| `universal-text-indexing › Les fichiers générés connus sont exclus par défaut` | Fichier de verrouillage ; Réinclusion par le projet | Décisions | 3.3 | test non écrit |
 | `universal-text-indexing › Les statistiques d'index donnent le nombre de fichiers par langage` | Projet polyglotte ; Projet non prêt | Contrats d'interface | 4.1, 4.2 | test non écrit |
 | `universal-text-indexing › Une indexation incrémentale ajoute les fichiers nouvellement reconnus` | Projet indexé avant l'élargissement | Persistance et intégrité | 4.3 | test non écrit |
 
 ## Questions ouvertes
 
-- [Question] Mesures de durée, de taille d'index et de corpus sémantique (tâches 5.2 et 5.3) : elles ne changent ni les specs ni le découpage, mais peuvent conduire le mainteneur à différer l'activation.
+Aucune : décisions du mainteneur du 25/12/2026, consignées ci-dessus.
