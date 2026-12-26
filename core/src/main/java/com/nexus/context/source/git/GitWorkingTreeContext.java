@@ -5,18 +5,8 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.StatusCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.diff.DiffEntry;
-import org.eclipse.jgit.diff.DiffFormatter;
-import org.eclipse.jgit.dircache.DirCacheIterator;
-import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.lib.ObjectReader;
-import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.treewalk.AbstractTreeIterator;
-import org.eclipse.jgit.treewalk.CanonicalTreeParser;
-import org.eclipse.jgit.treewalk.EmptyTreeIterator;
-import org.eclipse.jgit.treewalk.FileTreeIterator;
-import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
+import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.TreeFilter;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -47,7 +37,7 @@ final class GitWorkingTreeContext {
             Status status,
             Map<String, String> projectPathByGitTarget,
             String projectPrefix,
-            GitContextQuery query) throws IOException {
+            GitContextQuery query) throws IOException, GitAPIException {
         List<String> changes = new ArrayList<>();
         collectStatus(changes, "ajouté", status.getAdded(), projectPathByGitTarget);
         collectStatus(changes, "modifié", status.getModified(), projectPathByGitTarget);
@@ -97,13 +87,17 @@ final class GitWorkingTreeContext {
             Set<String> gitTargets,
             String projectPrefix,
             boolean cached,
-            GitContextQuery query) throws IOException {
+            GitContextQuery query) throws IOException, GitAPIException {
         if (gitTargets.isEmpty()) {
             return "";
         }
 
         BoundedOutput output = new BoundedOutput(MAX_LOCAL_DIFF_BYTES);
-        writeTargetDiff(git.getRepository(), gitTargets, cached, output);
+        git.diff()
+                .setCached(cached)
+                .setPathFilter(new ExactPaths(gitTargets))
+                .setOutputStream(output)
+                .call();
 
         query.discoveryBudget().bytes(GIT_DIFF_WORK, output.size());
         String patch = relativizePatch(projectPrefix, output.toUtf8String());
@@ -115,43 +109,6 @@ final class GitWorkingTreeContext {
         return truncated
                 ? patch + "\n... [diff Git tronqué par NEXUS]"
                 : patch;
-    }
-
-    /**
-     * Écrit le diff des seules cibles. {@link PathFilterGroup} filtre par préfixe : un répertoire suivi
-     * {@code deploy/} remplacé par un fichier {@code deploy} donnerait aussi le contenu supprimé de tous les
-     * fichiers de ce répertoire. Chaque entrée doit donc désigner exactement une cible, avant comme après.
-     */
-    private static void writeTargetDiff(
-            Repository repository, Set<String> gitTargets, boolean cached, OutputStream output) throws IOException {
-        try (DiffFormatter formatter = new DiffFormatter(output)) {
-            formatter.setRepository(repository);
-            formatter.setPathFilter(PathFilterGroup.createFromStrings(gitTargets));
-            DirCacheIterator index = new DirCacheIterator(repository.readDirCache());
-            List<DiffEntry> entries = cached
-                    ? formatter.scan(headTree(repository), index)
-                    : formatter.scan(index, new FileTreeIterator(repository));
-            for (DiffEntry entry : entries) {
-                if (isTarget(entry.getOldPath(), gitTargets) && isTarget(entry.getNewPath(), gitTargets)) {
-                    formatter.format(entry);
-                }
-            }
-            formatter.flush();
-        }
-    }
-
-    private static boolean isTarget(String path, Set<String> gitTargets) {
-        return DiffEntry.DEV_NULL.equals(path) || gitTargets.contains(path);
-    }
-
-    private static AbstractTreeIterator headTree(Repository repository) throws IOException {
-        ObjectId tree = repository.resolve(Constants.HEAD + "^{tree}");
-        if (tree == null) {
-            return new EmptyTreeIterator();
-        }
-        try (ObjectReader reader = repository.newObjectReader()) {
-            return new CanonicalTreeParser(null, reader, tree);
-        }
     }
 
     static String relativizePatch(String projectPrefix, String patch) {
@@ -174,6 +131,36 @@ final class GitWorkingTreeContext {
                 .sorted()
                 .forEach(path -> output.add("- " + label + " : " + path));
     }
+
+    /**
+     * Chemins exacts, là où {@code PathFilterGroup} filtre par préfixe : un répertoire suivi {@code deploy/}
+     * remplacé par un fichier {@code deploy} servirait le contenu supprimé de tout ce répertoire.
+     */
+    private static final class ExactPaths extends TreeFilter {
+        private final Set<String> paths;
+
+        private ExactPaths(Set<String> paths) {
+            this.paths = paths;
+        }
+
+        @Override
+        public boolean include(TreeWalk walk) {
+            String path = walk.getPathString();
+            return paths.contains(path)
+                    || (walk.isSubtree() && paths.stream().anyMatch(target -> target.startsWith(path + "/")));
+        }
+
+        @Override
+        public boolean shouldBeRecursive() {
+            return true;
+        }
+
+        @Override
+        public TreeFilter clone() {
+            return this;
+        }
+    }
+
     private static final class BoundedOutput extends OutputStream {
         private final byte[] buffer;
         private int size;

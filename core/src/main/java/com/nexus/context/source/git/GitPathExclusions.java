@@ -6,13 +6,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Politique d'exclusion des fichiers d'un projet, appliquée aux chemins que Git connaît : son historique
- * nomme aussi des fichiers que le scan écarte. La composition root fournit celle du scan.
+ * Exclusions du scan, fournies par la composition root et appliquées aux chemins que nomme l'historique Git.
  */
 @FunctionalInterface
 public interface GitPathExclusions {
 
-    /** Ouvre la politique d'un projet ; ses lectures sont débitées de {@code budget}. */
+    /** Règles d'un projet, dont les lectures sont débitées de {@code budget}. */
     ExcludedFiles open(Path projectRoot, ContextDiscoveryBudget budget) throws IOException;
 
     /** Vrai si le fichier relatif au projet, présent ou disparu, est exclu. */
