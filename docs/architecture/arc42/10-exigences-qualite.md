@@ -96,7 +96,7 @@ Health/metrics doivent rester sur le listener management `127.0.0.1:9000`; `/q/*
 
 Un endpoint Ollama distant doit utiliser HTTPS par défaut. HTTP distant exige `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`; une URI contenant des credentials est refusée.
 
-Les secrets à forte confiance sont redigés avant embeddings et fragments de contexte. Le profil `content-v13` force la reconstruction d'un index sémantique construit sous une politique de redaction antérieure à `secret-redaction-v14`. Une valeur sensible trop longue n'exclut que son fichier : le reste du projet s'indexe.
+Les secrets à forte confiance sont redigés avant embeddings et fragments de contexte. Le profil `content-v14` force la reconstruction d'un index sémantique construit sous une politique de redaction autre que `secret-redaction-v14`. Une valeur sensible trop longue n'exclut que son fichier : le reste du projet s'indexe.
 
 Une qualification périodique/manuelle doit exécuter `RealSemanticSearchBenchmarkTest` avec un runtime Ollama fixe vérifié par SHA-256, le modèle `qwen3-embedding:0.6b`, un endpoint loopback et des seuils de qualité/non-régression. Le rapport doit être conservé comme artefact.
 
@@ -118,9 +118,7 @@ Une qualification périodique/manuelle doit exécuter `RealSemanticSearchBenchma
 
 ### QS-19 — Gouvernance `main`
 
-Le ruleset GitHub actif `Protect main` protège `main` : pull request obligatoire, merge commit seul, suppression/non-fast-forward interdits et checks permanents requis. Le code et les workflows restent une défense en profondeur mais ne remplacent pas ce contrôle repository-admin.
-
-NEXUS est actuellement un projet à **un seul mainteneur**. La qualité de merge est donc portée par la PR, le SHA candidat et les gates automatisés ; aucune seconde approbation humaine n'est exigée par la politique courante. Cette absence ne doit pas être remontée comme finding tant que le modèle de maintenance n'est pas explicitement modifié.
+Un merge dans `main` passe par une pull request et des checks verts sur le SHA candidat, imposés par le ruleset `Protect main` et non par les seuls workflows ; aucune seconde approbation humaine n'est exigée : [gouvernance](../overview.md#gouvernance).
 
 ### QS-20 — Métadonnées Code Intelligence bornées
 

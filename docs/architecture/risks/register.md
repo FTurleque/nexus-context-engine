@@ -18,11 +18,11 @@ La garantie inter-processus vise `NEXUS_HOME` sur filesystem local. Une fixture 
 
 ### Provider externe non coopératif — conditionnel
 
-La composition de production courante n'exécute pas de provider Java tiers arbitraire : SCIP est importé et JDT LS s'exécute déjà dans un subprocess. `ExternalTaskRunner` borne néanmoins toute intégration in-process à **8 workers réellement actifs maximum**, conserve le slot jusqu'à terminaison et ouvre un circuit-breaker après timeout. Une isolation processus générique n'est justifiée que si un provider concret démontre un comportement non coopératif reproductible ; ce n'est pas un défaut actif du runtime actuel.
+Aucun provider Java tiers arbitraire ne s'exécute en production : ce n'est pas un défaut actif du runtime. `ExternalTaskRunner` borne toute intégration in-process, garde le slot jusqu'à terminaison et ouvre un circuit-breaker après timeout ; une isolation processus demanderait un cas reproductible : [Code Intelligence externe](../overview.md#code-intelligence-externe).
 
 ### Recovery sémantique
 
-SQLite reste l'autorité et un index Lucene sémantique corrompu dispose d'une procédure de rebuild/quarantaine. L'indisponibilité transitoire d'Ollama dégrade la lecture de façon sûre. La qualité du pipeline réel est désormais surveillée par une qualification Ollama périodique/manuelle avec runtime vérifié par SHA-256 et seuils de non-régression.
+SQLite reste l'autorité et un index Lucene sémantique corrompu dispose d'une procédure de rebuild/quarantaine. L'indisponibilité transitoire d'Ollama dégrade la lecture de façon sûre. La qualité sémantique est [qualifiée avec le modèle réel](../overview.md#secrets-et-sémantique).
 
 ## Risques fortement mitigés par NXA3
 
@@ -30,11 +30,11 @@ SQLite reste l'autorité et un index Lucene sémantique corrompu dispose d'une p
 
 Le ruleset actif `Protect main` cible `main` (branche par défaut), impose le passage par pull request et le merge commit, interdit suppression et non-fast-forward/force-push, limite le bypass administrateur au flux pull request et exige les checks permanents approuvés. `main` est la seule branche d'intégration (GEN-0089). L'état effectif doit être revalidé par API après toute modification repository-admin.
 
-NEXUS est actuellement maintenu par **une seule personne**. Une seconde approbation humaine ne fait pas partie de la politique du projet et n'est donc pas un risque ouvert. La protection applicable repose sur la PR obligatoire, le HEAD candidat, les checks automatisés et les protections contre suppression/force-push.
+Maintenance par une seule personne : voir la [gouvernance](../overview.md#gouvernance).
 
 ### REST distant
 
-Mitigation : token généré par CSPRNG et soumis au gate structurel NEXUS + roots + mode explicite + listener TLS effectif ; reverse proxy avec forwarding et trusted proxies bornés. Le gate de longueur/diversité rejette les valeurs manifestement faibles mais ne prétend pas mesurer l'entropie cryptographique d'une chaîne statique.
+Mitigation : authentification, racines, mode explicite et TLS effectif exigés hors loopback, détaillés dans [Sécurité REST](../overview.md#sécurité-rest).
 
 ### SCIP / skills / customisations hors racine
 
@@ -74,13 +74,9 @@ Mitigation : V004 invalide les anciens index aux plages impossibles ; V005 impos
 
 Mitigation : health/metrics sont retirés du listener applicatif et servis sur le listener management loopback `127.0.0.1:9000`. Le smoke Docker valide le management depuis l'intérieur du conteneur sans publier ce port.
 
-### JDT LS défectueux, hostile ou lancé sur dépôt non approuvé
+### JDT LS défectueux, hostile ou lancé sur dépôt non approuvé ; amplification des métadonnées
 
-Mitigation : `JdtJsonRpcFrameReader` borne messages à 16 MiB, headers à 64 KiB, lignes à 8 KiB et backlog à 256 messages. Framing invalide/tronqué ou saturation provoquent un échec fermé. La racine canonique exacte du projet doit en plus appartenir à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` immédiatement avant `Process.start()`.
-
-### Amplification des métadonnées Code Intelligence
-
-Mitigation : politique commune de taille UTF-8 et plafonds de **100 000 symboles**, **250 000 relations** et **64 MiB de métadonnées cumulées** avant canonicalisation/déduplication.
+Mitigation : trames, backlog, symboles, relations et métadonnées bornés avant allocation, échec fermé, et racine canonique approuvée avant `Process.start()` : [Code Intelligence externe](../overview.md#code-intelligence-externe).
 
 ### Requête Lucene à très forte cardinalité
 
@@ -92,15 +88,15 @@ Mitigation : exclusions scanner sensibles + `SensitiveContentRedactor` avant emb
 
 ### Transport Ollama distant non sécurisé
 
-Mitigation : HTTPS distant obligatoire par défaut ; HTTP distant uniquement avec `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true` ; credentials/userinfo intégrés à l'URI refusés.
+Mitigation : HTTPS distant par défaut, credentials d'URI refusés : [Secrets et sémantique](../overview.md#secrets-et-sémantique).
 
 ### Permissions de stockage local trop larges
 
-Mitigation : `NEXUS_HOME`, `indexes`, `locks` en `0700` et SQLite en `0600` sur POSIX ; chemins persistants symboliques concernés refusés. Les ACL Windows natives ne sont pas remplacées destructivement. `NEXUS_REQUIRE_PRIVATE_STORAGE=true` permet aux environnements sensibles d'échouer fermé lorsqu'une ACL inattendue existe, que son inspection échoue ou qu'aucune vue POSIX/ACL ne permet de démontrer la confidentialité.
+Mitigation : stockage privé sur POSIX, ACL Windows conservées, mode fail-closed optionnel : [Persistance locale](../overview.md#persistance-locale).
 
 ### Dérive des flags Vector API
 
-Mitigation : la qualification ABBA same-runner a montré un bénéfice global trop faible et non univoque, avec légère régression du p95 graphe. `jdk.incubator.vector` reste donc non activé par défaut et le contrat CI empêche son ajout silencieux aux launchers sans nouvelle décision mesurée.
+Mitigation : `jdk.incubator.vector` non activé après la [qualification ABBA](../../developer/runtime-flags-qualification.md) ; le contrat CI empêche son ajout silencieux aux launchers sans nouvelle décision mesurée.
 
 ### Dérive documentaire
 

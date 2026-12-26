@@ -178,7 +178,8 @@ public final class SemanticSearchStrategy implements SearchStrategy {
                     new RepositoryPath(hit.relativePath()).resolve(project.rootPath()),
                     null,
                     hit.excerpt(),
-                    signals));
+                    signals,
+                    hit.lines()));
             if (candidates.size() >= limit) {
                 break;
             }

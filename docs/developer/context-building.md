@@ -63,7 +63,7 @@ Les fichiers sont lus via les frontières filesystem durcies. Les ressources de 
 
 - un chemin qui a des candidats symboles ne produit que des fragments symboliques : plage AST `startLine..endLine` élargie de 2 lignes de chaque côté ;
 - sinon, le fichier entier est retenu si son estimation ne dépasse pas `max(120, min(800, tokenBudget / 4))` tokens ;
-- au-delà, jusqu'à 4 fenêtres de ±5 lignes, fusionnées entre elles, autour des lignes qui contiennent le plus de termes distincts de la requête (à égalité, la plus haute) ; sans correspondance, les 40 premières lignes. Lignes et termes sont comparés sans tenir compte de la casse ni des signes diacritiques ([détail et bornes](#openspec-context-file-fragments)). Les termes comptent au moins 2 caractères ; les mots vides français et anglais (`QueryStopWords`) sont ignorés, sauf si la requête n'en contient pas d'autres. Avec `explain=true`, chaque fenêtre porte la raison `fenêtres : <retenues> ligne(s) retenue(s) sur <correspondantes>`.
+- au-delà, jusqu'à 4 fenêtres de ±5 lignes, fusionnées entre elles, autour des lignes qui contiennent le plus de termes distincts de la requête (à égalité, la plus haute) ; sans correspondance, la plage du segment sémantique du candidat, ou à défaut les 40 premières lignes. Lignes et termes sont comparés sans tenir compte de la casse ni des signes diacritiques ([détail et bornes](#openspec-context-file-fragments)). Les termes comptent au moins 2 caractères ; les mots vides français et anglais (`QueryStopWords`) sont ignorés, sauf si la requête n'en contient pas d'autres. Avec `explain=true`, chaque fenêtre porte la raison `fenêtres : <retenues> ligne(s) retenue(s) sur <correspondantes>`.
 
 `FragmentMerger` fusionne ensuite, par fichier, les plages qui se chevauchent ou se touchent : le fragment fusionné garde le score et les composantes du mieux classé, les raisons et symboles des deux sont dédupliqués.
 
@@ -80,7 +80,7 @@ Décision : [BE-0072](../architecture/adr/BE-0072-construire-le-contextbundle-so
 
 ## Recherche sémantique
 
-Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Le profil `content-v13` force la reconstruction d'un index historique incompatible.
+Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Le profil `content-v14` force la reconstruction d'un index d'un autre profil. Un candidat sémantique porte la plage de lignes de son meilleur segment ; quand aucune ligne du fichier ne contient un terme de la requête, le fragment part de la première ligne de cette plage et s'arrête à sa part de budget, sans garantie d'atteindre le sujet ([limite](semantic-search.md#openspec-semantic-embedding-indexing)).
 
 Voir [`semantic-search.md`](semantic-search.md).
 
@@ -166,12 +166,13 @@ Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand
 
 - **[Existant vérifié]** Seuil plein : `max(120, min(800, tokenBudget / 4))` tokens ; sous ce seuil, un seul fragment couvre les lignes 1 à la dernière (`ContextFragmentFactory.fileFragments`).
 - **[Existant vérifié]** Au-delà, une ligne correspond quand elle contient, sans tenir compte de la casse ni des signes diacritiques, au moins un terme retenu ; sa note est le nombre de termes retenus distincts qu'elle contient, sans compter les répétitions. `QueryWindowSelector` garde les quatre meilleures, comptées avant fusion ; à note égale, la ligne la plus proche du début l'emporte. Chacune ouvre une fenêtre de `n - 5` à `n + 5`, bornée au fichier ; sans correspondance, un fragment couvre les lignes 1 à `min(40, nombre de lignes)`.
+- **[Existant vérifié]** Sans correspondance, si un candidat du fichier porte la plage d'un segment sémantique (`SearchCandidate.semanticRange`), ce seul fragment est servi, à la place des 40 premières lignes. Une plage qui dépasse le contenu courant est ignorée, avec un avertissement dans le journal. La plage passe par les mêmes bornes : `BudgetedContextSelector` tronque ligne à ligne un segment plus grand que sa part de budget, en gardant son début (`aSegmentLargerThanTheBudgetIsTruncatedInsteadOfBeingDropped`). Un segment court couvre tout le fichier : c'est alors le fichier, tronqué au budget, qui est servi.
 - **[Existant vérifié]** Ligne et termes passent par `DiacriticFolding.fold`, la règle de l'index lexical ([search-ranking.md](search-ranking.md#openspec-lexical-text-analysis)) : `redaction` ouvre une fenêtre sur `rédaction`, et l'inverse. Les mots vides sont écartés avant ce pliage : `sûr` reste un terme. Le fragment garde le texte d'origine.
 - **[Existant vérifié]** Une ligne est comparée aux 128 premiers termes distincts de la requête (`QueryWindowSelector.MAX_SCORED_TERMS`). Au-delà, `taskMaterializationDiagnostics` porte `CONTEXT_QUERY_TERM_LIMIT` et le nombre de termes ignorés, sans les citer. Un délai de matérialisation écoulé pendant la notation écarte le fichier (`CONTEXT_READ_REFUSED`).
 - **[Existant vérifié]** `QueryWindowSelector.queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus. Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL.
 - **[Existant vérifié]** `windowReasons` ajoute aux fragments issus d'une fenêtre le nombre de lignes retenues et le nombre de lignes correspondantes, sans terme de la requête ni extrait ; `BudgetedContextSelector` ne sert les raisons qu'avec `explain=true`.
 - **[Existant vérifié]** `QueryWindowSelector.mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1`.
-- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (29 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment`. `QueryStopWordsTest` couvre la liste de mots vides.
+- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (36 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment`. `QueryStopWordsTest` couvre la liste de mots vides.
 
 ### Vues
 
@@ -223,7 +224,9 @@ sequenceDiagram
         Stop-->>Factory: termes sans mots vides
         alt au moins une ligne correspondante
             Factory-->>Builder: fenêtres des 4 lignes les mieux notées, raison si explain
-        else aucune ligne correspondante
+        else aucune ligne, candidat sémantique
+            Factory-->>Builder: lignes du segment
+        else aucune ligne, autre candidat
             Factory-->>Builder: lignes 1 à 40
         end
     end
@@ -248,7 +251,9 @@ flowchart TD
     G --> P
     P --> H["noter chaque ligne pliée : nombre de termes contenus"]
     H --> I{"au moins une ligne notée ≥ 1 ?"}
-    I -- non --> J["un fragment : lignes 1 à min(40, n)"]
+    I -- non --> S{"plage de segment sémantique valide ?"}
+    S -- oui --> T["un fragment : lignes du segment"]
+    S -- non --> J["un fragment : lignes 1 à min(40, n)"]
     I -- oui --> K["garder les 4 mieux notées, à égalité la plus haute"]
     K --> L["fenêtres n-5 à n+5, fusion, raison si explain"]
 ```

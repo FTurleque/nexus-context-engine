@@ -8,11 +8,14 @@ public final class SemanticSearchConfiguration {
 
     public static final double DEFAULT_SEMANTIC_RRF_WEIGHT = 8.0d;
     public static final double MAX_SEMANTIC_RRF_WEIGHT = 10.0d;
+    public static final int DEFAULT_MAX_SEGMENTS_PER_FILE = 32;
+    public static final int MAX_SEGMENTS_PER_FILE_LIMIT = 256;
     public static final int MAX_OLLAMA_DIMENSIONS = 1024;
     public static final long MAX_OLLAMA_TIMEOUT_SECONDS = 600L;
 
     public static final String PROVIDER_ENV = "NEXUS_SEMANTIC_PROVIDER";
     public static final String RRF_WEIGHT_ENV = "NEXUS_SEMANTIC_RRF_WEIGHT";
+    public static final String MAX_SEGMENTS_PER_FILE_ENV = "NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE";
     public static final String OLLAMA_BASE_URL_ENV = "NEXUS_OLLAMA_BASE_URL";
     public static final String ALLOW_INSECURE_REMOTE_OLLAMA_ENV = "NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA";
     /**
@@ -26,20 +29,24 @@ public final class SemanticSearchConfiguration {
     public static final String OLLAMA_TIMEOUT_SECONDS_ENV = "NEXUS_OLLAMA_TIMEOUT_SECONDS";
 
     private static final SemanticSearchConfiguration DISABLED =
-            new SemanticSearchConfiguration(null, DEFAULT_SEMANTIC_RRF_WEIGHT);
+            new SemanticSearchConfiguration(null, DEFAULT_SEMANTIC_RRF_WEIGHT, DEFAULT_MAX_SEGMENTS_PER_FILE);
 
     private final EmbeddingProvider embeddingProvider;
     private final double semanticRrfWeight;
+    private final int maxSegmentsPerFile;
 
-    private SemanticSearchConfiguration(EmbeddingProvider embeddingProvider, double semanticRrfWeight) {
+    private SemanticSearchConfiguration(
+            EmbeddingProvider embeddingProvider, double semanticRrfWeight, int maxSegmentsPerFile) {
         if (!Double.isFinite(semanticRrfWeight)
                 || semanticRrfWeight <= 0.0d
                 || semanticRrfWeight > MAX_SEMANTIC_RRF_WEIGHT) {
             throw new IllegalArgumentException(
                     "semanticRrfWeight doit être strictement supérieur à 0.0 et au plus " + MAX_SEMANTIC_RRF_WEIGHT);
         }
+        requireMaxSegmentsPerFile(maxSegmentsPerFile);
         this.embeddingProvider = embeddingProvider;
         this.semanticRrfWeight = semanticRrfWeight;
+        this.maxSegmentsPerFile = maxSegmentsPerFile;
     }
 
     public static SemanticSearchConfiguration disabled() {
@@ -53,9 +60,17 @@ public final class SemanticSearchConfiguration {
     public static SemanticSearchConfiguration enabled(
             EmbeddingProvider embeddingProvider,
             double semanticRrfWeight) {
+        return enabled(embeddingProvider, semanticRrfWeight, DEFAULT_MAX_SEGMENTS_PER_FILE);
+    }
+
+    public static SemanticSearchConfiguration enabled(
+            EmbeddingProvider embeddingProvider,
+            double semanticRrfWeight,
+            int maxSegmentsPerFile) {
         return new SemanticSearchConfiguration(
                 Objects.requireNonNull(embeddingProvider, "embeddingProvider"),
-                semanticRrfWeight);
+                semanticRrfWeight,
+                maxSegmentsPerFile);
     }
 
     public boolean enabled() {
@@ -68,6 +83,17 @@ public final class SemanticSearchConfiguration {
 
     public double semanticRrfWeight() {
         return semanticRrfWeight;
+    }
+
+    public int maxSegmentsPerFile() {
+        return maxSegmentsPerFile;
+    }
+
+    static void requireMaxSegmentsPerFile(int maxSegmentsPerFile) {
+        if (maxSegmentsPerFile <= 0 || maxSegmentsPerFile > MAX_SEGMENTS_PER_FILE_LIMIT) {
+            throw new IllegalArgumentException(
+                    "maxSegmentsPerFile doit être compris entre 1 et " + MAX_SEGMENTS_PER_FILE_LIMIT);
+        }
     }
 
     public static int boundedPositiveInt(String name, String value, int maximum) {

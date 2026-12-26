@@ -4,6 +4,7 @@ import com.nexus.security.PrivateStorageDeletion;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.config.ResultLimitPolicy;
 import com.nexus.index.FileCategory;
 import com.nexus.search.semantic.SemanticIndexProvenance;
 import com.nexus.search.semantic.SemanticIndexSession;
@@ -24,12 +25,17 @@ import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.index.VectorSimilarityFunction;
+import org.apache.lucene.search.BooleanClause;
+import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.IndexSearcher;
+import org.apache.lucene.search.KnnFloatVectorQuery;
+import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
-import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.BytesRef;
 
 import java.io.IOException;
 import java.io.EOFException;
@@ -45,15 +51,18 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Index vectoriel local dérivé basé sur les capacités kNN natives de Lucene.
+ * Index vectoriel local dérivé basé sur les capacités kNN natives de Lucene : un document par segment de
+ * fichier, un résultat par fichier.
  */
 public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
 
@@ -65,6 +74,11 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
     private static final String CATEGORY_FIELD = "category";
     private static final String EXCERPT_FIELD = "excerpt";
     private static final String VECTOR_FIELD = "embedding";
+    private static final String SEGMENT_FIELD = "segment";
+    private static final String START_LINE_FIELD = "startLine";
+    private static final String END_LINE_FIELD = "endLine";
+    /** Borne du travail d'une recherche dont quelques fichiers très découpés occupent les premiers rangs. */
+    static final int MAX_RETRIEVAL_ROUNDS = 16;
     private static final String RECOVERY_GENERATION_PREFIX = "recovery-";
     private static final Pattern RECOVERY_GENERATION_PATTERN = Pattern.compile(
             "recovery-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -72,13 +86,19 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
 
     private final NexusPaths paths;
     private final int dimensions;
+    private final int maxRetrievalRounds;
 
     public LuceneSemanticSearchIndex(NexusPaths paths, int dimensions) {
+        this(paths, dimensions, MAX_RETRIEVAL_ROUNDS);
+    }
+
+    LuceneSemanticSearchIndex(NexusPaths paths, int dimensions, int maxRetrievalRounds) {
         this.paths = Objects.requireNonNull(paths, "paths");
         if (dimensions <= 0 || dimensions > 1024) {
             throw new IllegalArgumentException("La dimension de l'index sémantique doit être comprise entre 1 et 1024");
         }
         this.dimensions = dimensions;
+        this.maxRetrievalRounds = maxRetrievalRounds;
     }
 
     @Override
@@ -215,11 +235,13 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
                     current.deleteDocuments(new Term(PATH_FIELD, removedPath));
                 }
             }
+            Map<String, Integer> segments = new HashMap<>();
             for (SemanticVectorDocument document : documents) {
-                if (!rebuild) {
+                int segment = segments.merge(document.relativePath(), 1, Integer::sum) - 1;
+                if (!rebuild && segment == 0) {
                     current.deleteDocuments(new Term(PATH_FIELD, document.relativePath()));
                 }
-                current.addDocument(toLuceneDocument(document));
+                current.addDocument(toLuceneDocument(document, segment));
             }
         }
 
@@ -313,7 +335,7 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
             }
         }
 
-        private Document toLuceneDocument(SemanticVectorDocument semanticDocument) {
+        private Document toLuceneDocument(SemanticVectorDocument semanticDocument, int segment) {
             Objects.requireNonNull(semanticDocument, "semanticDocument");
             float[] vector = semanticDocument.vector();
             validateVector(vector);
@@ -322,6 +344,9 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
             document.add(new StringField(PATH_FIELD, semanticDocument.relativePath(), Field.Store.YES));
             document.add(new StringField(CATEGORY_FIELD, semanticDocument.category().name(), Field.Store.YES));
             document.add(new StoredField(EXCERPT_FIELD, semanticDocument.excerpt()));
+            document.add(new StoredField(SEGMENT_FIELD, segment));
+            document.add(new StoredField(START_LINE_FIELD, semanticDocument.startLine()));
+            document.add(new StoredField(END_LINE_FIELD, semanticDocument.endLine()));
             document.add(new KnnFloatVectorField(VECTOR_FIELD, vector, VectorSimilarityFunction.COSINE));
             return document;
         }
@@ -360,24 +385,83 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
         }
     }
 
+    /**
+     * Rend jusqu'à {@code limit} fichiers, chacun par son meilleur segment. Tant qu'il en manque, une nouvelle
+     * requête exclut les fichiers trouvés et double le nombre de segments demandés : un fichier très découpé
+     * n'occupe qu'une requête. Le travail est borné à {@link #MAX_RETRIEVAL_ROUNDS} requêtes par défaut, chacune d'au plus
+     * {@link ResultLimitPolicy#MAX_INTERNAL_RETRIEVAL_LIMIT} segments (ou {@code limit}, s'il est plus grand).
+     */
     List<SemanticSearchHit> search(IndexSearcher searcher, float[] queryVector, int limit) throws IOException {
         int documents = searcher.getIndexReader().numDocs();
         if (documents == 0) {
             return List.of();
         }
-        int k = Math.min(limit, documents);
-        Query query = KnnFloatVectorField.newVectorQuery(VECTOR_FIELD, queryVector, k);
-        TopDocs topDocs = searcher.search(query, k);
-        List<SemanticSearchHit> hits = new ArrayList<>(topDocs.scoreDocs.length);
-        for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-            Document document = searcher.storedFields().document(scoreDoc.doc);
-            hits.add(new SemanticSearchHit(
-                    document.get(PATH_FIELD),
-                    FileCategory.valueOf(document.get(CATEGORY_FIELD)),
-                    document.get(EXCERPT_FIELD),
-                    clamp(scoreDoc.score)));
+        int maxRequested = Math.min(documents, Math.max(limit, ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT));
+        int requested = Math.min(limit, documents);
+        Map<String, SegmentHit> bestByPath = new HashMap<>();
+        boolean exhausted = false;
+        for (int round = 0; round < maxRetrievalRounds && !exhausted && bestByPath.size() < limit; round++) {
+            Query query = new KnnFloatVectorQuery(
+                    VECTOR_FIELD, queryVector, requested, excluding(bestByPath.keySet()));
+            ScoreDoc[] nearest = searcher.search(query, requested).scoreDocs;
+            for (ScoreDoc scoreDoc : nearest) {
+                SegmentHit segment = segmentHit(searcher.storedFields().document(scoreDoc.doc), scoreDoc.score);
+                bestByPath.merge(segment.hit().relativePath(), segment, SegmentHit::best);
+            }
+            exhausted = nearest.length < requested;
+            requested = (int) Math.min(maxRequested, 2L * requested);
         }
-        return List.copyOf(hits);
+        if (!exhausted && bestByPath.size() < limit) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "Recherche sémantique arrêtée à sa borne de travail : {0} fichier(s) trouvé(s) sur {1} demandé(s)",
+                    bestByPath.size(), limit);
+        }
+        return bestByPath.values().stream()
+                .map(SegmentHit::hit)
+                .sorted(Comparator.comparingDouble(SemanticSearchHit::score).reversed()
+                        .thenComparing(SemanticSearchHit::relativePath))
+                .limit(limit)
+                .toList();
+    }
+
+    /** Filtre qui écarte les chemins déjà trouvés ; aucun filtre pour la première requête. */
+    private static Query excluding(Set<String> paths) {
+        if (paths.isEmpty()) {
+            return null;
+        }
+        return new BooleanQuery.Builder()
+                .add(new MatchAllDocsQuery(), BooleanClause.Occur.MUST)
+                .add(new TermInSetQuery(PATH_FIELD, paths.stream().map(BytesRef::new).toList()),
+                        BooleanClause.Occur.MUST_NOT)
+                .build();
+    }
+
+    private static SegmentHit segmentHit(Document document, float score) {
+        return new SegmentHit(
+                new SemanticSearchHit(
+                        document.get(PATH_FIELD),
+                        FileCategory.valueOf(document.get(CATEGORY_FIELD)),
+                        document.get(EXCERPT_FIELD),
+                        clamp(score),
+                        storedInt(document, START_LINE_FIELD),
+                        storedInt(document, END_LINE_FIELD)),
+                storedInt(document, SEGMENT_FIELD));
+    }
+
+    private static int storedInt(Document document, String field) {
+        return document.getField(field).numericValue().intValue();
+    }
+
+    /** Segment trouvé et son rang dans le fichier, qui départage deux segments de même note. */
+    private record SegmentHit(SemanticSearchHit hit, int segment) {
+
+        private static SegmentHit best(SegmentHit left, SegmentHit right) {
+            int byScore = Double.compare(left.hit().score(), right.hit().score());
+            if (byScore != 0) {
+                return byScore > 0 ? left : right;
+            }
+            return left.segment() <= right.segment() ? left : right;
+        }
     }
 
     Path indexPath(UUID projectId) throws IOException {

@@ -195,6 +195,7 @@ class ProjectIndexingSemanticRetryTest {
         SemanticIndexingService semantic = new SemanticIndexingService(
                 provider, new LuceneSemanticSearchIndex(paths, DIMENSIONS),
                 SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS, SemanticIndexingService.DEFAULT_BATCH_SIZE,
+                SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE,
                 EmbeddingRetryPolicy.DEFAULT, pauses::add);
         LuceneSearchIndex lucene = new LuceneSearchIndex(paths);
         ProjectIndexingService service = ProjectIndexingServices.withSemantic(

@@ -128,7 +128,8 @@ class LuceneSemanticSearchIndexSessionTest {
     private static List<SemanticVectorDocument> documents(String prefix, int count) {
         return IntStream.range(0, count)
                 .mapToObj(index -> new SemanticVectorDocument(
-                        prefix + "-" + index + ".md", FileCategory.DOCUMENTATION, prefix, new float[] {1, 0, 0}))
+                        prefix + "-" + index + ".md", FileCategory.DOCUMENTATION, prefix, 1, 1,
+                        new float[] {1, 0, 0}))
                 .toList();
     }
 
