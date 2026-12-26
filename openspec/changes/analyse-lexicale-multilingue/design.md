@@ -205,6 +205,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 - Essai, non retenu : ne pas plier un jeton d'une seule lettre rend 0,318196 à la première famille sans changer les autres familles. La baisse vient donc de `à`, confondu avec `a`. Cette exception contredit l'exigence « La casse et les signes diacritiques ne distinguent pas deux termes ».
 - Essai, non retenu : retirer les mots vides de la requête lexicale porte cette famille à 0,374096, mais le français descend à 0,511037, sous sa référence ; ce changement est hors du périmètre.
 - [Décision du pilote, 25/12/2026] Le change est gardé : la baisse de `contenu-au-dela-de-la-fenetre` découle de l'exigence sur les signes diacritiques, et les autres écarts à la référence sont des hausses. La référence versionnée reçoit les valeurs qui montent ; aucune n'est abaissée. `mrr@10` et `ndcg@10` de `contenu-au-dela-de-la-fenetre` y gardent leur valeur : la mesure à la demande échoue sur ces deux lignes.
+- Le refus d'un index d'une autre version, la forme composée des identifiants et le tri des ex æquo par Lucene ne déplacent aucun rang du corpus (26/12/2026).
 
 ### Coût d'indexation (25/12/2026, même poste, autres travaux en cours)
 

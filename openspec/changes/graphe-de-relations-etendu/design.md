@@ -245,6 +245,7 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | ensemble | code et documentation | 0,246667 | 0,388905 | 0,408227 | 0,441570 |
 
 - La référence versionnée reçoit ces huit hausses, comme le demande sa règle de mise à jour. Elles viennent du contenu du dépôt, pas du classement. Sur une copie où le change est archivé, `ndcg@10` monte encore (0,525352 et 0,441682) et aucune valeur ne passe sous la référence relevée.
+- Remesure du 26/12/2026, après les corrections de relecture des trois changes du sprint (migration `V027`, tri des ex æquo par Lucene, fenêtres sans accents) : les quarante-huit valeurs et tous les rangs de `queries.tsv` sont identiques au relevé « code et documentation ».
 
 ### Coût du voisinage (25 et 26/12/2026, même poste, autres travaux en cours)
 
