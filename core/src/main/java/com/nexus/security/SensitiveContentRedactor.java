@@ -23,7 +23,7 @@ public final class SensitiveContentRedactor {
     /** Passes au plus de {@link #redactMarked} : au moins les deux que chaque index dérivé recevait, plus une de marge. */
     private static final int MAX_MARKED_PASSES = 3;
 
-    private static final String REDACTED = "[REDACTED]";
+    private static final String REDACTED = SecretAssignmentScanner.REDACTED;
     /** Tirets d'ouverture et de fin d'un marqueur de clé privée. */
     private static final String MARKER_DASHES = "-----";
     /** Longueur de {@code -----BEGIN } : tirets, mot {@code BEGIN} et un blanc. */

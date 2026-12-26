@@ -5,6 +5,8 @@ import java.util.List;
 
 import static com.nexus.security.MultilineSecretValue.lineEnd;
 import static com.nexus.security.MultilineSecretValue.nextLine;
+import static com.nexus.security.SecretAssignmentScanner.REDACTED;
+import static com.nexus.security.SecretAssignmentScanner.isQuote;
 
 /**
  * Repère les lignes qui prolongent une affectation sensible : scalaire YAML de bloc, heredoc, triple
@@ -14,7 +16,6 @@ import static com.nexus.security.MultilineSecretValue.nextLine;
  * change pas, et une valeur qu'elles masquent le reste.
  */
 final class MultilineSecretScanner {
-    private static final String REDACTED = "[REDACTED]";
     /** Caractères admis devant une clé YAML en tête de ligne : retrait, signe de diff, tiret de liste, quote. */
     private static final String LEADING_CHARACTERS = " \t+-\"'";
     /** Longueur du plus long préfixe d'une chaîne Python ({@code rb}, {@code fr}). */
@@ -40,6 +41,8 @@ final class MultilineSecretScanner {
     private int lastValue;
     /** Vrai tant que rien n'a terminé cette valeur. */
     private boolean pending;
+    /** Vrai tant qu'une parenthèse ouverte dans cette valeur n'est pas refermée. */
+    private boolean parenthesized;
 
     private MultilineSecretScanner(String text) {
         this.text = text;
@@ -107,27 +110,36 @@ final class MultilineSecretScanner {
             if (next > end) return next;
             if (next == cursor) {
                 char c = text.charAt(cursor);
+                parenthesized = c == '(' || parenthesized && c != ')';
                 pending &= ",;\"'`".indexOf(c) < 0;
                 leading &= LEADING_CHARACTERS.indexOf(c) >= 0;
                 next++;
             }
             cursor = next;
         }
-        boolean continuesValue = continued && (continuesAssignment(lastValue, end)
-                || DeploymentSecretScanner.declarationValueStart(text, from, end) >= 0);
-        return continuesValue ? maskContinuedLines(end) : nextLine(text, end);
+        boolean assignment = continued && continuesAssignment(lastValue, end);
+        boolean declaration = continued && DeploymentSecretScanner.declarationValueStart(text, from, end) >= 0;
+        if (!assignment && !declaration) return nextLine(text, end);
+        return maskContinuedLines(end, assignment && opensLiteral(lastValue, end) ? text.charAt(lastValue) : 0);
     }
 
     /** Position après la triple quote placée en {@code cursor}, ou après le littéral sensible qu'elle ouvre ; {@code cursor} sans triple quote. */
     private int scanDelimiter(int cursor, int end) {
         String delimiter = MultilineSecretValue.tripleQuoteAt(text, cursor);
-        if (delimiter == null) return cursor;
+        if (delimiter == null) return scanNestedHeredoc(cursor);
         boolean opens = pending && (cursor == lastValue || followsExpression(cursor));
         int close = opens ? values.tripleQuoteEnd(cursor, delimiter) : -1;
         pending = false;
         leading = false;
         if (close > end) return maskUntilDelimiter(end, close, delimiter);
         return Math.max(cursor, close) + delimiter.length();
+    }
+
+    /** Position après le corps d'un heredoc placé dans la parenthèse de la valeur ({@code $(cat <<EOF}, {@code trimspace(<<EOF}), ou {@code cursor}. */
+    private int scanNestedHeredoc(int cursor) {
+        boolean nested = pending && parenthesized && text.startsWith("<<", cursor);
+        MultilineSecretValue.Body body = nested ? values.bodyAt(cursor, Integer.MAX_VALUE) : null;
+        return body == null ? cursor : maskBody(body);
     }
 
     /** Position après la clé placée en {@code cursor}, de sa valeur si elle est sensible, ou après un corps multiligne ; {@code cursor} sans clé. */
@@ -143,6 +155,7 @@ final class MultilineSecretScanner {
         leading = false;
         lastValue = value;
         pending = true;
+        parenthesized = false;
         MultilineSecretValue.Body body = bodyAt(column, keyEnd, value);
         return body == null ? value : maskBody(body);
     }
@@ -168,8 +181,9 @@ final class MultilineSecretScanner {
         return false;
     }
 
-    /** Colonne de la clé ; le {@code -} collé d'une ligne supprimée d'un diff n'en fait pas partie. */
+    /** Colonne de la clé, quote ouvrante comprise ; le {@code -} collé d'une ligne supprimée d'un diff n'en fait pas partie. */
     private int keyColumn(int lineStart, int key) {
+        if (key > lineStart && isQuote(text.charAt(key - 1))) return key - 1 - lineStart;
         return key - lineStart + (text.charAt(key) == '-' ? 1 : 0);
     }
 
@@ -202,7 +216,7 @@ final class MultilineSecretScanner {
     private int valueStart(int begin, int end) {
         int index = end;
         if (begin > 0 && index < text.length() && text.charAt(index) == text.charAt(begin - 1)
-                && (text.charAt(index) == '"' || text.charAt(index) == '\'')) index++;
+                && isQuote(text.charAt(index))) index++;
         if (index < text.length() && text.charAt(index) == ']') index++;
         index = SecretAssignmentScanner.skipHorizontal(text, index);
         int separator = index;
@@ -239,16 +253,26 @@ final class MultilineSecretScanner {
         }
     }
 
-    /** Masque les lignes reliées par {@code \} à la fin de ligne {@code headerEnd}, et la dernière. */
-    private int maskContinuedLines(int headerEnd) {
+    /**
+     * Masque les lignes reliées par {@code \} à la fin de ligne {@code headerEnd}, et la dernière. Un
+     * littéral ouvert par {@code quote} s'arrête à la ligne qui le referme. Dans une instruction Docker, une
+     * ligne vide ou de commentaire reste visible et ne termine rien.
+     */
+    private int maskContinuedLines(int headerEnd, char quote) {
+        boolean docker = DeploymentSecretScanner.isInstruction(text, lineStart);
         int start = nextLine(text, headerEnd);
-        int first = start;
+        int length = 0;
         boolean continued = start > headerEnd;
         while (continued && start < text.length()) {
             int end = lineEnd(text, start);
-            SecretAssignmentScanner.requireWithinLimit(end - first);
-            masked.add(new MaskedLine(rankOf(start), null, null));
-            continued = endsWithContinuation(start, end);
+            int first = SecretAssignmentScanner.skipHorizontal(text, start);
+            if (!docker || first < end && text.charAt(first) != '#') {
+                length += end - start;
+                SecretAssignmentScanner.requireWithinLimit(length);
+                masked.add(new MaskedLine(rankOf(start), null, null));
+                boolean closed = quote != 0 && ConfigurationLexer.closesLiteral(text, start, end, quote);
+                continued = !closed && endsWithContinuation(start, end);
+            }
             start = nextLine(text, end);
         }
         return start;
@@ -262,7 +286,12 @@ final class MultilineSecretScanner {
     private boolean continuesAssignment(int value, int end) {
         if (value < 0 || value >= end) return false;
         boolean glued = value == end - 1 || !SecretAssignmentScanner.horizontal(text.charAt(end - 2));
-        return glued && SecretAssignmentScanner.reachesLineEnd(text, value, end);
+        return (glued || opensLiteral(value, end)) && SecretAssignmentScanner.reachesLineEnd(text, value, end);
+    }
+
+    /** Vrai quand la valeur est un littéral cité que sa ligne ne referme pas. */
+    private boolean opensLiteral(int value, int end) {
+        return isQuote(text.charAt(value)) && SecretAssignmentScanner.reachesLineEnd(text, value, end);
     }
 
     /** Vrai quand un nombre impair de {@code \} termine la ligne {@code [from, end)}. */

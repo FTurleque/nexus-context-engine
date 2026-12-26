@@ -18,7 +18,8 @@ import java.util.List;
  */
 final class SecretAssignmentScanner {
     static final int MAX_SECRET_CHARS = 4096;
-    private static final String REDACTED = "[REDACTED]";
+    /** Marqueur posé à la place d'une valeur masquée. */
+    static final String REDACTED = "[REDACTED]";
     private static final String KEY = "key";
     private static final String ACCESS = "access";
     private static final String SECRET = "secret";
@@ -87,6 +88,10 @@ final class SecretAssignmentScanner {
         if (begin > 0 && Scan.identifierCharacter(content.charAt(begin - 1))) return begin;
         while (end < content.length() && Scan.keyCharacter(content.charAt(end))) end++;
         return end;
+    }
+
+    static boolean isQuote(char c) {
+        return Scan.isQuote(c);
     }
 
     static boolean isKeyCharacter(char c) {

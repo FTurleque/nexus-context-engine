@@ -1,193 +1,302 @@
 package com.nexus.security;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+import com.nexus.security.ConfigurationScope.Kind;
+import com.nexus.security.NamedValueObject.Entry;
 
 import static com.nexus.security.MultilineSecretValue.lineEnd;
+import static com.nexus.security.MultilineSecretValue.nextLine;
+import static com.nexus.security.SecretAssignmentScanner.REDACTED;
+import static com.nexus.security.SecretAssignmentScanner.blank;
+import static com.nexus.security.SecretAssignmentScanner.horizontal;
+import static com.nexus.security.SecretAssignmentScanner.isIdentifierCharacter;
 import static com.nexus.security.SecretAssignmentScanner.isKeyCharacter;
-import static com.nexus.security.SecretAssignmentScanner.isSensitiveKey;
+import static com.nexus.security.SecretAssignmentScanner.isQuote;
 import static com.nexus.security.SecretAssignmentScanner.newline;
 import static com.nexus.security.SecretAssignmentScanner.skipHorizontal;
 
 /**
  * Paires nom et valeur : quand une entrée {@code name} ou {@code key} porte une clé sensible, la valeur de
- * l'entrée {@code value} du même objet, de la même entrée de liste ou du même élément XML est masquée,
- * dans les deux ordres. La passe lit un texte déjà redigé et ne fait que le masquer davantage. Le texte
- * entre deux entrées successives n'est lu qu'une fois.
+ * chaque entrée {@code value} du même objet est masquée, dans les deux ordres.
+ *
+ * <p>La passe lit une fois, de gauche à droite, un texte déjà redigé et tient la pile des portées
+ * ouvertes ({@link ConfigurationScope}). Un commentaire, une chaîne ou un objet imbriqué a sa portée : placé
+ * entre un nom et sa valeur, il ne les sépare pas et n'apporte pas son propre nom.</p>
  */
 final class NamedValueSecretScanner {
-    private static final String VALUE = "value";
-    /** Caractères qui peuvent précéder une clé en tête de ligne : retrait, signe de diff, tiret de liste, ouvrants, quote. */
-    private static final String LEADING_CHARACTERS = " \t+-{[,\"'";
-
     /**
-     * Entrée {@code name}, {@code key} ou {@code value} : clé en {@code key}, valeur dans
-     * {@code [value, end)}. {@code column} vaut {@code -1} quand la clé n'ouvre pas sa ligne ;
-     * {@code item} signale un tiret de liste devant elle, {@code tag} une balise XML ouverte.
+     * Portées ouvertes à la fois. Au-delà, un contenu qui porte un nom sensible est refusé : ses paires ne
+     * sont plus attribuables.
      */
-    private record Entry(String keyword, int key, int value, int end, int column, boolean item,
-            boolean quotedKey, boolean tag) {
-        boolean holdsValue() {
-            return VALUE.equals(keyword);
-        }
-    }
+    private static final int MAX_NESTING = 128;
+    /** Longueur lue d'un nom ou d'une clé YAML : au-delà, ce n'est pas une clé. */
+    private static final int MAX_NAME_CHARS = 256;
+    /** Étiquette et ancre YAML admises devant un nom ({@code !!str}, {@code &nom}). */
+    private static final int MAX_NODE_PROPERTIES = 2;
+    /** Caractères qui peuvent précéder une clé en tête de ligne : retrait, signe de diff, tiret de liste, ouvrants. */
+    private static final String LEADING_CHARACTERS = " \t+-{[,";
+    /** Caractères qui terminent un nom non cité, avec un blanc. */
+    private static final String NAME_TERMINATORS = ",;={}[]()<>&\"'";
 
     private final String text;
-    private final StringBuilder output;
     private final MultilineSecretValue values;
-    private int copied;
-    /** Vrai entre {@code <nom} et {@code >}. */
-    private boolean insideTag;
+    private final ConfigurationLexer lexer;
+    private final List<Entry> masked = new ArrayList<>();
+    private ConfigurationScope top = ConfigurationScope.root();
+    /** Vrai quand un nom sensible a été lu. */
+    private boolean secretName;
     private int lineStart;
     /** Vrai tant que seuls des caractères de tête ont été lus sur la ligne. */
-    private boolean leading = true;
-    /** Mots-clés de nom déjà lus dans l'objet courant : un second {@code name} ouvre un autre objet. */
-    private final Set<String> names = new HashSet<>();
-    /** Vrai quand un nom de l'objet courant est sensible. */
-    private boolean secret;
-    /** Dernière valeur de l'objet courant, tant qu'elle n'est pas masquée. */
-    private Entry unmaskedValue;
-    /** Fin des lignes où une apostrophe, puis un guillemet, n'a plus de fermeture. */
-    private int unclosedApostrophe;
-    private int unclosedQuote;
+    private boolean leading;
+    /** Vrai quand la ligne s'ouvre par un tiret de liste. */
+    private boolean item;
+    /** Début du scalaire YAML non cité de la ligne, ou {@code -1} ; {@code plainEntry} : il est la valeur d'une entrée. */
+    private int plainStart;
+    private boolean plainEntry;
+    /** Colonne de la clé d'un scalaire de bloc, puis mot de fin d'un heredoc, dont le corps s'ouvre à la ligne suivante. */
+    private int blockColumn = -1;
+    private String heredocTerminator;
 
     private NamedValueSecretScanner(String text) {
         this.text = text;
-        this.output = new StringBuilder(text.length());
         this.values = new MultilineSecretValue(text);
+        this.lexer = new ConfigurationLexer(text, values);
     }
 
     static String redact(String text) {
-        return new NamedValueSecretScanner(text).scan();
+        NamedValueSecretScanner scanner = new NamedValueSecretScanner(text);
+        scanner.scan();
+        return scanner.masked.isEmpty() ? text : scanner.render();
     }
 
-    private String scan() {
-        Entry previous = null;
+    private void scan() {
         int cursor = 0;
+        startLine(0);
         while (cursor < text.length()) {
-            Entry entry = entryAt(cursor);
-            if (entry == null) {
-                trackPosition(cursor);
-                cursor++;
+            if (top.nesting() > MAX_NESTING) {
+                if (secretName || holdsSecretName(cursor)) throw new OversizedSecretException();
+                return;
+            }
+            top = top.at(cursor);
+            if (newline(text.charAt(cursor))) {
+                cursor = nextLine(text, cursor);
+                startLine(cursor);
                 continue;
             }
-            leading = false;
-            join(previous, entry);
-            previous = entry;
-            cursor = Math.max(entry.key() + 1, entry.value());
-        }
-        return copied == 0 ? text : output.append(text, copied, text.length()).toString();
-    }
-
-    /** Rattache l'entrée à l'objet courant, ou en ouvre un, puis masque la valeur de l'objet si son nom est sensible. */
-    private void join(Entry previous, Entry entry) {
-        boolean repeated = previous != null && names.contains(entry.keyword());
-        if (previous == null || repeated || !sameObject(previous, entry)) {
-            names.clear();
-            secret = false;
-            unmaskedValue = null;
-        }
-        if (entry.holdsValue()) {
-            unmaskedValue = entry;
-        } else {
-            names.add(entry.keyword());
-            secret |= namesSecret(entry);
-        }
-        if (secret && unmaskedValue != null) {
-            mask(unmaskedValue);
-            unmaskedValue = null;
+            if (cursor == plainStart) top = top.plainScalar(lineEnd(text, cursor), plainEntry);
+            Entry entry = entryAt(cursor);
+            if (entry == null) {
+                cursor = readCharacter(cursor);
+            } else {
+                join(entry);
+                leading = false;
+                cursor = entry.value();
+            }
         }
     }
 
-    private void trackPosition(int index) {
-        char c = text.charAt(index);
-        if (newline(c)) {
-            lineStart = index + 1;
-            leading = true;
-        } else {
-            leading &= LEADING_CHARACTERS.indexOf(c) >= 0;
-        }
-        if (c == '>') insideTag = false;
-        if (c == '<' && index + 1 < text.length() && Character.isLetter(text.charAt(index + 1))) insideTag = true;
-    }
-
-    /** Entrée dont la clé commence en {@code index}, ou {@code null}. Une valeur vide ne forme pas d'entrée. */
-    private Entry entryAt(int index) {
-        String keyword = keywordAt(index);
-        if (keyword == null) return null;
-        int end = index + keyword.length();
-        boolean quotedKey = index > 0 && isQuote(text.charAt(index - 1));
-        if (quotedKey) {
-            if (end >= text.length() || text.charAt(end) != text.charAt(index - 1)) return null;
-            end++;
-        }
-        int separator = skipHorizontal(text, end);
-        if (separator >= text.length() || text.charAt(separator) != ':' && text.charAt(separator) != '=') return null;
-        int value = skipHorizontal(text, separator + 1);
-        if (value >= text.length() || newline(text.charAt(value)) || text.charAt(value) == '#') return null;
-        int column = leading ? index - lineStart : -1;
-        return new Entry(keyword, index, value, valueEnd(value), column,
-                column >= 0 && isListItem(index), quotedKey, insideTag && text.charAt(separator) == '=');
-    }
-
-    /** Mot {@code name}, {@code key} ou {@code value} isolé en {@code index}, ou {@code null}. */
-    private String keywordAt(int index) {
-        String keyword = switch (text.charAt(index)) {
-            case 'n', 'N' -> "name";
-            case 'k', 'K' -> "key";
-            case 'v', 'V' -> VALUE;
-            default -> null;
-        };
-        if (keyword == null || !SecretAssignmentScanner.asciiEquals(text, index, keyword)) return null;
-        int end = index + keyword.length();
-        boolean isolated = end >= text.length() || !isKeyCharacter(text.charAt(end));
-        boolean diffSign = index == lineStart + 1 && text.charAt(lineStart) == '-';
-        boolean starts = index == 0 || diffSign || !SecretAssignmentScanner.isIdentifierCharacter(text.charAt(index - 1));
-        return isolated && starts ? keyword : null;
-    }
-
-    /**
-     * Vrai quand un tiret de liste précède la clé. Un {@code -} en première colonne suivi de deux blancs
-     * ou plus est le signe d'une ligne supprimée d'un diff.
-     */
-    private boolean isListItem(int key) {
-        int from = lineStart;
-        boolean sign = text.startsWith("-  ", from) || text.startsWith("+", from);
-        if (sign) from++;
-        for (int index = from; index + 1 < key; index++) {
-            if (text.charAt(index) == '-' && SecretAssignmentScanner.horizontal(text.charAt(index + 1))) return true;
+    private boolean holdsSecretName(int from) {
+        for (int index = from; index < text.length(); index++) {
+            Entry entry = entryAt(index);
+            if (entry != null && !entry.holdsValue() && namesSecret(entry)) return true;
         }
         return false;
     }
 
-    /** Fin de la valeur, sans borne de longueur : elle ne sert qu'à lire le nom et le texte qui sépare deux entrées. */
-    private int valueEnd(int value) {
-        char first = text.charAt(value);
-        if (isQuote(first)) return afterLiteral(value);
-        int end = value;
-        while (end < text.length() && !SecretAssignmentScanner.blank(text.charAt(end))
-                && ",;{}[]<>".indexOf(text.charAt(end)) < 0) end++;
+    private void join(Entry entry) {
+        // Un attribut de balise s'écrit avec = : un : montre que le < précédent n'en ouvrait pas.
+        if (top.kind() == Kind.TAG && !entry.assigned()) top = top.parent();
+        boolean opensLine = entry.column() >= 0;
+        if (opensLine && (item || top.kind() != Kind.GROUP && top.kind() != Kind.TAG)) {
+            top = top.entriesAt(entry.column(), item);
+        }
+        NamedValueObject object = top.objectFor(lineStart, opensLine);
+        if (entry.holdsValue()) {
+            boolean scalar = top.kind() == Kind.MAPPING && opensLine && !entry.quotedKey() && !entry.assigned();
+            object.addValue(new Entry(entry.keyword(), entry.value(), entry.column(), entry.quotedKey(), entry.assigned(),
+                    scalar, entry.enclosing()), lineStart, masked);
+        } else {
+            boolean sensitive = namesSecret(entry);
+            secretName |= sensitive;
+            boolean diff = MultilineSecretValue.afterDiffSign(text, lineStart) > lineStart && !item;
+            object.addName(entry.keyword(), sensitive, lineStart, diff, masked);
+        }
+    }
+
+    /** Ouvre le corps annoncé par la ligne précédente, ferme les portées que le retrait termine et lit la clé YAML. */
+    private void startLine(int start) {
+        lineStart = start;
+        leading = true;
+        item = false;
+        plainStart = -1;
+        top = top.at(start);
+        if (blockColumn >= 0) top = top.block(blockColumn);
+        if (heredocTerminator != null) top = top.heredoc(heredocTerminator);
+        blockColumn = -1;
+        heredocTerminator = null;
+        int first = skipHorizontal(text, listDashAt(start) ? start : MultilineSecretValue.afterDiffSign(text, start));
+        boolean ignored = first >= text.length() || newline(text.charAt(first)) || lexer.commentEnd(first, text.length()) >= 0;
+        if (ignored) return;
+        top = top.atIndentation(first - start);
+        if (top.heredoc() != null && values.terminates(start, top.heredoc().terminator())) {
+            top = top.heredoc().parent();
+            return;
+        }
+        int key = first;
+        while (listDashAt(key)) key = skipHorizontal(text, key + 1);
+        item = key > first;
+        if (!top.inGroup() && top.kind() != Kind.TAG && key < text.length()) readYamlValue(first, key);
+    }
+
+    /** Tiret de liste ; en première colonne, un {@code -} suivi de deux blancs est le signe d'une ligne supprimée. */
+    private boolean listDashAt(int index) {
+        boolean dash = text.startsWith("-", index) && index + 1 < text.length() && horizontal(text.charAt(index + 1));
+        return dash && (index > lineStart || index + 2 < text.length() && !horizontal(text.charAt(index + 2)));
+    }
+
+    /** Repère la valeur YAML de la ligne quand ses crochets sont du texte : scalaire non cité ou scalaire de bloc. */
+    private void readYamlValue(int first, int key) {
+        int keyEnd = isQuote(text.charAt(key)) ? lexer.literalEnd(key, text.length()) : yamlKeyEnd(key);
+        boolean keyed = keyEnd > key && text.startsWith(":", keyEnd)
+                && (keyEnd + 1 == text.length() || blank(text.charAt(keyEnd + 1)));
+        if (!keyed && !item) return;
+        int value = keyed ? skipHorizontal(text, keyEnd + 1) : key;
+        if (value >= text.length() || newline(text.charAt(value))) return;
+        if (values.isBlockHeader(value)) {
+            blockColumn = (keyed ? key : first) - lineStart;
+        } else if (isPlainScalar(value)) {
+            plainStart = value;
+            plainEntry = keyed && entryAt(key) != null;
+        }
+    }
+
+    private int yamlKeyEnd(int key) {
+        int bound = Math.min(text.length(), key + MAX_NAME_CHARS);
+        int end = key;
+        while (end < bound && (isIdentifierCharacter(text.charAt(end)) || " /$@".indexOf(text.charAt(end)) >= 0)) end++;
         return end;
     }
 
     /**
-     * Position après le littéral ouvert en {@code start}, ou {@code start + 1} quand sa ligne ne le referme
-     * pas. Une ligne sans fermeture n'est pas relue pour les quotes suivantes de même sorte.
+     * Vrai pour une valeur YAML non citée. Hors d'une entrée YAML déjà lue, une ligne qui ouvre un groupe
+     * prolongé plus bas est plutôt du code ({@code x: dict = {…}, {@code foo(a,}).
      */
-    private int afterLiteral(int start) {
-        char quote = text.charAt(start);
-        if (start < (quote == '"' ? unclosedQuote : unclosedApostrophe)) return start + 1;
-        boolean escaped = false;
-        int index = start + 1;
-        while (index < text.length() && !newline(text.charAt(index))) {
+    private boolean isPlainScalar(int value) {
+        if ("\"'{[".indexOf(text.charAt(value)) >= 0) return false;
+        if (top.kind() == Kind.MAPPING) return true;
+        char last = 0;
+        int end = lineEnd(text, value);
+        for (int index = value; index < end; index++) {
             char c = text.charAt(index);
-            if (c == quote && !escaped) return index + 1;
-            escaped = !escaped && c == '\\';
-            index++;
+            if (horizontal(c)) continue;
+            if (last == '=' && ConfigurationScope.OPENERS.indexOf(c) >= 0) return false;
+            last = c;
         }
-        if (quote == '"') unclosedQuote = index;
-        else unclosedApostrophe = index;
-        return start + 1;
+        return last != ',' && ConfigurationScope.OPENERS.indexOf(last) < 0;
+    }
+
+    /** Lit le caractère placé en {@code index} et ouvre ou ferme une portée ; retourne la position suivante. */
+    private int readCharacter(int index) {
+        char c = text.charAt(index);
+        leading &= LEADING_CHARACTERS.indexOf(c) >= 0;
+        if (isQuote(c)) return readQuote(index);
+        int comment = top.isComment() || top.kind() == Kind.TAG ? -1 : lexer.commentEnd(index, bound());
+        if (comment >= 0) {
+            top = top.comment(comment);
+            return index + 1;
+        }
+        switch (c) {
+            case '\\' -> {
+                boolean escape = index + 1 < text.length() && "\"'\\".indexOf(text.charAt(index + 1)) >= 0;
+                return escape ? index + 2 : index + 1;
+            }
+            case '<' -> openTagOrHeredoc(index);
+            case '>' -> top = top.kind() == Kind.TAG ? top.parent() : top;
+            case '{', '(', '[' -> {
+                if (text.startsWith(REDACTED, index)) return index + REDACTED.length();
+                top = top.group(c);
+            }
+            case '}', ')', ']' -> top = top.closed(c);
+            case ',' -> top.separate();
+            case ';' -> {
+                if (top.kind() == Kind.TAG) top = top.parent();
+                top.endStatement();
+            }
+            default -> { }
+        }
+        return index + 1;
+    }
+
+    private int bound() {
+        return Math.min(text.length(), top.limit());
+    }
+
+    private int readQuote(int index) {
+        char quote = text.charAt(index);
+        // La quote qui ferme le littéral en cours n'en ouvre pas un autre.
+        if (index == bound() - 1 && top.enclosing() == quote) return index + 1;
+        if (MultilineSecretValue.tripleQuoteAt(text, index) != null) return index + 3;
+        int end = lexer.literalEnd(index, bound());
+        if (end >= 0) top = top.literal(end, quote);
+        return index + 1;
+    }
+
+    private void openTagOrHeredoc(int index) {
+        String terminator = top.limit() == Integer.MAX_VALUE ? values.heredocTerminator(index) : null;
+        if (terminator != null) {
+            heredocTerminator = terminator;
+        } else if (index + 1 < text.length() && Character.isLetter(text.charAt(index + 1))) {
+            top = top.tag();
+        }
+    }
+
+    /** Entrée dont la clé, quote ouvrante comprise, commence en {@code index}, ou {@code null} sans valeur sur la ligne. */
+    private Entry entryAt(int index) {
+        boolean quoted = isQuote(text.charAt(index));
+        int word = quoted ? index + 1 : index;
+        String keyword = keywordAt(word);
+        if (keyword == null || !quoted && !startsWord(index)) return null;
+        int end = word + keyword.length();
+        if (quoted) {
+            if (end >= text.length() || text.charAt(end) != text.charAt(index)) return null;
+            end++;
+        }
+        int separator = skipHorizontal(text, end);
+        int value = skipHorizontal(text, afterSeparator(separator));
+        if (value <= separator || value >= bound() || newline(text.charAt(value)) || text.charAt(value) == '#') return null;
+        int column = leading ? index - lineStart : -1;
+        return new Entry(keyword, value, column, quoted, text.charAt(separator) == '=', false, top.enclosing());
+    }
+
+    /** Position après {@code :}, {@code =}, {@code :=} ou {@code =>}, ou {@code index} : {@code ==} et {@code ::} n'affectent rien. */
+    private int afterSeparator(int index) {
+        if (index >= text.length()) return index;
+        char c = text.charAt(index);
+        char next = index + 1 < text.length() ? text.charAt(index + 1) : 0;
+        if (c != ':' && c != '=' || c == next) return index;
+        return c == ':' && next == '=' || c == '=' && next == '>' ? index + 2 : index + 1;
+    }
+
+    private boolean startsWord(int index) {
+        boolean diffSign = index == lineStart + 1 && text.charAt(lineStart) == '-';
+        return index == 0 || diffSign || !isIdentifierCharacter(text.charAt(index - 1));
+    }
+
+    /** Mot {@code name}, {@code key} ou {@code value} placé en {@code index}, casse ignorée, ou {@code null}. */
+    private String keywordAt(int index) {
+        if (index >= text.length()) return null;
+        String keyword = switch (text.charAt(index)) {
+            case 'n', 'N' -> NamedValueObject.NAME;
+            case 'k', 'K' -> NamedValueObject.KEY;
+            case 'v', 'V' -> NamedValueObject.VALUE;
+            default -> null;
+        };
+        if (keyword == null || !SecretAssignmentScanner.asciiEquals(text, index, keyword)) return null;
+        int end = index + keyword.length();
+        return end < text.length() && isKeyCharacter(text.charAt(end)) ? null : keyword;
     }
 
     /**
@@ -195,98 +304,74 @@ final class NamedValueSecretScanner {
      * un texte à plusieurs mots n'est pas une clé.
      */
     private boolean namesSecret(Entry name) {
-        boolean quoted = isQuote(text.charAt(name.value()));
-        int from = quoted ? name.value() + 1 : name.value();
-        int to = quoted && name.end() > from ? name.end() - 1 : name.end();
-        for (int index = from; index < to; index++) {
-            if (SecretAssignmentScanner.blank(text.charAt(index))) return false;
+        int bound = Math.min(bound(), name.value() + MAX_NAME_CHARS);
+        int from = name.assigned() ? name.value() : afterNodeProperties(name.value(), bound);
+        if (from >= bound) return false;
+        int to;
+        if (isQuote(text.charAt(from))) {
+            to = ConfigurationLexer.closingQuote(text, from, bound, '\\', false);
+            for (int index = from; index < to; index++) {
+                if (blank(text.charAt(index))) return false;
+            }
+        } else {
+            to = from;
+            while (to < bound && !blank(text.charAt(to)) && NAME_TERMINATORS.indexOf(text.charAt(to)) < 0) to++;
         }
         int key = to;
         while (key > from && isKeyCharacter(text.charAt(key - 1))) key--;
-        return isSensitiveKey(text, key, to);
+        return SecretAssignmentScanner.isSensitiveKey(text, key, to);
     }
 
-    /**
-     * Vrai quand les deux entrées successives appartiennent au même objet : aucun crochet ni accolade ne
-     * se ferme ou ne reste ouvert entre elles et, si elles sont sur des lignes différentes, elles sont dans
-     * la même balise, dans un objet JSON, ou au même retrait dans la même entrée de liste.
-     */
-    private boolean sameObject(Entry first, Entry second) {
-        int depth = 0;
-        int shallowest = Integer.MAX_VALUE;
-        boolean markup = false;
-        boolean lines = false;
-        int index = first.end();
-        while (index < second.key()) {
-            char c = text.charAt(index);
-            if (isQuote(c)) {
-                index = Math.min(second.key(), afterLiteral(index));
-                continue;
-            }
-            if (newline(c)) {
-                lines = true;
-                shallowest = Math.min(shallowest, indentation(index + 1));
-            }
-            markup |= c == '<' || c == '>';
-            depth += nesting(c);
-            if (depth < 0) return false;
-            index++;
+    private int afterNodeProperties(int value, int bound) {
+        int index = value;
+        for (int property = 0; property < MAX_NODE_PROPERTIES; property++) {
+            if (index >= bound || text.charAt(index) != '!' && text.charAt(index) != '&') return index;
+            while (index < bound && !blank(text.charAt(index))) index++;
+            index = Math.min(bound, skipHorizontal(text, index));
         }
-        if (depth != 0) return false;
-        if (first.tag() || !lines) return !markup;
-        if (second.item()) return false;
-        boolean flow = text.startsWith(",", skipHorizontal(text, first.end()));
-        return flow || first.column() >= 0 && first.column() == second.column() && shallowest >= first.column();
+        return index;
     }
 
-    private static int nesting(char c) {
-        if (c == '{' || c == '[' || c == '(') return 1;
-        return c == '}' || c == ']' || c == ')' ? -1 : 0;
-    }
-
-    /** Retrait de la ligne placée en {@code from}, signe de diff compris ; une ligne vide n'a pas de retrait. */
-    private int indentation(int from) {
-        int first = skipHorizontal(text, MultilineSecretValue.afterDiffSign(text, from));
-        boolean empty = first >= text.length() || newline(text.charAt(first));
-        return empty ? Integer.MAX_VALUE : first - from;
-    }
-
-    private void mask(Entry entry) {
-        // Déjà couverte par le masque d'une valeur précédente.
-        if (entry.value() < copied) return;
-        output.append(text, copied, entry.value());
-        if (isBlockScalar(entry)) {
-            output.append("[REDACTED]");
-            copied = scalarLineEnd(entry.value());
-            SecretAssignmentScanner.requireWithinLimit(copied - entry.value());
-            return;
+    private String render() {
+        masked.sort(Comparator.comparingInt(Entry::value));
+        StringBuilder output = new StringBuilder(text.length());
+        int copied = 0;
+        for (Entry entry : masked) {
+            // Une valeur déjà couverte par le masque d'une valeur précédente n'est pas reprise.
+            if (entry.value() < copied) continue;
+            output.append(text, copied, entry.value());
+            copied = appendMask(entry, output);
         }
-        int column = entry.column() >= 0 ? entry.column() : Integer.MAX_VALUE;
-        copied = DeploymentSecretScanner.appendMaskedValue(text, entry.value(), column, values, output);
+        return output.append(text, copied, text.length()).toString();
     }
 
-    /** Scalaire YAML non cité, seul sur sa ligne : virgules et crochets en font partie. */
-    private boolean isBlockScalar(Entry entry) {
-        if (entry.column() < 0 || entry.quotedKey() || values.bodyAt(entry.value(), entry.column()) != null) return false;
-        boolean flow = text.substring(lineStartOf(entry), entry.key()).indexOf('{') >= 0;
-        boolean yaml = text.charAt(skipHorizontal(text, entry.key() + VALUE.length())) == ':';
-        return yaml && !flow && !isQuote(text.charAt(entry.value()));
-    }
-
-    private static int lineStartOf(Entry entry) {
-        return entry.key() - entry.column();
+    /** Écrit le masque de la valeur et retourne sa fin. Un groupe entier devient une chaîne quand sa clé est citée. */
+    private int appendMask(Entry entry, StringBuilder output) {
+        int value = entry.value();
+        char first = text.charAt(value);
+        boolean group = (first == '{' || first == '[') && !text.startsWith(REDACTED, value);
+        if (group) {
+            int end = lexer.groupEnd(value);
+            output.append(entry.quotedKey() ? '"' + REDACTED + '"' : REDACTED);
+            MultilineSecretValue.appendNewlines(text, value, end, output);
+            return end;
+        }
+        int column = entry.column() >= 0 && !entry.assigned() ? entry.column() : Integer.MAX_VALUE;
+        if (entry.scalar() && !isQuote(first) && values.bodyAt(value, column) == null) {
+            int end = scalarLineEnd(value);
+            SecretAssignmentScanner.requireWithinLimit(end - value);
+            output.append(REDACTED);
+            return end;
+        }
+        return values.appendMaskedValue(value, column, entry.enclosing(), output);
     }
 
     /** Fin de ligne ou début du commentaire, blancs de fin exclus. */
     private int scalarLineEnd(int value) {
         int end = value;
         int lineEnd = lineEnd(text, value);
-        while (end < lineEnd && !(text.charAt(end) == '#' && SecretAssignmentScanner.horizontal(text.charAt(end - 1)))) end++;
-        while (end > value && SecretAssignmentScanner.horizontal(text.charAt(end - 1))) end--;
+        while (end < lineEnd && !(text.charAt(end) == '#' && horizontal(text.charAt(end - 1)))) end++;
+        while (end > value && horizontal(text.charAt(end - 1))) end--;
         return end;
-    }
-
-    private static boolean isQuote(char c) {
-        return c == '"' || c == '\'';
     }
 }

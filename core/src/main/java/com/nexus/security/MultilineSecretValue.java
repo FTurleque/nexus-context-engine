@@ -3,13 +3,15 @@ package com.nexus.security;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.nexus.security.SecretAssignmentScanner.REDACTED;
+import static com.nexus.security.SecretAssignmentScanner.isQuote;
+
 /**
  * Corps d'une valeur sensible écrite sur plusieurs lignes : scalaire YAML de bloc, heredoc ou littéral
  * triple-quoté. Un corps de plus de {@link SecretAssignmentScanner#MAX_SECRET_CHARS} caractères fait
  * refuser le contenu, jamais laisser la suite en clair.
  */
 final class MultilineSecretValue {
-    private static final String REDACTED = "[REDACTED]";
     /** Étiquette et ancre YAML admises devant l'indicateur de bloc ({@code !!binary |}, {@code &nom |}). */
     private static final int MAX_NODE_PROPERTIES = 2;
     /** Indicateurs de retrait et de fin admis derrière {@code |} ou {@code >}. */
@@ -75,25 +77,36 @@ final class MultilineSecretValue {
 
     /** Heredoc ({@code <<FIN}, {@code <<-FIN}, {@code <<~FIN}, mot éventuellement cité) refermé, ou {@code null}. */
     private Body heredocAt(int valueStart) {
-        if (!text.startsWith("<<", valueStart)) return null;
-        int word = valueStart + 2;
-        while (word < text.length() && "<-~".indexOf(text.charAt(word)) >= 0) word++;
-        if (word < text.length() && isQuote(text.charAt(word))) word++;
-        int wordEnd = word;
-        while (wordEnd < text.length() && wordCharacter(text.charAt(wordEnd))) wordEnd++;
-        if (wordEnd == word) return null;
-        String terminator = text.substring(word, wordEnd);
-        if (lastTerminators().getOrDefault(terminator, -1) < wordEnd) return null;
-        int headerEnd = lineEnd(text, wordEnd);
+        String terminator = heredocTerminator(valueStart);
+        if (terminator == null) return null;
+        int headerEnd = lineEnd(text, valueStart);
         int bodyStart = nextLine(text, headerEnd);
         int line = bodyStart;
-        while (!terminator.equals(terminatorOn(line))) {
+        while (!terminates(line, terminator)) {
             line = nextLine(text, lineEnd(text, line));
             requireWithinLimit(line - bodyStart - 2);
         }
         int end = Math.max(headerEnd, contentEndBefore(line));
         requireWithinLimit(end - bodyStart);
         return new Body(headerEnd, end, null);
+    }
+
+    /** Mot de fin du heredoc ouvert en {@code index} et refermé plus loin, ou {@code null}. */
+    String heredocTerminator(int index) {
+        if (!text.startsWith("<<", index)) return null;
+        int word = index + 2;
+        if (word < text.length() && "<-~".indexOf(text.charAt(word)) >= 0) word++;
+        word = SecretAssignmentScanner.skipHorizontal(text, word);
+        if (word < text.length() && isQuote(text.charAt(word))) word++;
+        int wordEnd = wordEnd(word);
+        if (wordEnd == word) return null;
+        String terminator = text.substring(word, wordEnd);
+        return lastTerminators().getOrDefault(terminator, -1) < wordEnd ? null : terminator;
+    }
+
+    /** Vrai quand la ligne placée en {@code lineStart} ne porte que le mot de fin {@code terminator}. */
+    boolean terminates(int lineStart, String terminator) {
+        return terminator.equals(terminatorOn(lineStart));
     }
 
     private Map<String, Integer> lastTerminators() {
@@ -112,8 +125,7 @@ final class MultilineSecretValue {
     /** Mot isolé de la ligne, signe de diff, blancs et ponctuation fermante ({@code FIN;}) exclus, ou {@code null}. */
     private String terminatorOn(int lineStart) {
         int start = SecretAssignmentScanner.skipHorizontal(text, afterDiffSign(text, lineStart));
-        int end = start;
-        while (end < text.length() && wordCharacter(text.charAt(end))) end++;
+        int end = wordEnd(start);
         if (end == start) return null;
         int rest = end;
         while (rest < text.length() && " \t;,)".indexOf(text.charAt(rest)) >= 0) rest++;
@@ -153,6 +165,11 @@ final class MultilineSecretValue {
         return end > headerEnd ? new Body(headerEnd, end, null) : null;
     }
 
+    /** Vrai quand la valeur placée en {@code valueStart} se réduit à un indicateur de bloc. */
+    boolean isBlockHeader(int valueStart) {
+        return blockHeaderEnd(valueStart) >= 0;
+    }
+
     /** Fin de la ligne quand la valeur se réduit à un indicateur de bloc, commentaire admis, sinon {@code -1}. */
     private int blockHeaderEnd(int valueStart) {
         int index = valueStart;
@@ -168,6 +185,39 @@ final class MultilineSecretValue {
         int rest = SecretAssignmentScanner.skipHorizontal(text, index);
         if (rest < text.length() && text.charAt(rest) == '#' && rest > index) return lineEnd(text, rest);
         return rest == text.length() || SecretAssignmentScanner.newline(text.charAt(rest)) ? rest : -1;
+    }
+
+    /**
+     * Écrit le masque de la valeur placée en {@code value}, corps multiligne compris, et retourne sa fin.
+     * {@code keyColumn} est la colonne d'une clé YAML en tête de ligne, ou {@link Integer#MAX_VALUE} ;
+     * {@code enclosing} est la quote de la chaîne qui contient la valeur, ou {@code 0}.
+     */
+    int appendMaskedValue(int value, int keyColumn, char enclosing, StringBuilder output) {
+        Body body = bodyAt(value, keyColumn);
+        if (body == null) return SecretAssignmentScanner.appendMaskedValue(text, value, enclosing, output);
+        if (body.delimiter() == null) {
+            output.append(text, value, body.headerEnd());
+        } else {
+            output.append(body.delimiter()).append(REDACTED);
+        }
+        appendMaskedLines(text, body.headerEnd(), body.end(), output);
+        return body.end();
+    }
+
+    /**
+     * Recopie les seuls séparateurs de lignes de {@code [from, to)}, valeur déjà masquée. Un CR et un LF qui
+     * ne se suivaient pas restent deux séparateurs : le marqueur s'intercale entre eux.
+     */
+    static void appendNewlines(String text, int from, int to, StringBuilder output) {
+        int carriageReturn = -1;
+        for (int index = from; index < to; index++) {
+            char c = text.charAt(index);
+            if (!SecretAssignmentScanner.newline(c)) continue;
+            if (c == '\n' && carriageReturn >= 0 && carriageReturn < index - 1) output.append(REDACTED);
+            output.append(c);
+            carriageReturn = c == '\r' ? index : -1;
+        }
+        if (carriageReturn >= 0 && carriageReturn < to - 1 && text.startsWith("\n", to)) output.append(REDACTED);
     }
 
     /** Recopie {@code [from, to)} en masquant chaque ligne non vide ; les séparateurs de lignes sont conservés. */
@@ -197,8 +247,13 @@ final class MultilineSecretValue {
     }
 
     static int lineEnd(String text, int from) {
+        return lineEnd(text, from, text.length());
+    }
+
+    /** Fin de la ligne qui contient {@code from}, au plus {@code limit}. */
+    static int lineEnd(String text, int from, int limit) {
         int end = from;
-        while (end < text.length() && !SecretAssignmentScanner.newline(text.charAt(end))) end++;
+        while (end < limit && !SecretAssignmentScanner.newline(text.charAt(end))) end++;
         return end;
     }
 
@@ -207,12 +262,12 @@ final class MultilineSecretValue {
         return SecretAssignmentScanner.skipNewline(text, lineEnd);
     }
 
-    private static boolean wordCharacter(char c) {
-        return Character.isLetterOrDigit(c) || c == '_';
-    }
-
-    private static boolean isQuote(char c) {
-        return c == '\'' || c == '"';
+    /** Fin du mot placé en {@code start} : lettres, chiffres, {@code _}, et {@code -} après le premier caractère. */
+    private int wordEnd(int start) {
+        int end = start;
+        while (end < text.length() && (Character.isLetterOrDigit(text.charAt(end)) || text.charAt(end) == '_'
+                || end > start && text.charAt(end) == '-')) end++;
+        return end;
     }
 
     private static void requireWithinLimit(int length) {

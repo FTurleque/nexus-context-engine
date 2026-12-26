@@ -2,6 +2,10 @@ package com.nexus.security;
 
 import static com.nexus.security.MultilineSecretValue.lineEnd;
 import static com.nexus.security.MultilineSecretValue.nextLine;
+import static com.nexus.security.SecretAssignmentScanner.REDACTED;
+import static com.nexus.security.SecretAssignmentScanner.asciiEquals;
+import static com.nexus.security.SecretAssignmentScanner.horizontal;
+import static com.nexus.security.SecretAssignmentScanner.isQuote;
 import static com.nexus.security.SecretAssignmentScanner.isSensitiveKey;
 import static com.nexus.security.SecretAssignmentScanner.keyEnd;
 import static com.nexus.security.SecretAssignmentScanner.newline;
@@ -9,18 +13,21 @@ import static com.nexus.security.SecretAssignmentScanner.skipHorizontal;
 
 /**
  * Déclarations de déploiement à nom sensible : instructions {@code ENV} et {@code ARG}, directive
- * {@code #define}, affectation {@code ?=} et {@code default} d'un bloc Terraform {@code variable}. La
+ * {@code #define}, affectations {@code ?=}, {@code ??=} et {@code ||=}, et {@code default} d'un bloc Terraform {@code variable}. La
  * passe lit un texte déjà redigé et ne fait que le masquer davantage.
  */
 final class DeploymentSecretScanner {
-    private static final String REDACTED = "[REDACTED]";
     private static final String CONDITIONAL_ASSIGNMENT = "?=";
+    private static final String OR_ASSIGNMENT = "||=";
+    private static final String ONBUILD = "ONBUILD";
+    private static final String DEFINE = "define";
     private static final String VARIABLE = "variable";
     private static final String DEFAULT = "default";
 
     private final String text;
     private final StringBuilder output;
     private final MultilineSecretValue values;
+    private final ConfigurationLexer lexer;
     /** Fin de la partie de {@code text} déjà écrite. */
     private int copied;
 
@@ -28,6 +35,7 @@ final class DeploymentSecretScanner {
         this.text = text;
         this.output = new StringBuilder(text.length());
         this.values = new MultilineSecretValue(text);
+        this.lexer = new ConfigurationLexer(text, values);
     }
 
     /** Les blocs {@code variable} ont leur passe : un bloc non refermé ne cache pas les déclarations qui le suivent. */
@@ -61,36 +69,66 @@ final class DeploymentSecretScanner {
     /**
      * Début de la valeur d'une ligne {@code ENV CLÉ valeur}, {@code ARG CLÉ valeur} ou
      * {@code #define CLÉ valeur} dont la clé est sensible, ou {@code -1}. Une clé suivie de {@code =} ou
-     * {@code :} est une affectation, traitée ailleurs.
+     * {@code :} est une affectation, traitée ailleurs. Une forme qui peut être de la prose
+     * ({@code arg password is required}, {@code # define password rules here}) exige une valeur d'un seul
+     * mot ou littéral.
      */
     static int declarationValueStart(String text, int line, int end) {
-        int word = skipHorizontal(text, MultilineSecretValue.afterDiffSign(text, line));
-        int key = afterKeyword(text, word);
+        int word = instructionStart(text, line);
+        int keyword = afterOnbuild(text, word);
+        int key = afterKeyword(text, keyword);
         if (key < 0) return -1;
         int keyEnd = keyEnd(text, key);
         int value = skipHorizontal(text, keyEnd);
         boolean separated = value > keyEnd && value < end && text.charAt(value) != '=' && text.charAt(value) != ':';
-        return separated && isSensitiveKey(text, key, keyEnd) ? value : -1;
+        if (!separated || !isSensitiveKey(text, key, keyEnd)) return -1;
+        boolean canonical = keyword > word || text.startsWith("ENV", keyword) || text.startsWith("ARG", keyword)
+                || text.startsWith("#" + DEFINE, keyword);
+        return canonical || isSingleWord(text, value, end) ? value : -1;
     }
 
-    /** Position après {@code ENV}, {@code ARG} (majuscules ou minuscules) ou {@code #define} et ses blancs, ou {@code -1}. */
-    private static int afterKeyword(String text, int word) {
-        int keyword = text.startsWith("ONBUILD ", word) ? skipHorizontal(text, word + "ONBUILD ".length()) : word;
+    /** Vrai quand la ligne placée en {@code line} ouvre une instruction Docker {@code ENV} ou {@code ARG}. */
+    static boolean isInstruction(String text, int line) {
+        int keyword = afterOnbuild(text, instructionStart(text, line));
+        return !text.startsWith("#", keyword) && afterKeyword(text, keyword) >= 0;
+    }
+
+    private static int instructionStart(String text, int line) {
+        return skipHorizontal(text, MultilineSecretValue.afterDiffSign(text, line));
+    }
+
+    private static int afterOnbuild(String text, int word) {
+        if (!asciiEquals(text, word, ONBUILD)) return word;
+        int next = skipHorizontal(text, word + ONBUILD.length());
+        return next > word + ONBUILD.length() ? next : word;
+    }
+
+    /** Position après {@code ENV}, {@code ARG}, casse ignorée, ou {@code #define} et ses blancs, ou {@code -1}. */
+    private static int afterKeyword(String text, int keyword) {
         int end = -1;
-        if (text.startsWith("#", word)) {
-            int directive = skipHorizontal(text, word + 1);
-            if (text.startsWith("define", directive)) end = directive + "define".length();
-        } else if (text.startsWith("ENV", keyword) || text.startsWith("ARG", keyword)
-                || text.startsWith("env", keyword) || text.startsWith("arg", keyword)) {
+        if (text.startsWith("#", keyword)) {
+            int directive = skipHorizontal(text, keyword + 1);
+            if (text.startsWith(DEFINE, directive)) end = directive + DEFINE.length();
+        } else if (asciiEquals(text, keyword, "ENV") || asciiEquals(text, keyword, "ARG")) {
             end = keyword + "ENV".length();
         }
         int next = end < 0 ? -1 : skipHorizontal(text, end);
         return next > end ? next : -1;
     }
 
+    /** Vrai quand {@code [value, end)}, blancs et {@code \} de continuation exclus, est un mot, ou commence par une quote. */
+    private static boolean isSingleWord(String text, int value, int end) {
+        if (isQuote(text.charAt(value))) return true;
+        int index = value;
+        while (index < end && !horizontal(text.charAt(index))) index++;
+        index = skipHorizontal(text, index);
+        if (index < end && text.charAt(index) == '\\') index = skipHorizontal(text, index + 1);
+        return index >= end;
+    }
+
     private void maskToLineEnd(int value, int end) {
         int trimmed = end;
-        while (SecretAssignmentScanner.horizontal(text.charAt(trimmed - 1))) trimmed--;
+        while (horizontal(text.charAt(trimmed - 1))) trimmed--;
         SecretAssignmentScanner.requireWithinLimit(trimmed - value);
         output.append(text, copied, value).append(REDACTED);
         copied = trimmed;
@@ -98,31 +136,36 @@ final class DeploymentSecretScanner {
 
     private int maskConditionalAssignments(int line, int end) {
         int lineLimit = end;
-        int operator = indexOf(CONDITIONAL_ASSIGNMENT, line, lineLimit);
+        int operator = conditionalOperator(line, lineLimit);
         int from = line;
         while (operator >= 0) {
-            int next = operator + CONDITIONAL_ASSIGNMENT.length();
+            int next = text.indexOf('=', operator) + 1;
             int value = skipHorizontal(text, next);
             if (followsSensitiveKey(from, operator) && value < lineLimit && text.charAt(value) != '#') {
                 next = maskValue(value);
                 if (next > lineLimit) lineLimit = lineEnd(text, next);
             }
             from = next;
-            operator = indexOf(CONDITIONAL_ASSIGNMENT, next, lineLimit);
+            operator = conditionalOperator(next, lineLimit);
         }
         return lineLimit;
     }
 
-    private int indexOf(String word, int from, int end) {
-        for (int index = from; index + word.length() <= end; index++) {
-            if (text.startsWith(word, index)) return index;
+    /** Position du premier {@code ?=} ou {@code ||=} de {@code [from, end)}, ou {@code -1}. */
+    private int conditionalOperator(int from, int end) {
+        for (int index = from; index + 1 < end; index++) {
+            char c = text.charAt(index);
+            if (c == '?' && text.startsWith(CONDITIONAL_ASSIGNMENT, index)) return index;
+            if (c == '|' && index + 2 < end && text.startsWith(OR_ASSIGNMENT, index)) return index;
         }
         return -1;
     }
 
+    /** Vrai quand une clé sensible précède l'opérateur ; le premier {@code ?} de {@code ??=} n'en fait pas partie. */
     private boolean followsSensitiveKey(int from, int operator) {
         int keyEnd = operator;
-        while (keyEnd > from && SecretAssignmentScanner.horizontal(text.charAt(keyEnd - 1))) keyEnd--;
+        if (keyEnd > from && text.charAt(operator) == '?' && text.charAt(keyEnd - 1) == '?') keyEnd--;
+        while (keyEnd > from && horizontal(text.charAt(keyEnd - 1))) keyEnd--;
         int key = keyEnd;
         while (key > from && SecretAssignmentScanner.isKeyCharacter(text.charAt(key - 1))) key--;
         return isSensitiveKey(text, key, keyEnd);
@@ -131,24 +174,8 @@ final class DeploymentSecretScanner {
     /** Masque la valeur placée en {@code value}, corps multiligne compris ; retourne sa fin. */
     private int maskValue(int value) {
         output.append(text, copied, value);
-        copied = appendMaskedValue(text, value, Integer.MAX_VALUE, values, output);
+        copied = values.appendMaskedValue(value, Integer.MAX_VALUE, (char) 0, output);
         return copied;
-    }
-
-    /**
-     * Écrit le masque de la valeur placée en {@code value}. {@code keyColumn} est la colonne d'une clé YAML
-     * en tête de ligne, ou {@link Integer#MAX_VALUE}. Retourne la fin de la valeur.
-     */
-    static int appendMaskedValue(String text, int value, int keyColumn, MultilineSecretValue values, StringBuilder output) {
-        MultilineSecretValue.Body body = values.bodyAt(value, keyColumn);
-        if (body == null) return SecretAssignmentScanner.appendMaskedValue(text, value, (char) 0, output);
-        if (body.delimiter() == null) {
-            output.append(text, value, body.headerEnd());
-        } else {
-            output.append(body.delimiter()).append(REDACTED);
-        }
-        MultilineSecretValue.appendMaskedLines(text, body.headerEnd(), body.end(), output);
-        return body.end();
     }
 
     /** Position après l'accolade d'un bloc {@code variable "nom" {} dont le nom est sensible, ou {@code -1}. */
@@ -165,7 +192,8 @@ final class DeploymentSecretScanner {
     }
 
     /**
-     * Masque chaque {@code default} de premier niveau du bloc ouvert avant {@code from}. La recherche
+     * Masque chaque {@code default} de premier niveau du bloc ouvert avant {@code from}, sans lire les
+     * accolades des commentaires, des chaînes et des heredocs. La recherche
      * s'arrête à l'accolade fermante ou au prochain bloc {@code variable}. Retourne la position atteinte.
      */
     private int maskDefault(int from) {
@@ -179,8 +207,9 @@ final class DeploymentSecretScanner {
                 if (text.startsWith(VARIABLE + " ", word)) return index - 1;
                 continue;
             }
-            if (c == '"') {
-                index = afterString(index);
+            int opaque = lexer.opaqueEnd(index);
+            if (opaque > index) {
+                index = opaque;
                 continue;
             }
             int keyEnd = depth == 1 ? keyEnd(text, index) : index;
@@ -208,47 +237,23 @@ final class DeploymentSecretScanner {
         return value < text.length() && !newline(text.charAt(value)) ? value : -1;
     }
 
-    /** Une liste ou un objet est masqué jusqu'à son fermant, sur plusieurs lignes au besoin. */
+    /** Une liste, un objet ou un appel ({@code tomap({…})}) est masqué jusqu'à son fermant, sur plusieurs lignes au besoin. */
     private int maskDefaultValue(int value) {
-        char first = text.charAt(value);
-        if (first != '{' && first != '[' || text.startsWith(REDACTED, value)) return maskValue(value);
-        int end = groupEnd(value);
+        int group = groupStart(value);
+        if (group < 0) return maskValue(value);
+        int end = lexer.groupEnd(group);
+        SecretAssignmentScanner.requireWithinLimit(end - 1 - value);
         output.append(text, copied, value).append(REDACTED);
-        for (int index = value; index < end; index++) {
-            if (newline(text.charAt(index))) output.append(text.charAt(index));
-        }
+        MultilineSecretValue.appendNewlines(text, value, end, output);
         copied = end;
         return end;
     }
 
-    /** Position après le fermant du groupe ouvert en {@code start}, ou fin du texte. */
-    private int groupEnd(int start) {
-        int depth = 0;
-        int index = start;
-        while (index < text.length()) {
-            SecretAssignmentScanner.requireWithinLimit(index - start);
-            char c = text.charAt(index);
-            if (c == '"') {
-                index = afterString(index);
-                continue;
-            }
-            if (c == '{' || c == '[') depth++;
-            if (c == '}' || c == ']') depth--;
-            index++;
-            if (depth == 0) return index;
-        }
-        return index;
-    }
-
-    /** Position après la chaîne ouverte en {@code start}, ou fin de sa ligne quand elle n'est pas refermée. */
-    private int afterString(int start) {
-        int index = start + 1;
-        while (index < text.length() && !newline(text.charAt(index))) {
-            char c = text.charAt(index);
-            if (c == '"') return index + 1;
-            boolean escape = c == '\\' && index + 1 < text.length() && !newline(text.charAt(index + 1));
-            index += escape ? 2 : 1;
-        }
-        return index;
+    /** Ouvrant du groupe ou de l'appel qui forme la valeur, ou {@code -1} pour un littéral ou un scalaire. */
+    private int groupStart(int value) {
+        if (text.startsWith(REDACTED, value)) return -1;
+        int name = keyEnd(text, value);
+        char first = name < text.length() ? text.charAt(name) : 0;
+        return first == '(' || name == value && (first == '{' || first == '[') ? name : -1;
     }
 }
