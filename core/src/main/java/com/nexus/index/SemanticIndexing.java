@@ -33,7 +33,13 @@ public interface SemanticIndexing {
     /** Écritures sémantiques d'une indexation. */
     interface Session extends AutoCloseable {
 
-        void applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths) throws IOException;
+        /**
+         * Applique un lot de documents et de suppressions.
+         *
+         * @return diagnostics publics du lot, dans l'ordre des documents : ce que l'index ne couvre pas
+         */
+        List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+                throws IOException;
 
         void commit() throws IOException;
 

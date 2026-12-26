@@ -5,9 +5,15 @@ import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.index.FileCategory;
+import com.nexus.search.candidate.LineRange;
 import com.nexus.search.semantic.SemanticIndexProvenance;
 import com.nexus.search.semantic.SemanticSearchHit;
 import com.nexus.search.semantic.SemanticVectorDocument;
+import com.nexus.testsupport.LogCapture;
+import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.index.Term;
+import org.apache.lucene.store.Directory;
+import org.apache.lucene.store.FSDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,10 +25,13 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -279,6 +288,154 @@ class LuceneSemanticSearchIndexTest {
         assertFalse(Files.exists(paths.projectSemanticLuceneIndex(projectId)));
     }
 
+    @Test
+    void aFileFiguresOnceWithItsBestSegment() throws Exception {
+        LuceneSemanticSearchIndex index = index("best-segment");
+        UUID project = UUID.randomUUID();
+        SemanticIndexWrites.rebuild(index, project, List.of(
+                segment("long.java", 1, 1.0f, 0.5f),
+                segment("long.java", 2, 1.0f, 0.1f),
+                segment("long.java", 3, 0.0f, 1.0f),
+                segment("other.java", 1, 1.0f, 0.3f)));
+
+        List<SemanticSearchHit> hits = index.search(project, QUERY, 2);
+
+        assertEquals(List.of("long.java", "other.java"), paths(hits));
+        assertEquals(new LineRange(11, 20), lines(hits.getFirst()));
+        assertEquals("long.java-2", hits.getFirst().excerpt());
+        assertTrue(hits.get(0).score() > hits.get(1).score());
+    }
+
+    @Test
+    void theLimitCountsFilesNotSegments() throws Exception {
+        LuceneSemanticSearchIndex index = index("file-limit");
+        UUID project = UUID.randomUUID();
+        List<SemanticVectorDocument> documents = new ArrayList<>();
+        for (int number = 0; number < 10; number++) {
+            documents.add(segment("near-" + number % 3 + ".java", 1 + number / 3, 1.0f, 0.001f * number));
+        }
+        IntStream.range(0, 20).forEach(number ->
+                documents.add(segment("far-%02d.java".formatted(number), 1, 1.0f, 1.0f + number)));
+        SemanticIndexWrites.rebuild(index, project, documents);
+
+        List<String> paths = paths(index.search(project, QUERY, 10));
+
+        assertEquals(List.of("near-0.java", "near-1.java", "near-2.java", "far-00.java", "far-01.java", "far-02.java",
+                "far-03.java", "far-04.java", "far-05.java", "far-06.java"), paths);
+    }
+
+    @Test
+    void filesWithTheMaximumNumberOfCloseSegmentsDoNotHideTheOthers() throws Exception {
+        LuceneSemanticSearchIndex index = index("dense-files");
+        UUID project = UUID.randomUUID();
+        List<SemanticVectorDocument> documents = new ArrayList<>();
+        for (int file = 0; file < 5; file++) {
+            for (int rank = 1; rank <= 256; rank++) {
+                documents.add(segment("dense-" + file + ".java", rank, 1.0f, 0.0001f * rank + 0.00001f * file));
+            }
+        }
+        IntStream.range(0, 30).forEach(number ->
+                documents.add(segment("far-%02d.java".formatted(number), 1, 1.0f, 1.0f + number)));
+        SemanticIndexWrites.rebuild(index, project, documents);
+
+        List<String> paths = paths(index.search(project, QUERY, 10));
+
+        assertEquals(10, paths.stream().distinct().count());
+        assertEquals(List.of("dense-0.java", "dense-1.java", "dense-2.java", "dense-3.java", "dense-4.java"),
+                paths.subList(0, 5));
+        assertEquals(paths, paths(index.search(project, QUERY, 10)));
+        assertEquals(35, index.search(project, QUERY, 500).size());
+    }
+
+    /** Trois fichiers demandés : les deux premiers remplissent une requête chacun, la troisième rend le dernier. */
+    @Test
+    void theNumberOfRequestsIsBoundedAndAnIncompleteSearchIsReported() throws Exception {
+        NexusPaths home = new NexusPaths(temporaryDirectory.resolve("request-limit"));
+        UUID project = UUID.randomUUID();
+        List<SemanticVectorDocument> documents = new ArrayList<>();
+        IntStream.rangeClosed(1, 3).forEach(rank -> documents.add(segment("a.java", rank, 1.0f, 0.01f * rank)));
+        IntStream.rangeClosed(1, 6).forEach(rank -> documents.add(segment("b.java", rank, 1.0f, 0.2f + 0.01f * rank)));
+        documents.add(segment("c.java", 1, 1.0f, 1.0f));
+        SemanticIndexWrites.rebuild(new LuceneSemanticSearchIndex(home, 2), project, documents);
+
+        try (LogCapture capture = LogCapture.attach(LuceneSemanticSearchIndex.class)) {
+            assertEquals(List.of("a.java", "b.java", "c.java"),
+                    paths(new LuceneSemanticSearchIndex(home, 2, 3).search(project, QUERY, 3)));
+            assertEquals(List.of(), capture.records());
+
+            assertEquals(List.of("a.java", "b.java"),
+                    paths(new LuceneSemanticSearchIndex(home, 2, 2).search(project, QUERY, 3)));
+            assertEquals(1, capture.records().size());
+            assertEquals(Level.WARNING, capture.records().getFirst().getLevel());
+            assertTrue(capture.records().getFirst().getMessage().contains("arrêtée à sa borne de travail"));
+        }
+        assertEquals(16, LuceneSemanticSearchIndex.MAX_RETRIEVAL_ROUNDS);
+    }
+
+    @Test
+    void equalScoresAreOrderedByPathThenBySegment() throws Exception {
+        LuceneSemanticSearchIndex index = index("ties");
+        UUID project = UUID.randomUUID();
+        SemanticIndexWrites.rebuild(index, project, List.of(
+                segment("b.java", 1, 1.0f, 0.0f), segment("b.java", 2, 1.0f, 0.0f), segment("a.java", 1, 1.0f, 0.0f)));
+
+        List<SemanticSearchHit> hits = index.search(project, QUERY, 5);
+
+        assertEquals(List.of("a.java", "b.java"), paths(hits));
+        assertEquals(new LineRange(1, 10), lines(hits.getLast()));
+    }
+
+    @Test
+    void anUpdateReplacesEverySegmentOfTheFile() throws Exception {
+        NexusPaths home = new NexusPaths(temporaryDirectory.resolve("fewer-segments"));
+        LuceneSemanticSearchIndex index = new LuceneSemanticSearchIndex(home, 2);
+        UUID project = UUID.randomUUID();
+        SemanticIndexWrites.rebuild(index, project, List.of(
+                segment("long.java", 1, 1.0f, 0.0f), segment("long.java", 2, 1.0f, 0.1f),
+                segment("long.java", 3, 1.0f, 0.2f), segment("other.java", 1, 0.0f, 1.0f)));
+        assertEquals(3, documentCount(home, project, "long.java"));
+
+        SemanticIndexWrites.applyChanges(index, project, List.of(segment("long.java", 1, 0.5f, 0.5f)), Set.of());
+        assertEquals(1, documentCount(home, project, "long.java"));
+
+        SemanticIndexWrites.applyChanges(index, project,
+                List.of(segment("long.java", 1, 0.5f, 0.5f), segment("long.java", 2, 1.0f, 0.0f)), Set.of());
+        assertEquals(2, documentCount(home, project, "long.java"));
+        assertEquals(new LineRange(11, 20), lines(index.search(project, QUERY, 1).getFirst()));
+
+        SemanticIndexWrites.applyChanges(index, project, List.of(), Set.of("long.java"));
+        assertEquals(List.of("other.java"), paths(index.search(project, QUERY, 5)));
+    }
+
+    private static final float[] QUERY = {1.0f, 0.0f};
+
+    private LuceneSemanticSearchIndex index(String home) {
+        return new LuceneSemanticSearchIndex(new NexusPaths(temporaryDirectory.resolve(home)), 2);
+    }
+
+    /** Segment de dix lignes, de rang {@code rank} à partir de 1. */
+    private static SemanticVectorDocument segment(String path, int rank, float... vector) {
+        return new SemanticVectorDocument(path, FileCategory.SOURCE, path + "-" + rank,
+                rank * 10 - 9, rank * 10, vector);
+    }
+
+    private static LineRange lines(SemanticSearchHit hit) {
+        return new LineRange(hit.startLine(), hit.endLine());
+    }
+
+    private static List<String> paths(List<SemanticSearchHit> hits) {
+        return hits.stream().map(SemanticSearchHit::relativePath).toList();
+    }
+
+    /** Un document supprimé ne compte plus après la fusion que {@code numDocs} ignore : on compte les vivants. */
+    private static int documentCount(NexusPaths home, UUID project, String path) throws IOException {
+        try (Directory directory = FSDirectory.open(home.projectSemanticLuceneIndex(project));
+                DirectoryReader reader = DirectoryReader.open(directory)) {
+            return new org.apache.lucene.search.IndexSearcher(reader)
+                    .count(new org.apache.lucene.search.TermQuery(new Term("path", path)));
+        }
+    }
+
     private static void corruptCommitFiles(Path indexPath) throws IOException {
         try (var files = Files.list(indexPath)) {
             for (Path file : files
@@ -306,6 +463,6 @@ class LuceneSemanticSearchIndexTest {
             FileCategory category,
             String excerpt,
             float... vector) {
-        return new SemanticVectorDocument(path, category, excerpt, vector);
+        return new SemanticVectorDocument(path, category, excerpt, 1, 1, vector);
     }
 }

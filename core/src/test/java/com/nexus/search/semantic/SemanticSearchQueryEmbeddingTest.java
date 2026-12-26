@@ -75,7 +75,9 @@ class SemanticSearchQueryEmbeddingTest {
                         "docs/semantic.md",
                         FileCategory.DOCUMENTATION,
                         "semantic fixture",
-                        0.9d));
+                        0.9d,
+                        1,
+                        1));
             }
         };
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);

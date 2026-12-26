@@ -2,6 +2,7 @@ package com.nexus.context;
 
 import com.nexus.search.DiacriticFolding;
 import com.nexus.search.QueryStopWords;
+import com.nexus.search.candidate.LineRange;
 
 import java.nio.file.Path;
 import java.text.Normalizer;
@@ -36,8 +37,12 @@ final class QueryWindowSelector {
         omittedTerms = distinctTerms.size() - terms.size();
     }
 
-    /** Refuse la suite du fichier quand le délai de matérialisation est écoulé pendant la notation. */
-    WindowSelection select(List<String> lines, Path path, ContextMaterializationBudget budget)
+    /**
+     * Refuse la suite du fichier quand le délai de matérialisation est écoulé pendant la notation. Sans ligne
+     * correspondante, sert {@code semanticRange}, ou le début du fichier quand elle est nulle.
+     */
+    WindowSelection select(
+            List<String> lines, LineRange semanticRange, Path path, ContextMaterializationBudget budget)
             throws ContextMaterializationLimitExceededException {
         used = true;
         List<ScoredLine> best = new ArrayList<>(MAX_QUERY_WINDOWS + 1);
@@ -53,8 +58,10 @@ final class QueryWindowSelector {
         }
 
         if (best.isEmpty()) {
-            return new WindowSelection(
-                    List.of(new LineRange(1, Math.min(lines.size(), FALLBACK_HEAD_LINES))), 0, 0);
+            LineRange fallback = semanticRange != null
+                    ? semanticRange
+                    : new LineRange(1, Math.min(lines.size(), FALLBACK_HEAD_LINES));
+            return new WindowSelection(List.of(fallback), 0, 0);
         }
         List<LineRange> ranges = best.stream()
                 .map(scored -> new LineRange(
@@ -122,9 +129,6 @@ final class QueryWindowSelector {
             }
         }
         return List.copyOf(merged);
-    }
-
-    record LineRange(int startLine, int endLine) {
     }
 
     /** Ligne correspondante et sa note : nombre de termes retenus distincts qu'elle contient. */

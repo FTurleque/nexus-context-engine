@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -120,6 +121,28 @@ class NexusConfigurationTest {
                 "NEXUS_SEMANTIC_PROVIDER", "ollama", "NEXUS_OLLAMA_TIMEOUT_SECONDS", "30")));
         assertEquals(Duration.ofSeconds(600), ollamaTimeout(Map.of(
                 "NEXUS_SEMANTIC_PROVIDER", "ollama", "NEXUS_OLLAMA_TIMEOUT_SECONDS", "600")));
+    }
+
+    @Test
+    void theSegmentLimitDefaultsTo32AndIsRefusedOutsideItsBounds() {
+        assertEquals(32, segmentLimit(Map.of("NEXUS_SEMANTIC_PROVIDER", "ollama")));
+        assertEquals(1, segmentLimit("1"));
+        assertEquals(256, segmentLimit("256"));
+        for (String refused : List.of("0", "-1", "257")) {
+            assertEquals("NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE doit être compris entre 1 et 256",
+                    assertThrows(IllegalArgumentException.class, () -> segmentLimit(refused)).getMessage());
+        }
+        assertEquals("NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE doit être un entier",
+                assertThrows(IllegalArgumentException.class, () -> segmentLimit("beaucoup")).getMessage());
+    }
+
+    private static int segmentLimit(String value) {
+        return segmentLimit(Map.of(
+                "NEXUS_SEMANTIC_PROVIDER", "ollama", "NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE", value));
+    }
+
+    private static int segmentLimit(Map<String, String> variables) {
+        return NexusApplicationFactory.semanticSearchConfiguration(variables).maxSegmentsPerFile();
     }
 
     private static Duration ollamaTimeout(Map<String, String> variables) {

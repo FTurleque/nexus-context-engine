@@ -44,10 +44,9 @@ final class IndexPublication implements AutoCloseable {
         lexical.applyChanges(documents, removedPaths);
     }
 
-    void applySemantic(List<SearchDocument> documents, Set<String> removedPaths) throws IOException {
-        if (semantic != null) {
-            semantic.applyChanges(documents, removedPaths);
-        }
+    /** Diagnostics publics de l'index sémantique pour ce lot ; aucun quand il est désactivé. */
+    List<String> applySemantic(List<SearchDocument> documents, Set<String> removedPaths) throws IOException {
+        return semantic == null ? List.of() : semantic.applyChanges(documents, removedPaths);
     }
 
     void stage(List<IndexedFileUpdate> updates) {

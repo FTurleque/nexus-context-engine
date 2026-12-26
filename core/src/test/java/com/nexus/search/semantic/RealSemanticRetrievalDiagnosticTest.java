@@ -52,7 +52,8 @@ class RealSemanticRetrievalDiagnosticTest {
         NexusPaths semanticPaths = new NexusPaths(temporaryDirectory.resolve("semantic-home"));
         NexusApplication indexingApplication = NexusApplication.create(
                 semanticPaths,
-                SemanticSearchConfiguration.enabled(provider));
+                RealSemanticBenchmarkCorpus.semanticConfiguration(
+                        provider, SemanticSearchConfiguration.DEFAULT_SEMANTIC_RRF_WEIGHT));
         ProjectDescriptor project = indexingApplication.registerProject(corpusRoot, "nexus-real-semantic-diagnostic");
         NexusApplication.IndexOperation indexing = indexingApplication.index(project.id(), true, false);
 
@@ -64,7 +65,7 @@ class RealSemanticRetrievalDiagnosticTest {
                     semanticWeight,
                     NexusApplication.create(
                             semanticPaths,
-                            SemanticSearchConfiguration.enabled(provider, semanticWeight)));
+                            RealSemanticBenchmarkCorpus.semanticConfiguration(provider, semanticWeight)));
         }
 
         List<QueryDiagnostic> diagnostics = new ArrayList<>();

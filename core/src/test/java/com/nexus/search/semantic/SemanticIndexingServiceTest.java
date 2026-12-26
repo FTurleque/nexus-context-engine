@@ -3,6 +3,9 @@ package com.nexus.search.semantic;
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
+import com.nexus.search.candidate.LineRange;
+import com.nexus.security.OversizedSecretException;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.RedactedTextFixtures;
 import com.nexus.security.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SemanticIndexingServiceTest {
@@ -44,7 +49,7 @@ class SemanticIndexingServiceTest {
             assertFalse(value.contains("synthetic-unquoted-secret-123456"));
             assertTrue(value.contains("[REDACTED]"));
         }
-        assertTrue(service.profileId().startsWith("content-v13;"));
+        assertTrue(service.profileId().startsWith("content-v14;"));
     }
 
     @Test
@@ -134,9 +139,9 @@ class SemanticIndexingServiceTest {
                 32);
 
         rebuild(service, UUID.randomUUID(), List.of(
-                document("docs/a.md", "a".repeat(100)),
-                document("docs/b.md", "b".repeat(100)),
-                document("docs/c.md", "c".repeat(100))));
+                document("docs/a.md", "a".repeat(85)),
+                document("docs/b.md", "b".repeat(85)),
+                document("docs/c.md", "c".repeat(85))));
 
         assertEquals(List.of(1, 1, 1), provider.batchSizes());
         assertTrue(provider.batchCharacterCounts().stream()
@@ -164,6 +169,89 @@ class SemanticIndexingServiceTest {
     }
 
     @Test
+    void aSensitiveValueAcrossASegmentBoundaryIsMaskedBeforeTheCut() throws Exception {
+        String secret = "embedded-secret-value-0123456789";
+        CapturingSemanticIndex index = new CapturingSemanticIndex(3);
+        List<String> embedded = new ArrayList<>();
+        EmbeddingProvider provider = new CapturingBatchProvider() {
+            @Override
+            public List<float[]> embedAll(List<String> texts) {
+                embedded.addAll(texts);
+                return super.embedAll(texts);
+            }
+        };
+        SemanticIndexingService service = new SemanticIndexingService(provider, index, 200, 32);
+
+        for (int padding = 100; padding < 200; padding++) {
+            rebuild(service, UUID.randomUUID(), List.of(document("docs/a.md",
+                    "x".repeat(padding) + " password = \"" + secret + "\" " + "y".repeat(200))));
+        }
+
+        assertTrue(embedded.size() > 200);
+        for (int start = 0; start + 8 <= secret.length(); start++) {
+            String part = secret.substring(start, start + 8);
+            assertTrue(embedded.stream().noneMatch(text -> text.contains(part)), part);
+        }
+    }
+
+    @Test
+    void theSegmentLimitIsReportedOnlyWhenItLeavesLinesOut() throws Exception {
+        CapturingSemanticIndex index = new CapturingSemanticIndex(3);
+        CapturingBatchProvider provider = new CapturingBatchProvider();
+        String header = "path: docs/a.md\nlanguage: markdown\n";
+        SemanticIndexingService service = new SemanticIndexingService(provider, index, 2 * header.length(), 32, 3);
+        String line = "l".repeat(header.length() - 1) + "\n";
+
+        try (SemanticIndexing.Session session = service.openSession(PROJECT_ID, "fp", true)) {
+            assertEquals(List.of(), session.applyChanges(
+                    List.of(document("docs/a.md", line.repeat(3))), Set.of()));
+            assertEquals(List.of(new LineRange(1, 1), new LineRange(2, 2), new LineRange(3, 3)),
+                    index.rebuilt.stream().map(vector -> new LineRange(vector.startLine(), vector.endLine())).toList());
+
+            assertEquals(List.of("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : docs/a.md"
+                            + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
+                    session.applyChanges(List.of(document("docs/a.md", line.repeat(4))), Set.of()));
+            assertEquals(3, index.rebuilt.size());
+        }
+    }
+
+    @Test
+    void theSegmentLimitDiagnosticKeepsAnyRepositoryPath() throws Exception {
+        String hostile = "password=" + "x".repeat(5_000) + "/a.md";
+        PublicDiagnosticPolicy exposure = PublicDiagnosticPolicy.internal();
+        assertThrows(OversizedSecretException.class, () -> exposure.text(hostile));
+        String content = "l".repeat(99) + "\n";
+
+        for (String path : List.of("app/[id]/page.md", "app/(groupe)/page.md", "C++/a.md", "50%/a.md", hostile)) {
+            SemanticIndexingService service = new SemanticIndexingService(
+                    new CapturingBatchProvider(), new CapturingSemanticIndex(3), 200, 32, 1);
+            try (SemanticIndexing.Session session = service.openSession(PROJECT_ID, "fp", true)) {
+                List<String> diagnostics = session.applyChanges(
+                        List.of(document(path, content.repeat(5))), Set.of());
+
+                assertEquals(1, diagnostics.size());
+                assertTrue(diagnostics.getFirst().startsWith("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : "
+                        + path + " (borne de 1 segment(s) par fichier, "), diagnostics.getFirst());
+            }
+        }
+    }
+
+    @Test
+    void theSegmentLimitIsPartOfTheProfileAndIsBounded() {
+        CapturingSemanticIndex index = new CapturingSemanticIndex(3);
+        CapturingBatchProvider provider = new CapturingBatchProvider();
+
+        assertNotEquals(new SemanticIndexingService(provider, index, 1_000, 32, 1).profileId(),
+                new SemanticIndexingService(provider, index, 1_000, 32, 256).profileId());
+        assertEquals(SemanticIndexingService.defaultProfileId(),
+                new SemanticIndexingService(provider, index).profileId());
+        assertThrows(IllegalArgumentException.class,
+                () -> new SemanticIndexingService(provider, index, 1_000, 32, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SemanticIndexingService(provider, index, 1_000, 32, 257));
+    }
+
+    @Test
     void stillBatchesSmallEmbeddingInputsUpToTheDocumentCountLimit() throws Exception {
         CapturingSemanticIndex index = new CapturingSemanticIndex(3);
         CapturingBatchProvider provider = new CapturingBatchProvider();
@@ -185,7 +273,7 @@ class SemanticIndexingServiceTest {
     @Test
     void doesNotSplitSurrogatePairsAtEmbeddingOrExcerptBoundaries() throws Exception {
         CapturingSemanticIndex index = new CapturingSemanticIndex(3);
-        String[] embeddedText = {null};
+        List<String> embeddedTexts = new ArrayList<>();
         EmbeddingProvider provider = new EmbeddingProvider() {
             @Override
             public String modelId() {
@@ -199,7 +287,7 @@ class SemanticIndexingServiceTest {
 
             @Override
             public float[] embed(String text) {
-                embeddedText[0] = text;
+                embeddedTexts.add(text);
                 return new float[]{1.0f, 0.0f, 0.0f};
             }
         };
@@ -216,10 +304,12 @@ class SemanticIndexingServiceTest {
 
         rebuild(service, UUID.randomUUID(), List.of(document(path, content)));
 
-        assertEquals(header + prefix, embeddedText[0]);
-        assertEquals(prefix, index.rebuilt.getFirst().excerpt());
-        assertFalse(hasIsolatedSurrogate(embeddedText[0]));
-        assertFalse(hasIsolatedSurrogate(index.rebuilt.getFirst().excerpt()));
+        assertEquals(List.of(header + prefix, header + "😀tail"), embeddedTexts);
+        assertEquals(List.of(prefix, "😀tail"),
+                index.rebuilt.stream().map(SemanticVectorDocument::excerpt).toList());
+        assertTrue(embeddedTexts.stream().noneMatch(SemanticIndexingServiceTest::hasIsolatedSurrogate));
+        assertTrue(index.rebuilt.stream().map(SemanticVectorDocument::excerpt)
+                .noneMatch(SemanticIndexingServiceTest::hasIsolatedSurrogate));
     }
 
     @Test
@@ -410,7 +500,8 @@ class SemanticIndexingServiceTest {
     private static SemanticIndexingService retryingService(
             EmbeddingProvider provider, SemanticSearchIndex index, EmbeddingRetryPolicy.Pause pause) {
         return new SemanticIndexingService(provider, index, SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS,
-                SemanticIndexingService.DEFAULT_BATCH_SIZE, EmbeddingRetryPolicy.DEFAULT, pause);
+                SemanticIndexingService.DEFAULT_BATCH_SIZE, SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE,
+                EmbeddingRetryPolicy.DEFAULT, pause);
     }
 
     /** Fournisseur dont chaque appel de lot suit le scénario : une exception à lever, ou {@code null} pour réussir. */
@@ -621,7 +712,7 @@ class SemanticIndexingServiceTest {
         return new SearchDocument(path, "markdown", FileCategory.DOCUMENTATION, content, List.of());
     }
 
-    private static final class CapturingBatchProvider implements EmbeddingProvider {
+    private static class CapturingBatchProvider implements EmbeddingProvider {
 
         private final List<Integer> batchSizes = new ArrayList<>();
         private final List<Integer> batchCharacterCounts = new ArrayList<>();

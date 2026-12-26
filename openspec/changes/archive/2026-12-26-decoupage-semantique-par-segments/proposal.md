@@ -21,7 +21,7 @@ Faits relus au HEAD `9701c2c8` de `main` (25/12/2026).
 - [Exigence] Un fichier figure au plus une fois dans les résultats sémantiques, par son meilleur segment, avec la plage de lignes de ce segment.
 - [Exigence] Le nombre de segments d'un fichier est borné, avec un diagnostic au-delà.
 - [Exigence] Sans ligne correspondant à la requête, un contexte sert la plage du segment d'un candidat sémantique au lieu du début du fichier.
-- [Décision] Le profil sémantique passe à `content-v13`, ce qui impose la reconstruction de tout index sémantique existant par le mécanisme en place.
+- [Décision] Le profil sémantique passe à `content-v14`, ce qui impose la reconstruction de tout index sémantique existant par le mécanisme en place.
 - [Écart] Lever le plafond de 12 000 caractères par fichier fait dépasser le plafond du corpus `full` (3,83 millions contre 2,9 millions autorisés). BE-0091 interdit de relever ce plafond sans mesure de débit et impose de réexaminer les exclusions d'abord : ce change ne peut pas être livré sans cette décision.
 
 ## Type de changement
@@ -61,6 +61,4 @@ Aucune.
 
 ## Questions ouvertes
 
-- [Question] Borne du nombre de segments par fichier. Aucune source. Avec la taille maximale par fichier de 8 Mio et une fenêtre de 12 000 caractères, un fichier pourrait donner environ 700 segments ; la valeur est fixée par le mainteneur à la tâche 1.1 à partir de la distribution mesurée.
-- [Question] Corpus `full` de la qualification réelle : exclure d'autres chemins, relever le plafond sur mesure de débit, ou ne segmenter que jusqu'à un volume donné. Décision du mainteneur à la tâche 1.2, par ADR si elle touche BE-0090 ou BE-0091.
-- [Question] Taille de la fenêtre : garder 12 000 caractères par segment, ou réduire pour des segments plus précis. Aucune mesure ; proposition : garder la valeur existante dans ce change et mesurer une variante à la tâche 5.2.
+Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.

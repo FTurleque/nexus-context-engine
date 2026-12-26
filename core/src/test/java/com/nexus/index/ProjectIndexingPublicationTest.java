@@ -490,9 +490,9 @@ class ProjectIndexingPublicationTest {
     private record FailingCommitSession(SemanticIndexing.Session session, BooleanSupplier failCommit)
             implements SemanticIndexing.Session {
         @Override
-        public void applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
-            session.applyChanges(documents, removedRelativePaths);
+            return session.applyChanges(documents, removedRelativePaths);
         }
 
         @Override

@@ -26,7 +26,7 @@ Toute PR entre sur `main` qualifiée sur son HEAD exact, et une release est un t
 
 ## Hardening intégré
 
-Les contrats issus de NXA3, de NXA4 et de la revue du 7 septembre 2026 sont listés une fois, dans le [guide développeur](../../developer/README.md#contrats-à-préserver) ; leurs valeurs sont dans l'[architecture](../../architecture/overview.md#invariants).
+Les contrats issus de NXA3, de NXA4 et de la revue du 7 septembre 2026 sont listés avec leurs valeurs dans les [invariants d'architecture](../../architecture/overview.md#invariants), complétés par le [guide développeur](../../developer/README.md#contrats-à-préserver).
 
 ## Qualification de scale
 

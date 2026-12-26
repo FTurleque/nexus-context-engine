@@ -139,7 +139,7 @@ class SemanticQueryVectorKeyTest {
         @Override
         public List<SemanticSearchHit> search(UUID projectId, float[] queryVector, int limit) {
             String path = queryVector[0] > 0.5f ? "parse-config.java" : "other.java";
-            return List.of(new SemanticSearchHit(path, FileCategory.SOURCE, "excerpt", 0.9d));
+            return List.of(new SemanticSearchHit(path, FileCategory.SOURCE, "excerpt", 0.9d, 1, 1));
         }
     }
 }

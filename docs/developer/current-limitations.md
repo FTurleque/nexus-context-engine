@@ -110,7 +110,11 @@ Le listener de management est volontairement loopback-only et ne doit pas être 
 - credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` refusés ;
 - secrets à forte confiance redigés avant embeddings et avant restitution des fragments de contexte ;
 - les troncatures embedding/excerpt ne coupent plus une paire surrogate UTF-16 ;
-- le profil sémantique est `content-v13`, ce qui force le rebuild d'un ancien index incompatible ;
+- le profil sémantique est `content-v14`, ce qui force le rebuild d'un index d'un autre profil ;
+- un fichier donne au plus 32 vecteurs, un par segment de 12 000 caractères (`NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE`, 256 au plus) ; au-delà, la fin du fichier n'est pas dans l'index sémantique et le rapport d'indexation porte `INDEX_SEMANTIC_SEGMENT_LIMIT` ; l'index lexical couvre tout le fichier ;
+- une recherche sémantique interroge l'index vectoriel au plus 16 fois ; si quelques fichiers très découpés occupent toutes ces requêtes, elle rend moins de fichiers que demandé ; seul le journal le signale, la sortie de recherche CLI, REST et MCP n'ayant pas de champ de diagnostic ;
+- le segment d'un candidat sémantique est servi depuis sa première ligne, dans la moitié du budget de tâche : avec le budget par défaut de 2 000 tokens, un sujet placé après les 3 500 premiers caractères environ d'un segment n'est pas dans le contexte ([budget nécessaire](semantic-search.md#openspec-semantic-embedding-indexing)) ;
+- le nombre de segments est borné par fichier, sans borne globale par projet ;
 - un fichier dont une valeur sensible dépasse 4 096 caractères est exclu des index lexical et sémantique et des contextes (diagnostics `INDEX_REDACTION_LIMIT` et `CONTEXT_REDACTION_LIMIT`) ; il reste dans l'index structurel ;
 - une indisponibilité provider dégrade la recherche de façon sûre ; un commit sémantique corrompu est reconstruit dans une génération publiée atomiquement, en conservant les anciens fichiers tant que des lecteurs externes peuvent les utiliser (voir DATA-0074 et la procédure de quarantaine) ;
 - `.github/workflows/semantic-search-qualification.yml` exécute le vrai benchmark (corpus réduit sur PR, corpus `full` sur `main` après fusion, c'est-à-dire le dépôt sans documents datés, archives d'ADR ni tests, manuel et mensuel) avec Ollama `0.33.3` vérifié par SHA-256 repository-pinned et `qwen3-embedding:0.6b`, puis applique des seuils de qualité/non-régression et conserve le rapport comme artefact.

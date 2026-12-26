@@ -232,7 +232,7 @@ def main() -> int:
         require(path, "NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA")
 
     require("core/src/main/java/com/nexus/security/SensitiveContentRedactor.java", "[REDACTED]")
-    require("core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java", "CONTENT_PROFILE_VERSION = 13")
+    require("core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java", "CONTENT_PROFILE_VERSION = 14")
     for path in (
         "README.md",
         "docs/architecture/overview.md",
@@ -242,7 +242,7 @@ def main() -> int:
         "docs/developer/release-and-recovery.md",
         "docs/developer/semantic-search.md",
     ):
-        require(path, "content-v13")
+        require(path, "content-v14")
 
     # AUD-SEC-01/02/20/25/26/27: redaction policy v14, V011, V018 to V023, V025 and V027 invalidation, per-file exclusion.
     require("core/src/main/java/com/nexus/security/SensitiveContentRedactor.java", '"secret-redaction-v14"')

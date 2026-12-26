@@ -23,6 +23,18 @@ class RealSemanticBenchmarkCorpusTest {
     @AfterEach
     void clearCorpusProperty() {
         System.clearProperty(RealSemanticBenchmarkCorpus.CORPUS_PROPERTY);
+        System.clearProperty(RealSemanticBenchmarkCorpus.SEGMENTS_PROPERTY);
+    }
+
+    @Test
+    void theQualificationEmbedsOneSegmentPerFileUnlessTheLocalMeasureAsksForMore() {
+        assertEquals(1, RealSemanticBenchmarkCorpus.segmentsPerFile());
+
+        System.setProperty(RealSemanticBenchmarkCorpus.SEGMENTS_PROPERTY, "256");
+        assertEquals(256, RealSemanticBenchmarkCorpus.segmentsPerFile());
+
+        System.setProperty(RealSemanticBenchmarkCorpus.SEGMENTS_PROPERTY, "257");
+        assertThrows(IllegalArgumentException.class, RealSemanticBenchmarkCorpus::segmentsPerFile);
     }
 
     @Test
@@ -133,6 +145,8 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "docs/project/sprints/SPR-01/SUIVI.md");
         write(root, "docs/developer/large-scale-baseline-runbook.md");
         write(root, ".claude/agent-memory/agent/MEMORY.md");
+        write(root, "docs/developer/openspec-traceability.md");
+        write(root, "scripts/archive/README.md");
         write(root, "scripts/tests/test_contracts.py");
         write(root, "scripts/release/fixtures/cas/coverage.md");
         write(root, "scripts/release/contracts.py");
@@ -168,6 +182,8 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(files.contains("docs/project/sprints/SPR-01/SUIVI.md"));
         assertFalse(files.contains("docs/developer/large-scale-baseline-runbook.md"));
         assertFalse(files.contains(".claude/agent-memory/agent/MEMORY.md"));
+        assertFalse(files.contains("docs/developer/openspec-traceability.md"));
+        assertFalse(files.contains("scripts/archive/README.md"));
         assertFalse(files.contains("scripts/tests/test_contracts.py"));
         assertFalse(files.contains("scripts/release/fixtures/cas/coverage.md"));
         assertTrue(files.contains("scripts/release/contracts.py"));

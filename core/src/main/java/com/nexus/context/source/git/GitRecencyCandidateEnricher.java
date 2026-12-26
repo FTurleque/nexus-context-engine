@@ -319,7 +319,8 @@ public final class GitRecencyCandidateEnricher implements CandidateEnricher {
                     candidate.path(),
                     candidate.symbol(),
                     candidate.excerpt(),
-                    signals));
+                    signals,
+                    candidate.semanticRange()));
         }
         return List.copyOf(enriched);
     }

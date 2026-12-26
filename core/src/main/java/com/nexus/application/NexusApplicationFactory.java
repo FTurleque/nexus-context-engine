@@ -246,10 +246,17 @@ final class NexusApplicationFactory {
         SemanticSearchIndex searchIndex = persistentReaders
                 ? new PersistentLuceneSemanticSearchIndex(paths, embeddingProvider.dimensions())
                 : new LuceneSemanticSearchIndex(paths, embeddingProvider.dimensions());
-        return new SemanticComponents(
-                new SemanticIndexingService(embeddingProvider, searchIndex),
+        SemanticIndexingService indexing = new SemanticIndexingService(
+                embeddingProvider,
                 searchIndex,
-                Optional.of(new SemanticSearchStrategy(embeddingProvider, searchIndex, indexRepository)));
+                SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS,
+                SemanticIndexingService.DEFAULT_BATCH_SIZE,
+                configuration.maxSegmentsPerFile());
+        return new SemanticComponents(
+                indexing,
+                searchIndex,
+                Optional.of(new SemanticSearchStrategy(
+                        embeddingProvider, searchIndex, indexRepository, indexing.profileId())));
     }
 
     private static ContextBuilder contextBuilder(
@@ -345,6 +352,11 @@ final class NexusApplicationFactory {
                 SemanticSearchConfiguration.RRF_WEIGHT_ENV,
                 environment(variables, SemanticSearchConfiguration.RRF_WEIGHT_ENV,
                         Double.toString(SemanticSearchConfiguration.DEFAULT_SEMANTIC_RRF_WEIGHT)));
+        int maxSegmentsPerFile = SemanticSearchConfiguration.boundedPositiveInt(
+                SemanticSearchConfiguration.MAX_SEGMENTS_PER_FILE_ENV,
+                environment(variables, SemanticSearchConfiguration.MAX_SEGMENTS_PER_FILE_ENV,
+                        Integer.toString(SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE)),
+                SemanticSearchConfiguration.MAX_SEGMENTS_PER_FILE_LIMIT);
 
         OllamaEmbeddingProvider ollama = new OllamaEmbeddingProvider(
                 baseUri,
@@ -352,7 +364,7 @@ final class NexusApplicationFactory {
                 dimensions,
                 Duration.ofSeconds(timeoutSeconds),
                 allowInsecureRemote || runtimeLoopbackRewrite);
-        return SemanticSearchConfiguration.enabled(ollama, weight);
+        return SemanticSearchConfiguration.enabled(ollama, weight, maxSegmentsPerFile);
     }
 
     /**
