@@ -269,7 +269,8 @@ class ProjectScannerTest {
                 result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"), opened.stream().sorted().toList());
         assertEquals(
-                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1"),
+                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1",
+                        "fichiers sensibles non indexés : 3"),
                 result.diagnostics());
     }
 
@@ -284,6 +285,19 @@ class ProjectScannerTest {
         ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
 
         assertEquals(List.of("fichiers générés non indexés : 2"), result.diagnostics());
+        assertEquals(2, result.skippedFiles());
+    }
+
+    @Test
+    void countsSensitiveFilesInOneDiagnosticWithoutNamingThem() throws Exception {
+        write("deploy/.pgpass", "hote:5432:base:compte:valeur");
+        write("deploy/credentials (1).json", "{}");
+        write("node_modules/.npmrc", "jamais visité");
+        write("voisin.txt", "voisin");
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("fichiers sensibles non indexés : 2"), result.diagnostics());
         assertEquals(2, result.skippedFiles());
     }
 

@@ -122,6 +122,7 @@ public final class ProjectScanner {
         int[] binaryFiles = {0};
         int[] latin1Files = {0};
         int[] generatedFiles = {0};
+        int[] sensitiveFiles = {0};
         ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(
                 root,
                 (ignoreFile, bytes) -> consumeByteBudget(
@@ -151,6 +152,9 @@ public final class ProjectScanner {
                     if (decision == ProjectIgnoreMatcher.Decision.GENERATED) {
                         skippedFiles[0]++;
                         generatedFiles[0]++;
+                    } else if (decision == ProjectIgnoreMatcher.Decision.SENSITIVE) {
+                        skippedFiles[0]++;
+                        sensitiveFiles[0]++;
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -223,6 +227,9 @@ public final class ProjectScanner {
         }
         if (generatedFiles[0] > 0) {
             diagnostics.add("fichiers générés non indexés : " + generatedFiles[0]);
+        }
+        if (sensitiveFiles[0] > 0) {
+            diagnostics.add("fichiers sensibles non indexés : " + sensitiveFiles[0]);
         }
         return new ProjectScanResult(files, skippedFiles[0], diagnostics);
     }

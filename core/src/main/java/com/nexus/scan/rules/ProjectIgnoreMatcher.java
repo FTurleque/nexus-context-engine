@@ -147,6 +147,8 @@ public final class ProjectIgnoreMatcher {
         KEPT,
         /** Écarté par une exclusion intégrée ou par une règle du projet. */
         EXCLUDED,
+        /** Écarté parce que son chemin est celui d'un fichier sensible. */
+        SENSITIVE,
         /** Écarté parce que son nom est celui d'un fichier généré et qu'aucune règle ne le réinclut. */
         GENERATED
     }
@@ -186,8 +188,13 @@ public final class ProjectIgnoreMatcher {
             return Decision.KEPT;
         }
 
-        if (isBuiltInExcluded(relativePath, directory)
-                || evaluate(gitScopes, normalizedPath, directory).orElse(false)) {
+        if (isBuiltInDirectory(relativePath, directory)) {
+            return Decision.EXCLUDED;
+        }
+        if (!directory && SensitiveFiles.contains(relativePath)) {
+            return Decision.SENSITIVE;
+        }
+        if (evaluate(gitScopes, normalizedPath, directory).orElse(false)) {
             return Decision.EXCLUDED;
         }
         return evaluate(nexusScopes, normalizedPath, directory)
@@ -279,7 +286,7 @@ public final class ProjectIgnoreMatcher {
         return decision;
     }
 
-    private static boolean isBuiltInExcluded(Path relativePath, boolean directory) {
+    private static boolean isBuiltInDirectory(Path relativePath, boolean directory) {
         int lastSegment = relativePath.getNameCount() - 1;
         for (int index = 0; index <= lastSegment; index++) {
             String segment = relativePath.getName(index).toString().toLowerCase(Locale.ROOT);
@@ -288,8 +295,7 @@ public final class ProjectIgnoreMatcher {
                 return true;
             }
         }
-        return containsBuiltInDirectorySequence(relativePath)
-                || (!directory && SensitiveFiles.contains(relativePath));
+        return containsBuiltInDirectorySequence(relativePath);
     }
 
     private static boolean isGenerated(Path relativePath) {

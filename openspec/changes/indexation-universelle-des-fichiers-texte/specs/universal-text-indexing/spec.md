@@ -188,6 +188,13 @@ Sur un projet `READY` indexé par une version qui ne reconnaissait pas un fichie
 - **AND** le rapport n'indique pas de reconstruction complète de l'index lexical
 - **AND** `App.java` n'est pas réécrit
 
+### Requirement: Les fichiers sensibles écartés sont comptés
+Les fichiers écartés parce que leur chemin est celui d'un fichier sensible SHALL être signalés par un diagnostic unique qui donne leur nombre, sans nom ni chemin.
+
+#### Scenario: Deux fichiers sensibles
+- **WHEN** un projet contient `.pgpass` et `credentials (1).json`
+- **THEN** le rapport d'indexation contient `fichiers sensibles non indexés : 2`
+
 ### Requirement: Les fichiers générés connus sont exclus par défaut
 Un fichier dont le nom figure dans la liste intégrée des fichiers générés (verrouillage de dépendances, `*.min.js`, `*.min.css`, `*.map`) SHALL être exclu de l'index, sauf si une négation de `.nexusignore` le réinclut. Les fichiers écartés à ce titre SHALL être signalés par un diagnostic unique qui donne leur nombre, sans chemin.
 

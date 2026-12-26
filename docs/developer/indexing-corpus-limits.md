@@ -30,7 +30,7 @@ L'indexation n'a pas d'échéance. La redaction en est la part dominante sur de 
 
 ## Diagnostics
 
-Les binaires, les fichiers générés et les fichiers décodés en ISO-8859-1 donnent chacun un nombre, sans chemin. Un fichier trop gros, un lien symbolique ou une entrée non régulière donne un diagnostic à son nom : leur nombre n'est borné que par celui des entrées.
+Les binaires, les fichiers générés, les fichiers sensibles et les fichiers décodés en ISO-8859-1 donnent chacun un nombre, sans chemin. Un fichier trop gros, un lien symbolique ou une entrée non régulière donne un diagnostic à son nom : leur nombre n'est borné que par celui des entrées.
 
 ## Mémoire
 
