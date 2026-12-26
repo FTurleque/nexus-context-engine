@@ -3,6 +3,7 @@ package com.nexus.application;
 import com.nexus.config.NexusPaths;
 import com.nexus.context.ContextBundle;
 import com.nexus.context.model.ContextItem;
+import com.nexus.index.IndexingReport;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
 import org.eclipse.jgit.api.Git;
@@ -58,6 +59,17 @@ class UniversalTextIndexingIntegrationTest {
 
         assertTrue(searchPaths("rollout_canary_release").contains("deploy.sh"));
         assertTrue(contextText("rollout_canary_release").contains("rollout_canary_release \"$1\""));
+    }
+
+    @Test
+    void aSkillScriptIsIndexedButNotSearchable() throws Exception {
+        write(".claude/skills/deploy/scripts/run.py", "rollout_skill_marker = 1\n");
+        write("run.py", "voisin = 1\n");
+
+        IndexingReport report = application.index(project.id(), false, false).report();
+
+        assertEquals("{python=2}", report.statistics().filesByLanguage().toString());
+        assertFalse(searchPaths("rollout_skill_marker").contains("run.py"));
     }
 
     @Test
