@@ -23,6 +23,7 @@ Variables :
 ```text
 NEXUS_SEMANTIC_PROVIDER                 ollama | disabled/off
 NEXUS_SEMANTIC_RRF_WEIGHT               8.0 par défaut, <= 10
+NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE    32 par défaut, entre 1 et 256
 NEXUS_OLLAMA_BASE_URL                   http://localhost:11434 par défaut
 NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA      false par défaut
 NEXUS_OLLAMA_EMBEDDING_MODEL            qwen3-embedding:0.6b par défaut
@@ -50,7 +51,7 @@ En runtime Docker, une URL de bouclage configurée est adaptée vers `host.docke
 
 Avant chaque embedding, `SemanticIndexingService` applique une redaction conservatrice des secrets à forte confiance : clés privées, tokens structurés connus, JWT, affectations évidentes de mots de passe/secrets et credentials d'URI. La redaction est également appliquée aux excerpts sémantiques.
 
-Le profil d'index sémantique est `content-v13` et porte la version de politique `secret-redaction-v14`. Un index créé avec un autre profil n'est pas considéré compatible : la prochaine indexation reconstruit les vecteurs afin de ne pas conserver silencieusement des embeddings issus d'un contenu redigé par une politique antérieure. Chaque document est redigé une seule fois avant normalisation, troncature et envoi au provider : par le pipeline d'indexation, qui marque son contenu comme redigé à la version de politique courante (redaction bornée à trois passes, voir `secret-redaction.md`) et que `SemanticIndexingService` réutilise tel quel, ou par `SemanticIndexingService` lui-même pour un contenu non marqué ou marqué sous une autre version ; un document qu'il est impossible de rediger (valeur sensible de plus de 4 096 caractères) n'est pas envoyé.
+Le profil d'index sémantique est `content-v14` ; il porte la version de politique `secret-redaction-v14`, la fenêtre d'embedding et la borne de segments par fichier. Un index créé avec un autre profil n'est pas compatible : la prochaine indexation reconstruit les vecteurs. Chaque document est redigé une seule fois, en entier, avant son découpage en segments et son envoi au provider : par le pipeline d'indexation, qui marque son contenu comme redigé à la version de politique courante (redaction bornée à trois passes, voir `secret-redaction.md`) et que `SemanticIndexingService` réutilise tel quel, ou par `SemanticIndexingService` lui-même pour un contenu non marqué ou marqué sous une autre version ; un document qu'il est impossible de rediger (valeur sensible de plus de 4 096 caractères) n'est pas envoyé.
 
 Cette protection complète, sans la remplacer, la politique d'exclusion des chemins sensibles du scanner.
 
@@ -60,6 +61,7 @@ Cette protection complète, sans la remplacer, la politique d'exclusion des chem
 indexation
 SearchDocument[]
   ↓ redaction secrets à forte confiance
+  ↓ découpage en segments d'une fenêtre de 12 000 caractères au plus
   ↓ lots de 32 par défaut
 EmbeddingProvider.embedAll(...)
   ↓
@@ -173,7 +175,7 @@ Le workflow n'est pas exécuté sur les PR sans rapport avec le sémantique. Ses
 - un `push` vers `main` qui touche ces mêmes chemins, c'est-à-dire la fusion d'une telle PR, exécute le corpus complet `full` sur le SHA de `main` ; le groupe de concurrence est ce SHA, donc un push ultérieur n'annule pas ce run, et un run en cours n'est jamais annulé (seul un run en attente sur le même SHA peut être remplacé) ;
 - `workflow_dispatch` choisit le corpus (`full` par défaut) ; la planification mensuelle exécute `full` sur `main`.
 
-Le corpus `full` est le snapshot NEXUS privé de ses documents datés et de ses sources de test : `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` retire `openspec/changes/` (changements en cours et archivés), `docs/project/audits/`, `docs/project/history/` (ADR archivés compris), `docs/project/rapport-supervisor/` (rapports locaux, ignorés par Git), `docs/project/sprints/` (suivi de livraison), `scripts/tests/` et `scripts/release/fixtures/` (tests des contrats), `.claude/agent-memory/` (mémoire de clôture), le runbook de baseline de l'itération 16, et toute source sous `src/test/`. Les corpus `full` et `pr` ne gardent que Java, Markdown, Kotlin, TypeScript, JavaScript, Python et SQL ([BE-0097](../architecture/adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md)). Restent le code de production de chaque module, la documentation courante (`docs/developer/`, `docs/architecture/`, `docs/user/`), les ADR en vigueur, `openspec/specs/` et l'outillage `.claude/`. Ces documents ne portent aucun chemin jugé pertinent par les requêtes, leur volume croît à chaque sprint, et le corpus `pr` montre que la mesure ne dépend pas d'eux. Comme le corpus `pr`, il est copié dans un répertoire temporaire avant indexation, avec les fichiers `.gitignore` et `.nexusignore` pour que le scanner applique à la copie les mêmes exclusions qu'au dépôt, et `RealSemanticBenchmarkCorpusTest` vérifie à chaque build qu'il contient chaque chemin pertinent **et** que son texte embarqué reste sous `FULL_EMBEDDING_CHARS_BUDGET` (voir le budget de temps ci-dessous). Le diagnostic `RealSemanticRetrievalDiagnosticTest` indexe ce même corpus.
+Le corpus `full` est le snapshot NEXUS privé de ses documents datés et de ses sources de test : `RealSemanticBenchmarkCorpus.FULL_EXCLUDED_PREFIXES` retire `openspec/changes/` (changements en cours et archivés), `docs/project/audits/`, `docs/project/history/` (ADR archivés compris), `docs/project/rapport-supervisor/` (rapports locaux, ignorés par Git), `docs/project/sprints/` (suivi de livraison), `scripts/tests/` et `scripts/release/fixtures/` (tests des contrats), `.claude/agent-memory/` (mémoire de clôture), `docs/developer/openspec-traceability.md` (matrice écrite à l'archivage de chaque changement), `scripts/archive/` (scripts archivés), le runbook de baseline de l'itération 16, et toute source sous `src/test/`. Les corpus `full` et `pr` ne gardent que Java, Markdown, Kotlin, TypeScript, JavaScript, Python et SQL ([BE-0097](../architecture/adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md)). Restent le code de production de chaque module, la documentation courante (`docs/developer/`, `docs/architecture/`, `docs/user/`), les ADR en vigueur, `openspec/specs/` et l'outillage `.claude/`. Ces documents ne portent aucun chemin jugé pertinent par les requêtes, leur volume croît à chaque sprint, et le corpus `pr` montre que la mesure ne dépend pas d'eux. Comme le corpus `pr`, il est copié dans un répertoire temporaire avant indexation, avec les fichiers `.gitignore` et `.nexusignore` pour que le scanner applique à la copie les mêmes exclusions qu'au dépôt, et `RealSemanticBenchmarkCorpusTest` vérifie à chaque build qu'il contient chaque chemin pertinent **et** que son texte embarqué reste sous `FULL_EMBEDDING_CHARS_BUDGET` (voir le budget de temps ci-dessous). Le diagnostic `RealSemanticRetrievalDiagnosticTest` indexe ce même corpus.
 
 Le corpus `pr` est déclaré dans `RealSemanticBenchmarkCorpus` (test de `core`) : `docs/developer/`, ADR `BE-*` et `DATA-*`, classes de premier niveau des paquets `com.nexus.context` et `com.nexus.search` de `core`, paquet `com.nexus.context.source.git`, sources de `adapters/mcp-java`. Il est copié dans un répertoire temporaire avant indexation et contient chaque chemin jugé pertinent par les requêtes ; `RealSemanticBenchmarkCorpusTest` vérifie cette inclusion sur le dépôt à chaque build. Les seuils sont les mêmes pour les deux corpus.
 
@@ -250,6 +252,21 @@ La release n'exige pas la qualification sémantique réelle ([BE-0090](../archit
 
 ```bash
 gh run list -w semantic-search-qualification.yml --branch main
+```
+
+### Mesurer le découpage sur le poste
+
+La CI embarque un segment par fichier, le premier : `nexus.semantic.realBenchmark.segments` vaut 1 par défaut. Avec Ollama en local, la même mesure accepte jusqu'à 256 segments par fichier, et le rapport consigne `maxSegmentsPerFile` et `semanticSegments` :
+
+```bash
+./mvnw -B -ntp -pl core -Dtest=RealSemanticSearchBenchmarkTest \
+  -Dnexus.semantic.realBenchmark.enabled=true \
+  -Dnexus.semantic.realBenchmark.root="$PWD" \
+  -Dnexus.semantic.realBenchmark.commit="$(git rev-parse HEAD)" \
+  -Dnexus.semantic.realBenchmark.corpus=pr \
+  -Dnexus.semantic.realBenchmark.segments=32 \
+  -Dnexus.semantic.realBenchmark.output=target/semantic-segments.json \
+  -Djacoco.skip=true test
 ```
 
 ## Correctness
@@ -384,7 +401,146 @@ Spec : [`openspec/specs/semantic-embedding-indexing/spec.md`](../../openspec/spe
 | [Existant vérifié] | Une dimension incorrecte, un HTTP 400 et un échec d'exécution ne sont jamais repris : un seul appel, projet `FAILED`. | `ProjectIndexingSemanticRetryTest#aWrongDimensionIsAContractErrorWithASingleCallAndAFailedProject`, `#anHttp400IsNotRetriedAndLeavesTheProjectFailed` ; `SemanticIndexingServiceTest#aContractErrorIsNeverRetried`, `#aRuntimeFailureIsNeverRetried` |
 | [Existant vérifié] | Le délai Ollama par défaut est de 120 s, valeur de la qualification réelle (`.github/workflows/semantic-search-qualification.yml`) ; `NEXUS_OLLAMA_TIMEOUT_SECONDS` le remplace dans ses bornes. Le contrat documentaire relit `DEFAULT_TIMEOUT` et exige la même valeur dans la page, avec son auto-test. | `core/src/test/java/com/nexus/application/NexusConfigurationTest#ollamaTimeoutDefaultsToTheRealQualificationValueWhenTheVariableIsAbsent`, `#ollamaTimeoutFollowsTheVariableWhenItIsProvided` ; `scripts/release/test-operational-doc-contracts.sh` (bloc `ollama-timeout-contract`) |
 
+### Découpage en segments
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Un document dont l'en-tête (`path:`, `language:`, `symbols:`) et le contenu tiennent dans la fenêtre donne un segment, de la ligne 1 à la dernière. Au-delà, ses segments se suivent sans trou ni recouvrement. Chacun répète le chemin et le langage, et ne nomme que les symboles qui y débutent. L'en-tête prend au plus la moitié de la fenêtre, ou la place que le contenu restant laisse libre. | `DocumentSegmenterTest#aDocumentThatFillsTheWindowExactlyIsOneSegment`, `#oneMoreCharacterThanTheWindowOpensASecondSegment`, `#aLongDocumentIsCoveredByContiguousRangesWithinTheWindow`, `#theHeaderNamesOnlyTheSymbolsThatStartInTheSegment` |
+| [Existant vérifié] | Un segment s'arrête au dernier début de symbole qui tient dans la fenêtre ; pour un Markdown, au dernier titre hors bloc de code clôturé ; à défaut au dernier début de ligne ; une ligne plus longue que la fenêtre est coupée sans séparer une paire de substitution. | `DocumentSegmenterTest#everySegmentAfterTheFirstStartsOnAFunction`, `#everyMarkdownSegmentAfterTheFirstStartsOnAHeadingOutsideAFence`, `#aFunctionLongerThanTheWindowIsCutAtLineStarts`, `#aLineLongerThanTheWindowIsCutWithoutSplittingASurrogatePair` |
+| [Existant vérifié] | La redaction précède le découpage : une valeur sensible à cheval sur deux fenêtres n'atteint jamais le fournisseur. | `SemanticIndexingServiceTest#aSensitiveValueAcrossASegmentBoundaryIsMaskedBeforeTheCut` |
+| [Existant vérifié] | `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` borne les segments d'un fichier : 32 par défaut, de 1 à 256, toute autre valeur est refusée. Au-delà, les premiers segments sont indexés et le rapport d'indexation porte `INDEX_SEMANTIC_SEGMENT_LIMIT` avec le chemin, la borne et le nombre de lignes non couvertes. L'index lexical couvre tout le fichier. La borne entre dans le profil : la changer reconstruit l'index. | `DocumentSegmenterTest#theSegmentLimitIsExactAndCountsTheLinesLeftOut` ; `SemanticIndexingServiceTest#theSegmentLimitIsReportedOnlyWhenItLeavesLinesOut` ; `SemanticSegmentationIntegrationTest#theSegmentLimitIsReportedAndTheLexicalIndexKeepsTheWholeFile`, `#anotherSegmentLimitRebuildsTheSemanticIndex` ; `NexusConfigurationTest#theSegmentLimitDefaultsTo32AndIsRefusedOutsideItsBounds` |
+| [Existant vérifié] | Le découpage lit une fois le texte que la borne peut couvrir : ligne unique, lignes vides, `#` ou clôtures sur 8 Mio, et 200 000 symboles imbriqués, se découpent en temps linéaire. | `DocumentSegmenterTest#hostileContentIsCutInLinearTimeWithinTheSegmentLimit`, `#manyNestedSymbolsOnTheSameLinesAreCutInLinearTime` |
+| [Existant vérifié] | La recherche rend un résultat par fichier : son meilleur segment, avec sa plage de lignes. Tant qu'il manque des fichiers, une nouvelle requête exclut ceux déjà trouvés et double le nombre de segments demandés, au plus 16 requêtes de 2 000 segments (ou de `limit`, s'il est plus grand). À note égale, le chemin départage les fichiers, le rang du segment départage un fichier. | `LuceneSemanticSearchIndexTest#aFileFiguresOnceWithItsBestSegment`, `#theLimitCountsFilesNotSegments`, `#filesWithTheMaximumNumberOfCloseSegmentsDoNotHideTheOthers`, `#equalScoresAreOrderedByPathThenBySegment` |
+| [Existant vérifié] | Réécrire un fichier supprime d'abord tous ses segments ; une indexation incrémentale et une reconstruction rendent les mêmes résultats. | `LuceneSemanticSearchIndexTest#anUpdateReplacesEverySegmentOfTheFile` ; `SemanticSegmentationIntegrationTest#anIncrementalIndexingGivesTheSameResultsAsARebuild` |
+| [Existant vérifié] | Un sujet traité à la fin d'un fichier long est trouvé, et le contexte sert la plage de ce segment, tronquée à sa part de budget ([context-building.md](context-building.md#openspec-context-file-fragments)). | `SemanticSearchStrategyTest#aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment` ; `SemanticSegmentationIntegrationTest#aSubjectAtTheEndOfALongFileIsFoundAndServedByItsSegment` |
+
+#### Coût du découpage
+
+Le temps d'embedding suit le nombre de segments. Relevé du 26/12/2026 sur ce dépôt (1 133 fichiers, RTX 3060, `qwen3-embedding:0.6b`, reconstruction complète) : 276 s et 6,1 Mo d'index vectoriel avec la borne de 32 segments, contre 220 s et 4,8 Mo avec un seul segment par fichier. Sur le corpus `pr`, les métriques à un segment et à 32 segments sont `recallAt3` 0,306 dans les deux cas, `hitAt3` 0,667 dans les deux cas et `mrrAt3` 0,472 et 0,444, au-dessus des seuils. Ce corpus vise des sujets traités au début des fichiers : il ne mesure pas l'apport du découpage pour un sujet placé plus loin.
+
+Un fichier long et générique a autant de chances que de segments d'être proche d'une requête. Pour qu'il pèse moins, réduire `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` ou l'exclure par `.nexusignore`.
+
 ### Vues
+
+Vue composants (organigramme) — Où le découpage s'insère-t-il entre le document et l'index vectoriel ?
+
+```mermaid
+flowchart LR
+    subgraph semantique["Recherche et classement (search.semantic)"]
+        service["SemanticIndexingService"]
+        segmenter["DocumentSegmenter"]
+        provider["EmbeddingProvider (port)"]
+        index["LuceneSemanticSearchIndex"]
+        strategy["SemanticSearchStrategy"]
+    end
+    subgraph contexte["Contexte"]
+        factory["ContextFragmentFactory"]
+    end
+    service -->|document redigé| segmenter
+    service -->|textes des segments| provider
+    service -->|un document par segment| index
+    strategy -->|plus proches voisins| index
+    strategy -->|candidat avec plage de lignes| factory
+```
+
+Vue domaine (UML) — Quels types portent la plage de lignes d'un segment ?
+
+```mermaid
+classDiagram
+    class DocumentSegment {
+        <<record>>
+        +LineRange lines
+        +String header
+        +String content
+    }
+    class SemanticVectorDocument {
+        <<record>>
+        +String relativePath
+        +FileCategory category
+        +String excerpt
+        +int startLine
+        +int endLine
+        +float[] vector
+    }
+    class SemanticSearchHit {
+        <<record>>
+        +String relativePath
+        +FileCategory category
+        +String excerpt
+        +double score
+        +int startLine
+        +int endLine
+    }
+    class SearchCandidate {
+        <<record>>
+        +String id
+        +CandidateType type
+        +Path path
+        +LineRange semanticRange
+    }
+    class LineRange {
+        <<record>>
+        +int startLine
+        +int endLine
+    }
+    DocumentSegment ..> SemanticVectorDocument : vecteur du segment
+    SemanticVectorDocument ..> SemanticSearchHit : meilleur segment du fichier
+    SemanticSearchHit ..> SearchCandidate : plage transmise
+    DocumentSegment --> LineRange
+    SearchCandidate --> "0..1" LineRange
+```
+
+Vue activité (organigramme) — Comment les frontières d'un segment sont-elles choisies ?
+
+```mermaid
+flowchart TD
+    A["document redigé"] --> B{"en-tête + contenu dans la fenêtre ?"}
+    B -- oui --> C["un segment : lignes 1 à n"]
+    B -- non --> D["repérer les débuts de ligne, de symbole, ou de titre Markdown sans symbole"]
+    D --> E["en-tête du segment, borné à la moitié de la fenêtre"]
+    E --> F{"le reste tient dans la fenêtre ?"}
+    F -- oui --> G["dernier segment"]
+    F -- non --> H{"un symbole ou un titre débute dans la fenêtre ?"}
+    H -- oui --> I["couper avant le dernier d'entre eux"]
+    H -- non --> J{"une ligne débute dans la fenêtre ?"}
+    J -- oui --> K["couper avant la dernière"]
+    J -- non --> L["couper à la fenêtre, sans séparer une paire de substitution"]
+    I --> M{"borne de segments atteinte ?"}
+    K --> M
+    L --> M
+    M -- non --> E
+    M -- oui --> N["diagnostic INDEX_SEMANTIC_SEGMENT_LIMIT"]
+```
+
+Vue séquence — Comment un document long est-il indexé, puis retrouvé avec sa plage ?
+
+```mermaid
+sequenceDiagram
+    participant Publisher as IndexDocumentPublisher
+    participant Service as SemanticIndexingService
+    participant Segmenter as DocumentSegmenter
+    participant Provider as EmbeddingProvider
+    participant Index as LuceneSemanticSearchIndex
+    participant Strategy as SemanticSearchStrategy
+    Publisher->>Service: applyChanges(documents, chemins supprimés)
+    loop chaque document redigé
+        Service->>Segmenter: segment(document, contenu)
+        Segmenter-->>Service: segments, lignes non couvertes
+    end
+    loop lots d'une fenêtre de texte au plus
+        Service->>Provider: embedAll(textes des segments)
+        Provider-->>Service: vecteurs
+    end
+    Service->>Index: suppression par chemin, puis un document par segment
+    Service-->>Publisher: diagnostics de borne
+    Strategy->>Index: search(vecteur, limite de fichiers)
+    loop fichiers manquants, 16 requêtes au plus
+        Index->>Index: plus proches segments, hors fichiers trouvés
+    end
+    Index-->>Strategy: meilleur segment de chaque fichier
+```
+
+Exigences : `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments`, `› Les frontières des segments suivent la structure du document`, `› Un fichier figure au plus une fois dans les résultats sémantiques`, `› Le nombre de segments d'un fichier est borné`.
 
 Vue séquence — Comment l'indexation reprend-elle une indisponibilité transitoire du fournisseur d'embeddings ? (AUD-PRF-02)
 
@@ -407,6 +563,8 @@ Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise 
 
 ### Écarts et limites
 
+- Limite : la recherche de voisins de Lucene est approchée. Quand plusieurs segments de même note se disputent la dernière place d'une requête, l'ordre des documents de l'index décide lequel est rendu ; il est stable pour un même index.
+- Limite : une recherche arrêtée à ses 16 requêtes rend moins de fichiers que demandé ; un avertissement est journalisé.
 - [Écart] Le délai par défaut de 120 s est celui du fournisseur : il vaut pour l'indexation et pour le vecteur de requête. Aucun paramètre propre à l'indexation ou à la requête n'a été ajouté (voir la limite sur le vecteur de requête ci-dessous).
 - [Écart] Un délai dépassé n'est pas repris (revue de S4) : `EmbeddingProviderTimeoutException`, sous-classe de `EmbeddingProviderUnavailableException`, sort de `embedBatch` au premier appel ; la recherche la traite toujours comme une indisponibilité (dégradation).
 - [Écart] Le délai du fournisseur est lu par `OllamaEmbeddingProvider.timeout()`, accesseur public, et non par un accès de package : le test de configuration est dans le paquet `com.nexus.application`.

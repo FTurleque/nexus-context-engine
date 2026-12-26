@@ -131,9 +131,9 @@ Un backup/restauration doit conserver les protections adaptées au système cibl
 
 Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamais restaurer uniquement un index Lucene en ignorant SQLite.
 
-## Recovery sémantique / `content-v13`
+## Recovery sémantique / `content-v14`
 
-Le profil de contenu sémantique courant est `content-v13`, lié à la politique de redaction `secret-redaction-v14`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
+Le profil de contenu sémantique courant est `content-v14` : un vecteur par segment de fichier, sous la politique de redaction `secret-redaction-v14`. Un index d'un autre profil est incompatible : NEXUS ne lit pas ses vecteurs et le reconstruit à l'indexation suivante ([montée](#mise-à-niveau-du-profil-sémantique-content-v14)).
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
@@ -525,7 +525,7 @@ version courante, ce projet est refusé jusqu'à `nexus index <projet>`.
 ## Mise à niveau V027 — formats de configuration
 
 `V027__invalidate_configuration_format_indexes.sql` accompagne la politique
-`secret-redaction-v14` et le profil sémantique `content-v13`. La politique v13 laisse en clair
+`secret-redaction-v14`. La politique v13 laisse en clair
 des valeurs que la v14 masque : paire nom et valeur (YAML, JSON, attributs XML), scalaire YAML
 de bloc, heredoc, triple quote sur plusieurs lignes, continuation de ligne, `ENV` et `ARG` à
 séparateur blanc, `#define`, `?=`, `default` d'un bloc Terraform `variable`, `curl -u` et
@@ -533,8 +533,8 @@ séparateur blanc, `#define`, `?=`, `default` d'un bloc Terraform `variable`, `c
 embeddings d'un index antérieur peuvent donc contenir ces valeurs. Comme V025, la migration
 incrémente la génération de chaque projet, le passe à `NOT_INDEXED` et efface
 `last_indexed_at` ; le registre et les faits canoniques sont conservés. La prochaine indexation
-reconstruit les dérivés lexicaux, et le profil `content-v13` impose la reconstruction des
-vecteurs sémantiques. V001 à V026 et leurs empreintes restent inchangées.
+reconstruit les dérivés lexicaux, et la version de politique, portée par le profil sémantique,
+impose la reconstruction des vecteurs. V001 à V026 et leurs empreintes restent inchangées.
 `SchemaMigratorConfigurationFormatUpgradeTest` migre une base V026 dont l'index Lucene contient
 en clair la valeur d'une paire et vérifie la génération, le statut, le registre, la
 reconstruction et la migration unique.
@@ -760,3 +760,19 @@ Notation : organigramme (pas UML). Exigence portée : « Le contrôle de la sour
 - Balayage du 15/11 (gabarit, deux scripts de durcissement, `scripts/release/build-windows-distribution.ps1`, lanceurs générés, `packaging/windows/detect-assistant-clients.ps1`) : aucune autre primitive modale (`TaskDialogMsgBox`, `InputBox`, `InputQuery`, `ExitSetupMsgBox`), aucun `pause`, `set /p` ni `Read-Host`. Les `Exec(…, ewWaitUntilTerminated)` (installeurs Docker Desktop et Ollama, scripts d'intégration, `docker compose down`) n'ont pas de délai borné : Inno Setup n'en offre pas ; un enfant bloqué suspend l'installation, ce qui n'est ni mesuré ni corrigé ici.
 - En installation silencieuse, Docker Desktop est lancé sans attente : son propre écran de licence n'est pas supprimé et reste à accepter dans la session de l'utilisateur. L'étape `docker-desktop` de la liste de progression passe à `done` même si `Exec` n'a pas pu lancer Docker Desktop, sans message : écart connu de présentation, sans effet sur la fin de l'installation.
 - Une installation silencieuse réelle avec installation automatique de Docker Desktop (poste sans Docker, WSL 2) n'a pas été rejouée : la garde est prouvée par le contrôle textuel de la source durcie et par la compilation de cette source avec Inno Setup 6, pas par une exécution.
+
+## Mise à niveau du profil sémantique `content-v14`
+
+Le profil `content-v14` indexe un vecteur par segment de fichier ([découpage](semantic-search.md#openspec-semantic-embedding-indexing)).
+Aucune migration SQLite ne l'accompagne : la provenance de l'index vectoriel suffit. Seuls les projets
+indexés avec la recherche sémantique activée sont concernés.
+
+- Un index sémantique d'un autre profil ne rend aucun candidat ; la recherche lexicale, les symboles
+  et le graphe répondent normalement.
+- L'indexation suivante du projet (`nexus index <projet>`, REST ou MCP) reconstruit tout l'index
+  sémantique, même sans fichier modifié. Sa durée suit le nombre de segments : prévoir plus de temps
+  qu'avec un vecteur par fichier sur un dépôt aux fichiers longs ([mesures](semantic-search.md#coût-du-découpage)).
+- Changer `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` change aussi le profil et entraîne la même reconstruction.
+
+Retour arrière : un binaire antérieur tient l'index `content-v14` pour incompatible et le reconstruit
+à l'indexation suivante. SQLite et l'index lexical ne sont pas touchés.
