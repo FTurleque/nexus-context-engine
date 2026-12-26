@@ -5,7 +5,6 @@ import com.nexus.index.SearchDocument;
 import com.nexus.search.semantic.DocumentSegmenter.DocumentSegment;
 import com.nexus.search.semantic.DocumentSegmenter.Segmentation;
 import com.nexus.security.OversizedSecretException;
-import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SensitiveContentRedactor;
 
 import java.io.IOException;
@@ -203,11 +202,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
             return List.copyOf(vectors);
         }
 
+        /** Diagnostic interne : la projection publique du rapport le filtre en sortie (CLI, REST, MCP). */
         private String segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
-            return PublicDiagnosticPolicy.internal().text(
-                    "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : " + document.relativePath()
-                            + " (borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
-                            + uncoveredLines + " ligne(s) non couverte(s))");
+            return "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : " + document.relativePath()
+                    + " (borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
+                    + uncoveredLines + " ligne(s) non couverte(s))";
         }
 
         /** Segments d'une requête au fournisseur : au plus {@code batchSize}, et une fenêtre de texte cumulé. */

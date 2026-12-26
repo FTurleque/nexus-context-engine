@@ -4,6 +4,8 @@ import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.search.candidate.LineRange;
+import com.nexus.security.OversizedSecretException;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.RedactedTextFixtures;
 import com.nexus.security.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
@@ -210,6 +212,27 @@ class SemanticIndexingServiceTest {
                             + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
                     session.applyChanges(List.of(document("docs/a.md", line.repeat(4))), Set.of()));
             assertEquals(3, index.rebuilt.size());
+        }
+    }
+
+    @Test
+    void theSegmentLimitDiagnosticKeepsAnyRepositoryPath() throws Exception {
+        String hostile = "password=" + "x".repeat(5_000) + "/a.md";
+        PublicDiagnosticPolicy exposure = PublicDiagnosticPolicy.internal();
+        assertThrows(OversizedSecretException.class, () -> exposure.text(hostile));
+        String content = "l".repeat(99) + "\n";
+
+        for (String path : List.of("app/[id]/page.md", "app/(groupe)/page.md", "C++/a.md", "50%/a.md", hostile)) {
+            SemanticIndexingService service = new SemanticIndexingService(
+                    new CapturingBatchProvider(), new CapturingSemanticIndex(3), 200, 32, 1);
+            try (SemanticIndexing.Session session = service.openSession(PROJECT_ID, "fp", true)) {
+                List<String> diagnostics = session.applyChanges(
+                        List.of(document(path, content.repeat(5))), Set.of());
+
+                assertEquals(1, diagnostics.size());
+                assertTrue(diagnostics.getFirst().startsWith("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : "
+                        + path + " (borne de 1 segment(s) par fichier, "), diagnostics.getFirst());
+            }
         }
     }
 
