@@ -5,6 +5,6 @@ Suivi local déclaré par le pilote. CI et fusion non vérifiées.
 
 | Change | Vague | Tâches | État |
 |---|---:|---:|---|
-| fenetres-de-contexte-par-pertinence | 1 | 13/13 | Intégré localement |
-| analyse-lexicale-multilingue | 2 | 18/18 | Intégré localement |
-| graphe-de-relations-etendu | 3 | 2/18 | Prêt |
+| fenetres-de-contexte-par-pertinence | 1 | 15/15 | Intégré localement |
+| analyse-lexicale-multilingue | 2 | 20/20 | Intégré localement |
+| graphe-de-relations-etendu | 3 | 20/20 | Intégré localement |
