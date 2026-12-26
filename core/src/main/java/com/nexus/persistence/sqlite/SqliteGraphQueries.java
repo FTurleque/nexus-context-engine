@@ -110,6 +110,7 @@ final class SqliteGraphQueries {
     // seek strictly after the last target, without sorting or reading a relation twice. The bearer is
     // file_id: source_ref is a symbol name for these relations. A target that the bearer defines
     // itself is an internal relation, dropped here so that it never resolves to a homonym elsewhere.
+    // Those own names are read once per page: a correlated lookup would read every homonym per relation.
     static final String STRUCTURAL_OUTGOING_SQL = """
             SELECT DISTINCT r.target_ref
             FROM indexed_files f
@@ -117,9 +118,12 @@ final class SqliteGraphQueries {
             WHERE f.project_id = ?1 AND f.relative_path = ?2
               AND r.file_id = f.id AND r.kind = ?3 AND r.target_ref > ?4
               AND r.project_id = ?1
-              AND NOT EXISTS (
-                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_file_qualified_name
-                  WHERE own.file_id = r.file_id AND own.qualified_name = r.target_ref)
+              AND r.target_ref NOT IN (
+                  SELECT own.qualified_name
+                  FROM indexed_files bearer
+                  CROSS JOIN symbols own
+                  WHERE bearer.project_id = ?1 AND bearer.relative_path = ?2
+                    AND own.file_id = bearer.id)
             ORDER BY r.target_ref
             LIMIT ?5
             """;
@@ -140,6 +144,7 @@ final class SqliteGraphQueries {
 
     // Same split between equality and prefix lookups as INCOMING_GRAPH_SQL. A call may target a
     // member that no provider defined as a symbol: '.' and '#' prefixes attach it to its type.
+    // The definitions of the reached targets are read once, whatever the number of relations.
     static final String STRUCTURAL_INCOMING_SQL = """
             WITH requested(path) AS (
                 SELECT value FROM json_each(?1)
@@ -156,7 +161,7 @@ final class SqliteGraphQueries {
                 WHERE f.project_id = ?2 AND f.relative_path = q.path
                   AND s.file_id = f.id
             ),
-            incoming(seed_path, bearer_id, target_ref) AS (
+            incoming(seed_path, bearer_id, target_ref) AS MATERIALIZED (
                 SELECT rs.relative_path, r.file_id, r.target_ref
                 FROM requested_symbols rs
                 CROSS JOIN kinds k
@@ -189,9 +194,11 @@ final class SqliteGraphQueries {
             FROM incoming i
             CROSS JOIN indexed_files bearer
             WHERE bearer.id = i.bearer_id AND bearer.project_id = ?2
-              AND NOT EXISTS (
-                  SELECT 1 FROM symbols own INDEXED BY idx_symbols_file_qualified_name
-                  WHERE own.file_id = i.bearer_id AND own.qualified_name = i.target_ref)
+              AND (i.bearer_id, i.target_ref) NOT IN (
+                  SELECT own.file_id, own.qualified_name
+                  FROM (SELECT DISTINCT target_ref FROM incoming) t
+                  CROSS JOIN symbols own INDEXED BY idx_symbols_qualified_name
+                  WHERE own.qualified_name = t.target_ref)
             ORDER BY i.seed_path, bearer.relative_path
             LIMIT ?4
             """;

@@ -22,8 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteGraphQueryPlanTest {
 
-    private static final String OWN_SYMBOL_SEEK =
-            "idx_symbols_file_qualified_name (file_id=? AND qualified_name=?)";
 
     @TempDir
     Path tempDir;
@@ -74,7 +72,7 @@ class SqliteGraphQueryPlanTest {
         assertSeeksByIndex(outgoing, "r");
         assertTrue(outgoing.contains(
                 "idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)"), outgoing);
-        assertTrue(outgoing.contains(OWN_SYMBOL_SEEK), outgoing);
+        assertTrue(readsOwnSymbolsOnce(outgoing, "(file_id=?)"), outgoing);
         // Sans tri temporaire, une page s'arrête à sa limite et la suivante reprend par une recherche.
         assertFalse(outgoing.contains("TEMP B-TREE"), outgoing);
 
@@ -84,11 +82,17 @@ class SqliteGraphQueryPlanTest {
         assertSeeksByIndex(incoming, "r");
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
-        assertTrue(incoming.contains(OWN_SYMBOL_SEEK), incoming);
+        assertTrue(readsOwnSymbolsOnce(incoming, "idx_symbols_qualified_name (qualified_name=?)"), incoming);
 
         String owners = queryPlan(
                 database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");
         assertTrue(owners.contains("idx_symbols_qualified_name (qualified_name=?)"), owners);
+    }
+
+    /** Une sous-requête corrélée serait relue pour chaque relation, avec toutes les définitions homonymes. */
+    private static boolean readsOwnSymbolsOnce(String plan, String seek) {
+        return plan.lines().anyMatch(line -> line.contains("SEARCH own ") && line.contains(seek))
+                && plan.contains("LIST SUBQUERY") && !plan.contains("CORRELATED");
     }
 
     /** Les statistiques d'ANALYZE décrivent ces lignes : le plan ne dépend pas d'une base vide. */

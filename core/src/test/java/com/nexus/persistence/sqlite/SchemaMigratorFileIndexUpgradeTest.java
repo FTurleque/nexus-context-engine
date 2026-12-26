@@ -155,17 +155,14 @@ class SchemaMigratorFileIndexUpgradeTest {
     @Test
     void v027IndexesStructuralGraphReadsWithoutTouchingCanonicalFactsOrProjectStatus() throws Exception {
         String relationIndex = "idx_symbol_relations_file_kind_target";
-        String symbolIndex = "idx_symbols_file_qualified_name";
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             buildPopulatedBase(connection, 26);
             assertFalse(indexNames(connection, "symbol_relations").contains(relationIndex));
-            assertFalse(indexNames(connection, "symbols").contains(symbolIndex));
             List<String> before = canonicalSnapshot(connection);
 
             SchemaMigrator.migrate(connection);
 
             assertEquals(List.of("file_id", "kind", "target_ref"), indexColumns(connection, relationIndex));
-            assertEquals(List.of("file_id", "qualified_name"), indexColumns(connection, symbolIndex));
             assertEquals(before, canonicalSnapshot(connection));
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));
