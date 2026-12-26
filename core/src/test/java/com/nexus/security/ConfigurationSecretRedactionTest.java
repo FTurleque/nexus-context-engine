@@ -266,6 +266,10 @@ class ConfigurationSecretRedactionTest {
                         "env:\n- name: DB_PASSWORD\n{{- if .Values.a }}\n  value: [REDACTED]\n{{- end }}\n- name: REGION\n  value: eu"),
                 arguments("password: |\n{{- if .Values.a }}\n  FAKE1\n{{- end }}\nregion: eu",
                         "password: [REDACTED]\n[REDACTED]\n  [REDACTED]\n{{- end }}\nregion: eu"),
+                arguments("- name: DB_PASSWORD\n{% if a %}\n  value: FAKE1\n{% endif %}\n- name: DB_TOKEN\n<% if a %>\n  value: FAKE2",
+                        "- name: DB_PASSWORD\n{% if a %}\n  value: [REDACTED]\n{% endif %}\n- name: DB_TOKEN\n<% if a %>\n  value: [REDACTED]"),
+                arguments("a:\n  password: |\n{% if a %}\n\n{{ b }}\n    FAKE1\n{% endif %}\n  region: eu",
+                        "a:\n  password: [REDACTED]\n[REDACTED]\n\n[REDACTED]\n    [REDACTED]\n{% endif %}\n  region: eu"),
                 // Faux commentaire de bloc : */ collé à un nom de fichier.
                 arguments("rm -rf /data /*\n{\n  \"name\": \"DB_PASSWORD\",\n  \"paths\": [\"**/*.java\"],\n  \"value\": \"FAKE1\"\n}",
                         "rm -rf /data /*\n{\n  \"name\": \"DB_PASSWORD\",\n  \"paths\": [\"**/*.java\"],\n  \"value\": \"[REDACTED]\"\n}"),
@@ -409,6 +413,20 @@ class ConfigurationSecretRedactionTest {
         }
     }
 
+    /** Un corps placé derrière des lignes d'action est masqué, ou refusé au-delà de la borne, jamais laissé en clair. */
+    @Test
+    void bodyBehindTemplateLinesIsMaskedOrRefused() {
+        String key = "{{- a }}\n    password: |\n{{- b }}\n  password: |\n";
+        String near = key + "{{- if .Values.a }}\n".repeat(50) + "   FAKE1\n";
+        String far = key + "{{- if .Values.a }}\n".repeat(1_000) + "   FAKE1\n";
+
+        String redacted = SensitiveContentRedactor.redact(near);
+
+        assertFalse(redacted.contains("FAKE1"));
+        assertEquals(separators(near), separators(redacted));
+        assertThrows(OversizedSecretException.class, () -> SensitiveContentRedactor.redact(far));
+    }
+
     @Test
     void pairNestedTooDeepInALimitedZoneIsRefused() {
         String pair = "{\"name\": \"DB_PASSWORD\", \"value\": \"FAKE1\"}";
@@ -444,7 +462,8 @@ class ConfigurationSecretRedactionTest {
         "ConvertTo-SecureString \"", "\"| ConvertTo-SecureString ", "' | ConvertTo-SecureString", "\"\"\"", "password \"\"\" ", "- ", "+", " ",
         "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "\"${", "\"${a\" ", "'\"", "# ", "/* ", "<<", "<<A\n",
         "<a ", "{", "{\"name\":1,", "a: |\n", "a: (\n", "- name: a\n", "variable \"password\" {\n/* ", "default = f(", "curl '\n", "curl 'a\n' ", "'| ConvertTo-SecureString ",
-        "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ", "curl -u ${", "curl -u a${", "# name: a\n", " /*\n*/a", "{ name = \"a\"; "})
+        "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ", "curl -u ${", "curl -u a${", "# name: a\n", " /*\n*/a", "{ name = \"a\"; ",
+        "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n", "{{value: |\n# a\n{{}},name: token}}\n", " \\\n\\\n# curl "})
     void hostileRepetitionHasBoundedCost(String unit) {
         String content = unit.repeat(400_000 / unit.length());
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
@@ -462,7 +481,8 @@ class ConfigurationSecretRedactionTest {
     @ValueSource(strings = {
         "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "{\\\"name\\\": \\\"a\\\", ", "\"${a\" ",
         "curl '\n", "{\"name\":1,", "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ",
-        " \\\n# curl "})
+        " \\\n# curl ",
+        "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n", "{{value: |\n# a\n{{}},name: token}}\n", " \\\n\\\n# curl "})
     void costGrowsLinearlyWithTheContent(String unit) {
         long small = bestDuration(hostile(unit, 1 << 19));
         long large = bestDuration(hostile(unit, 1 << 20));

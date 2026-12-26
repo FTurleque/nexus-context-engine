@@ -46,9 +46,9 @@ final class CommandSecretScanner {
     /** Fin de la partie déjà lue par une commande, et nombre de commandes ouvertes depuis dans cette partie. */
     private int readTo;
     private int rereadings;
-    /** Dernière suite de lignes de commentaire passée entre deux lignes prolongées. */
-    private int commentsFrom;
-    private int commentsTo;
+    /** Dernière suite de lignes prolongées vides ou commentées passée devant un argument. */
+    private int skippedFrom;
+    private int skippedTo;
     /** Fin de la zone où une apostrophe, puis un guillemet, n'ouvre aucun littéral envoyé à {@code ConvertTo-SecureString}. */
     private int unopenedApostrophe;
     private int unopenedQuote;
@@ -120,24 +120,31 @@ final class CommandSecretScanner {
      * lignes prolongées est sautée.
      */
     private int nextArgument(int from) {
-        int index = skipHorizontal(text, from);
-        while (index + 1 < text.length() && "\\^`".indexOf(text.charAt(index)) >= 0 && newline(text.charAt(index + 1))) {
-            index = skipHorizontal(text, nextLine(text, index + 1));
-            if (index < text.length() && text.charAt(index) == '#') index = afterCommentLines(index);
-        }
+        int index = afterContinuations(skipHorizontal(text, from));
         boolean ends = index >= text.length() || newline(text.charAt(index)) || "|;&`".indexOf(text.charAt(index)) >= 0;
         return ends ? -1 : index;
     }
 
-    /** Début de la ligne qui suit les commentaires placés en {@code comment}, blancs exclus ; une suite déjà lue ne l'est plus. */
-    private int afterCommentLines(int comment) {
-        if (comment >= commentsFrom && comment < commentsTo) return commentsTo;
-        int index = comment;
-        while (index < text.length() && text.charAt(index) == '#') {
-            index = skipHorizontal(text, nextLine(text, lineEnd(text, index)));
+    /**
+     * Position derrière les fins de ligne prolongées placées en {@code start} et les lignes de commentaire qui
+     * les suivent. La dernière suite passée est retenue : une commande citée dans un de ces commentaires ne la
+     * relit pas.
+     */
+    private int afterContinuations(int start) {
+        int index = start;
+        int first = -1;
+        while (index + 1 < text.length() && "\\^`".indexOf(text.charAt(index)) >= 0 && newline(text.charAt(index + 1))) {
+            index = skipHorizontal(text, nextLine(text, index + 1));
+            if (index >= skippedFrom && index < skippedTo) return skippedTo;
+            if (first < 0) first = index;
+            while (index < text.length() && text.charAt(index) == '#') {
+                index = skipHorizontal(text, nextLine(text, lineEnd(text, index)));
+            }
         }
-        commentsFrom = comment;
-        commentsTo = index;
+        if (first >= 0) {
+            skippedFrom = first;
+            skippedTo = index;
+        }
         return index;
     }
 

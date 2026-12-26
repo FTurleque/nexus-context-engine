@@ -26,6 +26,10 @@ final class MultilineSecretValue {
     private final String text;
     /** Début de la dernière ligne qui ne porte qu'un mot donné ; construit au premier heredoc. */
     private Map<String, Integer> lastTerminators;
+    /** Dernière suite {@code [from, to)} de lignes vides ou d'action passée derrière un scalaire, et son plus grand retrait. */
+    private int skippedFrom;
+    private int skippedTo;
+    private int skippedIndentation;
 
     MultilineSecretValue(String text) {
         this.text = text;
@@ -144,7 +148,8 @@ final class MultilineSecretValue {
     /**
      * Scalaire YAML de bloc ({@code |} ou {@code >} seul derrière la clé) : chaque ligne plus indentée que
      * la colonne {@code keyColumn} de la clé, lignes vides comprises. {@link Integer#MAX_VALUE} désigne une
-     * clé qui n'ouvre pas sa ligne : elle ne porte pas de scalaire de bloc.
+     * clé qui n'ouvre pas sa ligne : elle ne porte pas de scalaire de bloc. Les lignes vides ou d'action qui
+     * ne portent aucun corps sont retenues, donc la clé suivante les passe sans les relire.
      */
     private Body yamlBlockAt(int valueStart, int keyColumn) {
         int headerEnd = keyColumn == Integer.MAX_VALUE ? -1 : blockHeaderEnd(valueStart);
@@ -152,21 +157,44 @@ final class MultilineSecretValue {
         int bodyStart = nextLine(text, headerEnd);
         int end = headerEnd;
         int line = bodyStart;
+        int skipped = bodyStart;
+        int indentation = 0;
         while (line < text.length()) {
+            if (line >= skippedFrom && line < skippedTo && skippedIndentation <= keyColumn) {
+                if (line == skipped) skipped = skippedFrom;
+                indentation = Math.max(indentation, skippedIndentation);
+                line = skippedTo;
+                continue;
+            }
             int lineEnd = lineEnd(text, line);
             int first = SecretAssignmentScanner.skipHorizontal(text, keyColumn > 0 ? afterDiffSign(text, line) : line);
             if (first < lineEnd) {
                 boolean inside = first - line > keyColumn;
-                // Une action de modèle ({{- if … }}) s'écrit à n'importe quel retrait sans fermer le scalaire.
-                if (!inside && !text.startsWith("{{", first)) break;
+                // Une action de modèle s'écrit à n'importe quel retrait sans fermer le scalaire.
+                if (!inside && !opensTemplateAction(text, first)) break;
                 if (inside) {
                     requireWithinLimit(lineEnd - bodyStart);
                     end = lineEnd;
+                    skipped = nextLine(text, lineEnd);
+                    indentation = 0;
+                } else {
+                    indentation = Math.max(indentation, first - line);
                 }
+            } else if (first > line) {
+                // Un signe de diff seul n'est une ligne vide que pour une clé en retrait.
+                indentation = Math.max(indentation, 1);
             }
             line = nextLine(text, lineEnd);
         }
+        skippedFrom = skipped;
+        skippedTo = line;
+        skippedIndentation = indentation;
         return end > headerEnd ? new Body(headerEnd, end, null) : null;
+    }
+
+    /** Vrai quand une action de modèle ({@code {{- if … }}}, {@code {% if … %}}, {@code <% if … %>}) commence en {@code index}. */
+    static boolean opensTemplateAction(String text, int index) {
+        return text.startsWith("{{", index) || text.startsWith("{%", index) || text.startsWith("<%", index);
     }
 
     /** Vrai quand la valeur placée en {@code valueStart} se réduit à un indicateur de bloc. */

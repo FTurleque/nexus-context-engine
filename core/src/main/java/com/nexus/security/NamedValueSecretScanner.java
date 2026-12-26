@@ -236,8 +236,8 @@ final class NamedValueSecretScanner {
         blockColumn = -1;
         heredocTerminator = null;
         int first = skipHorizontal(text, listDashAt(start) ? start : MultilineSecretValue.afterDiffSign(text, start));
-        // Une action de modèle ({{- if … }}) s'écrit à n'importe quel retrait sans rien fermer.
-        boolean ignored = first >= text.length() || newline(text.charAt(first)) || text.startsWith("{{", first)
+        // Une action de modèle s'écrit à n'importe quel retrait sans rien fermer.
+        boolean ignored = first >= text.length() || newline(text.charAt(first)) || MultilineSecretValue.opensTemplateAction(text, first)
                 || lexer.commentEnd(first, text.length()) >= 0;
         if (ignored) return;
         top = top.atIndentation(first - start);
