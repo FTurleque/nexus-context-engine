@@ -70,9 +70,9 @@ Trait plein : existant ; pointillé : ajouté ou modifié.
 classDiagram
     class DocumentSegment {
         <<record>>
-        +int startLine
-        +int endLine
-        +String text
+        +LineRange lines
+        +String header
+        +String content
     }
     class SemanticVectorDocument {
         <<record>>
@@ -86,23 +86,37 @@ classDiagram
     class SemanticSearchHit {
         <<record>>
         +String relativePath
+        +FileCategory category
+        +String excerpt
         +double score
         +int startLine
         +int endLine
     }
     class SearchCandidate {
         <<record>>
+        +String id
+        +CandidateType type
+        +Path path
         +LineRange semanticRange
     }
-    DocumentSegment ..> SemanticVectorDocument : devient
+    class LineRange {
+        <<record>>
+        +int startLine
+        +int endLine
+    }
+    DocumentSegment ..> SemanticVectorDocument : vecteur du segment
     SemanticVectorDocument ..> SemanticSearchHit : meilleur segment du fichier
     SemanticSearchHit ..> SearchCandidate : plage transmise
+    DocumentSegment --> LineRange
+    SearchCandidate --> "0..1" LineRange
 ```
 
-Les composantes existantes de `SemanticSearchHit` et de `SearchCandidate` sont à relire à la tâche 2.1 ; le diagramme ne montre que ce qui est ajouté et les champs utiles à sa lecture.
+`SearchCandidate` porte aussi `symbol`, `excerpt` et `signals`, inchangés. `LineRange` est dans `search.candidate` ; `search.semantic.lucene` n'importe pas ce package (ARCH-0092), donc les records du port d'index portent deux entiers.
+
+Sites d'appel de production (tâche 2.1) : `SemanticVectorDocument` est construit par `SemanticIndexingService` ; `SemanticSearchHit` par `LuceneSemanticSearchIndex` ; `SearchCandidate` par `SemanticSearchStrategy`, `CandidateMerger` et `GitRecencyCandidateEnricher`, qui transmettent la plage, et par `LuceneFileSearchStrategy`, `SymbolSearchStrategy` et `GraphCandidateEnricher`, sans plage, par le constructeur à six arguments. Les autres sites sont des tests de `core`, `adapters/rest-quarkus` et `adapters/mcp-java`.
 
 - [Décision] Un segment est une plage de lignes contiguë et son texte ; les segments d'un document sont ordonnés par ligne de début.
-- [Décision] Le texte d'embedding d'un segment garde l'en-tête existant (chemin, langage) ; la ligne `symbols:` ne liste que les symboles du segment. La fenêtre `W` s'applique à l'en-tête et au contenu ensemble, comme aujourd'hui.
+- [Décision] Le texte d'embedding d'un segment garde l'en-tête existant (chemin, langage) ; la ligne `symbols:` ne liste que les symboles du segment. La fenêtre `W` s'applique à l'en-tête et au contenu ensemble. L'en-tête prend au plus `W / 2`, ou la place que le contenu restant laisse libre.
 - [Décision] L'extrait d'un segment est le début du contenu du segment, par la règle existante (`openspec/specs/semantic-embedding-indexing/spec.md`, « L'extrait sémantique ne normalise qu'un préfixe borné »).
 - Invariants : tout caractère du contenu redigé appartient à un segment et à un seul, sous réserve de la borne `S` ; même contenu, mêmes symboles et même fenêtre, mêmes segments.
 
@@ -175,12 +189,13 @@ Non applicable : aucun état nouveau. Un index au profil `content-v13` est incom
 - [Décision] Aucune clé de sortie publique n'est ajoutée par ce change : la plage du segment sert au choix du fragment de contexte, déjà exposé par `startLine` et `endLine` des éléments de contexte. Exposer la plage sur un résultat de recherche serait un changement de contrat public, laissé à une décision ultérieure.
 - [Décision] Port `SemanticSearchIndex.search` : rend des fichiers distincts ; la sur-récupération de segments est interne à l'index. Ports examinés : `SemanticSearchIndex`, `SemanticIndexSession`, `EmbeddingProvider` (inchangé).
 - [Décision] Configuration : `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` (nom proposé), résolue dans la composition root, bornée par un plafond dur ; 32 par défaut, 256 au plus.
+- [Décision] `SemanticIndexing.Session.applyChanges` rend les diagnostics publics du lot, que `IndexDocumentPublisher` ajoute au rapport d'indexation.
 - Diagnostic de borne, en français, par `PublicDiagnosticPolicy`.
 
 ## Persistance et intégrité
 
 - [Décision] Index vectoriel : un document Lucene par segment, avec le chemin (clé de suppression inchangée : tous les segments d'un chemin sont supprimés par le terme `path`), le rang du segment, la plage de lignes, l'extrait et le vecteur.
-- [Décision] Profil `content-v14` (constante `CONTENT_PROFILE_VERSION`, `SemanticIndexingService.java:28`), qui entre dans la provenance : tout index antérieur est incompatible et reconstruit. Aucune migration SQLite : la provenance suffit, comme pour les changements de profil précédents.
+- [Décision] Profil `content-v14` (constante `CONTENT_PROFILE_VERSION`, `SemanticIndexingService.java:28`), qui entre dans la provenance avec `maxSegmentsPerFile` : un index d'un autre profil ou d'une autre borne est incompatible et reconstruit. Aucune migration SQLite : la provenance suffit, comme pour les changements de profil précédents.
 
 ## Transactions, concurrence et idempotence
 
@@ -206,7 +221,48 @@ Diagnostic de borne dans le rapport d'indexation. [Proposition] Nombre de segmen
 - [Décision] Fenêtre inchangée : 12 000 caractères (mainteneur, 25/12/2026).
 - [Décision] Les corpus `full` et `pr` de la qualification en CI embarquent un segment par fichier (BE-0097). L'effet du découpage complet se mesure sur le poste, avec le même modèle, à la tâche 5.1.
 - [Décision] Le profil suit celui que `redaction-formats-de-configuration` a livré.
-- [Décision] Recherche : sur-récupération de segments bornée par `ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`, puis regroupement par fichier.
+- [Décision] Recherche : au plus 16 requêtes, chacune hors des fichiers déjà trouvés et de `max(limit, ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT)` segments au plus, puis regroupement par fichier. Une seule sur-récupération ne suffit pas : huit fichiers de 256 segments proches occuperaient ses 2 000 places.
+- [Décision] Corpus `full` : `docs/developer/openspec-traceability.md` (écrit à l'archivage) et `scripts/archive/` rejoignent les exclusions permises par BE-0091 ; aucune requête ne les vise. Les pages `lucene-lifecycle-qualification.md`, `arc42/09-decisions.md` et `arc42/11-risques-dette.md` perdent leurs doublons. Le plafond ne change pas.
+
+### Relevé du 26/12/2026 (tâches 5.1 et 5.2)
+
+Conditions : Windows 10, RTX 3060, Ollama 0.40.25 local, `qwen3-embedding:0.6b`, 1 024 dimensions, `RealSemanticSearchBenchmarkTest`, six requêtes. Les cas (a) à (d) lisent le même corpus `pr` (116 fichiers, commit `a88eb577`). La durée est celle de l'indexation, une exécution par cas.
+
+| Cas (corpus `pr` de `a88eb577`) | Segments | Indexation | Index vectoriel | recallAt3 | hitAt3 | mrrAt3 |
+|---|---:|---:|---:|---:|---:|---:|
+| seuil | | | | 0,25 | 0,33 | 0,20 |
+| (a) code de `main`, un vecteur par fichier | 116 | 32,3 s | 507 Ko | 0,389 | 0,833 | 0,667 |
+| (b) ce change, un segment par fichier | 116 | 23,1 s | 508 Ko | 0,306 | 0,667 | 0,472 |
+| (c) ce change, 32 segments (valeur livrée) | 215 | 39,2 s | 935 Ko | 0,306 | 0,667 | 0,444 |
+| (c) ce change, tous les segments (borne 256) | 227 | 39,8 s | 986 Ko | 0,306 | 0,667 | 0,444 |
+| (d) tous les segments, fenêtre de 6 000 | 394 | 40,8 s | 1 702 Ko | 0,278 | 0,500 | 0,389 |
+
+Une seconde exécution de (a) et de (b) rend les mêmes métriques, en 22,1 s et 20,7 s : l'écart de durée entre (a) et (b) vient du chargement du modèle.
+
+| Ce que la CI exécute (un segment par fichier) | Fichiers | Indexation | recallAt3 | hitAt3 | mrrAt3 |
+|---|---:|---:|---:|---:|---:|
+| corpus `pr` de ce change | 116 | 30,6 s | 0,361 | 0,667 | 0,472 |
+| corpus `full`, code et arbre de `a88eb577` | 576 | 116,0 s | 0,444 | 1,000 | 0,556 |
+| corpus `full` de ce change | 576 | 115,4 s | 0,361 | 0,833 | 0,556 |
+
+Lecture :
+
+- Aucune métrique ne passe sous son seuil. Toutes baissent ou stagnent sur ce banc : le découpage n'y apporte pas de gain mesuré.
+- Entre (a) et (b), une requête sort du top 3 (`git-context.md`, premier avec (a)) et une autre perd un rang. Le seul changement du texte embarqué est l'endroit de la coupe d'un fichier long et la liste de symboles de son en-tête. Couper à une ligne au lieu d'un titre, ou retirer les blancs de fin, déplace les mêmes rangs sans gain : sur six requêtes, le banc est sensible à la fin du texte. Aucun réglage n'a été retenu pour le satisfaire.
+- Entre (b) et (c), `openspec-traceability.md`, le fichier le plus découpé, entre dans le top 3 de cinq requêtes sur six au lieu d'une : un fichier long et générique a autant de chances que de segments d'être proche d'une requête. Le banc ne vise que des sujets traités au début des fichiers ; il ne mesure pas le gain attendu, couvert par `SemanticSegmentationIntegrationTest`.
+- La fenêtre de 6 000 caractères est moins bonne sur les trois métriques. La valeur livrée reste 12 000.
+
+Indexation complète du dépôt par la CLI (`index --rebuild`, 1 133 fichiers de `a88eb577`, une exécution) :
+
+| Cas | Durée | Index vectoriel |
+|---|---:|---:|
+| sémantique désactivé | 152,5 s | |
+| code de `main` | 248,8 s | 4,79 Mo |
+| ce change, un segment par fichier | 220,2 s | 4,79 Mo |
+| ce change, 32 segments (valeur livrée) | 276,3 s | 6,08 Mo |
+| ce change, 256 segments | 295,1 s | 6,13 Mo |
+
+Avec la valeur livrée, un seul fichier dépasse la borne : `docs/developer/openspec-traceability.md`, 282 lignes non couvertes, signalées dans le rapport d'indexation.
 - Mesure de qualité : seuils existants de la qualification réelle (`openspec/specs/semantic-search-qualification/spec.md`), avant et après ; famille « contenu au-delà de la fenêtre » du corpus de référence quand le sémantique est activé localement.
 
 ## Compatibilité, migration et retour arrière
@@ -238,13 +294,13 @@ Diagnostic de borne dans le rapport d'indexation. [Proposition] Nombre de segmen
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Document court ; Document long | Activité, Modèle de domaine | 2.2, 2.3 | test non écrit |
-| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Contenu en fin de fichier retrouvé | Séquence | 3.3 | test non écrit |
-| `semantic-embedding-indexing › Les frontières des segments suivent la structure du document` | Fichier à symboles ; Markdown ; Fonction plus longue que la fenêtre ; Ligne plus longue que la fenêtre | Activité | 2.2, 2.3 | test non écrit |
-| `semantic-embedding-indexing › Un fichier figure au plus une fois dans les résultats sémantiques` | Deux segments du même fichier parmi les plus proches ; Nombre de fichiers rendus | Séquence, Contrats d'interface | 3.1, 3.2 | test non écrit |
-| `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné` | À la borne ; Au-delà de la borne | Séquence, Activité | 1.1, 2.4 | test non écrit |
+| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Document court ; Document long | Activité, Modèle de domaine | 2.2, 2.3 | `DocumentSegmenterTest#aDocumentThatFillsTheWindowExactlyIsOneSegment`, `#oneMoreCharacterThanTheWindowOpensASecondSegment`, `#aLongDocumentIsCoveredByContiguousRangesWithinTheWindow` |
+| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Contenu en fin de fichier retrouvé | Séquence | 3.3 | `SemanticSearchStrategyTest#aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment` ; `SemanticSegmentationIntegrationTest#aSubjectAtTheEndOfALongFileIsFoundAndServedByItsSegment` |
+| `semantic-embedding-indexing › Les frontières des segments suivent la structure du document` | Fichier à symboles ; Markdown ; Fonction plus longue que la fenêtre ; Ligne plus longue que la fenêtre | Activité | 2.2, 2.3 | `DocumentSegmenterTest#everySegmentAfterTheFirstStartsOnAFunction`, `#everyMarkdownSegmentAfterTheFirstStartsOnAHeadingOutsideAFence`, `#aFunctionLongerThanTheWindowIsCutAtLineStarts`, `#aLineLongerThanTheWindowIsCutWithoutSplittingASurrogatePair` |
+| `semantic-embedding-indexing › Un fichier figure au plus une fois dans les résultats sémantiques` | Deux segments du même fichier parmi les plus proches ; Nombre de fichiers rendus | Séquence, Contrats d'interface | 3.1, 3.2 | `LuceneSemanticSearchIndexTest#aFileFiguresOnceWithItsBestSegment`, `#theLimitCountsFilesNotSegments`, `#filesWithTheMaximumNumberOfCloseSegmentsDoNotHideTheOthers` |
+| `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné` | À la borne ; Au-delà de la borne | Séquence, Activité | 1.1, 2.4 | `DocumentSegmenterTest#theSegmentLimitIsExactAndCountsTheLinesLeftOut` ; `SemanticIndexingServiceTest#theSegmentLimitIsReportedOnlyWhenItLeavesLinesOut` ; `SemanticSegmentationIntegrationTest#theSegmentLimitIsReportedAndTheLexicalIndexKeepsTheWholeFile` |
 | `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Aucun terme présent | — | 4.2 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
-| `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Candidat sémantique sans terme présent ; Candidat sémantique avec terme présent | Composants, Modèle de domaine | 4.1, 4.2 | test non écrit |
+| `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Candidat sémantique sans terme présent ; Candidat sémantique avec terme présent | Composants, Modèle de domaine | 4.1, 4.2 | `ContextFragmentFactoryFileWindowsTest#withoutAnyMatchTheRangeOfTheSemanticSegmentIsServed`, `#aMatchingLineTakesPrecedenceOverTheRangeOfTheSemanticSegment` |
 
 ## Questions ouvertes
 
