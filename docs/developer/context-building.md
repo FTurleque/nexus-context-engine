@@ -150,6 +150,10 @@ NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS  30000 par défaut    300000 maximum
 
 Le plafond de fichiers est consommé avant chaque ouverture physique, y compris pour un fichier vide. La deadline est contrôlée avant l'ouverture, pendant la lecture par blocs et à chaque ligne notée pour le choix des fenêtres ; elle borne donc le travail cumulé et empêche qu'un grand nombre de petits fichiers échappe au seul budget d'octets.
 
+Un candidat plus gros que le reste du budget d'octets est passé sans être ouvert, et le suivant est essayé. Le délai ou le nombre d'ouvertures épuisé arrête la lecture. Dans les deux cas, `taskMaterializationDiagnostics` donne le nombre de candidats non lus.
+
+La sélection contrôle le même délai avant chaque redaction, dans l'ordre du score. Écoulé, il laisse le fragment le mieux classé de chaque catégorie et ceux déjà traités ; `CONTEXT_SELECTION_TIME_LIMIT` donne le nombre des autres.
+
 En contexte fédéré, une seule instance de `ContextMaterializationBudget` est partagée par tous les projets : augmenter le nombre de projets ne multiplie ni le volume maximal lu, ni le nombre maximal d'ouvertures, ni la durée de matérialisation autorisée.
 
 ## OpenSpec context-file-fragments

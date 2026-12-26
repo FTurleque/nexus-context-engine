@@ -30,6 +30,7 @@ public final class ContextMaterializationBudget {
     private final long startedAtNanos;
     private int openedFiles;
     private long cumulativeBytes;
+    private int unredactedFragments;
 
     ContextMaterializationBudget(ContextMaterializationLimits limits) {
         this(limits, System::nanoTime);
@@ -129,6 +130,22 @@ public final class ContextMaterializationBudget {
                     "Budget de matérialisation du contexte dépassé: maximum "
                             + limits.maxDurationMillis() + " millisecondes sur " + path);
         }
+    }
+
+    synchronized boolean isTimeExhausted() {
+        return elapsedMillis(nanoClock.getAsLong()) >= limits.maxDurationMillis();
+    }
+
+    /** Compte des fragments écartés de la sélection, faute de temps pour leur redaction. */
+    synchronized void recordUnredacted(int fragments) {
+        unredactedFragments += fragments;
+    }
+
+    /** Compte depuis le dernier appel. */
+    synchronized int drainUnredacted() {
+        int drained = unredactedFragments;
+        unredactedFragments = 0;
+        return drained;
     }
 
     private long elapsedMillis(long nowNanos) {

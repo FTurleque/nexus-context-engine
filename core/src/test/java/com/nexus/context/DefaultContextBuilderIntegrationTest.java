@@ -241,9 +241,12 @@ class DefaultContextBuilderIntegrationTest {
 
         assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
         List<?> diagnostics = (List<?>) bundle.metadata().get("taskMaterializationDiagnostics");
-        assertEquals(1, diagnostics.size(), diagnostics.toString());
+        assertEquals(2, diagnostics.size(), diagnostics.toString());
         assertTrue(diagnostics.getFirst().toString().contains("CONTEXT_READ_REFUSED"), diagnostics.toString());
-        assertFalse(diagnostics.getFirst().toString().contains(temporaryDirectory.toString()), diagnostics.toString());
+        assertTrue(diagnostics.getFirst().toString().contains("candidat(s) non lu(s)"), diagnostics.toString());
+        assertTrue(diagnostics.getLast().toString().matches(
+                "CONTEXT_SELECTION_TIME_LIMIT: [1-9][0-9]* fragment\\(s\\) non sélectionné.*"), diagnostics.toString());
+        assertFalse(diagnostics.toString().contains(temporaryDirectory.toString()), diagnostics.toString());
     }
 
     private Fixture largeJsonFixture(String name) throws Exception {

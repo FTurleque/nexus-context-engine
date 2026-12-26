@@ -35,6 +35,18 @@ public final class BudgetedContextSelector {
             List<ContextFragment> fragments,
             int tokenBudget,
             boolean explain) {
+        return select(fragments, tokenBudget, explain, ContextMaterializationLimits.defaults().newBudget());
+    }
+
+    /**
+     * Variante bornée par le délai de matérialisation, contrôlé avant chaque redaction. Le fragment le mieux
+     * classé est toujours traité : un délai déjà écoulé laisse un contexte partiel, pas vide.
+     */
+    ContextSelectionResult select(
+            List<ContextFragment> fragments,
+            int tokenBudget,
+            boolean explain,
+            ContextMaterializationBudget budget) {
         Objects.requireNonNull(fragments, "fragments");
         if (tokenBudget <= 0) {
             throw new IllegalArgumentException("tokenBudget doit être strictement positif");
@@ -45,21 +57,14 @@ public final class BudgetedContextSelector {
         // the selector. ContextBundle keeps a second redaction barrier at the API boundary.
         // Un fragment dont une valeur sensible dépasse la borne de redaction est écarté seul.
         List<String> excluded = new ArrayList<>();
-        List<PreparedFragment> redactable = new ArrayList<>(fragments.size());
-        for (ContextFragment fragment : fragments) {
-            try {
-                redactable.add(new PreparedFragment(fragment, SensitiveContentRedactor.redact(fragment.content())));
-            } catch (OversizedSecretException exception) {
-                excluded.add(OversizedSecretException.exclusion(fragment.path()));
-            }
-        }
-        List<PreparedFragment> sorted = redactable.stream()
+        List<ContextFragment> ranked = fragments.stream()
                 .sorted(Comparator
-                        .comparingDouble((PreparedFragment prepared) -> prepared.fragment().score()).reversed()
-                        .thenComparing(prepared -> prepared.fragment().path().toString())
-                        .thenComparingInt(prepared -> prepared.fragment().startLine())
-                        .thenComparingInt(prepared -> prepared.fragment().endLine()))
+                        .comparingDouble(ContextFragment::score).reversed()
+                        .thenComparing(fragment -> fragment.path().toString())
+                        .thenComparingInt(ContextFragment::startLine)
+                        .thenComparingInt(ContextFragment::endLine))
                 .toList();
+        List<PreparedFragment> sorted = redact(ranked, excluded, budget);
 
         int availableTokens = 0;
         for (PreparedFragment prepared : sorted) {
@@ -113,6 +118,24 @@ public final class BudgetedContextSelector {
                 availableTokens,
                 selectedTokens,
                 truncatedItems);
+    }
+
+    private static List<PreparedFragment> redact(
+            List<ContextFragment> ranked, List<String> excluded, ContextMaterializationBudget budget) {
+        List<PreparedFragment> redacted = new ArrayList<>(ranked.size());
+        for (int index = 0; index < ranked.size(); index++) {
+            if (index > 0 && budget.isTimeExhausted()) {
+                budget.recordUnredacted(ranked.size() - index);
+                break;
+            }
+            ContextFragment fragment = ranked.get(index);
+            try {
+                redacted.add(new PreparedFragment(fragment, SensitiveContentRedactor.redact(fragment.content())));
+            } catch (OversizedSecretException exception) {
+                excluded.add(OversizedSecretException.exclusion(fragment.path()));
+            }
+        }
+        return redacted;
     }
 
     private ContextItem toItem(

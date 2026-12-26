@@ -214,7 +214,8 @@ public final class DefaultContextBuilder implements ContextBuilder {
             try (var ignored = discoveryBudget.pause()) {
                 task = taskMaterializer.materialize(request, project, filtered,
                         nativeSources.nativeDiscovery(), materializationBudget);
-                selections = budgetAllocator.select(request, nativeSources, task.merged());
+                selections = budgetAllocator.select(
+                        request, nativeSources, task.merged(), materializationBudget);
             }
             var combined = selections.combined();
             var nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
@@ -227,6 +228,11 @@ public final class DefaultContextBuilder implements ContextBuilder {
             boundedMetadata.put("taskMaterializationWork", materializationBudget.snapshot());
             List<String> readDiagnostics = new ArrayList<>(discoveryBudget.drainRefusals());
             readDiagnostics.addAll(task.materialization().diagnostics());
+            int unredacted = materializationBudget.drainUnredacted();
+            if (unredacted > 0) {
+                readDiagnostics.add("CONTEXT_SELECTION_TIME_LIMIT: " + unredacted
+                        + " fragment(s) non sélectionné(s) : délai de matérialisation écoulé");
+            }
             boundedMetadata.put("taskMaterializationDiagnostics", readDiagnostics);
             var publicDiagnostics = new PublicDiagnosticPolicy(List.of(project.rootPath()));
             // La requête client n'est pas un diagnostic produit par NEXUS.

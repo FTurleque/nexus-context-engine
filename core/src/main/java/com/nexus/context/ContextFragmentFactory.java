@@ -14,6 +14,7 @@ import com.nexus.security.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -112,62 +113,104 @@ public final class ContextFragmentFactory {
             throw new IllegalArgumentException("tokenBudget must be greater than zero");
         }
 
-        ProjectPathGuard pathGuard = new ProjectPathGuard(project.rootPath());
         Map<Path, List<RankedCandidate>> byPath = new LinkedHashMap<>();
         for (RankedCandidate candidate : rankedCandidates) {
             byPath.computeIfAbsent(candidate.candidate().path(), ignored -> new ArrayList<>())
                     .add(candidate);
         }
+        return new Materialization(project, query, tokenBudget, materializationBudget).run(byPath);
+    }
 
-        List<ContextFragment> fragments = new ArrayList<>();
-        List<String> diagnostics = new ArrayList<>();
-        QueryWindowSelector windowSelector = new QueryWindowSelector(query);
-        for (Map.Entry<Path, List<RankedCandidate>> entry : byPath.entrySet()) {
-            Path candidatePath = entry.getKey();
-            try {
-                Path absolutePath = requireReadableCandidate(pathGuard, candidatePath);
-                Path relativePath = pathGuard.root().relativize(absolutePath);
-                String content = SensitiveContentRedactor.redact(materializationBudget.readTextNoFollow(absolutePath));
-                List<String> lines = materializeLines(content, relativePath);
-                int sourceLineCount = lines.size();
-                List<RankedCandidate> symbolCandidates = entry.getValue().stream()
-                        .filter(candidate -> candidate.candidate().symbol() != null)
-                        .toList();
+    /** Une matérialisation : les candidats sont lus dans l'ordre du classement. */
+    private final class Materialization {
 
-                if (!symbolCandidates.isEmpty()) {
-                    for (RankedCandidate candidate : symbolCandidates) {
-                        ContextFragment fragment = symbolFragment(relativePath, lines, sourceLineCount, candidate);
-                        if (fragment != null) {
-                            fragments.add(fragment);
-                        }
-                    }
-                    continue;
+        private final Path root;
+        private final ProjectPathGuard pathGuard;
+        private final int tokenBudget;
+        private final ContextMaterializationBudget budget;
+        private final QueryWindowSelector windowSelector;
+        private final List<ContextFragment> fragments = new ArrayList<>();
+        private final List<String> diagnostics = new ArrayList<>();
+        private final List<Path> oversized = new ArrayList<>();
+
+        private Materialization(ProjectDescriptor project, String query, int tokenBudget,
+                ContextMaterializationBudget budget) throws IOException {
+            this.root = project.rootPath();
+            this.pathGuard = new ProjectPathGuard(root);
+            this.tokenBudget = tokenBudget;
+            this.budget = budget;
+            this.windowSelector = new QueryWindowSelector(query);
+        }
+
+        private MaterializationResult run(Map<Path, List<RankedCandidate>> byPath) {
+            int remaining = byPath.size();
+            for (Map.Entry<Path, List<RankedCandidate>> entry : byPath.entrySet()) {
+                Path candidatePath = entry.getKey();
+                try {
+                    addFragments(candidatePath, entry.getValue());
+                } catch (OversizedSecretException exception) {
+                    report("CONTEXT_REDACTION_LIMIT",
+                            "Candidat de contexte exclu : " + OversizedSecretException.PUBLIC_REASON,
+                            candidatePath, exception);
+                } catch (ContextMaterializationLimitExceededException exhausted) {
+                    reportUnread(remaining, candidatePath, exhausted);
+                    break;
+                } catch (IOException exception) {
+                    reportRefusal("", candidatePath, exception);
                 }
+                remaining--;
+            }
+            if (!oversized.isEmpty()) {
+                reportUnread(oversized.size(), oversized.getFirst(), new ContextMaterializationLimitExceededException(
+                        "taille supérieure au reste du budget d'octets"));
+            }
+            diagnostics.addAll(windowSelector.diagnostics());
+            return new MaterializationResult(fragments, diagnostics);
+        }
 
-                RankedCandidate fileCandidate = entry.getValue().getFirst();
-                fragments.addAll(fileFragments(relativePath, lines, fileCandidate, tokenBudget,
-                        windowSelector, materializationBudget));
-            } catch (OversizedSecretException exception) {
-                String diagnostic = new PublicDiagnosticPolicy(List.of(project.rootPath())).render(
-                        new PublicDiagnosticPolicy.Diagnostic(
-                                "CONTEXT_REDACTION_LIMIT",
-                                "Candidat de contexte exclu : " + OversizedSecretException.PUBLIC_REASON,
-                                candidatePath, exception.getClass().getSimpleName()), project.rootPath());
-                diagnostics.add(diagnostic);
-                LOGGER.log(System.Logger.Level.WARNING, diagnostic);
-            } catch (ContextMaterializationLimitExceededException exception) {
-                String diagnostic = materializationDiagnostic(project.rootPath(), candidatePath, exception);
-                diagnostics.add(diagnostic);
-                LOGGER.log(System.Logger.Level.WARNING, diagnostic);
-                break;
-            } catch (IOException exception) {
-                String diagnostic = materializationDiagnostic(project.rootPath(), candidatePath, exception);
-                diagnostics.add(diagnostic);
-                LOGGER.log(System.Logger.Level.WARNING, diagnostic);
+        private void addFragments(Path candidatePath, List<RankedCandidate> candidates) throws IOException {
+            Path absolutePath = requireReadableCandidate(pathGuard, candidatePath);
+            if (Files.size(absolutePath) > budget.remainingBytes()) {
+                // Un candidat plus petit, moins bien classé, peut encore tenir dans le reste.
+                oversized.add(candidatePath);
+                return;
+            }
+            Path relativePath = pathGuard.root().relativize(absolutePath);
+            String source = budget.readTextNoFollow(absolutePath);
+            requireLineLimit(source, relativePath);
+            List<String> lines = SensitiveContentRedactor.redact(source).lines().toList();
+            List<RankedCandidate> symbolCandidates = candidates.stream()
+                    .filter(candidate -> candidate.candidate().symbol() != null)
+                    .toList();
+            if (symbolCandidates.isEmpty()) {
+                fragments.addAll(fileFragments(
+                        relativePath, lines, candidates.getFirst(), tokenBudget, windowSelector, budget));
+                return;
+            }
+            for (RankedCandidate candidate : symbolCandidates) {
+                ContextFragment fragment = symbolFragment(relativePath, lines, lines.size(), candidate);
+                if (fragment != null) {
+                    fragments.add(fragment);
+                }
             }
         }
-        diagnostics.addAll(windowSelector.diagnostics());
-        return new MaterializationResult(fragments, diagnostics);
+
+        private void reportUnread(int count, Path candidatePath, IOException cause) {
+            reportRefusal(count + " candidat(s) non lu(s), à partir de celui-ci. ", candidatePath, cause);
+        }
+
+        private void reportRefusal(String prefix, Path candidatePath, IOException cause) {
+            report("CONTEXT_READ_REFUSED", "Candidat de contexte exclu sans lecture : " + prefix
+                    + new PublicDiagnosticPolicy(List.of(root)).text(cause.getMessage()), candidatePath, cause);
+        }
+
+        private void report(String code, String message, Path candidatePath, Exception cause) {
+            String diagnostic = new PublicDiagnosticPolicy(List.of(root)).render(
+                    new PublicDiagnosticPolicy.Diagnostic(
+                            code, message, candidatePath, cause.getClass().getSimpleName()), root);
+            diagnostics.add(diagnostic);
+            LOGGER.log(System.Logger.Level.WARNING, diagnostic);
+        }
     }
 
     private static Path requireReadableCandidate(ProjectPathGuard pathGuard, Path candidatePath) throws IOException {
@@ -177,23 +220,12 @@ public final class ContextFragmentFactory {
         return pathGuard.requireRegularFile(contained);
     }
 
-    private static String materializationDiagnostic(Path root, Path candidatePath, IOException exception) {
-        return new PublicDiagnosticPolicy(List.of(root)).render(
-                new PublicDiagnosticPolicy.Diagnostic(
-                        "CONTEXT_READ_REFUSED", "Candidat de contexte exclu sans lecture : "
-                                + new PublicDiagnosticPolicy(List.of(root)).text(exception.getMessage()),
-                        candidatePath, exception.getClass().getSimpleName()), root);
-    }
-
-    private static List<String> materializeLines(String content, Path relativePath) throws IOException {
-        List<String> lines = content.lines()
-                .limit(MAX_MATERIALIZED_SOURCE_LINES + 1L)
-                .toList();
-        if (lines.size() > MAX_MATERIALIZED_SOURCE_LINES) {
+    /** Compté avant la redaction, qui conserve le nombre de lignes et coûte bien plus cher. */
+    private static void requireLineLimit(String source, Path relativePath) throws IOException {
+        if (source.lines().limit(MAX_MATERIALIZED_SOURCE_LINES + 1L).count() > MAX_MATERIALIZED_SOURCE_LINES) {
             throw new IOException("Trop de lignes à matérialiser pour " + relativePath
                     + " : limite " + MAX_MATERIALIZED_SOURCE_LINES);
         }
-        return lines;
     }
 
     private static ContextFragment symbolFragment(
