@@ -85,8 +85,8 @@ public final class SqliteIndexRepository implements IndexRepository {
     }
 
     @Override
-    public Set<String> findExternalProviders(UUID projectId) {
-        return fileQueries.findExternalProviders(projectId);
+    public Map<String, Set<String>> findExternalProviderLanguages(UUID projectId) {
+        return fileQueries.findExternalProviderLanguages(projectId);
     }
 
     @Override

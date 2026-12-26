@@ -183,7 +183,7 @@ class SqliteWriteContentionIntegrationTest {
 
             assertEquals(2L, index.generation(projectB.id()),
                     "Le refresh externe retryé doit incrémenter la génération exactement une fois");
-            assertEquals(Set.of("scip"), index.findExternalProviders(projectB.id()));
+            assertEquals(Set.of("scip"), index.findExternalProviderLanguages(projectB.id()).keySet());
             assertEquals(1, index.findSymbols(projectB.id()).stream()
                     .filter(symbol -> "scip".equals(symbol.symbol().sourceProvider()))
                     .count());

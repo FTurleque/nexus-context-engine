@@ -53,8 +53,11 @@ public interface IndexRepository {
      */
     Map<String, Set<String>> findGraphNeighbors(UUID projectId, Set<String> relativePaths, int maxEdges);
 
-    /** Providers externes persistés, hors provider par défaut. */
-    Set<String> findExternalProviders(UUID projectId);
+    /**
+     * Providers externes persistés, hors provider par défaut, et pour chacun les langages des fichiers qui
+     * portent ses symboles ou ses relations.
+     */
+    Map<String, Set<String>> findExternalProviderLanguages(UUID projectId);
 
     /** Recherche bornée des relations portant sur un symbole. */
     List<SymbolRelation> searchRelations(UUID projectId, String symbol, int limit);

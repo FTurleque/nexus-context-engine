@@ -111,7 +111,7 @@ class GraphNeighborhoodProjectionTest {
         }
 
         @Override
-        public Set<String> findExternalProviders(UUID ignored) {
+        public Map<String, Set<String>> findExternalProviderLanguages(UUID ignored) {
             throw new AssertionError("Graph must not list providers");
         }
 

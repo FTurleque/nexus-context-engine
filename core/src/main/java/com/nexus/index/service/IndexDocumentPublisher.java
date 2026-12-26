@@ -52,9 +52,9 @@ final class IndexDocumentPublisher {
      * borné l'est.
      *
      * @param updatedFiles nombre de fichiers nouveaux ou modifiés dont l'analyse a été mise en attente
-     * @param codeSourcesUpdated au moins un de ces fichiers est une source ou un test
+     * @param updatedLanguages langages de ces fichiers, avant et après leur modification
      */
-    record PublishOutcome(int updatedFiles, boolean codeSourcesUpdated) { }
+    record PublishOutcome(int updatedFiles, Set<String> updatedLanguages) { }
 
     /**
      * Ouvre les écritures de l'indexation : un writer Lucene par index dérivé, vidé si le rebuild
@@ -94,15 +94,16 @@ final class IndexDocumentPublisher {
             List<String> diagnostics) throws IOException {
         PendingUpdates pendingUpdates = new PendingUpdates(indexDocumentBatchFiles, indexDocumentBatchBytes);
         int updatedFiles = 0;
-        boolean codeSourcesUpdated = false;
+        Set<String> updatedLanguages = new TreeSet<>();
         Set<String> excludedPaths = new TreeSet<>();
         IndexDocumentBatch documentBatch = new IndexDocumentBatch(
                 indexDocumentBatchFiles,
                 indexDocumentBatchBytes);
 
         for (ScannedFile scannedFile : scannedFiles) {
+            IndexedFile existing = existingFiles.get(scannedFile.relativePath());
             DocumentRequirements requirements = requirementsFor(
-                    scannedFile, existingFiles.get(scannedFile.relativePath()), fullRebuild, semanticFullRebuild);
+                    scannedFile, existing, fullRebuild, semanticFullRebuild);
             if (!requirements.changed() && !requirements.semantic()) {
                 continue;
             }
@@ -116,7 +117,10 @@ final class IndexDocumentPublisher {
 
             if (requirements.changed()) {
                 updatedFiles++;
-                codeSourcesUpdated |= ProjectIndexingService.isCodeIntelligenceSource(scannedFile.category());
+                updatedLanguages.add(scannedFile.language());
+                if (existing != null) {
+                    updatedLanguages.add(existing.language());
+                }
                 pendingUpdates.add(new IndexedFileUpdate(scannedFile, analysis));
                 analysis.diagnostics().forEach(omission -> diagnostics.add("INDEX_SUPERTYPE_LIMIT: héritage incomplet : "
                         + scannedFile.relativePath() + " (" + omission + ")"));
@@ -133,7 +137,7 @@ final class IndexDocumentPublisher {
         flushBatches(publication, documentBatch, pendingUpdates);
         removeStaleDocuments(publication, excludedPaths, fullRebuild, semanticFullRebuild);
 
-        return new PublishOutcome(updatedFiles, codeSourcesUpdated);
+        return new PublishOutcome(updatedFiles, updatedLanguages);
     }
 
     /** Documents dérivés qu'un fichier scanné doit produire pour cette publication. */
@@ -154,7 +158,9 @@ final class IndexDocumentPublisher {
         boolean genericSearchEligible = isGenericSearchEligible(scannedFile.category());
         boolean changed = fullRebuild
                 || existing == null
-                || !existing.contentHash().equals(scannedFile.contentHash());
+                || !existing.contentHash().equals(scannedFile.contentHash())
+                || !existing.language().equals(scannedFile.language())
+                || existing.category() != scannedFile.category();
         boolean lexicalDocumentRequired = changed && genericSearchEligible;
         boolean semanticDocumentRequired = semanticIndexingService.enabled()
                 && genericSearchEligible
