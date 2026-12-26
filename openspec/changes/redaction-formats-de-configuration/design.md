@@ -18,7 +18,7 @@ Voir `proposal.md`. Procédures : skills `nexus-redaction-change` et `nexus-sche
 
 ## Persistance et intégrité
 
-- [Décision] La migration d'invalidation reprend la forme de `V025` : génération incrémentée, projets en `NOT_INDEXED`, registre conservé. Son numéro suit la dernière migration de la branche au moment de l'implémentation. Aucune migration existante ne change.
+- [Décision] La migration d'invalidation reprend la forme de `V025` : génération incrémentée, projets en `NOT_INDEXED`, registre conservé. C'est `V027`, à la suite de `V026`. Aucune migration existante ne change.
 
 ## Transactions, concurrence et idempotence
 
@@ -35,6 +35,8 @@ Le retour à un binaire antérieur reconstruit les dérivés, car la version de 
 ## Décisions
 
 - [Décision] Pas d'ADR : DATA-0074 couvre l'invalidation, et le choix des formes relève de la spec.
+- [Décision] Les lignes d'une valeur multiligne sont repérées avant les passes de la v13 et masquées après elles, par leur rang ; les autres formes sont des passes ajoutées en dernier. Le résultat de la v13 n'est donc que masqué davantage, et aucune valeur qu'elle cache ne redevient visible.
+- [Décision] Une triple quote collée à un mot, à un point ou à un accent grave n'ouvre pas de valeur : elle ferme une docstring qui cite une clé sensible.
 - [Décision] La forme est reconnue par le texte seul, sans connaître le type du fichier : la redaction s'applique aussi aux diffs et aux extraits.
 
 ## Risques / Compromis
@@ -46,10 +48,11 @@ Le retour à un binaire antérieur reconstruit les dérivés, car la version de 
 
 | Exigence › scénario | Tâche | Preuve |
 |---|---|---|
-| Paire nom et valeur (quatre scénarios) | 1.1, 1.2 | test non écrit |
-| Valeur sur plusieurs lignes (YAML, heredoc, continuation) | 1.1, 1.3 | test non écrit |
-| Triple quote › plusieurs lignes | 1.1, 1.3 | test non écrit |
-| Déclarations de déploiement (`ENV`, `#define`, `variable`, `?=`) | 1.1, 1.4 | test non écrit |
-| Commandes (`curl -u`, `ConvertTo-SecureString`) | 1.1, 1.4 | test non écrit |
-| Formats hors périmètre | 1.1 | test non écrit |
-| Invalidation des index dérivés | 2.1, 2.2 | test non écrit |
+| Paire nom et valeur (quatre scénarios) | 1.1, 1.2 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « paire », « attributs XML ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
+| Valeur sur plusieurs lignes (YAML, heredoc, continuation) | 1.1, 1.3 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « scalaire YAML », « heredoc », « continuation ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#valueIsMaskedAtTheBoundAndRefusedJustAbove`, `#mixedLineSeparatorsDoNotShiftTheMaskedLines` |
+| Triple quote › trois scénarios | 1.1, 1.3 | `SensitiveContentRedactorTest#tripleQuotedValueIsRedactedWholeOnItsLine` ; `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « triple quote sur plusieurs lignes ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator` |
+| Déclarations de déploiement (`ENV`, `#define`, `variable`, `?=`) | 1.1, 1.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « instruction », « directive », « affectation ?= », « valeur par défaut Terraform ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
+| Commandes (`curl -u`, `ConvertTo-SecureString`) | 1.1, 1.4 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas « curl », « ConvertTo-SecureString ») ; `ConfigurationSecretRedactionTest#configurationFormsAreMaskedWhateverTheLineSeparator`, `#ordinaryConfigurationStaysIntact` |
+| Formats hors périmètre | 1.1 | `SecretRedactionProbeTest#redactsInScopeFormatsAndLeavesOrdinaryCodeIntact` (cas `KNOWN_LIMIT`), `#probeCountsItsCasesIncludingTheNineteenAuditFormats` |
+| La redaction marquée est bornée et stable | 1.5 | `SensitiveContentRedactorIdempotenceTest` ; `ConfigurationSecretRedactionTest#hostileRepetitionHasBoundedCost`, `#generatedConfigurationKeepsItsLineSeparatorsAndStabilizes` |
+| Invalidation des index dérivés | 2.1, 2.2 | `SchemaMigratorConfigurationFormatUpgradeTest#upgradesRealV026SchemaOnceAndRebuildsDerivedIndexesUnderTheNewPolicy`, `#freshDatabaseRecordsV027WithChecksum` ; `LuceneSearchIndexTest#redactionPolicyCheckRejectsMissingOrObsoleteCommitPolicy` |
