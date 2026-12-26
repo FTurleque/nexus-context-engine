@@ -1,6 +1,8 @@
 package com.nexus.context;
 
 
+import com.nexus.context.ContextPipelineState.Selections;
+import com.nexus.context.ContextPipelineState.TaskFragments;
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.context.source.ContextSourceProvider;
@@ -17,6 +19,7 @@ import com.nexus.token.TokenEstimator;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -193,19 +196,26 @@ public final class DefaultContextBuilder implements ContextBuilder {
         }
         try {
             int retrievalLimit = retrievalLimit(request.tokenBudget());
-            List<RankedCandidate> ranked = searchService.search(
-                    project,
-                    request.query(),
-                    retrievalLimit,
-                    request.explain(),
-                    queryContext);
+            List<RankedCandidate> ranked;
+            try (var ignored = discoveryBudget.pause()) {
+                ranked = searchService.search(
+                        project,
+                        request.query(),
+                        retrievalLimit,
+                        request.explain(),
+                        queryContext);
+            }
             List<RankedCandidate> filtered = filterRequestedSources(request, ranked);
             List<Path> targetPaths = targetPaths(project, filtered);
 
             var nativeSources = nativePipeline.discover(request, project, targetPaths, discoveryBudget);
-            var task = taskMaterializer.materialize(request, project, filtered,
-                    nativeSources.nativeDiscovery(), materializationBudget);
-            var selections = budgetAllocator.select(request, nativeSources, task.merged());
+            TaskFragments task;
+            Selections selections;
+            try (var ignored = discoveryBudget.pause()) {
+                task = taskMaterializer.materialize(request, project, filtered,
+                        nativeSources.nativeDiscovery(), materializationBudget);
+                selections = budgetAllocator.select(request, nativeSources, task.merged());
+            }
             var combined = selections.combined();
             var nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
             var metadata = buildMetadata.metadata(request, ranked, filtered, nativeSources, task,
@@ -215,7 +225,9 @@ public final class DefaultContextBuilder implements ContextBuilder {
             boundedMetadata.put("nativeDiscoveryWork", discoveryBudget.snapshot());
             boundedMetadata.put("taskMaterializationLimits", materializationBudget.limits());
             boundedMetadata.put("taskMaterializationWork", materializationBudget.snapshot());
-            boundedMetadata.put("taskMaterializationDiagnostics", task.materialization().diagnostics());
+            List<String> readDiagnostics = new ArrayList<>(discoveryBudget.drainRefusals());
+            readDiagnostics.addAll(task.materialization().diagnostics());
+            boundedMetadata.put("taskMaterializationDiagnostics", readDiagnostics);
             var publicDiagnostics = new PublicDiagnosticPolicy(List.of(project.rootPath()));
             // La requête client n'est pas un diagnostic produit par NEXUS.
             boundedMetadata.remove("query");

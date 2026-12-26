@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -153,17 +154,18 @@ final class InstructionDiscoverySupport {
         return List.copyOf(matches);
     }
 
-    static String read(ProjectDescriptor project, Path file) throws IOException {
+    static Optional<String> read(ProjectDescriptor project, Path file) throws IOException {
         return read(project, file, ContextDiscoveryLimits.defaults().newBudget());
     }
 
-    static String read(
+    /** Texte d'une instruction, vide si son contenu est illisible : le refus est consigné dans {@code budget}. */
+    static Optional<String> read(
             ProjectDescriptor project,
             Path file,
             ContextDiscoveryBudget budget) throws IOException {
         ProjectPathGuard pathGuard = new ProjectPathGuard(project.rootPath());
         Path safeFile = pathGuard.requireRegularFile(file);
-        return budget.readTextNoFollow(safeFile);
+        return budget.readTextOrRefuse(pathGuard.root(), safeFile);
     }
 
     static Path relative(ProjectDescriptor project, Path absolutePath) throws IOException {

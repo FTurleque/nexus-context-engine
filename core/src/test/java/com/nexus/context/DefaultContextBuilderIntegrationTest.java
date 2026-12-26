@@ -3,6 +3,8 @@ package com.nexus.context;
 import com.nexus.config.NexusPaths;
 import com.nexus.context.model.ContextFragment;
 import com.nexus.context.model.ContextItem;
+import com.nexus.context.source.ContextDiscoveryLimits;
+import com.nexus.context.source.DiscoveryBudgets;
 import com.nexus.context.source.git.GitContextQuery;
 import com.nexus.context.source.git.GitContextResult;
 import com.nexus.context.source.git.GitContextSourceProvider;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -216,6 +219,55 @@ class DefaultContextBuilderIntegrationTest {
                 Map.of("capacity", 100, "entries", 1, "hits", 3, "misses", 1, "evictions", 0),
                 explained.metadata().get("gitContextCache"));
         assertFalse(plain.metadata().containsKey("gitContextCache"));
+    }
+
+    @Test
+    void aLongMaterializationDoesNotConsumeTheDiscoveryDeadline() throws Exception {
+        Fixture fixture = largeJsonFixture("long-materialization");
+
+        // Chaque lecture d'horloge de matérialisation avance de 1 s : 20 s au moins, au-delà des 15 s de découverte.
+        ContextBundle bundle = buildWithClock(fixture, Long.MAX_VALUE / 4);
+
+        assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
+        assertEquals(List.of(), bundle.metadata().get("taskMaterializationDiagnostics"));
+    }
+
+    @Test
+    void anExhaustedMaterializationBudgetGivesAPartialContextWithADiagnostic() throws Exception {
+        Fixture fixture = largeJsonFixture("exhausted-materialization");
+
+        ContextBundle bundle = buildWithClock(
+                fixture, ContextMaterializationLimits.defaults().maxDurationMillis());
+
+        assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
+        List<?> diagnostics = (List<?>) bundle.metadata().get("taskMaterializationDiagnostics");
+        assertEquals(1, diagnostics.size(), diagnostics.toString());
+        assertTrue(diagnostics.getFirst().toString().contains("CONTEXT_READ_REFUSED"), diagnostics.toString());
+        assertFalse(diagnostics.getFirst().toString().contains(temporaryDirectory.toString()), diagnostics.toString());
+    }
+
+    private Fixture largeJsonFixture(String name) throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve(name));
+        Files.writeString(projectRoot.resolve("README.md"), "# Lisez-moi\n");
+        for (int index = 0; index < 12; index++) {
+            Files.writeString(projectRoot.resolve("data-" + index + ".json"),
+                    "{\"sharedterm\": " + index + "}\n");
+        }
+        Fixture fixture = fixture(projectRoot, name);
+        fixture.indexingService().index(fixture.project().id());
+        return fixture;
+    }
+
+    private static ContextBundle buildWithClock(Fixture fixture, long maxMaterializationMillis) {
+        AtomicLong nanos = new AtomicLong();
+        ContextMaterializationLimits defaults = ContextMaterializationLimits.defaults();
+        ContextMaterializationLimits limits = new ContextMaterializationLimits(
+                defaults.maxCumulativeBytes(), defaults.maxOpenedFiles(),
+                Math.min(maxMaterializationMillis, 300_000L));
+        return fixture.contextBuilder().build(
+                new ContextRequest(fixture.project().id(), "sharedterm", 2_000, Set.of(), Map.of(), true),
+                new ContextMaterializationBudget(limits, () -> nanos.addAndGet(1_000_000_000L)),
+                DiscoveryBudgets.withClock(ContextDiscoveryLimits.defaults(), nanos::get));
     }
 
     private Fixture fixture(Path projectRoot, String name) throws Exception {

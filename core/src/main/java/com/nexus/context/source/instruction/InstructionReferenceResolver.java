@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,8 +30,8 @@ final class InstructionReferenceResolver {
 
     List<ResolvedReference> resolve(ProjectDescriptor project, Path instructionFile) throws IOException {
         ContextDiscoveryBudget budget = ContextDiscoveryLimits.defaults().newBudget();
-        String content = InstructionDiscoverySupport.read(project, instructionFile, budget);
-        return resolve(project, instructionFile, content, budget);
+        Optional<String> content = InstructionDiscoverySupport.read(project, instructionFile, budget);
+        return content.isEmpty() ? List.of() : resolve(project, instructionFile, content.get(), budget);
     }
 
     List<ResolvedReference> resolve(
@@ -68,10 +69,13 @@ final class InstructionReferenceResolver {
                 registerIgnoreScopes(state.pathGuard().root(), target.getParent(), state.ignoreMatcher());
                 if (!state.ignoreMatcher().isIgnored(target, false)) {
                     state.budget().candidate(target);
-                    String referencedContent = InstructionDiscoverySupport.read(project, target, state.budget());
-                    state.resolved().add(new ResolvedReference(
-                            state.pathGuard().root().relativize(target), referencedContent, depth));
-                    resolveRecursively(project, state, target, referencedContent, depth + 1);
+                    Optional<String> referencedContent =
+                            InstructionDiscoverySupport.read(project, target, state.budget());
+                    if (referencedContent.isPresent()) {
+                        state.resolved().add(new ResolvedReference(
+                                state.pathGuard().root().relativize(target), referencedContent.get(), depth));
+                        resolveRecursively(project, state, target, referencedContent.get(), depth + 1);
+                    }
                 }
             }
         });

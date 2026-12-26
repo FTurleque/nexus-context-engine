@@ -62,8 +62,9 @@ public final class CopilotInstructionProvider implements ContextSourceProvider {
                 Path.of(".github", "instructions"),
                 ".instructions.md",
                 query.discoveryBudget())) {
-            String content = InstructionDiscoverySupport.read(query.project(), file, query.discoveryBudget());
-            List<String> applyTo = parseApplyTo(content);
+            List<String> applyTo = InstructionDiscoverySupport.read(query.project(), file, query.discoveryBudget())
+                    .map(CopilotInstructionProvider::parseApplyTo)
+                    .orElse(List.of());
             if (applyTo.isEmpty() || !RepositoryGlobMatcher.matchesAny(applyTo, query.targetPaths())) {
                 continue;
             }

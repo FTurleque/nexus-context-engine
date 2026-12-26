@@ -2,6 +2,7 @@ package com.nexus.context.source;
 
 import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.PublicCounterSnapshot;
+import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SafeFileIO;
 
 import java.io.BufferedReader;
@@ -12,27 +13,64 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.LongSupplier;
 
 /**
  * Mutable per-context accounting object shared by all native providers so the
  * configured limits apply to cumulative work, not independently per provider.
+ *
+ * <p>Le délai ne compte que la découverte : l'appelant suspend l'horloge par {@link #pause()} pendant la
+ * recherche, la matérialisation et la sélection, qui ont leurs propres bornes.</p>
  */
 public final class ContextDiscoveryBudget {
 
     private static final int READ_BUFFER_SIZE = 16 * 1024;
 
     private final ContextDiscoveryLimits limits;
+    private final LongSupplier nanoClock;
     private final long startedAtNanos;
-    private final long deadlineNanos;
+    private final Set<String> refusals = new LinkedHashSet<>();
+    private int openPauses;
+    private long pausedAtNanos;
+    private long pausedNanos;
     private int visitedEntries;
     private int candidateResources;
     private long cumulativeBytes;
 
     ContextDiscoveryBudget(ContextDiscoveryLimits limits) {
+        this(limits, System::nanoTime);
+    }
+
+    ContextDiscoveryBudget(ContextDiscoveryLimits limits, LongSupplier nanoClock) {
         this.limits = Objects.requireNonNull(limits, "limits");
-        this.startedAtNanos = System.nanoTime();
-        this.deadlineNanos = startedAtNanos + limits.maxElapsedMillis() * 1_000_000L;
+        this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
+        this.startedAtNanos = nanoClock.getAsLong();
+    }
+
+    /** Suspend l'horloge de découverte jusqu'à la fermeture ; les suspensions s'imbriquent. */
+    public synchronized Pause pause() {
+        if (openPauses++ == 0) {
+            pausedAtNanos = nanoClock.getAsLong();
+        }
+        return this::resume;
+    }
+
+    private synchronized void resume() {
+        if (--openPauses == 0) {
+            pausedNanos += nanoClock.getAsLong() - pausedAtNanos;
+        }
+    }
+
+    /** Suspension de l'horloge, à fermer une seule fois. */
+    @FunctionalInterface
+    public interface Pause extends AutoCloseable {
+        @Override
+        void close();
     }
 
     public synchronized void visit(Path path) throws ContextDiscoveryLimitExceededException {
@@ -70,6 +108,8 @@ public final class ContextDiscoveryBudget {
      * est limitée au budget restant plus un octet sentinelle : un fichier qui grossit
      * entre sa découverte et son ouverture ne peut donc plus contourner le plafond
      * cumulatif via un {@code Files.size()} devenu obsolète.</p>
+     *
+     * <p>Un contenu binaire est refusé, comme à l'indexation.</p>
      */
     public String readTextNoFollow(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
@@ -82,8 +122,41 @@ public final class ContextDiscoveryBudget {
                     output.write(buffer, 0, read);
                 }
             }
-            return ProjectTextDecoder.decode(output.toByteArray());
+            byte[] content = output.toByteArray();
+            ProjectTextDecoder.TextKind kind = ProjectTextDecoder.classify(content);
+            if (kind == ProjectTextDecoder.TextKind.BINARY) {
+                throw new IOException("Contenu binaire");
+            }
+            return ProjectTextDecoder.decode(content, kind);
         }
+    }
+
+    /**
+     * Variante pour une source dont l'absence ne doit pas faire échouer le contexte : un contenu illisible
+     * est consigné comme refus et donne un résultat vide. Un budget dépassé échoue toujours.
+     */
+    public Optional<String> readTextOrRefuse(Path root, Path path) throws IOException {
+        try {
+            return Optional.of(readTextNoFollow(path));
+        } catch (ContextDiscoveryLimitExceededException limitExceeded) {
+            throw limitExceeded;
+        } catch (IOException unreadable) {
+            PublicDiagnosticPolicy policy = new PublicDiagnosticPolicy(List.of(root));
+            synchronized (this) {
+                refusals.add(policy.render(new PublicDiagnosticPolicy.Diagnostic(
+                        "CONTEXT_READ_REFUSED",
+                        "Source native exclue : " + policy.text(unreadable.getMessage()),
+                        path, unreadable.getClass().getSimpleName()), root));
+            }
+            return Optional.empty();
+        }
+    }
+
+    /** Refus consignés depuis le dernier appel, dans l'ordre de découverte, sans doublon. */
+    public synchronized List<String> drainRefusals() {
+        List<String> drained = List.copyOf(refusals);
+        refusals.clear();
+        return drained;
     }
 
     /**
@@ -174,7 +247,7 @@ public final class ContextDiscoveryBudget {
     }
 
     public synchronized Snapshot snapshot() {
-        long elapsedNanos = Math.max(0L, System.nanoTime() - startedAtNanos);
+        long elapsedNanos = Math.max(0L, activeNanos());
         return new Snapshot(
                 visitedEntries,
                 candidateResources,
@@ -186,8 +259,13 @@ public final class ContextDiscoveryBudget {
         return limits;
     }
 
+    private long activeNanos() {
+        long now = openPauses > 0 ? pausedAtNanos : nanoClock.getAsLong();
+        return now - startedAtNanos - pausedNanos;
+    }
+
     private void checkpoint(Path path, String operation) throws ContextDiscoveryLimitExceededException {
-        if (System.nanoTime() - deadlineNanos > 0L) {
+        if (activeNanos() > limits.maxElapsedMillis() * 1_000_000L) {
             String location = path == null ? "" : " sur " + path;
             throw new ContextDiscoveryLimitExceededException(
                     "Budget de découverte native dépassé: délai maximal de "

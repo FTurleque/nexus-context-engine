@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 final class InstructionDescriptorFactory {
 
@@ -35,7 +36,11 @@ final class InstructionDescriptorFactory {
             InstructionSpec spec,
             ContextDiscoveryBudget budget) throws IOException {
         Path relativePath = InstructionDiscoverySupport.relative(project, absolutePath);
-        String primaryContent = InstructionDiscoverySupport.read(project, absolutePath, budget);
+        Optional<String> readable = InstructionDiscoverySupport.read(project, absolutePath, budget);
+        if (readable.isEmpty()) {
+            return List.of();
+        }
+        String primaryContent = readable.get();
         List<ContextSourceDescriptor> descriptors = new ArrayList<>();
         descriptors.add(new ContextSourceDescriptor(
                 spec.provider() + ":" + InstructionDiscoverySupport.repositoryPath(relativePath),
