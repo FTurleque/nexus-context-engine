@@ -443,7 +443,7 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 - Les fichiers de configuration et les scripts sont dans l'index : ils répondent à la famille `fichier-hors-java-et-markdown`, et passent devant une page ou une classe quand ils portent les mots d'une requête d'une autre famille.
 - `.nexusignore` écarte `core/src/test/resources/corpus/` : indexé, le fichier des requêtes répondrait à ses propres requêtes.
 - Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
-- `contenu-au-dela-de-la-fenetre` se mesure sous sa référence à K = 10 (`mrr` et `ndcg`) : la comparaison échoue sur ces deux lignes, dont la référence n'est pas abaissée. Un autre écart est à analyser.
+- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la comparaison échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
 - Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.

@@ -282,7 +282,19 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 
   À corpus égal, aucun ralentissement. Sur le dépôt, 24 % de fichiers en plus coûtent 13 % de durée (médianes) et 5 % de taille d'index.
 - Seuils sur ce poste : le tas passe. Le scanner dépasse son budget de 5 000 ms et `NativeContextDiscoveryBudgetBenchmarkTest` son délai de 15 000 ms, avant comme après : ouvrir un fichier coûte ici environ 8 ms. Les budgets se vérifient dans les workflows « Scanner Corpus Benchmark » et « Scale Benchmark ». Aucun budget n'est modifié.
-- Qualification sémantique réelle : BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
+- Corpus de référence de la recherche, avant (`4c104080`) puis après, aux mêmes requêtes :
+
+  | Famille | P@3 | R@3 | MRR@3 | nDCG@3 | R@10 | nDCG@10 |
+  |---|---|---|---|---|---|---|
+  | identifiant-exact | 0,400 → 0,400 | 1,000 → 1,000 | 0,950 → 0,900 | 0,963 → 0,926 | 1,000 → 1,000 | 0,963 → 0,926 |
+  | langage-naturel-anglais | 0,233 → 0,233 | 0,175 → 0,175 | 0,600 → 0,550 | 0,311 → 0,294 | 0,300 → 0,300 | 0,326 → 0,312 |
+  | langage-naturel-francais | 0,367 → 0,367 | 0,311 → 0,311 | 0,583 → 0,583 | 0,432 → 0,432 | 0,599 → 0,565 | 0,516 → 0,502 |
+  | fichier-hors-java-et-markdown | 0,033 → 0,233 | 0,100 → 0,600 | 0,050 → 0,483 | 0,063 → 0,513 | 0,100 → 0,700 | 0,063 → 0,549 |
+  | contenu-au-dela-de-la-fenetre | 0,167 → 0,133 | 0,325 → 0,225 | 0,250 → 0,200 | 0,243 → 0,179 | 0,508 → 0,408 | 0,305 → 0,251 |
+  | ensemble | 0,240 → 0,273 | 0,382 → 0,462 | 0,487 → 0,543 | 0,402 → 0,469 | 0,501 → 0,595 | 0,435 → 0,508 |
+
+  Quatre familles sont sous leur référence ; trois l'étaient déjà sur le point de départ, et `identifiant-exact` le devient. Cause : des fichiers nouvellement indexés passent devant le fichier jugé pertinent, par exemple `docker-compose.yml.template` devant la classe qui déclare une variable. Une page (`indexing-pipeline.md`, rang 10 → 11) descend parce qu'elle s'est allongée. Seules les lignes en hausse de `fichier-hors-java-et-markdown` et d'`ensemble` sont relevées dans la référence. Le classement et les jugements ne changent pas dans ce change.
+- Qualification sémantique réelle : volume du corpus `full` de 2 872 904 à 2 887 845 caractères, plafond 2 900 000, après exclusion de `.claude/agent-memory/` et du runbook de baseline de l'itération 16. La spec, une fois archivée, ajoutera environ 9 200 caractères. BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
 
 ## Compatibilité, migration et retour arrière
 
