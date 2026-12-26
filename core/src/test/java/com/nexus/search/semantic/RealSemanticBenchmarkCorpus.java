@@ -219,16 +219,30 @@ final class RealSemanticBenchmarkCorpus {
     /**
      * Texte potentiellement embarqué des fichiers {@code files} : somme, pour chaque source supportée, de
      * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}. Les tailles sont en octets, donc un majorant du
-     * nombre de caractères.
+     * nombre de caractères. Un saut de ligne CRLF compte pour un octet : la qualification lit un checkout
+     * Linux, et le même commit doit donner le même volume sur un poste Windows.
      */
     static long embeddingChars(Path root, Set<String> files) throws IOException {
         long total = 0L;
         for (String relative : files) {
             if (SourceLanguage.detect(Path.of(relative)).isPresent()) {
-                total += Math.min(Files.size(root.resolve(relative)), SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
+                total += Math.min(
+                        sizeWithUnixLineEndings(root.resolve(relative)),
+                        SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
             }
         }
         return total;
+    }
+
+    private static long sizeWithUnixLineEndings(Path file) throws IOException {
+        byte[] content = Files.readAllBytes(file);
+        long size = content.length;
+        for (int index = 1; index < content.length; index++) {
+            if (content[index] == '\n' && content[index - 1] == '\r') {
+                size--;
+            }
+        }
+        return size;
     }
 
     /** Répertoire {@code .claude/worktrees} à toute profondeur, comme le scanner (BUILT_IN_DIRECTORY_SEQUENCES). */

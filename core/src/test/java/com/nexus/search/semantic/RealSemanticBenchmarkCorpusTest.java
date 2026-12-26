@@ -232,6 +232,19 @@ class RealSemanticBenchmarkCorpusTest {
     }
 
     @Test
+    void embeddingVolumeDoesNotDependOnTheLineEndingsOfTheCheckout() throws IOException {
+        Path root = temporaryDirectory.resolve("fins-de-ligne");
+        Files.createDirectories(root);
+        Files.writeString(root.resolve("lf.md"), "un\ndeux\n");
+        Files.writeString(root.resolve("crlf.md"), "un\r\ndeux\r\n");
+        Files.writeString(root.resolve("cr.md"), "un\rdeux\r");
+
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("lf.md")));
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("crlf.md")));
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("cr.md")));
+    }
+
+    @Test
     void fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore() {
         long limit = RealSemanticBenchmarkCorpus.FULL_EMBEDDING_CHARS_BUDGET;
 
