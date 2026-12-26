@@ -125,7 +125,7 @@ classDiagram
 ```
 
 - [Décision] `SourceLanguage.detect` ne rend plus un `Optional` : tout fichier texte a un langage, `text` par défaut. L'ordre est nom exact, extension, interpréteur de première ligne.
-- [Décision] Règle « binaire » : marque UTF-16 en tête → texte UTF-16 ; sinon un octet nul n'importe où → binaire ; sinon UTF-8 strict (`CharsetDecoder` avec `CodingErrorAction.REPORT`) → UTF-8 ; sinon ISO-8859-1, qui décode toute suite d'octets. La marque UTF-8 est retirée du texte.
+- [Décision] Règle « binaire » : marque UTF-16 en tête → texte UTF-16 ; sinon un octet nul n'importe où → binaire ; sinon UTF-8 strict (`CharsetDecoder` avec `CodingErrorAction.REPORT`) → UTF-8 ; sinon ISO-8859-1, qui décode toute suite d'octets. Un fichier à marque UTF-8 dont la suite est invalide suit BE-0096 : ISO-8859-1. La marque UTF-8 est retirée du texte.
 - [Décision] Catégories : langages de programmation et de script → `SOURCE` (ou `TEST` selon les règles de chemin existantes) ; formats de configuration et de données (`yaml`, `json`, `xml`, `toml`, `properties`, `ini`) → `RESOURCE` ; `text` → `OTHER` ; Markdown reste `DOCUMENTATION`.
 - [Décision] `.rst`, `.adoc` et `.txt` → `DOCUMENTATION` (mainteneur, 25/12/2026).
 - Invariants conservés : la détection ne dépend que des octets de l'instantané vérifié par SHA-256 ; même contenu, même décision ; aucune branche par langage dans `DefaultContextBuilder` ni dans le classement.
@@ -198,7 +198,7 @@ Non applicable : `IndexStatus` et ses transitions ne changent pas.
 
 ## Contrats d'interface
 
-- [Décision] `inspect` (CLI JSON, REST `GET /api/v1/projects/{projectId}/index`) : clé ajoutée `filesByLanguage`, objet dont les clés sont les identifiants de langage triés et les valeurs des entiers. Les clés `files`, `symbols`, `relations` sont inchangées. Rendu humain de la CLI : une ligne par langage.
+- [Décision] `inspect` (CLI JSON, REST `GET /api/v1/projects/{projectId}/index`) : clé ajoutée `filesByLanguage`, objet dont les clés sont les identifiants de langage triés et les valeurs des entiers. Les clés `files`, `symbols`, `relations` sont inchangées. `IndexStatistics` est un record partagé : le rapport d'indexation et l'outil MCP `inspect_index` portent aussi la clé. Rendu humain de la CLI : une ligne par langage.
 - [Existant vérifié] La sortie JSON de `inspect` en CLI est une map construite hors projection et hors test de parité (`docs/developer/rest-api.md:400`). [Décision] Ce change fait passer `inspect` par `PublicOutputProjection.statistics` sur les deux canaux et l'ajoute au test de parité.
 - Rapport d'indexation : deux diagnostics agrégés, en français, sans chemin : nombre de fichiers binaires écartés, nombre de fichiers décodés en ISO-8859-1.
 
@@ -218,6 +218,44 @@ Inchangé : une mutation d'index par projet sous `ProjectIndexLockManager`, publ
 - [Existant vérifié] La redaction s'applique avant l'index lexical, avant l'embedding et à la frontière du contexte (`README.md`, « Sémantique, Ollama et secrets ») ; elle s'applique aux nouveaux fichiers sans changement. La redaction reste une liste fermée de formes (`openspec/config.yaml`, « Faits constatés ») : les formats de configuration ajoutés (`yaml`, `toml`, `ini`, `tfvars`) sont couverts par `redaction-formats-de-configuration`, intégré avant ce change.
 - Lecture : toujours par `ProjectPathGuard` et `SafeFileIO`.
 
+### Conclusions de l'auditeur de sécurité (tâche 1.1)
+
+L'auditeur garde toute la liste du mainteneur et l'étend. La liste appliquée est dans `SensitiveFiles` et, pour le lecteur, dans `docs/developer/indexing-pipeline.md` (« Fichiers sensibles ») :
+
+- comptes et environnement : `_netrc`, `.authinfo`, `.msmtprc`, `.fetchmailrc`, `.passwd-s3fs`, `passwd-s3fs`, `.cvspass`, `.erlang.cookie`, `.envrc`, `.dockerconfigjson`, `sitemanager.xml`, `recentservers.xml`, `filezilla.xml`, `settings-security.xml`, `rclone.conf`, `.rclone.conf` ;
+- bases, système et clés : `pgpass.conf`, `htpasswd`, `.htdigest`, `chap-secrets`, `pap-secrets`, `ipsec.secrets`, `shadow`, `gshadow`, `wpa_supplicant.conf`, `password.txt`, `db_password.txt`, `privatekey`, `presharedkey`, `id_ed25519_sk`, `id_ecdsa_sk`, `encrypted_data_bag_secret` ;
+- coffres et orchestrateurs : `.vault-token`, `.vault-pass`, `.vault_password`, `.vault_pass.txt`, `vault_pass.txt`, `kubeconfig.yaml`, `kubeconfig.yml`, `k3s.yaml` ;
+- noms explicites : `credentials.{csv,toml,yml,yaml,xml,properties,ini,tfrc.json}`, `rootkey.csv`, `secrets.{toml,properties,ini}`, `application-secrets.{yml,yaml}` ;
+- suffixes : `.htpasswd`, `.nmconnection`, `.token`, `_credentials.csv`, `_accesskeys.csv`, `.env`, `.publishsettings`, `.jceks`, `.bks`, `.pkcs12`, `.p8`, `.keytab`, `.1pif`, `.private` ;
+- variantes accolées : `.env~`, `.env-`, `.env_`, `wp-config.php` en préfixe (`wp-config-sample.php` reste indexé), `*.tfstate.*` ;
+- sous un répertoire `secrets`, à toute profondeur, un fichier sans extension ou en `.txt`.
+
+Règles : comparaison en minuscules ; `.docker/config.json` par ses deux derniers segments ; aucune négation ne réinclut un fichier sensible ; les fichiers générés sont une liste distincte, réincluable. Les formes que la redaction laisse visibles dans des fichiers indexés sont déclarées dans la même page.
+
+Autres chemins de lecture vérifiés :
+
+- Contexte Git : le diff ne porte que sur les chemins candidats issus de l'index ; `UniversalTextIndexingIntegrationTest#theGitContextNeverServesAFileExcludedFromTheScan`.
+- SCIP : un document hors des fichiers scannés est ignoré ; `ScipCodeIndexImporterTest#ignoresADocumentThatNamesAFileLeftOutOfTheScan`.
+- MINOS : seuls les fichiers indexés sont admis ; `MinosProjectPathGuardTest#excludesInvalidOrUnknownProviderPaths`.
+- JDT LS : il reçoit les seuls fichiers Java rendus par `ProjectScanner`.
+
+### Écart avec BE-0083, à arbitrer
+
+BE-0083 dit que les exclusions intégrées priment et qu'aucune négation ne les réintègre. Les fichiers générés sont donc des exclusions **par défaut**, distinctes des exclusions intégrées, évaluées après les fichiers d'ignore. Les noms `target`, `build`, `out`, `dist`, `coverage` restent dans `BUILT_IN_DIRECTORIES`, mais ne visent plus un fichier ordinaire de ce nom : la décision les décrit comme des répertoires. L'ADR n'est pas modifié.
+
+### Relevé des décodages UTF-8 (tâche 2.3)
+
+`git grep -n "StandardCharsets.UTF_8" core/src/main`, classé :
+
+| Emplacement | Contenu | Décision |
+|---|---|---|
+| `IndexDocumentPublisher`, `SafeFileIO.readStringNoFollow`, `ContextMaterializationBudget`, `ContextDiscoveryBudget` | fichier du projet | remplacé par `ProjectTextDecoder` |
+| `GitWorkingTreeContext` | diff tronqué de plusieurs fichiers | laissé : la règle porte sur un fichier entier ; limite déclarée |
+| `SkillFrontmatterParser` | en-tête d'un `SKILL.md`, lu progressivement sous borne | laissé ; limite déclarée |
+| `ContextSourceDiscoveryService`, `CanonicalIndexFingerprint` | entrée d'un hash | laissé |
+| `JdtStdioSession`, `MinosPayloadReader`, `ScipProtoReader`, `OllamaEmbeddingProvider` | protocole ou format qui impose UTF-8 | laissé |
+| `NexusPaths`, `SchemaMigrator`, `LuceneSemanticSearchIndex`, `QueryPolicy` | fichiers et chaînes propres à NEXUS | laissé |
+
 ## Erreurs et reprise
 
 - Aucune erreur nouvelle. Un fichier binaire ou mal encodé n'échoue pas l'indexation.
@@ -229,8 +267,21 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 
 ## Performance et mesure
 
-- [Décision] La classification se fait dans la lecture déjà faite pour le SHA-256 : pas de seconde lecture au scan.
-- Effet sur la durée d'indexation et la taille des index : à mesurer par « Scanner Corpus Benchmark », « Indexing heap benchmark » et « Scale Benchmark » avant et après, en mesures alternées (tâche 5.2). Aucun budget n'est modifié par ce design ; un dépassement se traite par une décision explicite du mainteneur, jamais par un seuil abaissé.
+- [Décision] La classification se fait dans la lecture déjà faite pour le SHA-256 : pas de seconde lecture au scan. La lecture d'un binaire s'arrête au bloc de son premier octet nul, et le budget d'octets ne garde que les octets lus : sans cela, un dépôt riche en binaires échouerait sur une borne qui ne concerne que le texte.
+- Mesures du 26/12/2026, un poste Windows 10 (16 processeurs, JDK 21.0.12.1), trois tours alternés avant (`4c104080`) et après, profil `ci` :
+
+  | Mesure | Avant | Après |
+  |---|---|---|
+  | Scanner, 2 000 petits fichiers (`scanMs`) | 18 489, 17 315, 16 111 | 16 887, 15 562, 15 747 |
+  | Indexation de 2 000 fichiers (`indexDurationMs`) | 155 292, 135 306, 129 218 | 123 235, 121 256, 132 509 |
+  | Tas vivant au pic (Mio, seuil 48) | 20,5 ; 21,2 ; 21,0 | 19,6 ; 20,3 ; 21,4 |
+  | Dépôt NEXUS, même arbre : fichiers | 917 | 1 136 |
+  | Dépôt NEXUS : durée d'indexation (ms) | 103 590, 102 582, 104 415 | 111 862, 119 712, 117 802 |
+  | Dépôt NEXUS : SQLite (octets) | 11 620 352 | 11 825 152 |
+  | Dépôt NEXUS : Lucene (octets) | 4 075 097 | 4 606 618 |
+
+  À corpus égal, aucun ralentissement. Sur le dépôt, 24 % de fichiers en plus coûtent 13 % de durée (médianes) et 5 % de taille d'index.
+- Seuils sur ce poste : le tas passe. Le scanner dépasse son budget de 5 000 ms et `NativeContextDiscoveryBudgetBenchmarkTest` son délai de 15 000 ms, avant comme après : ouvrir un fichier coûte ici environ 8 ms. Les budgets se vérifient dans les workflows « Scanner Corpus Benchmark » et « Scale Benchmark ». Aucun budget n'est modifié.
 - Qualification sémantique réelle : BE-0097 garde le volume du corpus `full` ; `FULL_EMBEDDING_CHARS_BUDGET` (`RealSemanticBenchmarkCorpus.java:79`) le vérifie à chaque build (tâche 5.3).
 
 ## Compatibilité, migration et retour arrière
@@ -268,14 +319,16 @@ Diagnostics agrégés du rapport d'indexation ; nombres par langage dans `inspec
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `universal-text-indexing › Tout fichier texte non exclu est indexé quelle que soit son extension` | Extension hors de la liste historique ; Fichier sans extension ; Extension inconnue ; Fichier servi en contexte | Séquence, Activité | 3.1, 3.2 | test non écrit |
-| `universal-text-indexing › Un fichier binaire n'est pas indexé` | Image ; Diagnostic agrégé ; Texte UTF-16 avec marque d'ordre d'octets | Modèle de domaine, Activité | 2.1, 2.2, 3.2 | test non écrit |
-| `universal-text-indexing › Le texte est décodé par une règle fixe` | UTF-8 valide ; Octets non UTF-8 ; Même contenu à l'indexation et en contexte | Composants, Modèle de domaine | 2.1, 2.2, 2.3 | test non écrit |
-| `universal-text-indexing › Le langage d'un fichier vient d'une règle fermée` | Extension connue ; Nom de fichier exact ; Interpréteur de première ligne ; Langage par défaut ; Langage ajouté au projet | Modèle de domaine | 3.1 | test non écrit |
-| `universal-text-indexing › Les exclusions et les bornes existantes précèdent la lecture du contenu` | Fichier sensible au contenu textuel ; Suffixe sensible ; Fichier au-delà de la taille maximale ; Fichier à la taille maximale ; Fichier ignoré par `.nexusignore` | Activité, Sécurité et isolation | 1.1, 3.3 | test non écrit |
-| `universal-text-indexing › Les fichiers générés connus sont exclus par défaut` | Fichier de verrouillage ; Réinclusion par le projet | Décisions | 3.3 | test non écrit |
-| `universal-text-indexing › Les statistiques d'index donnent le nombre de fichiers par langage` | Projet polyglotte ; Projet non prêt | Contrats d'interface | 4.1, 4.2 | test non écrit |
-| `universal-text-indexing › Une indexation incrémentale ajoute les fichiers nouvellement reconnus` | Projet indexé avant l'élargissement | Persistance et intégrité | 4.3 | test non écrit |
+| `universal-text-indexing › Tout fichier texte non exclu est indexé quelle que soit son extension` | Extension hors de la liste historique ; Fichier sans extension ; Extension inconnue ; Fichier servi en contexte | Séquence, Activité | 3.1, 3.2 | `ProjectScannerTest#indexesEveryTextFileAndNamesItsLanguageAndCategory`, `ScanWideningIncrementalIndexingTest` (recherche dans `ci.yml`), `UniversalTextIndexingIntegrationTest#aScriptIsFoundByItsContentAndServedInContext` |
+| `universal-text-indexing › Un fichier binaire n'est pas indexé` | Image ; Diagnostic agrégé ; Texte UTF-16 avec marque d'ordre d'octets | Modèle de domaine, Activité | 2.1, 2.2, 3.2 | `ProjectScannerTest#countsBinaryFilesInOneDiagnosticWithoutNamingThem`, `#aBinaryFileOnlyConsumesTheBytesReadBeforeItsFirstNullByte`, `ProjectTextDecoderTest`, `UniversalTextIndexingIntegrationTest#aFileServesInContextTheTextThatWasIndexed` |
+| `universal-text-indexing › Le texte est décodé par une règle fixe` | UTF-8 valide ; Octets non UTF-8 ; Même contenu à l'indexation et en contexte | Composants, Modèle de domaine | 2.1, 2.2, 2.3 | `ProjectTextDecoderTest`, `ProjectScannerTest#indexesUtf16WithItsMarkAndReportsFilesDecodedAsLatin1`, `UniversalTextIndexingIntegrationTest#aFileServesInContextTheTextThatWasIndexed`, `ContextFragmentFactoryFileWindowsTest#aFileThatBecameBinaryAfterItsIndexingIsRefused` |
+| `universal-text-indexing › Le langage d'un fichier vient d'une règle fermée` | Extension connue ; Nom de fichier exact ; Interpréteur de première ligne ; Langage par défaut ; Langage ajouté au projet | Modèle de domaine | 3.1 | `SourceLanguageTest`, `MultiLanguageIndexingIntegrationTest` (`go` dans les langages du projet) |
+| `universal-text-indexing › Les exclusions et les bornes existantes précèdent la lecture du contenu` | Fichier sensible au contenu textuel ; Suffixe sensible ; Fichier au-delà de la taille maximale ; Fichier à la taille maximale ; Fichier ignoré par `.nexusignore` | Activité, Sécurité et isolation | 1.1, 3.3 | `ProjectScannerTest#neverOpensAnExcludedFile`, `SensitiveFilesTest`, `ProjectIgnoreMatcherBuiltInExclusionTest#buildOutputNamesExcludeDirectoriesButNotOrdinaryFiles` |
+| `universal-text-indexing › Les fichiers générés connus sont exclus par défaut` | Fichier de verrouillage ; Réinclusion par le projet | Décisions | 3.3 | `ProjectIgnoreMatcherGeneratedFileTest`, `ProjectScannerTest#aProjectReincludesAGeneratedFileWithANegation` |
+| `universal-text-indexing › Les statistiques d'index donnent le nombre de fichiers par langage` | Projet polyglotte ; Projet non prêt | Contrats d'interface | 4.1, 4.2 | `CliOutputParityTest#inspectGivesTheNumberOfFilesByLanguageSortedByLanguage`, `#inspectRefusesAProjectThatIsNotReady`, `NexusRestOutputParityTest#indexStatisticsGiveTheNumberOfFilesByLanguage`, `NexusMcpOutputParityTest#indexToolsMatchThePublicContract`, `SqliteFileStatisticsTest` |
+| `universal-text-indexing › Une indexation incrémentale ajoute les fichiers nouvellement reconnus` | Projet indexé avant l'élargissement | Persistance et intégrité | 4.3 | `ScanWideningIncrementalIndexingTest#anIncrementalIndexingAddsNewlyRecognizedFilesAndARebuildGoesBack` |
+
+Ces lignes entrent dans `docs/developer/openspec-traceability.md` à la synchronisation de la spec : le contrat documentaire refuse une section de matrice dont la capacité n'est pas dans `openspec/specs/`.
 
 ## Questions ouvertes
 
