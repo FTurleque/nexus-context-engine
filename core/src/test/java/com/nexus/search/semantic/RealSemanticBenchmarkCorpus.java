@@ -56,12 +56,16 @@ final class RealSemanticBenchmarkCorpus {
      * produits par le processus de livraison, qu'aucune requête du benchmark ne vise et dont le
      * volume croît à chaque sprint sans rien ajouter à la mesure. {@code rapport-supervisor/} est un
      * dossier local ignoré par Git : l'exclure donne le même corpus sur un poste et sur un checkout propre.
+     * {@code scripts/tests/} et {@code scripts/release/fixtures/} sont des sources de test hors {@code src/test/}.
      */
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
             "openspec/changes/",
             "docs/project/audits/",
             "docs/project/history/",
-            "docs/project/rapport-supervisor/");
+            "docs/project/rapport-supervisor/",
+            "docs/project/sprints/",
+            "scripts/release/fixtures/",
+            "scripts/tests/");
 
     /** Segment de chemin des sources de test, laissées hors du corpus {@code full}. */
     static final String FULL_EXCLUDED_TEST_SEGMENT = "/src/test/";

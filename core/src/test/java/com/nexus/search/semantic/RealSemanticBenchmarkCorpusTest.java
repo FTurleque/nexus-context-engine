@@ -126,6 +126,10 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "docs/project/audits/2026-11-16/findings.md");
         write(root, "docs/project/history/releve.md");
         write(root, "docs/project/rapport-supervisor/rapport-20261223.md");
+        write(root, "docs/project/sprints/SPR-01/SUIVI.md");
+        write(root, "scripts/tests/test_contracts.py");
+        write(root, "scripts/release/fixtures/cas/coverage.md");
+        write(root, "scripts/release/contracts.py");
         write(root, "openspec/changes/archive/2026-11-16-sprint/design.md");
         write(root, "openspec/changes/en-cours/proposal.md");
         write(root, "openspec/specs/semantic-search-qualification/spec.md");
@@ -155,6 +159,10 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(files.contains("docs/project/audits/2026-11-16/findings.md"));
         assertFalse(files.contains("docs/project/history/releve.md"));
         assertFalse(files.contains("docs/project/rapport-supervisor/rapport-20261223.md"));
+        assertFalse(files.contains("docs/project/sprints/SPR-01/SUIVI.md"));
+        assertFalse(files.contains("scripts/tests/test_contracts.py"));
+        assertFalse(files.contains("scripts/release/fixtures/cas/coverage.md"));
+        assertTrue(files.contains("scripts/release/contracts.py"));
         assertFalse(files.contains("openspec/changes/archive/2026-11-16-sprint/design.md"));
         assertFalse(files.contains("openspec/changes/en-cours/proposal.md"));
         assertFalse(files.contains("core/src/test/java/com/nexus/search/SearchServiceTest.java"));
