@@ -219,6 +219,7 @@ Raison `explain` pour le repli ; diagnostic existant de reconstruction complète
 
 - La dispersion dépasse l'écart entre les deux codes pour la reconstruction : aucun surcoût n'y est visible. La petite écriture est plus lente dans les trois passes du nouveau code, avec trop peu de passes et trop de bruit pour conclure.
 - Le banc « Lucene lifecycle » respecte son budget dans les six passes. Le banc « Scanner Corpus » dépasse le sien (5 000 ms) dans les six passes, code de départ compris : ce poste ne peut pas le prouver. Ce banc mesure le scan et n'exécute pas l'analyse lexicale.
+- Contrôle de version à la lecture, forme composée et tri des ex æquo par Lucene (26/12/2026, banc « Lucene lifecycle », profil `ci`, 4 passes alternées) : p50 d'une recherche par lecteur en cache de 0,71 ms (0,55 à 0,89) avant, 0,94 ms (0,48 à 0,99) après ; par opération ponctuelle, 9,0 ms (7,1 à 11,0) et 10,6 ms (7,1 à 10,9). Les plages se recouvrent ; un surcoût de l'ordre de 0,2 ms par recherche n'est pas exclu. Il est accepté pour un ordre stable à la limite.
 
 ## Compatibilité, migration et retour arrière
 
