@@ -34,7 +34,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 
 ## Index
 
-36 ADR : architecture 10, backend 11, data 7, general 4, security 4.
+37 ADR : architecture 10, backend 12, data 7, general 4, security 4.
 
 | ADR | Décision | Date | Statut |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [BE-0083](BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.md) | Appliquer des règles d'exclusion du scan de type gitignore, avec des exclusions intégrées | 2026-11-08 | Acceptée |
 | [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md) | Stabiliser le contrat de sortie publique dans la projection du cœur : CLI humaine ou JSON, codes de sortie, parité REST et MCP | 2026-11-08 | Acceptée |
 | [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md) | Résoudre la configuration NEXUS, dont NEXUS_HOME, dans la composition root et l'injecter | 2026-11-08 | Acceptée |
-| [BE-0087](BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) | Projeter le voisinage du graphe d'imports à la demande depuis SQLite, borné, sans matérialisation ni cache | 2026-11-09 | Proposée |
+| [BE-0087](BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) | Projeter le voisinage du graphe d'imports à la demande depuis SQLite, borné, sans matérialisation ni cache | 2026-12-25 | Acceptée |
 | [DATA-0088](DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | 2026-11-09 | Proposée |
 | [GEN-0089](GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | 2026-11-12 | Acceptée |
 | [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | 2026-11-12 | Acceptée |
@@ -74,3 +74,4 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | 2026-12-17 | Acceptée |
 | [SEC-0094](SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | 2026-12-18 | Acceptée |
 | [GEN-0095](GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | 2026-12-22 | Acceptée |
+| [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | 2026-12-25 | Acceptée |

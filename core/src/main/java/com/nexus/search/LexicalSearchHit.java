@@ -6,11 +6,16 @@ import com.nexus.index.FileCategory;
 
 import java.util.Objects;
 
+/**
+ * Résultat de l'index lexical. {@code singleTermFallback} est vrai quand aucun document ne contient
+ * deux termes de la requête et que ce résultat n'en contient qu'un.
+ */
 public record LexicalSearchHit(
         String relativePath,
         String language,
         FileCategory category,
-        double score) {
+        double score,
+        boolean singleTermFallback) {
 
     public LexicalSearchHit {
         new RepositoryPath(relativePath);

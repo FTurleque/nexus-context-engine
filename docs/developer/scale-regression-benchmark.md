@@ -70,6 +70,14 @@ Exécution locale Windows :
 .\scripts\measure-scale-regression.ps1 -Profile full
 ```
 
+### Graphe riche en appels
+
+Le graphe des profils `ci` et `full` ne porte que des imports. `-Dnexus.scale.benchmark.callPercent=<0 à 100>` remplace cette part des relations par des `CALLS`, pour mesurer à la demande les requêtes structurelles de [search-ranking.md](search-ranking.md#openspec-structural-relation-graph). `-Dnexus.scale.benchmark.callsRepeatImports=true` donne à chaque appel la cible d'un import du même fichier : la projection lit alors tous les appels sans y trouver d'arête nouvelle, son cas le plus coûteux. Aucun budget ne porte sur ces variantes.
+
+```bash
+./mvnw -B -ntp -pl core test -Dtest=GraphScaleRegressionBenchmarkTest -Dnexus.scale.benchmark.enabled=true -Dnexus.scale.benchmark.callPercent=90 -Djacoco.skip=true
+```
+
 ## Qualification SQLite #216
 
 Pour chaque palier, `ScaleRegressionBenchmarkTest` mesure :
@@ -175,6 +183,17 @@ Arbitrage : l'index `(file_id, LOWER(name))` porte presque tout le surcoût. Le 
 Portée démontrée : la requête courte d'un projet seul dans sa base (index global) et, pour un projet minoritaire, la phase de comptage et le bras trié sous le seuil de 10 000 candidats (index `(file_id, LOWER(name))`, plan vérifié par `SqliteSymbolSearchScopingTest`). Non mesuré : au-delà de 10 000 candidats, le bras ordonné parcourt l'index global `idx_symbols_qualified_name` puis filtre par projet ; le coût d'un projet minoritaire dans une base à plusieurs projets n'y est donc pas borné par sa taille et dépend des autres projets. Cette limite est consignée, sans mesure multi-projet.
 
 Réserve sur le facteur 1,35 : une fois ce changement fusionné, la base de comparaison de la PR suivante contiendra déjà `V024` ; le facteur reste pourtant 1,35 pour toute régression future, ce qui desserre le contrôle de 1,20 à 1,35 sur le palier 1M sans qu'une régression le justifie. C'est un relâchement à revoir à la première base mesurée avec `V024` (suite à créer par le mainteneur : revenir à 1,20 si le peuplement mesuré sur cette base ne dépasse pas 1,20 de la précédente).
+
+#### Index ordonné par fichier et par genre, écarté
+
+Un index `symbol_relations(file_id, kind, target_ref)` donnerait au voisinage structurel du graphe les relations d'un fichier déjà triées. Il coûte trop au peuplement, sur les runners de la PR #484 (médianes à 1M) :
+
+| Variante | Peuplement à 1M par rapport à `main` | Plafond franchi |
+|---|---|---|
+| ajouté à l'index de `V012` | +22 à +31 % de 100k à 1M ; 49 626 ms à 1M | absolu à 1M (48 906 ms) |
+| à la place de l'index de `V012` | 43 918 ms pour 40 047 ms (+10 %) | proportionnel au palier 500k (43 693 ms) |
+
+Le graphe lit donc par l'index de `V012` et trie les relations de chaque fichier demandé ([search-ranking.md](search-ranking.md#openspec-structural-relation-graph)).
 
 Autres plafonds SQLite :
 

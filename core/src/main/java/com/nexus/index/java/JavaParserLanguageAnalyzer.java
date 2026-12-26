@@ -5,6 +5,7 @@ import com.nexus.paths.RepositoryPath;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
 import com.github.javaparser.ast.body.AnnotationDeclaration;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
@@ -74,6 +75,7 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
                 .orElse("");
 
         List<CodeSymbol> symbols = new ArrayList<>();
+        List<SymbolRelation> relations = new ArrayList<>();
         try {
             unit.walk(TypeDeclaration.class, type -> type.getRange().ifPresent(range -> {
                 requireSymbolCapacity(file, symbols);
@@ -111,24 +113,24 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
                         range.begin.line,
                         range.end.line));
             }));
+
+            String relationSource = RepositoryPath.encode(projectRoot.relativize(file));
+            for (ImportDeclaration declaration : unit.getImports()) {
+                requireRelationCapacity(file, relations);
+                relations.add(new SymbolRelation(
+                        RelationKind.IMPORTS,
+                        relationSource,
+                        declaration.getNameAsString()));
+            }
         } catch (AnalysisLimitExceededException exceeded) {
             throw new IOException(exceeded.getMessage(), exceeded);
         }
 
-        if (unit.getImports().size() > limits.maxRelationsPerFile()) {
-            throw new IOException(
-                    "Analyse Java refusée pour " + file + " : plus de "
-                            + limits.maxRelationsPerFile() + " relations par fichier");
-        }
-        String relationSource = RepositoryPath.encode(projectRoot.relativize(file));
-        List<SymbolRelation> relations = unit.getImports().stream()
-                .map(importDeclaration -> new SymbolRelation(
-                        RelationKind.IMPORTS,
-                        relationSource,
-                        importDeclaration.getNameAsString()))
-                .toList();
+        JavaSupertypeCollector supertypes = new JavaSupertypeCollector(
+                limits, new JavaSupertypeResolver(unit, packageName), relations);
+        unit.walk(TypeDeclaration.class, type -> supertypes.collect(type, qualifiedOwner(packageName, type)));
 
-        return new AnalysisResult(file, "java", symbols, relations);
+        return new AnalysisResult(file, "java", symbols, relations, supertypes.diagnostics());
     }
 
     private void requireSymbolCapacity(Path file, List<CodeSymbol> symbols) {
@@ -136,6 +138,14 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
             throw new AnalysisLimitExceededException(
                     "Analyse Java refusée pour " + file + " : plus de "
                             + limits.maxSymbolsPerFile() + " symboles par fichier");
+        }
+    }
+
+    private void requireRelationCapacity(Path file, List<SymbolRelation> relations) {
+        if (relations.size() >= limits.maxRelationsPerFile()) {
+            throw new AnalysisLimitExceededException(
+                    "Analyse Java refusée pour " + file + " : plus de "
+                            + limits.maxRelationsPerFile() + " relations par fichier");
         }
     }
 

@@ -1,11 +1,11 @@
-# Spec Delta
+# structural-relation-graph Specification
 
 ## Purpose
 
 Définit les relations structurelles, autres que l'import, qui relient deux fichiers dans le voisinage de graphe du classement, afin qu'un fichier lié par héritage, implémentation ou appel à un fichier pertinent soit rapproché de lui.
 Documentation durable : docs/developer/search-ranking.md#openspec-structural-relation-graph
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Une relation d'héritage, d'implémentation ou d'appel résolue relie deux fichiers
 Le voisinage de graphe SHALL relier le fichier porteur d'une relation `EXTENDS`, `IMPLEMENTS` ou `CALLS` au fichier du projet qui définit la cible de cette relation, dans les deux sens, en plus des arêtes d'import. Une relation dont le porteur et la cible sont le même fichier SHALL NOT créer d'arête.
@@ -70,12 +70,22 @@ Le nombre total d'arêtes d'un voisinage, tous genres confondus, SHALL NOT dépa
 - **THEN** les deux résultats sont identiques
 
 ### Requirement: Le voisinage structurel est lu par index, sans parcours complet
-Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations et paginées par clé, sans parcours complet de cette table et sans décalage.
+Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations, sans parcours complet de cette table et sans décalage. Une projection SHALL lire au plus une fois chaque relation structurelle sortante des fichiers demandés, et le nombre de définitions homonymes d'une cible SHALL NOT multiplier ce travail.
 
 #### Scenario: Plan de requête
 - **GIVEN** un index peuplé de relations de plusieurs projets
 - **WHEN** le plan de chaque requête du voisinage structurel est demandé
 - **THEN** chaque plan cherche par un index de la table des relations et ne contient aucun parcours complet de cette table
+
+#### Scenario: Cible aux nombreuses définitions homonymes
+- **GIVEN** un fichier qui porte `N` relations structurelles vers un nom que partagent `N` définitions du projet
+- **WHEN** le voisinage est projeté avec `N`, puis avec `2N`, dans les deux sens
+- **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
+
+#### Scenario: Appels qui doublonnent un import
+- **GIVEN** un fichier dont tous les appels visent un type déjà relié par un import
+- **WHEN** son voisinage est projeté avec `N` appels, puis avec `2N`
+- **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
 
 ### Requirement: L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté
 L'analyseur Java embarqué SHALL enregistrer une relation `EXTENDS` ou `IMPLEMENTS` pour chaque supertype déclaré dont le nom se résout par un import explicite du fichier, par un nom qualifié écrit en toutes lettres, ou par le package du fichier quand celui-ci n'a aucun import à la demande. Dans les autres cas, il SHALL NOT enregistrer de relation.
@@ -96,6 +106,30 @@ L'analyseur Java embarqué SHALL enregistrer une relation `EXTENDS` ou `IMPLEMEN
 - **THEN** aucune relation `EXTENDS` n'est enregistrée pour `BaseJob`
 
 #### Scenario: Borne de relations par fichier
-- **GIVEN** une borne de `R` relations par fichier et un fichier dont les imports et les supertypes résolus totalisent `R + 1` relations
+- **GIVEN** une borne de `R` relations par fichier et un fichier dont les imports et les supertypes résolus totalisent `R + 1` relations, les imports seuls tenant dans la borne
 - **WHEN** il est analysé
-- **THEN** l'analyse est refusée avec le message de dépassement de la borne de relations, comme pour un excès d'imports
+- **THEN** tous ses imports et les premiers supertypes sont enregistrés, `R` relations au total
+- **AND** un diagnostic indique que des supertypes sont omis
+
+### Requirement: Un supertype hors borne est omis sans faire refuser le fichier
+Un supertype dont la relation dépasse la longueur admise SHALL être omis. Quand la borne de relations par fichier ou celle du volume cumulé des supertypes par fichier est atteinte, les supertypes suivants SHALL être omis. Dans chaque cas, le fichier SHALL rester indexé et le rapport d'indexation SHALL porter un diagnostic avec le chemin relatif du fichier. Un nombre d'imports au-delà de la borne SHALL continuer de faire refuser l'analyse.
+
+#### Scenario: Imports au-delà de la borne
+- **GIVEN** une borne de `R` relations par fichier et un fichier qui déclare `R + 1` imports
+- **WHEN** il est analysé
+- **THEN** l'analyse est refusée avec le message de dépassement de la borne de relations
+
+#### Scenario: Référence de supertype trop longue
+- **GIVEN** un fichier qui déclare un supertype dont le nom résolu dépasse d'un octet la longueur admise
+- **WHEN** il est analysé
+- **THEN** cette relation est omise avec un diagnostic, et les autres supertypes sont enregistrés
+
+#### Scenario: Volume cumulé des supertypes
+- **GIVEN** un fichier dont les supertypes dépassent d'un caractère le volume admis par fichier
+- **WHEN** il est analysé
+- **THEN** le supertype qui dépasse et les suivants sont omis avec un diagnostic
+
+#### Scenario: Projet avec un supertype omis
+- **GIVEN** un projet dont un fichier a un supertype hors borne
+- **WHEN** il est indexé
+- **THEN** le projet devient `READY` et le rapport nomme ce fichier par son chemin relatif

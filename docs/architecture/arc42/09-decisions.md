@@ -38,7 +38,7 @@ l'[historique du projet](../../project/history/adr/README.md).
 | [BE-0083](../adr/BE-0083-appliquer-des-regles-d-exclusion-du-scan-de-type-gitignore.md) | Appliquer des règles d'exclusion du scan de type gitignore, avec des exclusions intégrées | Acceptée | 2026-11-08 |
 | [ARCH-0085](../adr/ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md) | Stabiliser le contrat de sortie publique dans la projection du cœur : CLI humaine ou JSON, codes de sortie, parité REST et MCP | Acceptée | 2026-11-08 |
 | [ARCH-0086](../adr/ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md) | Résoudre la configuration NEXUS, dont NEXUS_HOME, dans la composition root et l'injecter | Acceptée | 2026-11-08 |
-| [BE-0087](../adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) | Projeter le voisinage du graphe d'imports à la demande depuis SQLite, borné, sans matérialisation ni cache | Proposée | 2026-11-09 |
+| [BE-0087](../adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) | Projeter le voisinage du graphe d'imports à la demande depuis SQLite, borné, sans matérialisation ni cache | Acceptée | 2026-12-25 |
 | [DATA-0088](../adr/DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | Proposée | 2026-11-09 |
 | [GEN-0089](../adr/GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | Acceptée | 2026-11-12 |
 | [BE-0090](../adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | Acceptée | 2026-11-12 |
@@ -47,6 +47,7 @@ l'[historique du projet](../../project/history/adr/README.md).
 | [ARCH-0093](../adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | Acceptée | 2026-12-17 |
 | [SEC-0094](../adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | Acceptée | 2026-12-18 |
 | [GEN-0095](../adr/GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | Acceptée | 2026-12-22 |
+| [BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | Acceptée | 2026-12-25 |
 
 ## Regroupements thématiques
 
@@ -63,8 +64,8 @@ migrations, SHA-256, identité repository, règles d'exclusion du scan.
 
 ### Recherche, ranking et contexte
 
-BE-0071, BE-0087, BE-0072, BE-0090, BE-0091 — recherche de candidats et score composé, voisinage du graphe
-d'imports projeté à la demande, ContextBundle sous budget, recherche sémantique optionnelle et sa
+BE-0071, BE-0087, BE-0098, BE-0072, BE-0090, BE-0091 — recherche de candidats et score composé, voisinage du
+graphe projeté à la demande et étendu aux relations structurelles, ContextBundle sous budget, recherche sémantique optionnelle et sa
 qualification.
 
 ### Sources contextuelles

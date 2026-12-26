@@ -4,6 +4,7 @@ import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
+import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
 import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
@@ -20,9 +21,11 @@ import com.nexus.search.lucene.LuceneSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -112,6 +115,97 @@ class SearchServiceIntegrationTest {
         assertNotNull(fuzzy.getFirst().candidate().symbol());
         assertEquals("DocumentRepository", fuzzy.getFirst().candidate().symbol().name());
         assertTrue(fuzzy.getFirst().candidate().signals().getOrDefault(SearchSignals.SYMBOL_FUZZY, 0.0d) >= 0.62d);
+    }
+
+    @Test
+    void explainsTheFallbackToASingleTerm() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("fallback"));
+        write(projectRoot, "docs/orders.md", "Le service OrderService traite les commandes.\n");
+        write(projectRoot, "docs/other.md", "Page sans rapport.\n");
+        IndexedProject indexed = indexed(projectRoot);
+
+        List<RankedCandidate> explained = indexed.search("OrderService timeout", true);
+
+        assertEquals(1, explained.size());
+        assertTrue(explained.getFirst().candidate().path().endsWith("orders.md"));
+        List<String> fallbackReasons = fallbackReasons(explained);
+        assertEquals(List.of("repli lexical : un seul terme de la requête trouvé"), fallbackReasons);
+        List<RankedCandidate> plain = indexed.search("OrderService timeout", false);
+        assertEquals(List.of(), plain.getFirst().reasons());
+        assertEquals(explained.getFirst().score(), plain.getFirst().score());
+        assertEquals(plain.getFirst().components(), explained.getFirst().components(),
+                "le repli n'ajoute aucune composante de score");
+    }
+
+    @Test
+    void doesNotExplainAFallbackWhenADocumentHoldsTwoTerms() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("coordinated"));
+        write(projectRoot, "docs/both.md", "order timeout\n");
+        write(projectRoot, "docs/one.md", "order\n");
+
+        List<RankedCandidate> results = indexed(projectRoot).search("order timeout", true);
+
+        assertFalse(results.isEmpty());
+        assertEquals(List.of(), fallbackReasons(results));
+    }
+
+    @Test
+    void anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("structural"));
+        write(projectRoot, "src/PaymentGateway.java", """
+                package pay;
+                /** Settles a reconciliation. */
+                interface PaymentGateway {}
+                """);
+        write(projectRoot, "src/StripeGateway.java", """
+                package pay;
+                class StripeGateway implements PaymentGateway {}
+                """);
+        write(projectRoot, "src/Clock.java", """
+                package pay;
+                class Clock {}
+                """);
+
+        List<RankedCandidate> results = indexed(projectRoot).search("reconciliation", true);
+
+        assertEquals(
+                List.of("PaymentGateway.java", "StripeGateway.java"),
+                results.stream().map(result -> result.candidate().path().getFileName().toString()).toList());
+        RankedCandidate implementation = results.getLast();
+        assertEquals(Set.of(SearchSignals.GRAPH), implementation.candidate().signals().keySet());
+        assertTrue(implementation.reasons().stream().anyMatch(reason -> reason.contains("graphe")),
+                implementation.reasons().toString());
+    }
+
+    private static List<String> fallbackReasons(List<RankedCandidate> results) {
+        return results.stream()
+                .flatMap(result -> result.reasons().stream())
+                .filter(reason -> reason.contains("repli lexical"))
+                .toList();
+    }
+
+    private IndexedProject indexed(Path projectRoot) throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository indexRepository = new SqliteIndexRepository(database);
+        ProjectRegistry registry = new ProjectRegistry(projectRepository);
+        ProjectDescriptor project = registry.register(projectRoot, "indexed");
+        LuceneSearchIndex searchIndex = new LuceneSearchIndex(paths);
+        ProjectIndexingServices.of(projectRepository, indexRepository, new ProjectScanner(),
+                List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()), searchIndex)
+                .index(project.id());
+        SearchService service = new SearchService(
+                List.of(new LuceneFileSearchStrategy(searchIndex), new SymbolSearchStrategy(indexRepository)),
+                new GraphCandidateEnricher(indexRepository),
+                new DeterministicContextRanker());
+        return new IndexedProject(service, registry.get(project.id()));
+    }
+
+    private record IndexedProject(SearchService service, ProjectDescriptor project) {
+        private List<RankedCandidate> search(String query, boolean explain) throws IOException {
+            return service.search(project, query, 10, explain);
+        }
     }
 
     private static void write(Path root, String relativePath, String content) throws Exception {

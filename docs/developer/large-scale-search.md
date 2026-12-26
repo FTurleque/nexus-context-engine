@@ -58,7 +58,7 @@ durabilité restent inchangés. La mémoire temporaire native dépend du travail
 et n'est pas comptée par le gate de heap Java ; voir [réglages des connexions SQLite](sqlite-write-contention.md#réglages-des-connexions-et-lots-décriture).
 
 Chaque connexion fixe aussi `cache_size` à 64 MiB : les index qui commencent par
-`file_id` (V005, V012, V015) reçoivent des clés hors ordre pendant une indexation de
+`file_id` (V005, V012, V015, V024) reçoivent des clés hors ordre pendant une indexation de
 nombreux fichiers et dépassent le cache par défaut de 2 MiB au-delà de quelques
 centaines de milliers de lignes. SQLite alloue ces pages à l'usage, hors heap Java ;
 voir [réglages des connexions SQLite](sqlite-write-contention.md#réglages-des-connexions-et-lots-décriture).
@@ -78,7 +78,7 @@ end_line >= start_line
 
 ## Graphe
 
-Les projections/voisinages sont bornés en nœuds/arêtes et le benchmark vérifie le coût à grande échelle. Les caches dérivés restent invalidés par la génération canonique.
+Le voisinage est projeté à la demande depuis SQLite, sans cache ni graphe matérialisé ([BE-0087](../architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md)). Son nombre d'arêtes est borné et le benchmark vérifie son coût à grande échelle ; le travail maximal des relations structurelles est décrit dans [search-ranking.md](search-ranking.md#openspec-structural-relation-graph).
 
 ## Contexte fédéré
 

@@ -61,6 +61,21 @@ class GraphScaleRegressionBenchmarkTest {
             throw new IllegalArgumentException("nexus.scale.benchmark.structuralTypePercent must be between 1 and 100");
         }
 
+        // 0 par défaut : le profil budgété ne porte que des imports. Au-delà, mesure à la demande
+        // d'un index riche en appels, comme en fournissent JDT LS ou MINOS.
+        int callPercent = Integer.getInteger("nexus.scale.benchmark.callPercent", 0);
+        if (callPercent < 0 || callPercent > 100) {
+            throw new IllegalArgumentException("nexus.scale.benchmark.callPercent must be between 0 and 100");
+        }
+
+        // Appels vers les types que le même fichier importe : aucun ne donne d'arête nouvelle, la borne
+        // n'arrête donc jamais la lecture.
+        boolean callsRepeatImports = Boolean.getBoolean("nexus.scale.benchmark.callsRepeatImports");
+        if (callsRepeatImports && (callPercent == 0 || callPercent == 100)) {
+            throw new IllegalArgumentException(
+                    "nexus.scale.benchmark.callsRepeatImports requires callPercent between 1 and 99");
+        }
+
         int symbolCount = full ? 1_000_000 : 100_000;
         int relationCount = full ? 1_000_000 : 100_000;
         int fileCount = Math.max(1, symbolCount / SYMBOLS_PER_FILE);
@@ -74,7 +89,8 @@ class GraphScaleRegressionBenchmarkTest {
         UUID projectId = UUID.randomUUID();
 
         long populateStarted = System.nanoTime();
-        populateGraphProject(database, projectId, fileCount, symbolCount, structuralTypeCount, relationCount);
+        populateGraphProject(database, projectId, fileCount, symbolCount, structuralTypeCount, relationCount,
+                new CallShape(callPercent, callsRepeatImports));
         long populationMs = elapsedMillis(populateStarted);
 
         SqliteIndexRepository repository = new SqliteIndexRepository(database);
@@ -132,6 +148,8 @@ class GraphScaleRegressionBenchmarkTest {
         report.put("structuralTypeSymbols", structuralTypeCount);
         report.put("structuralTypePercent", structuralTypePercent);
         report.put("relations", relationCount);
+        report.put("callPercent", callPercent);
+        report.put("callsRepeatImports", callsRepeatImports);
         report.put("files", fileCount);
         report.put("seedFiles", seeds.size());
         report.put("graphCandidates", graphCandidates);
@@ -170,7 +188,8 @@ class GraphScaleRegressionBenchmarkTest {
             int fileCount,
             int symbolCount,
             int structuralTypeCount,
-            int relationCount) throws Exception {
+            int relationCount,
+            CallShape calls) throws Exception {
         try (Connection connection = database.openConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -245,16 +264,24 @@ class GraphScaleRegressionBenchmarkTest {
                 try (PreparedStatement relations = connection.prepareStatement("""
                         INSERT INTO symbol_relations(
                             project_id, file_id, kind, source_ref, target_ref, confidence, source_provider)
-                        VALUES (?, ?, 'IMPORTS', ?, ?, 1.0, 'embedded')
+                        VALUES (?, ?, ?, ?, ?, 1.0, 'embedded')
                         """)) {
+                    int roundCount = relationCount / fileCount;
+                    int callRounds = calls.percent() * roundCount / 100;
                     for (int index = 0; index < relationCount; index++) {
                         int sourceIndex = index % fileCount;
-                        int offset = 1 + (index / fileCount) % Math.min(100, Math.max(1, fileCount - 1));
+                        int round = index / fileCount;
+                        boolean call = round < callRounds;
+                        int targetRound = call && calls.repeatImports()
+                                ? callRounds + round % (roundCount - callRounds)
+                                : round;
+                        int offset = 1 + targetRound % Math.min(100, Math.max(1, fileCount - 1));
                         int targetIndex = (sourceIndex + offset) % fileCount;
                         relations.setString(1, projectId.toString());
                         relations.setLong(2, sourceIndex + 1L);
-                        relations.setString(3, filePath(sourceIndex));
-                        relations.setString(4, typeName(targetIndex));
+                        relations.setString(3, call ? "CALLS" : "IMPORTS");
+                        relations.setString(4, call ? typeName(sourceIndex) + "#run()" : filePath(sourceIndex));
+                        relations.setString(5, call ? typeName(targetIndex) + "#run" + round + "()" : typeName(targetIndex));
                         relations.addBatch();
                         executeBatch(relations, index + 1);
                     }
@@ -266,6 +293,9 @@ class GraphScaleRegressionBenchmarkTest {
                 throw failure;
             }
         }
+    }
+
+    private record CallShape(int percent, boolean repeatImports) {
     }
 
     private static void executeBatch(PreparedStatement statement, int count) throws Exception {

@@ -1,8 +1,14 @@
 package com.nexus.persistence.sqlite;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.index.RelationKind;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.sqlite.ProgressHandler;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -22,9 +28,23 @@ class SqliteGraphNeighborhoodProjectionTest {
 
     private static final int UNRELATED_STRUCTURAL_TYPES = 20_000;
     private static final String APP_PATH = "src/App.java";
+    private static final String CONTRACT = "src/PaymentGateway.java";
+    private static final String CONTRACT_TYPE = "pay.PaymentGateway";
+    private static final String STRIPE = "src/StripeGateway.java";
+    private static final String STRIPE_TYPE = "pay.StripeGateway";
+    private static final String CALLER = "src/OrderService.java";
+    private static final String CALLER_METHOD = "pay.OrderService#pay()";
+    private static final String WRITER = "src/InvoiceWriter.java";
+    private static final String WRITER_TYPE = "pay.InvoiceWriter";
+    private static final String CLASS = "CLASS";
+    private static final String METHOD = "METHOD";
 
     @TempDir
     Path tempDir;
+
+    private Connection structuralConnection;
+    private SqliteIndexRepository structuralRepository;
+    private UUID structuralProjectId;
 
     @Test
     void incomingUnionDeduplicatesNestedOwnersAndPreservesProjectAndPrefixBoundaries() throws Exception {
@@ -346,6 +366,344 @@ class SqliteGraphNeighborhoodProjectionTest {
             statement.setLong(2, fileId);
             statement.setString(3, sourcePath);
             statement.setString(4, targetRef);
+            statement.executeUpdate();
+        }
+    }
+
+    @BeforeEach
+    void setUp() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(tempDir.resolve("structural-home")));
+        structuralConnection = database.openConnection();
+        structuralRepository = new SqliteIndexRepository(database);
+        structuralProjectId = project();
+        file(structuralProjectId, CONTRACT);
+        file(structuralProjectId, STRIPE);
+        file(structuralProjectId, CALLER);
+        file(structuralProjectId, WRITER);
+        symbol(structuralProjectId, CONTRACT, "INTERFACE", CONTRACT_TYPE);
+        symbol(structuralProjectId, STRIPE, CLASS, STRIPE_TYPE);
+        symbol(structuralProjectId, WRITER, CLASS, WRITER_TYPE);
+    }
+
+    @AfterEach
+    void tearDown() throws SQLException {
+        structuralConnection.close();
+    }
+
+    @Test
+    void anImplementationIsLinkedToItsContractInBothDirections() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(CONTRACT, Set.of(STRIPE)), neighbors(10, CONTRACT));
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(10, STRIPE));
+    }
+
+    @Test
+    void aSubclassIsLinkedToItsSuperclassInBothDirections() throws SQLException {
+        relation(structuralProjectId, WRITER, RelationKind.EXTENDS, WRITER_TYPE, STRIPE_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(WRITER)), neighbors(10, STRIPE));
+        assertEquals(Map.of(WRITER, Set.of(STRIPE)), neighbors(10, WRITER));
+    }
+
+    @Test
+    void aCallIsLinkedToTheFileThatDefinesTheMethodInBothDirections() throws SQLException {
+        // Une fonction hors de tout type : seule l'égalité avec le symbole la résout.
+        symbol(structuralProjectId, WRITER, METHOD, "billing::write");
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, "billing::write");
+
+        assertEquals(Map.of(CALLER, Set.of(WRITER)), neighbors(10, CALLER));
+        assertEquals(Map.of(WRITER, Set.of(CALLER)), neighbors(10, WRITER));
+    }
+
+    @Test
+    void aCallToAMethodThatIsNotIndexedFallsBackToItsOwnerType() throws SQLException {
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, WRITER_TYPE + "#write(java.util.List)");
+        relation(structuralProjectId, STRIPE, RelationKind.CALLS, STRIPE_TYPE, WRITER_TYPE + ".flush");
+
+        assertEquals(Map.of(CALLER, Set.of(WRITER)), neighbors(10, CALLER));
+        assertEquals(Map.of(STRIPE, Set.of(WRITER)), neighbors(10, STRIPE));
+        assertEquals(Map.of(WRITER, Set.of(CALLER, STRIPE)), neighbors(10, WRITER));
+    }
+
+    @Test
+    void theOwnerFallbackDoesNotApplyToASupertype() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE, WRITER_TYPE + ".Missing");
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(10, STRIPE));
+        assertEquals(Map.of(), neighbors(10, WRITER));
+    }
+
+    @Test
+    void aNameThatOnlySharesAPrefixIsNotAMember() throws SQLException {
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, WRITER_TYPE + "Factory#create()");
+        relation(structuralProjectId, STRIPE, RelationKind.CALLS, STRIPE_TYPE, WRITER_TYPE + "#write()");
+
+        assertEquals(Map.of(WRITER, Set.of(STRIPE)), neighbors(10, WRITER));
+        assertEquals(Map.of(), neighbors(10, CALLER));
+    }
+
+    @Test
+    void aRelationInsideOneFileCreatesNoEdge() throws SQLException {
+        symbol(structuralProjectId, STRIPE, CLASS, STRIPE_TYPE + ".Retry");
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE + ".Retry", STRIPE_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(10, STRIPE));
+    }
+
+    @Test
+    void aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName() throws SQLException {
+        // Le même type existe dans un autre module, dont le chemin trie avant.
+        String copy = "other/StripeGateway.java";
+        file(structuralProjectId, copy);
+        symbol(structuralProjectId, copy, CLASS, STRIPE_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE + ".Retry", STRIPE_TYPE);
+        relation(structuralProjectId, WRITER, RelationKind.EXTENDS, WRITER_TYPE, STRIPE_TYPE);
+
+        assertEquals(Map.of(copy, Set.of(WRITER)), neighbors(10, copy));
+        assertEquals(Map.of(STRIPE, Set.of(WRITER)), neighbors(10, STRIPE));
+    }
+
+    @Test
+    void anExternalSuperclassCreatesNoEdge() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE, "java.util.ArrayList");
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(10, STRIPE));
+    }
+
+    @Test
+    void externalRelationsDoNotConsumeTheBoundEvenAcrossPages() throws SQLException {
+        // Plus de deux pages de 64 cibles externes, triées avant la cible du projet.
+        for (int index = 0; index < 150; index++) {
+            relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE,
+                    String.format("aaa.External%03d", index));
+        }
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(1, STRIPE));
+    }
+
+    @Test
+    void theOtherRelationKindsCreateNoEdge() throws SQLException {
+        for (RelationKind kind : List.of(RelationKind.REFERENCES, RelationKind.USES,
+                RelationKind.TYPE_DEFINITION, RelationKind.DEFINITION_OF)) {
+            relation(structuralProjectId, CALLER, kind, CALLER_METHOD, CONTRACT_TYPE);
+        }
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(CONTRACT, Set.of(STRIPE)), neighbors(10, CONTRACT));
+        assertEquals(Map.of(), neighbors(10, CALLER));
+    }
+
+    @Test
+    void theBoundIsReachedExactlyThenKeepsTheImportFirst() throws SQLException {
+        // L'import trie après les cibles structurelles : seule la priorité des imports le retient.
+        String imported = "src/Zebra.java";
+        file(structuralProjectId, imported);
+        symbol(structuralProjectId, imported, CLASS, "zoo.Zebra");
+        relation(structuralProjectId, STRIPE, RelationKind.IMPORTS, STRIPE, "zoo.Zebra");
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE, WRITER_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(imported, WRITER, CONTRACT)), neighbors(3, STRIPE));
+        assertEquals(Map.of(STRIPE, Set.of(imported, WRITER)), neighbors(2, STRIPE));
+    }
+
+    @Test
+    void outgoingEdgesAreServedBeforeIncomingOnes() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, STRIPE_TYPE + "#charge()");
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(1, STRIPE));
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT, CALLER)), neighbors(2, STRIPE));
+    }
+
+    @Test
+    void anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes() throws SQLException {
+        // 70 fichiers importent et implémentent le contrat : les arêtes déjà connues ne prennent pas la place de la nouvelle.
+        for (int index = 0; index < 70; index++) {
+            String path = String.format("src/Known%02d.java", index);
+            file(structuralProjectId, path);
+            relation(structuralProjectId, path, RelationKind.IMPORTS, path, CONTRACT_TYPE);
+            relation(structuralProjectId, path, RelationKind.IMPLEMENTS, "pay.Known" + index, CONTRACT_TYPE);
+        }
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        Set<String> found = neighbors(71, CONTRACT).get(CONTRACT);
+
+        assertEquals(71, found.size());
+        assertEquals(Set.of(STRIPE), Set.copyOf(found.stream().filter(STRIPE::equals).toList()));
+    }
+
+    @Test
+    void severalRelationsBetweenTwoFilesCountAsOneEdge() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.IMPORTS, STRIPE, CONTRACT_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.CALLS, STRIPE_TYPE, CONTRACT_TYPE + "#pay()");
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE, WRITER_TYPE);
+
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT, WRITER)), neighbors(2, STRIPE));
+    }
+
+    @Test
+    void anotherProjectIsNeverRead() throws SQLException {
+        UUID other = project();
+        String foreign = "src/Foreign.java";
+        file(other, foreign);
+        symbol(other, foreign, CLASS, "pay.OnlyInTheOtherProject");
+        relation(other, foreign, RelationKind.IMPLEMENTS, "pay.Foreign", CONTRACT_TYPE);
+        relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, STRIPE_TYPE, "pay.OnlyInTheOtherProject");
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+
+        assertEquals(Map.of(CONTRACT, Set.of(STRIPE)), neighbors(10, CONTRACT));
+        assertEquals(Map.of(STRIPE, Set.of(CONTRACT)), neighbors(10, STRIPE));
+    }
+
+    @Test
+    void theSameNeighborhoodIsProjectedTwice() throws SQLException {
+        relation(structuralProjectId, STRIPE, RelationKind.IMPLEMENTS, STRIPE_TYPE, CONTRACT_TYPE);
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, WRITER_TYPE + "#write()");
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, CONTRACT_TYPE + "#pay()");
+
+        Map<String, Set<String>> first = neighbors(2, STRIPE, CALLER);
+
+        // Sources triées, puis cibles triées : pay.InvoiceWriter passe avant pay.PaymentGateway.
+        assertEquals(Map.of(CALLER, Set.of(WRITER, CONTRACT)), first);
+        assertEquals(first, neighbors(2, CALLER, STRIPE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {STRIPE, CONTRACT})
+    void theWorkStaysProportionalWithManyHomonyms(String requested) throws SQLException {
+        // N relations vers un nom que N symboles du contrat partagent : le produit donnerait N * N lectures.
+        addHomonymousSupertypes(0, 400);
+        long small = virtualMachineSteps(2, requested);
+        addHomonymousSupertypes(400, 800);
+        long doubled = virtualMachineSteps(2, requested);
+
+        assertTrue(doubled < 3 * small, requested + " : " + small + " puis " + doubled);
+    }
+
+    @Test
+    void callsThatRepeatAnImportAreReadOnce() throws SQLException {
+        // Aucun de ces appels ne donne d'arête nouvelle : la borne n'arrête pas la lecture.
+        relation(structuralProjectId, CALLER, RelationKind.IMPORTS, CALLER, WRITER_TYPE);
+        addCallsToTheWriter(0, 4_000);
+        long small = virtualMachineSteps(2, CALLER);
+        addCallsToTheWriter(4_000, 8_000);
+        long doubled = virtualMachineSteps(2, CALLER);
+
+        assertTrue(doubled < 3 * small, small + " puis " + doubled);
+        assertEquals(Map.of(CALLER, Set.of(WRITER)), neighbors(2, CALLER));
+    }
+
+    @Test
+    void aNewEdgeIsFoundAfterSeveralPagesOfKnownOnes() throws SQLException {
+        relation(structuralProjectId, CALLER, RelationKind.IMPORTS, CALLER, WRITER_TYPE);
+        addCallsToTheWriter(0, 4_000);
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, CONTRACT_TYPE + "#pay()");
+
+        assertEquals(Map.of(CALLER, Set.of(WRITER, CONTRACT)), neighbors(2, CALLER));
+    }
+
+    private void addHomonymousSupertypes(int from, int until) throws SQLException {
+        structuralConnection.setAutoCommit(false);
+        for (int index = from; index < until; index++) {
+            symbol(structuralProjectId, CONTRACT, CLASS, "pay.Homonym");
+            relation(structuralProjectId, STRIPE, RelationKind.EXTENDS, "pay.Child" + index, "pay.Homonym");
+        }
+        structuralConnection.setAutoCommit(true);
+    }
+
+    private void addCallsToTheWriter(int from, int until) throws SQLException {
+        structuralConnection.setAutoCommit(false);
+        for (int index = from; index < until; index++) {
+            relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD,
+                    WRITER_TYPE + "#write" + index + "()");
+        }
+        structuralConnection.setAutoCommit(true);
+    }
+
+    /** Travail de SQLite en pas de sa machine virtuelle : un compte qui ne dépend pas du poste. */
+    private long virtualMachineSteps(int maxEdges, String... paths) throws SQLException {
+        long[] calls = new long[1];
+        ProgressHandler.setHandler(structuralConnection, 10, new ProgressHandler() {
+            @Override
+            protected int progress() {
+                calls[0]++;
+                return 0;
+            }
+        });
+        try {
+            SqliteGraphQueries.projectNeighbors(structuralConnection, structuralProjectId, Set.of(paths), maxEdges);
+        } finally {
+            ProgressHandler.clearHandler(structuralConnection);
+        }
+        return calls[0];
+    }
+
+    private Map<String, Set<String>> neighbors(int maxEdges, String... paths) {
+        return structuralRepository.findGraphNeighbors(structuralProjectId, Set.of(paths), maxEdges);
+    }
+
+    private UUID project() throws SQLException {
+        UUID id = UUID.randomUUID();
+        update("""
+                INSERT INTO projects(id, name, root_path, source_type, last_indexed_at, index_status)
+                VALUES (?, 'structural-test', ?, 'LOCAL', NULL, 'READY')
+                """, id.toString(), "/structural-test/" + id);
+        return id;
+    }
+
+    private void file(UUID project, String path) throws SQLException {
+        update("""
+                INSERT INTO indexed_files(
+                    project_id, relative_path, language, size_bytes,
+                    content_hash, modified_at, estimated_tokens, category)
+                VALUES (?, ?, 'java', 1, 'hash', '2026-12-25T00:00:00Z', 1, 'SOURCE')
+                """, project.toString(), path);
+    }
+
+    private void symbol(UUID project, String path, String kind, String qualifiedName) throws SQLException {
+        update("""
+                INSERT INTO symbols(
+                    file_id, kind, name, qualified_name, signature,
+                    start_line, end_line, source_provider)
+                VALUES (?, ?, ?, ?, '', 1, 2, 'jdtls')
+                """, fileId(project, path), kind, qualifiedName, qualifiedName);
+    }
+
+    private void relation(UUID project, String path, RelationKind kind, String source, String target)
+            throws SQLException {
+        update("""
+                INSERT INTO symbol_relations(
+                    project_id, file_id, kind, source_ref, target_ref, confidence, source_provider)
+                VALUES (?, ?, ?, ?, ?, 1.0, 'jdtls')
+                """, project.toString(), fileId(project, path), kind.name(), source, target);
+    }
+
+    private long fileId(UUID project, String path) throws SQLException {
+        try (PreparedStatement statement = structuralConnection.prepareStatement(
+                "SELECT id FROM indexed_files WHERE project_id = ? AND relative_path = ?")) {
+            statement.setString(1, project.toString());
+            statement.setString(2, path);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    throw new SQLException("fichier absent : " + path);
+                }
+                return rows.getLong(1);
+            }
+        }
+    }
+
+    private void update(String sql, Object... parameters) throws SQLException {
+        try (PreparedStatement statement = structuralConnection.prepareStatement(sql)) {
+            for (int index = 0; index < parameters.length; index++) {
+                statement.setObject(index + 1, parameters[index]);
+            }
             statement.executeUpdate();
         }
     }

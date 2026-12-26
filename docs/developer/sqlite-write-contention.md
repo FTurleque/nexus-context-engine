@@ -88,7 +88,7 @@ Scénario de contention couvert par `ProjectIndexingPublicationTest#anotherProje
 | Réglage | Valeur | Raison |
 |---|---|---|
 | `PRAGMA temp_store` | `MEMORY` | Les triggers FTS5 (V008) des insertions canoniques créent des structures temporaires SQL ; sur disque, elles dominaient le chargement (run Scale Benchmark `34534070804`, PR #219 : 7 315 ms pour 100 000 symboles et autant de relations, plafond de 5 000 ms). Agrandir le cache de pages ne réduisait pas ce surcoût ; les garder en mémoire le réduit sans retirer les triggers. |
-| `PRAGMA cache_size` | `-SqliteDatabase.PAGE_CACHE_KIB`, soit 64 MiB | Trois index commencent par `file_id` : `idx_symbols_file_provider` (V005), `idx_symbol_relations_file_provider` (V012) et `idx_symbols_file_fuzzy_prefilter` (V015). Une indexation qui écrit de nombreux fichiers par transaction y insère des clés hors ordre ; au-delà de quelques centaines de milliers de lignes, ils dépassent le cache par défaut de 2 MiB et chaque insertion relit des pages sur disque. |
+| `PRAGMA cache_size` | `-SqliteDatabase.PAGE_CACHE_KIB`, soit 64 MiB | Quatre index commencent par `file_id` : `idx_symbols_file_provider` (V005), `idx_symbol_relations_file_provider` (V012), `idx_symbols_file_fuzzy_prefilter` (V015) et `idx_symbols_file_lower_name` (V024). Une indexation qui écrit de nombreux fichiers par transaction y insère des clés hors ordre ; au-delà de quelques centaines de milliers de lignes, ils dépassent le cache par défaut de 2 MiB et chaque insertion relit des pages sur disque. |
 
 Ces réglages ne touchent ni le fichier canonique, ni son journal, ni `synchronous`, ni les clés étrangères, ni les migrations publiées, ni les seuils du benchmark.
 

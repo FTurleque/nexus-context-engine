@@ -1,5 +1,6 @@
 package com.nexus.search;
 
+import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.service.ProjectIndexingService;
@@ -109,6 +110,33 @@ class FederatedSearchServiceIntegrationTest {
                 10,
                 false);
         assertEquals(projectAOnly, deduplicatedScope);
+    }
+
+    @Test
+    void theFallbackIsDecidedAndExplainedPerProject() throws Exception {
+        Path fallbackRoot = Files.createDirectories(temporaryDirectory.resolve("fallback"));
+        Path coordinatedRoot = Files.createDirectories(temporaryDirectory.resolve("coordinated"));
+        write(fallbackRoot, "one.md", "order\n");
+        write(coordinatedRoot, "both.md", "order timeout\n");
+        write(coordinatedRoot, "one.md", "order\n");
+
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        try (NexusApplication application = NexusApplication.create(paths)) {
+            ProjectDescriptor fallback = application.registerProject(fallbackRoot, "fallback");
+            ProjectDescriptor coordinated = application.registerProject(coordinatedRoot, "coordinated");
+            application.index(fallback.id(), false, false);
+            application.index(coordinated.id(), false, false);
+
+            List<FederatedSearchHit> hits = application.searchAcrossProjects(
+                    List.of(coordinated.id(), fallback.id()), "order timeout", 10, true).results();
+
+            assertEquals(List.of("coordinated:both.md:false", "fallback:one.md:true"), hits.stream()
+                    .map(hit -> hit.project().name()
+                            + ":" + hit.rankedCandidate().candidate().path().getFileName()
+                            + ":" + hit.rankedCandidate().reasons().stream()
+                                    .anyMatch(reason -> reason.startsWith("repli lexical")))
+                    .toList());
+        }
     }
 
     @Test

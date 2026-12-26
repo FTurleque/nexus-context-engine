@@ -3,6 +3,7 @@ package com.nexus.persistence.sqlite;
 import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.project.IndexStatus;
+import com.nexus.search.lucene.RawLexicalIndex;
 import com.nexus.security.PrivateStoragePolicy;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.document.Document;
@@ -60,7 +61,7 @@ class SchemaMigratorEndBeginSameLineUpgradeTest {
         createV021DatabaseWithReadyProject(paths, id, root);
         writeLegacyLuceneIndexContaining(paths, id, Map.of("parser.md", parser));
         var lexical = new com.nexus.search.lucene.LuceneSearchIndex(paths);
-        assertFalse(lexical.search(id, LEAK_TERM, 10).isEmpty());
+        assertTrue(RawLexicalIndex.containsTerm(paths, id, LEAK_TERM));
 
         try (var app = NexusApplication.create(paths)) {
             assertEquals(IndexStatus.NOT_INDEXED, app.getProject(id).indexStatus());
@@ -68,8 +69,8 @@ class SchemaMigratorEndBeginSameLineUpgradeTest {
             assertEquals("end-begin-same-line", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "EndBeginSameLine", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V022, V023 puis V025 incrémentent chacune la génération une fois.
-            assertEquals(LEGACY_GENERATION + 3, repository.generation(id));
+            // V022, V023, V025 puis V026 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 4, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 

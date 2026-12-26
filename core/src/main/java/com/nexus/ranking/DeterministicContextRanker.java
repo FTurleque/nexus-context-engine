@@ -23,6 +23,9 @@ public final class DeterministicContextRanker implements ContextRanker {
             SearchSignals.PATH, 0.10d,
             SearchSignals.GRAPH, 0.10d);
 
+    private static final String LEXICAL_FALLBACK_REASON =
+            "repli lexical : un seul terme de la requête trouvé";
+
     private final double gitRecencyWeight;
     private final double semanticWeight;
 
@@ -86,6 +89,10 @@ public final class DeterministicContextRanker implements ContextRanker {
             if (request.explain()) {
                 reasons.add(reason(signal, normalized, contribution));
             }
+        }
+
+        if (request.explain() && candidate.signals().containsKey(SearchSignals.LEXICAL_FALLBACK)) {
+            reasons.add(LEXICAL_FALLBACK_REASON);
         }
 
         return new RankedCandidate(candidate, score, components, reasons);

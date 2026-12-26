@@ -655,6 +655,20 @@ stateDiagram-v2
 
 Un état `INDEXING` laissé par un arrêt brutal, sans verrou tenu, se retire comme les autres.
 
+Vue d'états — quel état prend un projet quand une nouvelle version de NEXUS change l'analyse ou la redaction de ses index ?
+
+```mermaid
+stateDiagram-v2
+    [*] --> READY: projet indexé avant la mise à jour
+    READY --> NOT_INDEXED: migration d'invalidation à l'ouverture de la base
+    NOT_INDEXED --> INDEXING: indexation demandée
+    INDEXING --> READY: index lexical reconstruit, versions courantes
+    INDEXING --> FAILED: échec
+    FAILED --> INDEXING: nouvelle indexation, reconstruction complète
+```
+
+Un projet `READY` dont l'index lexical a été restauré ou copié d'une autre version d'analyse ou de redaction ne change pas d'état : l'indexation suivante, même incrémentale, reconstruit entièrement cet index ([analyse lexicale](search-ranking.md#openspec-lexical-text-analysis)).
+
 ### Écarts et limites (project-lifecycle-operations)
 
 - Limite : NEXUS signale les répertoires d'index orphelins sans les supprimer.

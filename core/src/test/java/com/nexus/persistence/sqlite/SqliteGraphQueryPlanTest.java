@@ -1,6 +1,7 @@
 package com.nexus.persistence.sqlite;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.index.RelationKind;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteGraphQueryPlanTest {
+
 
     @TempDir
     Path tempDir;
@@ -57,6 +59,76 @@ class SqliteGraphQueryPlanTest {
 
         assertTrue(plan.contains("project_id=? AND kind=? AND target_ref=?"), plan);
         assertTrue(plan.contains("project_id=? AND kind=? AND target_ref>? AND target_ref<?"), plan);
+    }
+
+    @Test
+    void structuralPlansSeekRelationsByFileAndByTarget() throws Exception {
+        SqliteDatabase database = new SqliteDatabase(new NexusPaths(tempDir.resolve("structural-plan-home")));
+        insertRelationsOfSeveralProjects(database);
+
+        String outgoing = queryPlan(
+                database, SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL,
+                "project-0", "src/Seed.java", "CALLS");
+        assertSeeksByIndex(outgoing, "r");
+        assertTrue(outgoing.contains(
+                "idx_symbol_relations_file_provider (file_id=?)"), outgoing);
+        assertTrue(readsOwnSymbolsOnce(outgoing, "(file_id=?)"), outgoing);
+
+        String incoming = queryPlan(
+                database, SqliteGraphQueries.STRUCTURAL_INCOMING_SQL,
+                "[\"src/Seed.java\"]", "project-0", SqliteGraphQueries.STRUCTURAL_KINDS, 64);
+        assertSeeksByIndex(incoming, "r");
+        assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
+        assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
+        assertTrue(readsOwnSymbolsOnce(incoming, "idx_symbols_qualified_name (qualified_name=?)"), incoming);
+
+        String owners = queryPlan(
+                database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");
+        assertTrue(owners.contains("idx_symbols_qualified_name (qualified_name=?)"), owners);
+    }
+
+    /** Une sous-requête corrélée serait relue pour chaque relation, avec toutes les définitions homonymes. */
+    private static boolean readsOwnSymbolsOnce(String plan, String seek) {
+        return plan.lines().anyMatch(line -> line.contains("SEARCH own ") && line.contains(seek))
+                && plan.contains("LIST SUBQUERY") && !plan.contains("CORRELATED");
+    }
+
+    /** Les statistiques d'ANALYZE décrivent ces lignes : le plan ne dépend pas d'une base vide. */
+    private static void insertRelationsOfSeveralProjects(SqliteDatabase database) throws SQLException {
+        try (Connection connection = database.openConnection();
+             PreparedStatement project = connection.prepareStatement("""
+                     INSERT INTO projects(id, name, root_path, source_type, last_indexed_at, index_status)
+                     VALUES (?1, 'plan-test', ?1, 'LOCAL', NULL, 'READY')
+                     """);
+             PreparedStatement file = connection.prepareStatement("""
+                     INSERT INTO indexed_files(
+                         id, project_id, relative_path, language, size_bytes,
+                         content_hash, modified_at, estimated_tokens, category)
+                     VALUES (?, ?, 'src/Seed.java', 'java', 1, 'hash', '2026-12-25T00:00:00Z', 1, 'SOURCE')
+                     """);
+             PreparedStatement relation = connection.prepareStatement("""
+                     INSERT INTO symbol_relations(
+                         project_id, file_id, kind, source_ref, target_ref, confidence, source_provider)
+                     VALUES (?, ?, ?, 'demo.Seed', ?, 1.0, 'jdtls')
+                     """);
+             Statement analyze = connection.createStatement()) {
+            for (int index = 0; index < 3; index++) {
+                String id = "project-" + index;
+                project.setString(1, id);
+                project.executeUpdate();
+                file.setLong(1, index + 1L);
+                file.setString(2, id);
+                file.executeUpdate();
+                for (RelationKind kind : RelationKind.values()) {
+                    relation.setString(1, id);
+                    relation.setLong(2, index + 1L);
+                    relation.setString(3, kind.name());
+                    relation.setString(4, "demo.Target" + kind.ordinal());
+                    relation.executeUpdate();
+                }
+            }
+            analyze.execute("ANALYZE");
+        }
     }
 
     @Test

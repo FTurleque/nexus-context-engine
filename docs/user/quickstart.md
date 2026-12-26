@@ -53,7 +53,7 @@ NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même sy
 nexus search mon-app "total de la facture" --limit 5
 ```
 
-Chaque ligne donne le rang, le score, le type et le chemin du résultat. `--explain` ajoute les raisons du score :
+Chaque ligne donne le rang, le score, le type et le chemin du résultat. La casse et les accents ne comptent pas : `redaction` trouve « Rédaction ». `--explain` ajoute les raisons du score :
 
 ```text
 nexus search mon-app "total de la facture" --limit 5 --explain
@@ -102,6 +102,23 @@ nexus index mon-app
 ```
 
 L'indexation est incrémentale : seuls les fichiers modifiés ou supprimés sont traités. NEXUS ne surveille pas le projet ; relancer cette commande après une modification ou un changement de branche. `nexus index mon-app --rebuild` reconstruit tout l'index.
+
+### Après une mise à jour de NEXUS
+
+Une nouvelle version peut changer la façon dont les index sont construits. À son premier lancement, elle remet alors les projets à l'état `NOT_INDEXED` : la recherche et le contexte sont refusés jusqu'à la réindexation. C'est le cas de la version qui rend la recherche insensible aux accents. Lister les projets, puis relancer l'indexation de chacun :
+
+```text
+nexus project list
+nexus index mon-app
+```
+
+Le projet reste enregistré et ses fichiers ne sont pas modifiés. Si une commande répond que l'index d'un projet `READY` vient d'une autre version de NEXUS, par exemple après la restauration d'une sauvegarde, la même commande `nexus index` le remet en service.
+
+Cette réindexation enregistre aussi les liens d'héritage entre classes Java, qui rapprochent une implémentation de son interface dans les résultats. Un projet Java resté `READY` ne les gagne que pour les fichiers modifiés depuis ; pour les avoir tous, reconstruire son index :
+
+```text
+nexus index mon-app --rebuild
+```
 
 ## Où sont les données
 

@@ -1,5 +1,6 @@
 package com.nexus.persistence.sqlite;
 
+import com.nexus.search.lucene.RawLexicalIndex;
 import com.nexus.security.PrivateStoragePolicy;
 
 import com.nexus.application.NexusApplication;
@@ -81,14 +82,14 @@ class SchemaMigratorScalarSecretUpgradeTest {
             writer.addDocument(document);
         }
         var lexical = new com.nexus.search.lucene.LuceneSearchIndex(paths);
-        assertFalse(lexical.search(id, "123456789", 10).isEmpty());
+        assertTrue(RawLexicalIndex.containsTerm(paths, id, "123456789"));
         try (var app = NexusApplication.create(paths)) {
             assertEquals(IndexStatus.NOT_INDEXED, app.getProject(id).indexStatus());
             assertNull(app.getProject(id).lastIndexedAt());
             assertThrows(IllegalStateException.class, () -> app.search(id, "PrivacyMarker", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V010, V011, V018, V019, V020, V021, V022, V023 et V025 incrémentent chacune la génération une fois.
-            assertEquals(26, repository.generation(id));
+            // V010, V011, V018, V019, V020, V021, V022, V023, V025 et V026 incrémentent chacune la génération une fois.
+            assertEquals(27, repository.generation(id));
             app.index(id, false, false);
             assertTrue(lexical.search(id, "123456789", 10).isEmpty());
             assertTrue(app.search(id, "123456789", 10, false).results().isEmpty());

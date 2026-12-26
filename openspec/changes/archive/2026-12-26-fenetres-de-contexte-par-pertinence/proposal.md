@@ -52,4 +52,4 @@ Aucune.
 
 ## Questions ouvertes
 
-- [Question] Contenu de la liste de mots vides. Proposition : articles, prépositions, conjonctions et auxiliaires français et anglais, liste fermée versionnée dans le cœur, arrêtée par le mainteneur à la tâche 1.1. Aucun mot susceptible d'être un identifiant courant (`for`, `if`, `in` sont des mots clés de langages) ne doit y figurer sans décision explicite.
+Aucune : décisions du mainteneur du 25/12/2026, consignées dans `design.md`.

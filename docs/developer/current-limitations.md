@@ -15,7 +15,7 @@ Ce registre décrit l'état courant après les campagnes **NXA3 + NXA4** et les 
 - le scanner exclut davantage de répertoires/fichiers sensibles (`.ssh`, `.aws`, `.gnupg`, `.kube`, credentials, keystores, etc.) ;
 - `NEXUS_MAX_INDEX_FILES` conserve son nom historique mais borne toutes les entrées non racine rencontrées par le walk, y compris les répertoires et entrées ensuite ignorées ;
 - les rebuilds d'index dérivés ne conservent plus le corpus source complet en heap : les documents sont flushés par batches bornés à 128 fichiers / 16 MiB ;
-- l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 relations d'import** par fichier avant matérialisation des collections de faits ;
+- l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 imports** par fichier avant matérialisation des collections de faits. Un supertype ne fait pas refuser un fichier : au-delà de 10 000 relations (imports et supertypes ensemble), de 1 048 576 caractères de supertypes, ou quand sa référence est trop longue, il est omis avec le diagnostic `INDEX_SUPERTYPE_LIMIT` ;
 - `NEXUS_HOME`, `indexes` et `locks` sont forcés à `0700` sur POSIX ; le fichier SQLite est forcé à `0600` ;
 - les chemins persistants NEXUS durcis concernés sont refusés lorsqu'ils sont symboliques ;
 - sur les filesystems exposant une vue ACL, chaque répertoire/fichier sensible créé ou durci est inspecté, pas seulement la racine `NEXUS_HOME` ;
@@ -48,6 +48,7 @@ Limite résiduelle : sur les providers Java ne fournissant pas `SecureDirectoryS
 - le travail préparatoire du contexte fédéré est borné indépendamment du budget final ;
 - les limites publiques REST utilisent les politiques centrales de résultats et de budget contexte ;
 - une requête Lucene analysée est bornée à **128 termes uniques** avant expansion sur les cinq champs de recherche ;
+- la recherche lexicale ignore la casse et les signes diacritiques, mais ne plie ni `œ`, `æ`, `ß`, `ø`, ni les formes fléchies (`index`, `indexation`) ; la recherche de symboles reste sensible aux accents ([détail](search-ranking.md#openspec-lexical-text-analysis)) ;
 - la recherche fuzzy de symboles réutilise une seule projection bornée à **8 termes** de **128 caractères maximum** pour la collecte, le scoring exact/fuzzy et le score de chemin ;
 - REST/MCP conservent des readers/searchers Lucene bornés entre requêtes, avec writers toujours operation-scoped afin de préserver les verrous inter-processus ;
 - un projet retiré par un autre processus n'est plus servi, mais un serveur REST/MCP qui a déjà interrogé ce projet garde son lecteur Lucene en cache jusqu'à son éviction ou l'arrêt du serveur ; sous Windows, ses fichiers restent verrouillés et le retrait signale le répertoire à supprimer.

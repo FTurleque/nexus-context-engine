@@ -30,6 +30,11 @@ Deux termes qui ne diffèrent que par la casse ou par des signes diacritiques SH
 - **WHEN** la recherche lexicale reçoit la requête `coeur`
 - **THEN** ce document ne figure pas dans les résultats de la recherche lexicale
 
+#### Scenario: Identifiant en forme décomposée
+- **GIVEN** un projet indexé dont un seul document contient `créerDépôt`, écrit avec des marques séparées des lettres
+- **WHEN** la recherche lexicale reçoit la requête `depot`
+- **THEN** ce document figure dans les résultats
+
 ### Requirement: Une requête de plusieurs termes sans document à deux termes retombe sur un terme
 Quand une requête d'au moins deux termes analysés ne trouve aucun document contenant deux de ses termes, la recherche lexicale SHALL rendre les documents qui contiennent au moins un terme. Quand au moins un document contient deux termes, ce repli SHALL NOT s'appliquer.
 
@@ -79,6 +84,12 @@ Un projet dont l'index lexical a été construit avec une version d'analyse diff
 - **GIVEN** un projet `READY` dont le répertoire d'index lexical a été remplacé par un index sans version d'analyse
 - **WHEN** une indexation incrémentale est demandée
 - **THEN** l'index lexical est reconstruit entièrement
+
+#### Scenario: Lecture d'un index d'une autre version
+- **GIVEN** un projet `READY` dont l'index lexical porte une autre version d'analyse que la version courante
+- **WHEN** une recherche, un contexte ou une demande fédérée qui l'inclut est reçu
+- **THEN** la demande est refusée avec l'erreur de projet non prêt, et le message du cœur demande de réindexer
+- **AND** après une indexation sans option de reconstruction, la même demande est servie
 
 #### Scenario: Index à la version courante
 - **GIVEN** un projet `READY` dont l'index lexical porte la version d'analyse courante

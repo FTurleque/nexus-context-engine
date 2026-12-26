@@ -84,7 +84,7 @@ Assert-Edit 'core/src/main/resources/db/migration/V001__initial_schema.sql' 'den
 Assert-Edit 'core/src/main/resources/db/migration/V999__future_migration.sql' 'none'
 Assert-Edit 'docs/architecture/adr/DATA-0073-tenir-sqlite-pour-source-de-verite-et-lucene-pour-index-derive.md' 'ask'
 Assert-Edit 'docs/architecture/adr/GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md' 'ask'
-Assert-Edit 'docs/architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md' 'none'
+Assert-Edit 'docs/architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md' 'ask'
 Assert-Edit 'docs/architecture/adr/GEN-9999-nouvelle-decision.md' 'none'
 Assert-Edit 'docs/project/history/adr/0000-adopter-les-adr-madr.md' 'ask'
 Assert-Edit 'docs/architecture/adr/README.md' 'none'
@@ -94,6 +94,24 @@ Assert-Edit 'docs/project/governance/ROADMAP.md' 'none'
 Assert-Edit '.env' 'deny'
 Assert-Edit 'config/tool-integrity.properties' 'ask'
 Assert-Edit 'core/src/main/java/com/nexus/application/NexusApplication.java' 'none'
+
+# guard-edit, selon le statut : le registre peut n'avoir aucun ADR proposé, donc le dépôt est fabriqué
+$repository = $root
+$root = Join-Path ([System.IO.Path]::GetTempPath()) "nexus-hooks-$([guid]::NewGuid())"
+$env:CLAUDE_PROJECT_DIR = $root
+try {
+    $registry = New-Item -ItemType Directory -Path (Join-Path $root 'docs/architecture/adr')
+    foreach ($case in @(@('proposée', 'none'), @('acceptée', 'ask'))) {
+        $status, $expected = $case
+        Set-Content -LiteralPath (Join-Path $registry 'BE-9999-decision.md') -Encoding utf8 -Value "**Statut : $status (2026-01-01).**"
+        Write-Host "ADR $status"
+        Assert-Edit 'docs/architecture/adr/BE-9999-decision.md' $expected
+    }
+} finally {
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+    $root = $repository
+    $env:CLAUDE_PROJECT_DIR = $root
+}
 
 # post-edit-reminders
 $pom = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'pom.xml') } }

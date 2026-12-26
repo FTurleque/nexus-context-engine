@@ -30,11 +30,13 @@ retrievalLimit = min(500, max(20, limit * 3))
 
 ## Gate de cohérence
 
-Les surfaces applicatives passent par `NexusApplication` et exigent désormais `IndexStatus.READY` avant recherche, symboles/usages, contexte ou fédération. Un index dérivé partiellement mis à jour n'est donc pas servi pendant `INDEXING`/`FAILED`.
+Les surfaces applicatives passent par `NexusApplication` et exigent `IndexStatus.READY` avant recherche, symboles/usages, contexte ou fédération. Un index dérivé partiellement mis à jour n'est donc pas servi pendant `INDEXING`/`FAILED`. Un projet `READY` dont l'index lexical vient d'une autre version est refusé de la même façon ([version d'analyse](#openspec-lexical-text-analysis)).
 
 ## Recherche Lucene
 
 `LuceneFileSearchStrategy` cherche les champs `symbol_name`, `qualified_name`, `path_text`, `code_terms` et `content` avec les boosts historiques. Les catégories `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` restent hors recherche générique.
+
+L'index et la requête passent par le même analyseur, `NexusTextAnalyzer` : découpage Unicode, minuscules, puis retrait des signes diacritiques. Une requête de plusieurs termes exige deux termes par document et retombe sur un seul quand aucun document n'en contient deux. Détail, vues et limites : [ci-dessous](#openspec-lexical-text-analysis).
 
 Le lifecycle Lucene par opération est conservé tant qu'un benchmark de runtime persistant ne démontre pas qu'un `SearcherManager`/writer partagé améliore matériellement p95/heap.
 
@@ -73,16 +75,17 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 
-## Graphe d'imports projeté à la demande
+## Graphe de relations projeté à la demande
 
-Le graphe relie des fichiers par les relations `IMPORTS` résolues vers un type défini dans le projet ; un import externe ne crée aucune arête. Il n'est ni matérialisé en entier ni mis en cache, par génération d'index ou autrement ([BE-0087](../architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md)) : à chaque expansion, `GraphNeighborhoodProjection` demande à `IndexRepository.findGraphNeighbors` le seul voisinage des chemins courants, borné à `GraphNeighborhoodProjection.MAX_NEIGHBOR_EDGES` arêtes (`ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`) quelle que soit la taille de l'index. Un ensemble de chemins vide ne déclenche aucune requête.
+Le graphe relie deux fichiers du projet par une relation résolue de genre `IMPORTS`, `EXTENDS`, `IMPLEMENTS` ou `CALLS` (`SqliteGraphQueries.GRAPH_RELATION_KINDS`, liste fermée, [BE-0098](../architecture/adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)). Une relation dont la cible n'est pas définie dans le projet ne crée aucune arête. Le graphe n'est ni matérialisé en entier ni mis en cache, par génération d'index ou autrement ([BE-0087](../architecture/adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md)) : à chaque expansion, `GraphNeighborhoodProjection` demande à `IndexRepository.findGraphNeighbors` le seul voisinage des chemins courants, borné à `GraphNeighborhoodProjection.MAX_NEIGHBOR_EDGES` arêtes (`ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`) quelle que soit la taille de l'index. Un ensemble de chemins vide ne déclenche aucune requête.
 
-`SqliteGraphQueries` projette ce voisinage dans les deux sens, sous une seule borne :
+`SqliteGraphQueries` projette ce voisinage en quatre étapes, dans cet ordre et sous une seule borne ; une étape ne lit rien quand la borne est atteinte :
 
-- sortant : imports du fichier, résolus vers le fichier qui définit le type importé. Les imports sont lus par pages triées sur `(source_ref, target_ref)` ; chaque page reprend strictement après le dernier couple lu (pagination par clé, sans `OFFSET`). L'index `(project_id, kind, source_ref)` ne contenant pas `target_ref`, chaque page relit les entrées d'index des chemins demandés et écarte les couples déjà lus avant tri. Seules les arêtes résolues comptent dans la borne : un import externe est parcouru puis écarté ;
-- entrant : fichiers qui importent un type défini dans le fichier (nom qualifié exact ou membre imbriqué du type), dans la part de la borne laissée par le sens sortant.
+1. imports sortants : imports du fichier, résolus vers le fichier qui définit le type importé. Les imports sont lus par pages triées sur `(source_ref, target_ref)` ; chaque page reprend strictement après le dernier couple lu (pagination par clé, sans `OFFSET`). L'index `(project_id, kind, source_ref)` ne contenant pas `target_ref`, chaque page relit les entrées d'index des chemins demandés et écarte les couples déjà lus avant tri. Seules les arêtes résolues comptent dans la borne : un import externe est parcouru puis écarté ;
+2. imports entrants : fichiers qui importent un type défini dans le fichier (nom qualifié exact ou membre imbriqué du type) ;
+3. relations structurelles sortantes et 4. entrantes : héritage, implémentation et appel, [ci-dessous](#openspec-structural-relation-graph).
 
-`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par les index `(project_id, kind, source_ref)` et `(project_id, kind, target_ref)` de `symbol_relations`.
+`SqliteGraphQueryPlanTest` vérifie que ces requêtes cherchent par index dans `symbol_relations` : `(project_id, kind, source_ref)`, `(project_id, kind, target_ref)` et `(file_id, kind, target_ref)`.
 
 `GraphCandidateEnricher` part des candidats directs (meilleur signal parmi lexical, symbole exact, symbole approché et chemin), charge uniquement les `IndexedFile` des voisins et ajoute `graphScore` sur deux sauts :
 
@@ -111,7 +114,7 @@ Poids historiques principaux :
 
 Chaque signal est borné dans `[0,1]` avant pondération ; un candidat de score nul est écarté. Les signaux optionnels s'ajoutent par la même formule : `semanticScore` (poids par défaut 0.15, entre 0 et 1) et `gitRecencyScore` (poids par défaut 0.05, au plus 0.20).
 
-À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution`.
+À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution` ; un résultat du repli lexical porte en plus `repli lexical : un seul terme de la requête trouvé`, sans effet sur le score.
 
 Décision : [BE-0071](../architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
 
@@ -172,6 +175,227 @@ La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisati
 
 Voir [`large-scale-search.md`](large-scale-search.md), [`current-limitations.md`](current-limitations.md) et la [`roadmap`](../project/governance/ROADMAP.md).
 
+## OpenSpec lexical-text-analysis
+
+Cette section décrit l'analyse du texte de l'index lexical et de la requête, le repli d'une requête de plusieurs termes et la version d'analyse de l'index.
+
+### Comportement existant vérifié (lexical-text-analysis)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | `NexusTextAnalyzer` est le seul analyseur de l'index lexical, à l'écriture et à la requête, sur les cinq champs de recherche : `StandardTokenizer`, `LowerCaseFilter`, `DiacriticFoldingFilter`. | `NexusTextAnalyzer` ; `LuceneSearchIndexTest#theIndexHoldsTheTermsThatTheQueryAnalysisProduces` |
+| [Existant vérifié] | Le pliage décompose le terme (NFD) et retire les marques Unicode. Un jeton ASCII n'est ni copié ni modifié ; la position et les offsets d'un jeton ne changent pas. | `DiacriticFolding`, partagé avec le [choix des fenêtres de contexte](context-building.md#openspec-context-file-fragments), `DiacriticFoldingFilter` ; `DiacriticFoldingFilterTest` |
+| [Existant vérifié] | Le découpage des identifiants lit la forme composée (NFC) : un nom écrit avec des marques séparées se découpe comme sa forme composée. | `LuceneSearchIndex.identifierSearchText` ; `LuceneSearchIndexTest#aDecomposedIdentifierIsSplitLikeItsComposedForm` |
+| [Existant vérifié] | Le pliage reçoit un contenu déjà redigé. | `SearchDocument.safeContent()` |
+| [Existant vérifié] | Une requête garde au plus 128 termes analysés uniques, comptés après pliage, pour la requête coordonnée comme pour le repli. | `LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS` ; `LuceneSearchIndexTest#theFallbackKeepsTheBoundOnQueryTerms` |
+| [Existant vérifié] | La seconde requête n'est exécutée que si la première ne rend rien et que la requête a plusieurs termes. Le lecteur en cache des serveurs passe par le même code. | `LuceneSearchIndex.search` ; `LuceneSearchIndexTest#theCachedReaderAppliesTheSameAnalysisAndFallback` |
+| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'au signal de candidat `SearchSignals.LEXICAL_FALLBACK`, qui n'a pas de poids. Avec `explain=true`, le ranker en fait une raison sans citer la requête ; la fusion sémantique la conserve, préfixée par `baseline:`. | `LuceneFileSearchStrategy`, `DeterministicContextRanker` ; `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `SemanticHybridContextRankerTest#theLexicalFallbackStaysExplainedAfterTheFusion` |
+| [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin, dans Lucene même (`path_order`) : quand la limite coupe une égalité, elle garde les premiers chemins, quel que soit l'ordre d'indexation. | `LuceneSearchIndexTest#theLimitCutsATieByPathWhateverTheIndexingOrder`, `#tiedFallbackHitsAreOrderedByPath` |
+| [Existant vérifié] | Le commit Lucene porte la version d'analyse (`nexus.lexical.analysis`) à côté de la politique de redaction. `isPresent` exige les deux : une version absente ou différente impose une reconstruction complète à l'indexation suivante. | `LuceneSearchIndex.hasCurrentVersions` ; `ProjectIndexingPublicationTest#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing` |
+| [Existant vérifié] | Chaque recherche lexicale lit ces deux versions dans le lecteur déjà ouvert. Si l'une diffère, elle lève `ProjectNotReadyException`, même pour un projet `READY` : recherche, contexte et fédération sont refusés jusqu'à la réindexation. | `LuceneSearchIndex.search` ; `NexusApplicationLexicalVersionTest` |
+| [Existant vérifié] | Un index lexical absent ne se refuse pas : la recherche lexicale rend une liste vide. | `LuceneSearchIndexTest#deleteClosesTheCachedReaderAndLeavesTheOtherProjects` |
+| [Existant vérifié] | La migration `V026` repasse chaque projet à `NOT_INDEXED` et conserve ses fichiers, symboles et relations. | `SchemaMigratorLexicalAnalysisUpgradeTest` ; [mise à niveau V026](release-and-recovery.md#mise-à-niveau-v026--analyse-lexicale-sans-signes-diacritiques) |
+
+Changer une règle d'analyse impose de changer `NexusTextAnalyzer.LEXICAL_ANALYSIS_VERSION`, qui suffit à refuser la lecture d'un ancien index, et d'ajouter une migration d'invalidation, pour que l'état du projet annonce la réindexation avant la première recherche.
+
+### Vues (lexical-text-analysis)
+
+Vue de composants — quel analyseur l'écriture et la lecture partagent-elles ?
+
+```mermaid
+flowchart LR
+    subgraph lucene["Recherche et classement (com.nexus.search.lucene)"]
+        strategy["LuceneFileSearchStrategy"]
+        persistent["PersistentLuceneSearchIndex"]
+        index["LuceneSearchIndex"]
+        analyzer["NexusTextAnalyzer"]
+        fold["DiacriticFoldingFilter"]
+    end
+    subgraph persistance["Persistance (db/migration)"]
+        migration["V026 invalidation"]
+    end
+    strategy --> index
+    strategy --> persistent
+    persistent --> index
+    index -->|écriture et requête| analyzer
+    analyzer --> fold
+    migration -->|projets à NOT_INDEXED| index
+```
+
+Vue de séquence — comment une requête de plusieurs termes est-elle servie ?
+
+```mermaid
+sequenceDiagram
+    actor Client as Assistant ou utilisateur
+    participant Surface as CLI / REST / MCP
+    participant App as NexusApplication
+    participant Service as SearchService
+    participant Strategy as LuceneFileSearchStrategy
+    participant Index as LuceneSearchIndex
+    Client->>Surface: recherche(projet, requête, explain)
+    Surface->>App: search(...)
+    alt projet non READY
+        App-->>Surface: ProjectNotReadyException
+        Surface-->>Client: erreur project_not_ready, aucun résultat
+    else projet READY
+        App->>Service: search(...)
+        Service->>Strategy: search(projet, requête, limite)
+        Strategy->>Index: search(projet, requête, limite)
+        alt index lexical d'une autre version
+            Index-->>App: ProjectNotReadyException
+            App-->>Surface: ProjectNotReadyException
+            Surface-->>Client: erreur project_not_ready, réindexer
+        else version courante
+            Index->>Index: requête coordonnée, deux termes au moins
+            opt aucun document et requête de plusieurs termes
+                Index->>Index: requête de repli, un terme au moins
+            end
+            Index-->>Strategy: résultats, marqués si repli
+            Strategy-->>Service: candidats
+            Service-->>App: résultats classés, raison de repli si explain
+            App-->>Surface: résultat
+            Surface-->>Client: sortie projetée
+        end
+    end
+```
+
+Vue d'activité (organigramme) — comment la requête Lucene est-elle construite ?
+
+```mermaid
+flowchart TD
+    A["requête"] --> B["analyse : découpage, minuscules, pliage"]
+    B --> C{"nombre de termes uniques"}
+    C -- 0 --> D["aucun résultat lexical"]
+    C -- 1 --> E["requête sur ce terme"]
+    C -- "2 à 128" --> F["requête coordonnée : 2 termes au moins"]
+    F --> G{"au moins un document ?"}
+    G -- oui --> H["résultats sans repli"]
+    G -- non --> I["requête de repli : 1 terme au moins"]
+    I --> J["résultats marqués repli, ou liste vide"]
+```
+
+### Écarts et limites (lexical-text-analysis)
+
+- Limite : `œ`, `æ`, `ß` et `ø` n'ont pas de décomposition canonique et ne sont pas pliés : `coeur` ne trouve pas `cœur`.
+- Limite : le pliage retire toutes les marques Unicode, y compris les signes voyelles d'écritures comme le devanagari ou les marques sonores du japonais ; des mots distincts de ces langues peuvent devenir le même terme.
+- Limite : `à` et `a` sont le même terme, y compris dans un chemin. Les mots vides comptent parmi les termes de la requête : deux d'entre eux suffisent à satisfaire la requête coordonnée, donc à écarter le repli.
+- Limite : le signal de chemin (`pathScore`) et la recherche de symboles SQLite comparent le texte sans pliage.
+- Limite : en recherche fédérée, le repli se décide projet par projet. Le score lexical étant normalisé dans chaque projet, un résultat de repli d'un projet peut égaler un résultat à deux termes d'un autre ; `explain` les distingue.
+- Limite : le message public de REST et de MCP pour un projet non prêt est le même dans tous les cas ; seule la CLI affiche la demande de réindexation propre à une autre version.
+- Aucune racinisation : `index` et `indexation` sont deux termes.
+
+## OpenSpec structural-relation-graph
+
+Cette section décrit les relations d'héritage, d'implémentation et d'appel qui relient deux fichiers dans le graphe du classement. Leur enregistrement par l'analyseur Java embarqué est décrit dans [code-intelligence.md](code-intelligence.md#supertypes-java).
+
+### Comportement existant vérifié (structural-relation-graph)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Le fichier porteur d'une relation structurelle est celui de `file_id` : `source_ref` y est un nom de symbole, pas un chemin. | `SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL` |
+| [Existant vérifié] | La cible est le fichier qui définit un symbole de nom qualifié `target_ref`, quel que soit son genre. Quand plusieurs fichiers le définissent, le sens sortant garde le premier par chemin, comme pour un import. | `SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL` |
+| [Existant vérifié] | Un appel vers un membre qu'aucun fournisseur n'a défini comme symbole est rattaché au type nommé avant `#` ou `.`. Ce repli ne vaut pas pour un supertype. | `SqliteGraphNeighborhoodProjectionTest#aCallToAMethodThatIsNotIndexedFallsBackToItsOwnerType`, `#theOwnerFallbackDoesNotApplyToASupertype` |
+| [Existant vérifié] | Une relation dont le porteur définit lui-même la cible ne crée aucune arête, même si un autre fichier définit le même nom. | `SqliteGraphNeighborhoodProjectionTest#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` |
+| [Existant vérifié] | Deux fichiers liés par plusieurs relations comptent pour une seule arête ; une arête déjà fondée par un import ne prend pas la place d'une arête nouvelle. | `SqliteGraphNeighborhoodProjectionTest#severalRelationsBetweenTwoFilesCountAsOneEdge`, `#anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes` |
+| [Existant vérifié] | Ordre de service : sortantes par (chemin, genre, cible), les genres dans l'ordre `EXTENDS`, `IMPLEMENTS`, `CALLS`, puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
+| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Le nombre de définitions homonymes d'une cible ne multiplie pas ce travail. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce` (pas de la machine SQLite comptés) |
+| [Existant vérifié] | Porteur, cible et voisin sont lus dans le seul projet demandé. | `SqliteGraphNeighborhoodProjectionTest#anotherProjectIsNeverRead` |
+| [Existant vérifié] | Un voisin structurel reçoit les mêmes facteurs de saut et la même raison `explain` qu'un voisin d'import. | `SearchServiceIntegrationTest#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport` |
+
+### Vues (structural-relation-graph)
+
+Vue de composants (organigramme à sous-graphes) — d'où viennent les relations et qui les projette ?
+
+```mermaid
+flowchart LR
+    subgraph indexation["Projets et indexation"]
+        javaparser["JavaParserLanguageAnalyzer : IMPORTS, EXTENDS, IMPLEMENTS"]
+        externes["JDT LS, SCIP, MINOS"]
+    end
+    subgraph persistance["Persistance"]
+        port["IndexRepository.findGraphNeighbors"]
+        queries["SqliteGraphQueries"]
+        table[("symbol_relations")]
+    end
+    subgraph classement["Recherche et classement"]
+        enricher["GraphCandidateEnricher"]
+        projection["GraphNeighborhoodProjection"]
+    end
+    javaparser --> table
+    externes --> table
+    enricher --> projection
+    projection --> port
+    port --> queries
+    queries --> table
+```
+
+Vue de séquence — dans quel ordre les arêtes sont-elles servies sous la borne `M` ?
+
+```mermaid
+sequenceDiagram
+    participant Enricher as GraphCandidateEnricher
+    participant Projection as GraphNeighborhoodProjection
+    participant Repo as IndexRepository
+    participant Queries as SqliteGraphQueries
+    participant Store as SQLite
+    Enricher->>Projection: neighbors(projet, chemins)
+    alt aucun chemin
+        Projection-->>Enricher: voisinage vide, aucune requête
+    else au moins un chemin
+        Projection->>Repo: findGraphNeighbors(projet, chemins, M)
+        Repo->>Queries: projection sous la borne M
+        Queries->>Store: imports sortants, par pages
+        Queries->>Store: imports entrants, dans le reste de M
+        loop par fichier et par genre, reste de M et page pleine
+            Queries->>Store: page de cibles, après la dernière lue
+            Queries->>Store: fichiers qui définissent les cibles
+        end
+        opt reste de M
+            Queries->>Store: porteurs de relations structurelles entrantes, une lecture
+        end
+        Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
+        Repo-->>Projection: voisinage
+        Projection-->>Enricher: voisinage
+    end
+```
+
+Vue de persistance (entité-relation) — par quelles tables une relation devient-elle une arête ?
+
+```mermaid
+erDiagram
+    INDEXED_FILES ||--o{ SYMBOLS : definit
+    INDEXED_FILES ||--o{ SYMBOL_RELATIONS : porte
+    SYMBOL_RELATIONS {
+        integer id PK
+        text project_id FK
+        integer file_id FK
+        text kind "IMPORTS, EXTENDS, IMPLEMENTS, CALLS, autres"
+        text source_ref "chemin pour IMPORTS, symbole sinon"
+        text target_ref "nom qualifié de la cible"
+        text source_provider
+    }
+    SYMBOLS {
+        integer id PK
+        integer file_id FK
+        text kind
+        text qualified_name
+    }
+    INDEXED_FILES {
+        integer id PK
+        text project_id FK
+        text relative_path
+    }
+```
+
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête et non une fois par relation.
+
+### Écarts et limites (structural-relation-graph)
+
+- Limite : `REFERENCES`, `USES`, `TYPE_DEFINITION` et `DEFINITION_OF` ne créent aucune arête. SCIP ne fournit pas d'appel : un projet enrichi par SCIP seul gagne des arêtes d'implémentation, pas d'appel.
+- Limite : sur un index riche en appels, la borne peut se remplir d'appels ; les imports gardent la priorité, l'héritage et l'implémentation n'en ont pas sur les appels.
+- Limite : le travail suit le nombre de relations des fichiers demandés, pas seulement la borne d'arêtes. Des appels qui doublonnent tous un import sont lus jusqu'au dernier sans donner d'arête.
+- Limite : `explain` nomme le signal de graphe sans dire quel fichier ni quel genre de relation l'a fondé.
+
 ## OpenSpec search-quality-reference-corpus
 
 Cette section décrit le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille et la règle de mise à jour de sa référence. Le corpus exerce `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
@@ -218,6 +442,7 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 
 - La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure. Les autres familles, sauf `identifiant-exact`, citent aussi des fichiers de ces types quand ils portent le comportement demandé.
 - Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
+- `contenu-au-dela-de-la-fenetre` se mesure sous sa référence à K = 10 (`mrr` et `ndcg`) : la comparaison échoue sur ces deux lignes, dont la référence n'est pas abaissée. Un autre écart est à analyser.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
 - Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.

@@ -42,7 +42,8 @@ final class SchemaMigrator {
             new Migration(22, "db/migration/V022__invalidate_end_begin_same_line_indexes.sql"),
             new Migration(23, "db/migration/V023__invalidate_assignment_form_indexes.sql"),
             new Migration(24, "db/migration/V024__index_symbols_by_lower_name.sql"),
-            new Migration(25, "db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql"));
+            new Migration(25, "db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql"),
+            new Migration(26, "db/migration/V026__invalidate_lexical_analysis_indexes.sql"));
 
     private SchemaMigrator() {
     }

@@ -1,5 +1,7 @@
 package com.nexus.context;
 
+import com.nexus.context.QueryWindowSelector.LineRange;
+import com.nexus.context.QueryWindowSelector.WindowSelection;
 import com.nexus.context.model.ContextFragment;
 import com.nexus.index.CodeSymbol;
 import com.nexus.project.ProjectDescriptor;
@@ -15,13 +17,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Transforme les candidats classés en fragments de source concrets.
@@ -37,17 +35,14 @@ import java.util.regex.Pattern;
  *
  * <p>Les symboles utilisent leurs bornes AST. Les candidats fichier servent de
  * repli : le fichier complet est conservé lorsqu'il est court, sinon des
- * fenêtres lexicales sont extraites autour des termes de la requête. Les secrets
+ * fenêtres lexicales sont extraites autour des lignes qui contiennent le plus de
+ * termes distincts de la requête ({@link QueryWindowSelector}). Les secrets
  * à forte confiance sont expurgés avant la construction des fragments retournés.</p>
  */
 public final class ContextFragmentFactory {
 
     private static final System.Logger LOGGER = System.getLogger(ContextFragmentFactory.class.getName());
     private static final int SYMBOL_CONTEXT_LINES = 2;
-    private static final int QUERY_WINDOW_LINES = 5;
-    private static final int MAX_QUERY_WINDOWS = 4;
-    private static final int FALLBACK_HEAD_LINES = 40;
-    private static final Pattern QUERY_TERM_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}_$#.]+");
     static final int MAX_MATERIALIZED_SOURCE_LINES = 100_000;
 
     private final TokenEstimator tokenEstimator;
@@ -126,6 +121,7 @@ public final class ContextFragmentFactory {
 
         List<ContextFragment> fragments = new ArrayList<>();
         List<String> diagnostics = new ArrayList<>();
+        QueryWindowSelector windowSelector = new QueryWindowSelector(query);
         for (Map.Entry<Path, List<RankedCandidate>> entry : byPath.entrySet()) {
             Path candidatePath = entry.getKey();
             try {
@@ -149,7 +145,8 @@ public final class ContextFragmentFactory {
                 }
 
                 RankedCandidate fileCandidate = entry.getValue().getFirst();
-                fragments.addAll(fileFragments(relativePath, lines, query, fileCandidate, tokenBudget));
+                fragments.addAll(fileFragments(relativePath, lines, fileCandidate, tokenBudget,
+                        windowSelector, materializationBudget));
             } catch (OversizedSecretException exception) {
                 String diagnostic = new PublicDiagnosticPolicy(List.of(project.rootPath())).render(
                         new PublicDiagnosticPolicy.Diagnostic(
@@ -169,6 +166,7 @@ public final class ContextFragmentFactory {
                 LOGGER.log(System.Logger.Level.WARNING, diagnostic);
             }
         }
+        diagnostics.addAll(windowSelector.diagnostics());
         return new MaterializationResult(fragments, diagnostics);
     }
 
@@ -231,9 +229,10 @@ public final class ContextFragmentFactory {
     private List<ContextFragment> fileFragments(
             Path relativePath,
             List<String> lines,
-            String query,
             RankedCandidate candidate,
-            int tokenBudget) {
+            int tokenBudget,
+            QueryWindowSelector windowSelector,
+            ContextMaterializationBudget materializationBudget) throws ContextMaterializationLimitExceededException {
         if (lines.isEmpty()) {
             return List.of();
         }
@@ -253,9 +252,10 @@ public final class ContextFragmentFactory {
                     candidate.reasons()));
         }
 
-        List<LineRange> ranges = queryRanges(lines, query);
-        List<ContextFragment> fragments = new ArrayList<>(ranges.size());
-        for (LineRange range : ranges) {
+        WindowSelection windows = windowSelector.select(lines, relativePath, materializationBudget);
+        List<String> reasons = windowReasons(candidate.reasons(), windows);
+        List<ContextFragment> fragments = new ArrayList<>(windows.ranges().size());
+        for (LineRange range : windows.ranges()) {
             fragments.add(new ContextFragment(
                     candidate.candidate().type(),
                     relativePath,
@@ -265,60 +265,22 @@ public final class ContextFragmentFactory {
                     joinLines(lines, range.startLine(), range.endLine()),
                     candidate.score(),
                     candidate.components(),
-                    candidate.reasons()));
+                    reasons));
         }
         return List.copyOf(fragments);
     }
 
-    private static List<LineRange> queryRanges(List<String> lines, String query) {
-        Set<String> terms = queryTerms(query);
-        List<LineRange> ranges = new ArrayList<>();
-        for (int index = 0; index < lines.size() && ranges.size() < MAX_QUERY_WINDOWS; index++) {
-            String normalizedLine = lines.get(index).toLowerCase(Locale.ROOT);
-            boolean matches = terms.stream().anyMatch(normalizedLine::contains);
-            if (matches) {
-                int line = index + 1;
-                ranges.add(new LineRange(
-                        Math.max(1, line - QUERY_WINDOW_LINES),
-                        Math.min(lines.size(), line + QUERY_WINDOW_LINES)));
-            }
+    /**
+     * Ajoute le décompte des lignes, sans terme de la requête ni extrait. Comme les autres raisons, il n'est
+     * servi qu'avec {@code explain} : {@link BudgetedContextSelector} retire les raisons sinon.
+     */
+    private static List<String> windowReasons(List<String> candidateReasons, WindowSelection windows) {
+        if (windows.matchingLines() == 0) {
+            return candidateReasons;
         }
-
-        if (ranges.isEmpty()) {
-            return List.of(new LineRange(1, Math.min(lines.size(), FALLBACK_HEAD_LINES)));
-        }
-        return mergeRanges(ranges);
-    }
-
-    private static Set<String> queryTerms(String query) {
-        Set<String> terms = new LinkedHashSet<>();
-        for (String term : QUERY_TERM_SEPARATOR.split(query.toLowerCase(Locale.ROOT))) {
-            if (term.length() >= 2) {
-                terms.add(term);
-            }
-        }
-        return Set.copyOf(terms);
-    }
-
-    private static List<LineRange> mergeRanges(List<LineRange> ranges) {
-        List<LineRange> sorted = ranges.stream()
-                .sorted((left, right) -> Integer.compare(left.startLine(), right.startLine()))
-                .toList();
-        List<LineRange> merged = new ArrayList<>();
-        for (LineRange range : sorted) {
-            if (merged.isEmpty()) {
-                merged.add(range);
-                continue;
-            }
-            LineRange last = merged.getLast();
-            if (range.startLine() <= last.endLine() + 1) {
-                merged.set(merged.size() - 1,
-                        new LineRange(last.startLine(), Math.max(last.endLine(), range.endLine())));
-            } else {
-                merged.add(range);
-            }
-        }
-        return List.copyOf(merged);
+        List<String> reasons = new ArrayList<>(candidateReasons);
+        reasons.add("fenêtres : " + windows.retainedLines() + " ligne(s) retenue(s) sur " + windows.matchingLines());
+        return List.copyOf(reasons);
     }
 
     private static String joinLines(List<String> lines, int startLine, int endLine) {
@@ -330,8 +292,5 @@ public final class ContextFragmentFactory {
             fragments = List.copyOf(fragments);
             diagnostics = List.copyOf(diagnostics);
         }
-    }
-
-    private record LineRange(int startLine, int endLine) {
     }
 }
