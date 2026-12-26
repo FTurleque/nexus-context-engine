@@ -131,9 +131,9 @@ Un backup/restauration doit conserver les protections adaptées au système cibl
 
 Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamais restaurer uniquement un index Lucene en ignorant SQLite.
 
-## Recovery sémantique / `content-v12`
+## Recovery sémantique / `content-v13`
 
-Le profil de contenu sémantique courant est `content-v12`, lié à la politique de redaction `secret-redaction-v13`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
+Le profil de contenu sémantique courant est `content-v13`, lié à la politique de redaction `secret-redaction-v14`. Un index créé sous l'ancien profil est considéré incompatible et doit être reconstruit ; NEXUS ne réutilise pas silencieusement les vecteurs historiques.
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
@@ -521,6 +521,32 @@ ne contrôle pas la version d'analyse : sur un projet déjà reconstruit, une re
 trouverait plus les termes pliés. Restaurer la sauvegarde de `NEXUS_HOME` prise avant la mise à
 niveau, ou lancer `nexus index <projet> --rebuild` avec le binaire antérieur. Au retour à la
 version courante, ce projet est refusé jusqu'à `nexus index <projet>`.
+
+## Mise à niveau V027 — formats de configuration
+
+`V027__invalidate_configuration_format_indexes.sql` accompagne la politique
+`secret-redaction-v14` et le profil sémantique `content-v13`. La politique v13 laisse en clair
+des valeurs que la v14 masque : paire nom et valeur (YAML, JSON, attributs XML), scalaire YAML
+de bloc, heredoc, triple quote sur plusieurs lignes, continuation de ligne, `ENV` et `ARG` à
+séparateur blanc, `#define`, `?=`, `default` d'un bloc Terraform `variable`, `curl -u` et
+`ConvertTo-SecureString` ([formes détaillées](secret-redaction.md)). Les termes lexicaux et les
+embeddings d'un index antérieur peuvent donc contenir ces valeurs. Comme V025, la migration
+incrémente la génération de chaque projet, le passe à `NOT_INDEXED` et efface
+`last_indexed_at` ; le registre et les faits canoniques sont conservés. La prochaine indexation
+reconstruit les dérivés lexicaux, et le profil `content-v13` impose la reconstruction des
+vecteurs sémantiques. V001 à V026 et leurs empreintes restent inchangées.
+`SchemaMigratorConfigurationFormatUpgradeTest` migre une base V026 dont l'index Lucene contient
+en clair la valeur d'une paire et vérifie la génération, le statut, le registre, la
+reconstruction et la migration unique.
+
+Reconstruire : ouvrir NEXUS avec la nouvelle version, puis relancer l'indexation de chaque
+projet (`nexus index`, ou l'outil d'indexation REST/MCP) ; un projet repassé en
+`NOT_INDEXED` n'est ni cherchable ni utilisable en contexte avant cette reconstruction.
+
+Retour arrière : V027 ne change pas le schéma ; un binaire antérieur ouvre la base et
+reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en clair. Pour
+revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
+avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration
 

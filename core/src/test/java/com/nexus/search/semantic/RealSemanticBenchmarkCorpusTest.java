@@ -51,6 +51,8 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "core/src/test/java/com/nexus/search/HorsCorpusTest.java");
         write(root, "core/src/main/java/com/nexus/context/source/skills/HorsCorpus.java");
         write(root, "core/src/main/java/com/nexus/search/lucene/HorsCorpus.java");
+        write(root, "adapters/mcp-java/src/main/resources/application.yml");
+        write(root, "docs/developer/schema.xyz");
 
         Set<String> files = RealSemanticBenchmarkCorpus.prCorpusFiles(root);
 
@@ -62,6 +64,8 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(files.contains("core/src/test/java/com/nexus/search/HorsCorpusTest.java"));
         assertFalse(files.contains("core/src/main/java/com/nexus/context/source/skills/HorsCorpus.java"));
         assertFalse(files.contains("core/src/main/java/com/nexus/search/lucene/HorsCorpus.java"));
+        assertFalse(files.contains("adapters/mcp-java/src/main/resources/application.yml"));
+        assertFalse(files.contains("docs/developer/schema.xyz"));
         assertTrue(files.contains("core/src/main/java/com/nexus/search/SearchService.java"));
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
     }
@@ -126,6 +130,12 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "docs/project/audits/2026-11-16/findings.md");
         write(root, "docs/project/history/releve.md");
         write(root, "docs/project/rapport-supervisor/rapport-20261223.md");
+        write(root, "docs/project/sprints/SPR-01/SUIVI.md");
+        write(root, "docs/developer/large-scale-baseline-runbook.md");
+        write(root, ".claude/agent-memory/agent/MEMORY.md");
+        write(root, "scripts/tests/test_contracts.py");
+        write(root, "scripts/release/fixtures/cas/coverage.md");
+        write(root, "scripts/release/contracts.py");
         write(root, "openspec/changes/archive/2026-11-16-sprint/design.md");
         write(root, "openspec/changes/en-cours/proposal.md");
         write(root, "openspec/specs/semantic-search-qualification/spec.md");
@@ -155,6 +165,12 @@ class RealSemanticBenchmarkCorpusTest {
         assertFalse(files.contains("docs/project/audits/2026-11-16/findings.md"));
         assertFalse(files.contains("docs/project/history/releve.md"));
         assertFalse(files.contains("docs/project/rapport-supervisor/rapport-20261223.md"));
+        assertFalse(files.contains("docs/project/sprints/SPR-01/SUIVI.md"));
+        assertFalse(files.contains("docs/developer/large-scale-baseline-runbook.md"));
+        assertFalse(files.contains(".claude/agent-memory/agent/MEMORY.md"));
+        assertFalse(files.contains("scripts/tests/test_contracts.py"));
+        assertFalse(files.contains("scripts/release/fixtures/cas/coverage.md"));
+        assertTrue(files.contains("scripts/release/contracts.py"));
         assertFalse(files.contains("openspec/changes/archive/2026-11-16-sprint/design.md"));
         assertFalse(files.contains("openspec/changes/en-cours/proposal.md"));
         assertFalse(files.contains("core/src/test/java/com/nexus/search/SearchServiceTest.java"));
@@ -207,6 +223,18 @@ class RealSemanticBenchmarkCorpusTest {
         assertEquals(100L + limit + limit, chars);
     }
 
+    @Test
+    void corpusLanguagesAreTheClosedListOfSevenLanguages() {
+        for (String file : List.of("A.java", "a.MD", "a.kt", "a.kts", "a.ts", "a.tsx", "a.js", "a.jsx", "a.mjs",
+                "a.cjs", "a.py", "a.sql")) {
+            assertTrue(RealSemanticBenchmarkCorpus.hasCorpusLanguage(file), file);
+        }
+        for (String file : List.of("ci.yml", "a.sh", "a.ps1", "a.json", "Dockerfile", "notes.txt", "a.rst", "java",
+                "a.go", "a.java.bak")) {
+            assertFalse(RealSemanticBenchmarkCorpus.hasCorpusLanguage("dir/" + file), file);
+        }
+    }
+
     // Lit le dépôt NEXUS lui-même : le travail du corpus full est le temps des embeddings Ollama
     // séquentiels, qui ne se voit sinon qu'à l'annulation du run réel sur main après 180 minutes.
     // Il compte l'arbre de travail (hors répertoires ignorés par le scanner) : un document non suivi
@@ -221,6 +249,19 @@ class RealSemanticBenchmarkCorpusTest {
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
         assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(chars),
                 () -> RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(chars));
+    }
+
+    @Test
+    void embeddingVolumeDoesNotDependOnTheLineEndingsOfTheCheckout() throws IOException {
+        Path root = temporaryDirectory.resolve("fins-de-ligne");
+        Files.createDirectories(root);
+        Files.writeString(root.resolve("lf.md"), "un\ndeux\n");
+        Files.writeString(root.resolve("crlf.md"), "un\r\ndeux\r\n");
+        Files.writeString(root.resolve("cr.md"), "un\rdeux\r");
+
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("lf.md")));
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("crlf.md")));
+        assertEquals(8L, RealSemanticBenchmarkCorpus.embeddingChars(root, Set.of("cr.md")));
     }
 
     @Test

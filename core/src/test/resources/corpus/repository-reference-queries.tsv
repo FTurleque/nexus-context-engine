@@ -14,7 +14,7 @@
 #     la décision le fixe. Ne comptent pas : appelants et collaborateurs internes, phrase de rappel, pages
 #     de synthèse (README, AGENTS.md, docs/architecture hors ADR, docs/project, current-limitations.md,
 #     architecture-implementation.md), tests, archives, changements OpenSpec.
-#   - fichier-hors-java-et-markdown : seuls des fichiers d'une autre extension, indexés ou non.
+#   - fichier-hors-java-et-markdown : seuls des fichiers d'une autre extension.
 #   - contenu-au-dela-de-la-fenetre : le passage qui répond commence après les 12 000 premiers
 #     caractères de chaque fichier cité, quelle que soit son extension. La requête vise un détail de ce
 #     passage ; un fichier où la réponse commence plus tôt n'est pas cité.

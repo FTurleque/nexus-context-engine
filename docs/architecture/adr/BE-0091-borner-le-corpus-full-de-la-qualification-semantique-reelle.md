@@ -76,4 +76,5 @@ Périmètre : contenu et volume de `full`. Hors périmètre, inchangés : les si
 - Vues arc42 : [section 10, exigences de qualité](../arc42/10-exigences-qualite.md).
 - Étude ou PR : PR #426 ; runs annulés 45904977189, 47028183558, 50017325261 ; run de preuve 50361197531 ; [recherche sémantique](../../developer/semantic-search.md).
 - Complète : [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md).
+- Complété par : [BE-0097](BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) (langages et segments des corpus).
 - Remplace : — · Remplacé par : —

@@ -83,7 +83,7 @@ Sans `NEXUS_JDTLS_HOME`, une demande `--deep-java` échoue explicitement. Sans `
 
 ## Cycle de vie du snapshot
 
-Une indexation normale conserve le snapshot JDT tant qu'aucun fichier Java canonique n'a changé. Dès qu'un fichier Java change ou disparaît, l'ancien snapshot JDT est purgé afin d'éviter des références/hiérarchies obsolètes. Une nouvelle analyse profonde le reconstruit.
+Une indexation normale conserve le snapshot JDT tant qu'aucun fichier Java n'est ajouté, modifié ou supprimé, puis le purge pour ne pas servir de références obsolètes. Un fichier d'un autre langage ne le touche pas. Une nouvelle analyse profonde le reconstruit.
 
 ## Transport JSON-RPC / LSP durci
 
@@ -113,8 +113,6 @@ Les intégrations externes passent par `ExternalTaskRunner` :
 - saturation rejetée explicitement au lieu de créer des threads non bornés ;
 - breaker par provider ouvert tant qu'un worker timeouté reste vivant ;
 - ouverture du breaker et démarrage d'un nouveau worker linéarisés afin d'éviter une relance après une vérification devenue obsolète.
-
-Le provider JDT ajoute ses propres bornes administratives : **3600 secondes maximum** pour `NEXUS_JDTLS_TIMEOUT_SECONDS` et **10000 symboles maximum** pour `NEXUS_JDTLS_MAX_SYMBOLS`.
 
 Un provider tiers peut toujours ignorer une interruption. NEXUS ne revendique donc pas une isolation processus absolue, mais l'accumulation de workers JVM est bornée.
 
@@ -150,14 +148,6 @@ Les faits compatibles sont normalisés vers `CodeSymbol` et les relations NEXUS 
 
 ## Qualification
 
-Le contrat courant est couvert notamment par :
-
-- tests de l'allowlist de racines JDT et de la comparaison canonique exacte ;
-- tests du framing `JdtJsonRpcFrameReader` ;
-- tests du provider JDT et de son cycle de vie ;
-- tests fail-closed des bornes `NEXUS_JDTLS_TIMEOUT_SECONDS` / `NEXUS_JDTLS_MAX_SYMBOLS` ;
-- tests de `ExternalTaskRunner` ;
-- benchmark `scripts/compare-jdt.ps1`, qui approuve explicitement la racine NEXUS pendant la qualification ;
-- vérification de l'ancre JDT LS par `scripts/release/test-tool-integrity-anchors.sh` dans NEXUS CI.
+Les tests du paquet `com.nexus.index.jdt` et d'`ExternalTaskRunner` couvrent l'allowlist, le framing, les bornes et le cycle de vie. `scripts/compare-jdt.ps1` compare une analyse profonde réelle, et `scripts/release/test-tool-integrity-anchors.sh` vérifie l'ancre dans NEXUS CI.
 
 Voir aussi [`code-intelligence.md`](code-intelligence.md), [`ci-and-supply-chain.md`](ci-and-supply-chain.md) et [`current-limitations.md`](current-limitations.md).

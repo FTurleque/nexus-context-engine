@@ -88,8 +88,8 @@ class SchemaMigratorScalarSecretUpgradeTest {
             assertNull(app.getProject(id).lastIndexedAt());
             assertThrows(IllegalStateException.class, () -> app.search(id, "PrivacyMarker", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V010, V011, V018, V019, V020, V021, V022, V023, V025 et V026 incrémentent chacune la génération une fois.
-            assertEquals(27, repository.generation(id));
+            // V010, V011, V018, V019, V020, V021, V022, V023, V025, V026 et V027 incrémentent chacune la génération une fois.
+            assertEquals(28, repository.generation(id));
             app.index(id, false, false);
             assertTrue(lexical.search(id, "123456789", 10).isEmpty());
             assertTrue(app.search(id, "123456789", 10, false).results().isEmpty());

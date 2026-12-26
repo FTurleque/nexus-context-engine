@@ -183,7 +183,7 @@ class SqliteWriteContentionIntegrationTest {
 
             assertEquals(2L, index.generation(projectB.id()),
                     "Le refresh externe retryé doit incrémenter la génération exactement une fois");
-            assertEquals(Set.of("scip"), index.findExternalProviders(projectB.id()));
+            assertEquals(Set.of("scip"), index.findExternalProviderLanguages(projectB.id()).keySet());
             assertEquals(1, index.findSymbols(projectB.id()).stream()
                     .filter(symbol -> "scip".equals(symbol.symbol().sourceProvider()))
                     .count());
@@ -279,7 +279,7 @@ class SqliteWriteContentionIntegrationTest {
                          "SELECT COUNT(*) FROM schema_migrations");
                  ResultSet resultSet = statement.executeQuery()) {
                 assertTrue(resultSet.next());
-                assertEquals(26L, resultSet.getLong(1));
+                assertEquals(27L, resultSet.getLong(1));
             }
         } finally {
             executor.shutdownNow();

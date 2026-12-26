@@ -40,7 +40,7 @@ JavaParser est l'implémentation embarquée par défaut de `LanguageAnalyzer` po
 - Son résultat est converti aussitôt dans les modèles NEXUS (`CodeSymbol`, `SymbolRelation`). Aucun type JavaParser n'apparaît dans les contrats métier.
 - Il n'est pas le moteur sémantique de NEXUS : références précises, usages, implémentations et hiérarchies viennent de `CodeIntelligenceProvider` distincts ([ARCH-0080](ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md)).
 
-Périmètre : `com.nexus.index.java`. Hors périmètre : autres langages ([BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md)) et résolution sémantique.
+Périmètre : `com.nexus.index.java`. Hors périmètre : autres langages ([BE-0096](BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md)) et résolution sémantique.
 
 ## Do's and Don'ts
 

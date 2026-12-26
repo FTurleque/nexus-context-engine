@@ -99,7 +99,7 @@ class ProjectIndexingPublicationTest {
                 "chaque lot mis en attente est borné par le lot de publication : " + stagedSizes);
         assertEquals(1, events.stream().filter("publish"::equals).count(), events.toString());
         assertEquals("publish", events.getLast(), "rien n'est publié avant la fin des lots");
-        assertEquals(new IndexStatistics(23, 0, 0), report.statistics());
+        assertEquals(IndexStatistics.of(Map.of("markdown", 23L), 0, 0), report.statistics());
         assertEquals(1L, env.indexRepository().generation(project.id()));
     }
 

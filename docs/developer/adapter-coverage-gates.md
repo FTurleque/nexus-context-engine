@@ -52,7 +52,7 @@ Chaque module exécute deux `jacoco:check` : `jacoco-check`, hérité du `pom.xm
 
 | Module | Exécution | Minimum lignes | Minimum branches |
 |---|---|---:|---:|
-| core | `jacoco-check-core` | 87 % | 74 % |
+| core | `jacoco-check-core` | 88 % | 79 % |
 | REST | `jacoco-check-rest` | 91 % | 78 % |
 | MCP | `jacoco-check-mcp` | 90 % | 80 % |
 | assistant-clients | `jacoco-check-assistant-clients` | 92 % | 84 % |
@@ -63,15 +63,15 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
-| core | `PACKAGE` | `com.nexus.security` | 90 % | 85 % |
-| core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 80 % |
-| core | `PACKAGE` | `com.nexus.search.lucene` | 84 % | 67 % |
-| core | `PACKAGE` | `com.nexus.context` | 91 % | 79 % |
-| core | `PACKAGE` | `com.nexus.cli` | 80 % | 65 % |
+| core | `PACKAGE` | `com.nexus.security` | 93 % | 88 % |
+| core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 81 % |
+| core | `PACKAGE` | `com.nexus.search.lucene` | 85 % | 70 % |
+| core | `PACKAGE` | `com.nexus.context` | 91 % | 80 % |
+| core | `PACKAGE` | `com.nexus.cli` | 81 % | 65 % |
 | core | `PACKAGE` | `com.nexus.application` | 90 % | 74 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
-| core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 60 % |
+| core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 61 % |
 | REST | `PACKAGE` | `com.nexus.api` | 91 % | 78 % |
 | core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
@@ -99,20 +99,20 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures du reactor complet au commit `7ad5c96a` (PR 483, run NEXUS CI 51833299669) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-7ad5c96a…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-7ad5c96a…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un autre commit. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures du reactor complet au commit `b9c54357` (PR 485, run NEXUS CI 51939645854) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-b9c54357…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-b9c54357…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un autre commit. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
-| `core` | `BUNDLE` | — | 11 190 / 12 541 (89,23 %) | 4 597 / 5 979 (76,89 %) | 11 176 / 12 541 (89,12 %) | 4 580 / 5 979 (76,60 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 1 294 / 1 397 (92,63 %) | 1 225 / 1 424 (86,03 %) | 1 284 / 1 397 (91,91 %) | 1 215 / 1 424 (85,32 %) |
-| `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 333 / 1 477 (90,25 %) | 419 / 510 (82,16 %) | 1 333 / 1 477 (90,25 %) | 419 / 510 (82,16 %) |
-| `core` | `PACKAGE` | `com.nexus.search.lucene` | 408 / 471 (86,62 %) | 104 / 149 (69,80 %) | 408 / 471 (86,62 %) | 104 / 149 (69,80 %) |
-| `core` | `PACKAGE` | `com.nexus.context` | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) | 940 / 1 007 (93,35 %) | 242 / 298 (81,21 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 369 / 447 (82,55 %) | 131 / 195 (67,18 %) | 369 / 447 (82,55 %) | 131 / 195 (67,18 %) |
-| `core` | `PACKAGE` | `com.nexus.application` | 452 / 488 (92,62 %) | 104 / 136 (76,47 %) | 452 / 488 (92,62 %) | 104 / 136 (76,47 %) |
+| `core` | `BUNDLE` | — | 13 153 / 14 499 (90,72 %) | 6 588 / 8 066 (81,68 %) | 13 139 / 14 499 (90,62 %) | 6 573 / 8 066 (81,49 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 2 585 / 2 690 (96,10 %) | 2 868 / 3 167 (90,56 %) | 2 575 / 2 690 (95,72 %) | 2 858 / 3 167 (90,24 %) |
+| `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) |
+| `core` | `PACKAGE` | `com.nexus.search.lucene` | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) |
+| `core` | `PACKAGE` | `com.nexus.context` | 1 016 / 1 082 (93,90 %) | 265 / 322 (82,30 %) | 1 016 / 1 082 (93,90 %) | 265 / 322 (82,30 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) |
+| `core` | `PACKAGE` | `com.nexus.application` | 454 / 490 (92,65 %) | 104 / 136 (76,47 %) | 454 / 490 (92,65 %) | 104 / 136 (76,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
-| `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 389 / 467 (83,30 %) | 164 / 261 (62,84 %) |
+| `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) |
 | `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |
 | `core` | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) |
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) | 23 / 30 (76,67 %) | 14 / 20 (70,00 %) |
@@ -232,7 +232,7 @@ Exigences : `coverage-gates › Les classes de bornes ont un plancher de couvert
 ### Écarts et limites
 
 - **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : la preuve ci-dessus est une exécution locale unique, consignée dans la section « Preuves » de la tâche 6.2.
-- **[Existant vérifié]** Au commit `7ad5c96a`, la table « Mesure de référence » porte des mesures réelles pour les deux plates-formes (artefacts `nexus-ci-evidence` et `nexus-windows-coverage` du run NEXUS CI 51833299669). Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
+- **[Existant vérifié]** Au commit `b9c54357`, la table « Mesure de référence » porte des mesures réelles pour les deux plates-formes (artefacts `nexus-ci-evidence` et `nexus-windows-coverage` du run NEXUS CI 51939645854). Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
 - **[Limite]** Sous Linux, `com.nexus.index.minos` dépasse de plus de 3 points sa mesure de référence, prise sous Windows : le plancher commun aux deux builds y laisse une marge plus large, que seul le contrôle de la mesure du build contre la colonne Linux borne.
 
 ## OpenSpec adapter-contract-tests

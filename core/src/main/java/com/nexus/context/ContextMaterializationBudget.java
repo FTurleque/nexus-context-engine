@@ -1,12 +1,12 @@
 package com.nexus.context;
 
+import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.LongSupplier;
@@ -30,6 +30,7 @@ public final class ContextMaterializationBudget {
     private final long startedAtNanos;
     private int openedFiles;
     private long cumulativeBytes;
+    private int unredactedFragments;
 
     ContextMaterializationBudget(ContextMaterializationLimits limits) {
         this(limits, System::nanoTime);
@@ -41,7 +42,11 @@ public final class ContextMaterializationBudget {
         this.startedAtNanos = nanoClock.getAsLong();
     }
 
-    public synchronized String readUtf8NoFollow(Path path) throws IOException {
+    /**
+     * Texte d'une source, décodé par {@link ProjectTextDecoder}. Un contenu devenu binaire depuis
+     * l'indexation est refusé.
+     */
+    public synchronized String readTextNoFollow(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
         consumeOpen(path);
         try (InputStream input = SafeFileIO.newInputStreamNoFollow(path);
@@ -71,7 +76,12 @@ public final class ContextMaterializationBudget {
                 cumulativeBytes += read;
                 output.write(buffer, 0, read);
             }
-            return output.toString(StandardCharsets.UTF_8);
+            byte[] content = output.toByteArray();
+            ProjectTextDecoder.TextKind kind = ProjectTextDecoder.classify(content);
+            if (kind == ProjectTextDecoder.TextKind.BINARY) {
+                throw new IOException("Contenu binaire");
+            }
+            return ProjectTextDecoder.decode(content, kind);
         }
     }
 
@@ -120,6 +130,22 @@ public final class ContextMaterializationBudget {
                     "Budget de matérialisation du contexte dépassé: maximum "
                             + limits.maxDurationMillis() + " millisecondes sur " + path);
         }
+    }
+
+    synchronized boolean isTimeExhausted() {
+        return elapsedMillis(nanoClock.getAsLong()) >= limits.maxDurationMillis();
+    }
+
+    /** Compte des fragments écartés de la sélection, faute de temps pour leur redaction. */
+    synchronized void recordUnredacted(int fragments) {
+        unredactedFragments += fragments;
+    }
+
+    /** Compte depuis le dernier appel. */
+    synchronized int drainUnredacted() {
+        int drained = unredactedFragments;
+        unredactedFragments = 0;
+        return drained;
     }
 
     private long elapsedMillis(long nowNanos) {

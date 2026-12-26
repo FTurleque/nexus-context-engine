@@ -17,8 +17,9 @@ import java.util.List;
  * parenthèses. Chaque position est examinée un nombre borné de fois.</p>
  */
 final class SecretAssignmentScanner {
-    private static final int MAX_SECRET_CHARS = 4096;
-    private static final String REDACTED = "[REDACTED]";
+    static final int MAX_SECRET_CHARS = 4096;
+    /** Marqueur posé à la place d'une valeur masquée. */
+    static final String REDACTED = "[REDACTED]";
     private static final String KEY = "key";
     private static final String ACCESS = "access";
     private static final String SECRET = "secret";
@@ -61,14 +62,56 @@ final class SecretAssignmentScanner {
         int start;
         while ((start = scan.nextValueStart(cursor)) >= 0) {
             output.append(content, cursor, start);
-            char first = start < content.length() ? content.charAt(start) : 0;
-            cursor = switch (first) {
-                case '\'', '"' -> redactQuoted(content, start, first, output);
-                case '(' -> redactParenthesized(content, start, scan.enclosingQuote, output);
-                default -> redactScalar(content, start, scan.enclosingQuote, output);
-            };
+            cursor = appendMaskedValue(content, start, scan.enclosingQuote, output);
         }
         return output.append(content, cursor, content.length()).toString();
+    }
+
+    /** Écrit le masque de la valeur placée en {@code start}, dans la chaîne ouverte par {@code enclosing} (0 sans chaîne) ; retourne sa fin. */
+    static int appendMaskedValue(String content, int start, char enclosing, StringBuilder output) {
+        char first = start < content.length() ? content.charAt(start) : 0;
+        return switch (first) {
+            case '\'', '"' -> redactQuoted(content, start, first, output);
+            case '(' -> redactParenthesized(content, start, enclosing, output);
+            default -> redactScalar(content, start, enclosing, output);
+        };
+    }
+
+    /** Vrai quand {@code [begin, end)}, formé de caractères de clé, porte un composant sensible. */
+    static boolean isSensitiveKey(String content, int begin, int end) {
+        return end > begin && new Scan(content).isSensitive(begin, end);
+    }
+
+    /** Fin de la clé placée en {@code begin}, ou {@code begin} quand aucune clé n'y commence. */
+    static int keyEnd(String content, int begin) {
+        int end = begin;
+        if (begin > 0 && Scan.identifierCharacter(content.charAt(begin - 1))) return begin;
+        while (end < content.length() && Scan.keyCharacter(content.charAt(end))) end++;
+        return end;
+    }
+
+    static boolean isQuote(char c) {
+        return Scan.isQuote(c);
+    }
+
+    static boolean isKeyCharacter(char c) {
+        return Scan.keyCharacter(c);
+    }
+
+    static boolean isIdentifierCharacter(char c) {
+        return Scan.identifierCharacter(c);
+    }
+
+    /** Vrai quand {@code expected} se trouve en {@code offset}, casse ASCII ignorée. */
+    static boolean asciiEquals(String content, int offset, String expected) {
+        return new Scan(content).asciiEquals(offset, expected);
+    }
+
+    /** Vrai quand la valeur sans quote englobante placée en {@code start} court jusqu'à {@code lineEnd}. */
+    static boolean reachesLineEnd(String content, int start, int lineEnd) {
+        boolean quoted = start < lineEnd && Scan.isQuote(content.charAt(start));
+        int end = quoted ? quotedEnd(content, start, content.charAt(start)) : scalarEnd(content, start, (char) 0);
+        return end >= lineEnd;
     }
 
     /**
@@ -921,14 +964,14 @@ final class SecretAssignmentScanner {
         }
     }
 
-    private static int skipHorizontal(String text, int start) {
+    static int skipHorizontal(String text, int start) {
         int end = start;
         while (end < text.length() && horizontal(text.charAt(end))) end++;
         return end;
     }
 
     /** Position après le séparateur de lignes ({@code LF}, {@code CRLF} ou {@code CR}) placé en {@code index}, sinon {@code index}. */
-    private static int skipNewline(String text, int index) {
+    static int skipNewline(String text, int index) {
         if (index >= text.length() || !newline(text.charAt(index))) return index;
         return text.startsWith("\r\n", index) ? index + 2 : index + 1;
     }
@@ -1010,11 +1053,14 @@ final class SecretAssignmentScanner {
         return enclosing != 0 && c == enclosing && !escaped;
     }
 
-    private static boolean horizontal(char c) { return c == ' ' || c == '\t'; }
+    static boolean horizontal(char c) { return c == ' ' || c == '\t'; }
 
-    private static boolean newline(char c) { return c == '\r' || c == '\n'; }
+    /** Blanc horizontal ou séparateur de lignes. */
+    static boolean blank(char c) { return horizontal(c) || newline(c); }
 
-    private static void requireWithinLimit(int length) {
+    static boolean newline(char c) { return c == '\r' || c == '\n'; }
+
+    static void requireWithinLimit(int length) {
         if (length > MAX_SECRET_CHARS) {
             // Refuser le contenu entier évite de publier le suffixe d'un secret trop long.
             throw new OversizedSecretException();

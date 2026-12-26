@@ -11,7 +11,6 @@ import java.io.InputStreamReader;
 import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -106,12 +105,13 @@ public final class SafeFileIO {
         }
     }
 
+    /** Texte d'un fichier de projet, décodé par {@link ProjectTextDecoder}. */
     public static String readStringNoFollow(Path file) throws IOException {
         return readStringNoFollow(file, ProjectFileLimits.configuredMaxFileSize());
     }
 
     public static String readStringNoFollow(Path file, long maxBytes) throws IOException {
-        return new String(readBytesNoFollow(file, maxBytes), StandardCharsets.UTF_8);
+        return ProjectTextDecoder.decode(readBytesNoFollow(file, maxBytes));
     }
 
     private static SeekableByteChannel openReadNoFollow(Path file) throws IOException {

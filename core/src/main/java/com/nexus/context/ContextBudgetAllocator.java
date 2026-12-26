@@ -29,7 +29,8 @@ final class ContextBudgetAllocator {
         contextSelector = selector; tokenEstimator = estimator;
         skillContextSelector = new SkillContextSelector(estimator);
     }
-    Selections select(ContextRequest request, NativeSources sources, List<ContextFragment> mergedTaskFragments) {
+    Selections select(ContextRequest request, NativeSources sources, List<ContextFragment> mergedTaskFragments,
+            ContextMaterializationBudget materializationBudget) {
         var instructionFragments = sources.instructionFragments();
         var skillActivation = sources.skillActivation();
         var gitContext = sources.gitContext();
@@ -38,7 +39,8 @@ final class ContextBudgetAllocator {
                 instructionFragments,
                 instructionBudget,
                 request.explain(),
-                "instruction");
+                "instruction",
+                materializationBudget);
 
         int remainingAfterInstructions = Math.max(
                 0,
@@ -62,7 +64,8 @@ final class ContextBudgetAllocator {
                 gitContext.fragments(),
                 gitBudget,
                 request.explain(),
-                "contexte Git");
+                "contexte Git",
+                materializationBudget);
 
         int remainingBudget = Math.max(
                 0,
@@ -74,7 +77,8 @@ final class ContextBudgetAllocator {
                 mergedTaskFragments,
                 remainingBudget,
                 request.explain(),
-                "contexte de tâche");
+                "contexte de tâche",
+                materializationBudget);
 
         ContextSelectionResult combined = combineSelections(
                 instructionSelection,
@@ -88,17 +92,24 @@ final class ContextBudgetAllocator {
             List<ContextFragment> fragments,
             int budget,
             boolean explain,
-            String category) {
+            String category,
+            ContextMaterializationBudget materializationBudget) {
         if (fragments.isEmpty()) {
             return new ContextSelectionResult(List.of(), List.of(), 0, 0, 0);
         }
         if (budget > 0) {
-            return contextSelector.select(fragments, budget, explain);
+            return contextSelector.select(fragments, budget, explain, materializationBudget);
         }
 
         int available = 0;
         List<String> excluded = new ArrayList<>();
+        int processed = 0;
         for (ContextFragment fragment : fragments) {
+            if (materializationBudget.isTimeExhausted()) {
+                materializationBudget.recordUnredacted(fragments.size() - processed);
+                break;
+            }
+            processed++;
             String safeContent;
             try {
                 safeContent = SensitiveContentRedactor.redact(fragment.content());

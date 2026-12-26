@@ -131,7 +131,7 @@ Par défaut, un principal inattendu disposant de droits sensibles déclenche un 
 
 `SafeFileIO` utilise `SecureDirectoryStream` lorsqu'il est exposé par le provider. Le fallback portable capture, avant ouverture, le chemin réel, le type et le `fileKey` de chaque composant ; après ouverture `NOFOLLOW_LINKS`, les mêmes informations sont revalidées et le channel est fermé si une substitution visible est détectée. Cette stratégie réduit fortement la fenêtre TOCTOU sans prétendre sandboxer un filesystem local hostile capable d'un échange/rétablissement extrêmement rapide ou de sémantiques de montage particulières.
 
-Le scanner ajoute des exclusions sensibles (`.aws`, `.ssh`, `.gnupg`, `.kube`, credentials/keystores, etc.).
+Le scanner n'ouvre jamais un [fichier sensible](indexing-pipeline.md#fichiers-sensibles).
 
 La découverte native utilise un `ContextDiscoveryBudget` commun à `DefaultContextBuilder` :
 
@@ -210,7 +210,7 @@ Les limites REST fédérées réutilisent `ResultLimitPolicy` et `ContextBudgetP
 
 Les blocs privés multilignes conservent leurs séparateurs de lignes après redaction afin de ne pas déplacer les ranges source.
 
-Le profil sémantique est `content-v12`, ce qui rend un index historique incompatible et force sa reconstruction.
+Le profil sémantique est `content-v13`, ce qui rend un index historique incompatible et force sa reconstruction.
 
 ## Ollama
 

@@ -7,8 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -35,6 +37,8 @@ class ProjectScannerTest {
         List<String> paths = scanPaths();
 
         assertEquals(List.of(
+                ".gitignore",
+                "module/.nexusignore",
                 "module/src/main/java/demo/Module.java",
                 "src/main/java/demo/App.java"), paths);
     }
@@ -45,7 +49,7 @@ class ProjectScannerTest {
         write("Keep.java", "class Keep {}\n");
         write(".gitignore", "*.java\n!Keep.java\n");
 
-        assertEquals(List.of("Keep.java"), scanPaths());
+        assertEquals(List.of(".gitignore", "Keep.java"), scanPaths());
     }
 
     @Test
@@ -83,7 +87,7 @@ class ProjectScannerTest {
         write(".nexusignore", "!.claude/worktrees/\n");
         write(".gitignore", "!.claude/worktrees/\n");
 
-        assertEquals(List.of("AGENTS.md"), scanPaths());
+        assertEquals(List.of(".gitignore", ".nexusignore", "AGENTS.md"), scanPaths());
     }
 
     @Test
@@ -116,7 +120,7 @@ class ProjectScannerTest {
         write("tests/test_service.py", "def test_run(): pass");
         write("db/schema.sql", "create table demo(id integer);");
         write("scripts/tool.js", "export function tool() {}");
-        write("legacy.rb", "puts 'ignored'");
+        write("legacy.rb", "puts 'legacy'");
 
         Map<String, ScannedFile> files = new ProjectScanner().scan(temporaryDirectory).stream()
                 .collect(Collectors.toMap(ScannedFile::relativePath, file -> file));
@@ -130,7 +134,8 @@ class ProjectScannerTest {
         assertEquals(FileCategory.TEST, files.get("tests/test_service.py").category());
         assertEquals("sql", files.get("db/schema.sql").language());
         assertEquals("javascript", files.get("scripts/tool.js").language());
-        assertEquals(8, files.size());
+        assertEquals("ruby", files.get("legacy.rb").language());
+        assertEquals(9, files.size());
     }
 
     @Test
@@ -165,10 +170,170 @@ class ProjectScannerTest {
         assertTrue(failure.getMessage().contains("4 entrées visitées > limite 3"));
     }
 
+    @Test
+    void indexesEveryTextFileAndNamesItsLanguageAndCategory() throws Exception {
+        write(".github/workflows/ci.yml", "name: ci\n");
+        write("Dockerfile", "FROM scratch\n");
+        write("notes.xyz", "texte libre\n");
+        write("bin/release", "#!/usr/bin/env python3\nprint('ok')\n");
+        write("scripts/build", "#!/bin/sh\nexit 0\n");
+        write("vide.conf", "");
+        write("guide.rst", "Titre\n=====\n");
+        write("guide.adoc", "= Titre\n");
+        write("LISEZMOI.txt", "texte\n");
+        write("CMakeLists.txt", "project(demo)\n");
+        write("cmd/server/main.go", "package main\n");
+        write("tests/server_check.go", "package tests\n");
+
+        Map<String, ScannedFile> files = new ProjectScanner().scan(temporaryDirectory).stream()
+                .collect(Collectors.toMap(ScannedFile::relativePath, file -> file));
+
+        assertEquals(Map.ofEntries(
+                Map.entry(".github/workflows/ci.yml", "yaml RESOURCE"),
+                Map.entry("Dockerfile", "dockerfile SOURCE"),
+                Map.entry("notes.xyz", "text OTHER"),
+                Map.entry("bin/release", "python SOURCE"),
+                Map.entry("scripts/build", "shell SOURCE"),
+                Map.entry("vide.conf", "text OTHER"),
+                Map.entry("guide.rst", "restructuredtext DOCUMENTATION"),
+                Map.entry("guide.adoc", "asciidoc DOCUMENTATION"),
+                Map.entry("LISEZMOI.txt", "text DOCUMENTATION"),
+                Map.entry("CMakeLists.txt", "cmake SOURCE"),
+                Map.entry("cmd/server/main.go", "go SOURCE"),
+                Map.entry("tests/server_check.go", "go TEST")),
+                files.values().stream().collect(Collectors.toMap(
+                        ScannedFile::relativePath, file -> file.language() + " " + file.category())));
+    }
+
+    @Test
+    void countsBinaryFilesInOneDiagnosticWithoutNamingThem() throws Exception {
+        write("App.java", "class App {}\n");
+        writeBytes("logo.png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 0, 1});
+        writeBytes("lib/tool", new byte[]{'t', 'e', 'x', 't', 0});
+        writeBytes("data.csv", new byte[]{0, 'a'});
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("App.java"), result.files().stream().map(ScannedFile::relativePath).toList());
+        assertEquals(3, result.skippedFiles());
+        assertEquals(List.of("fichiers binaires non indexés : 3"), result.diagnostics());
+    }
+
+    @Test
+    void aBinaryFileOnlyConsumesTheBytesReadBeforeItsFirstNullByte() throws Exception {
+        writeBytes("a.bin", new byte[300_000]);
+        writeBytes("b.bin", new byte[300_000]);
+        write("z.txt", "x".repeat(1_000));
+
+        ProjectScanResult result = new ProjectScanner(1_000_000L, 10, 400_000L)
+                .scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(1, result.files().size());
+        assertEquals(2, result.skippedFiles());
+    }
+
+    @Test
+    void indexesUtf16WithItsMarkAndReportsFilesDecodedAsLatin1() throws Exception {
+        writeBytes("utf16.txt", "\uFEFFélan".getBytes(StandardCharsets.UTF_16LE));
+        writeBytes("latin1.properties", "clé=été\n".getBytes(StandardCharsets.ISO_8859_1));
+        writeBytes("latin2.properties", "où=là\n".getBytes(StandardCharsets.ISO_8859_1));
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("latin1.properties", "latin2.properties", "utf16.txt"),
+                result.files().stream().map(ScannedFile::relativePath).toList());
+        assertEquals(List.of("fichiers hors UTF-8 décodés en ISO-8859-1 : 2"), result.diagnostics());
+        assertEquals(0, result.skippedFiles());
+    }
+
+    @Test
+    void neverOpensAnExcludedFile() throws Exception {
+        write(".nexusignore", "vendor/\n");
+        write("vendor/lib.txt", "exclu par le projet");
+        write(".env.production", "PASSWORD=secret");
+        write("deploy.pem", "cle");
+        write("infra/prod.tfvars", "password = \"secret\"");
+        write("package-lock.json", "{}");
+        write("limite.txt", "x".repeat(20));
+        write("depasse.txt", "x".repeat(21));
+        write("voisin.txt", "voisin");
+        List<String> opened = new ArrayList<>();
+        ProjectScanner scanner = new ProjectScanner(20L, ProjectScanLimits.defaults(), (file, maxBytes, debit) -> {
+            opened.add(file.getFileName().toString());
+            return ProjectScanner.readContent(file, maxBytes, debit);
+        });
+
+        ProjectScanResult result = scanner.scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"),
+                result.files().stream().map(ScannedFile::relativePath).toList());
+        assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"), opened.stream().sorted().toList());
+        assertEquals(
+                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1",
+                        "fichiers sensibles non indexés : 3"),
+                result.diagnostics());
+    }
+
+    @Test
+    void countsGeneratedFilesInOneDiagnosticWithoutNamingThem() throws Exception {
+        write("web/package-lock.json", "{}");
+        write("web/app.min.js", "a");
+        write("ignored/yarn.lock", "# verrou");
+        write(".gitignore", "ignored/yarn.lock\n");
+        write("voisin.txt", "voisin");
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("fichiers générés non indexés : 2"), result.diagnostics());
+        assertEquals(2, result.skippedFiles());
+    }
+
+    @Test
+    void countsSensitiveFilesInOneDiagnosticWithoutNamingThem() throws Exception {
+        write("deploy/.pgpass", "hote:5432:base:compte:valeur");
+        write("deploy/credentials (1).json", "{}");
+        write("node_modules/.npmrc", "jamais visité");
+        write("voisin.txt", "voisin");
+
+        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("fichiers sensibles non indexés : 2"), result.diagnostics());
+        assertEquals(2, result.skippedFiles());
+    }
+
+    @Test
+    void aBinaryFileIsDebitedBlockByBlock() throws Exception {
+        writeBytes("logo.png", new byte[300_000]);
+        int block = 16 * 1024;
+
+        assertEquals(1, new ProjectScanner(1_000_000L, 10, block).scanWithDiagnostics(temporaryDirectory).skippedFiles());
+        ProjectScanner tooSmall = new ProjectScanner(1_000_000L, 10, block - 1L);
+        IOException failure = assertThrows(IOException.class, () -> tooSmall.scan(temporaryDirectory));
+        assertTrue(failure.getMessage().contains(block + " octets indexables > limite " + (block - 1)),
+                failure.getMessage());
+    }
+
+    @Test
+    void aProjectReincludesAGeneratedFileWithANegation() throws Exception {
+        write("package-lock.json", "{}");
+        write("yarn.lock", "# verrou");
+        assertEquals(List.of(), scanPaths());
+
+        write(".nexusignore", "!package-lock.json\n");
+
+        assertEquals(List.of(".nexusignore", "package-lock.json"), scanPaths());
+    }
+
     private List<String> scanPaths() throws Exception {
         return new ProjectScanner().scan(temporaryDirectory).stream()
                 .map(ScannedFile::relativePath)
                 .toList();
+    }
+
+    private void writeBytes(String relativePath, byte[] content) throws Exception {
+        Path file = temporaryDirectory.resolve(relativePath);
+        Files.createDirectories(file.getParent());
+        Files.write(file, content);
     }
 
     private void write(String relativePath, String content) throws Exception {

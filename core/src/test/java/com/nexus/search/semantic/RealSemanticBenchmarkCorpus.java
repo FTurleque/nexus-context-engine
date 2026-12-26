@@ -1,7 +1,5 @@
 package com.nexus.search.semantic;
 
-import com.nexus.index.SourceLanguage;
-
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
@@ -31,7 +29,8 @@ import java.util.stream.Stream;
  * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
  * ADR backend et data et les classes de premier niveau des paquets de contexte et de
  * recherche comme distracteurs, pour qu'une pull request reçoive un verdict sous
- * 45 minutes. Les deux corpus sont copiés dans un répertoire dédié avant indexation.</p>
+ * 45 minutes. Les deux corpus sont copiés dans un répertoire dédié avant indexation et ne gardent que
+ * les extensions de {@link #CORPUS_EXTENSIONS} (BE-0097).</p>
  *
  * <p>Le travail du corpus {@code full} est celui des embeddings Ollama séquentiels : il
  * croît avec le volume de texte indexé (au plus {@code SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS}
@@ -56,12 +55,28 @@ final class RealSemanticBenchmarkCorpus {
      * produits par le processus de livraison, qu'aucune requête du benchmark ne vise et dont le
      * volume croît à chaque sprint sans rien ajouter à la mesure. {@code rapport-supervisor/} est un
      * dossier local ignoré par Git : l'exclure donne le même corpus sur un poste et sur un checkout propre.
+     * {@code scripts/tests/} et {@code scripts/release/fixtures/} sont des sources de test hors {@code src/test/}.
+     * {@code .claude/agent-memory/} est produit par la clôture des sprints ; le runbook de baseline date de
+     * l'itération 16.
      */
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
+            ".claude/agent-memory/",
+            "docs/developer/large-scale-baseline-runbook.md",
             "openspec/changes/",
             "docs/project/audits/",
             "docs/project/history/",
-            "docs/project/rapport-supervisor/");
+            "docs/project/rapport-supervisor/",
+            "docs/project/sprints/",
+            "scripts/release/fixtures/",
+            "scripts/tests/");
+
+    /**
+     * Extensions des sept langages du corpus (Java, Markdown, Kotlin, TypeScript, JavaScript, Python, SQL).
+     * La liste est fermée et indépendante du registre du scanner : un langage que NEXUS apprend à indexer
+     * n'allonge pas la qualification réelle (BE-0097).
+     */
+    private static final Set<String> CORPUS_EXTENSIONS = Set.of(
+            "java", "md", "kt", "kts", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "sql");
 
     /** Segment de chemin des sources de test, laissées hors du corpus {@code full}. */
     static final String FULL_EXCLUDED_TEST_SEGMENT = "/src/test/";
@@ -72,8 +87,7 @@ final class RealSemanticBenchmarkCorpus {
      * par token ; 2 900 000 caractères font environ 702 000 tokens, soit environ 149 minutes d'embeddings
      * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 157 minutes
      * de job avec environ 8 minutes de préparation : 23 minutes, soit 13 % de la borne de 180 minutes, de
-     * marge. Le corpus actuel (environ 2,73 M de caractères, avec les spécifications OpenSpec) en laisse
-     * environ 6 % de croissance. Voir
+     * marge. Le corpus actuel (environ 2,89 M de caractères) en laisse moins de 1 % de croissance. Voir
      * {@code docs/developer/semantic-search.md}.
      */
     static final long FULL_EMBEDDING_CHARS_BUDGET = 2_900_000L;
@@ -168,6 +182,7 @@ final class RealSemanticBenchmarkCorpus {
                 paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                         .filter(path -> matcher.matches(directory.relativize(path)))
                         .map(path -> normalize(root.relativize(path)))
+                        .filter(RealSemanticBenchmarkCorpus::hasCorpusLanguage)
                         .sorted()
                         .forEach(sliceFiles::add);
             }
@@ -180,8 +195,8 @@ final class RealSemanticBenchmarkCorpus {
     }
 
     /**
-     * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources supportées par
-     * le scanner hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
+     * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources des sept
+     * langages du corpus hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
      * le scanner applique à la copie les mêmes exclusions qu'au dépôt.
      */
     static Set<String> fullCorpusFiles(Path root) throws IOException {
@@ -215,16 +230,30 @@ final class RealSemanticBenchmarkCorpus {
     /**
      * Texte potentiellement embarqué des fichiers {@code files} : somme, pour chaque source supportée, de
      * {@code min(taille, DEFAULT_MAX_EMBEDDING_CHARS)}. Les tailles sont en octets, donc un majorant du
-     * nombre de caractères.
+     * nombre de caractères. Un saut de ligne CRLF compte pour un octet : la qualification lit un checkout
+     * Linux, et le même commit doit donner le même volume sur un poste Windows.
      */
     static long embeddingChars(Path root, Set<String> files) throws IOException {
         long total = 0L;
         for (String relative : files) {
-            if (SourceLanguage.detect(Path.of(relative)).isPresent()) {
-                total += Math.min(Files.size(root.resolve(relative)), SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
+            if (hasCorpusLanguage(relative)) {
+                total += Math.min(
+                        sizeWithUnixLineEndings(root.resolve(relative)),
+                        SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
             }
         }
         return total;
+    }
+
+    private static long sizeWithUnixLineEndings(Path file) throws IOException {
+        byte[] content = Files.readAllBytes(file);
+        long size = content.length;
+        for (int index = 1; index < content.length; index++) {
+            if (content[index] == '\n' && content[index - 1] == '\r') {
+                size--;
+            }
+        }
+        return size;
     }
 
     /** Répertoire {@code .claude/worktrees} à toute profondeur, comme le scanner (BUILT_IN_DIRECTORY_SEQUENCES). */
@@ -250,13 +279,19 @@ final class RealSemanticBenchmarkCorpus {
         if (IGNORE_FILE_NAMES.contains(fileName)) {
             return true;
         }
-        if (SourceLanguage.detect(Path.of(relative)).isEmpty()) {
+        if (!hasCorpusLanguage(relative)) {
             return false;
         }
         if (FULL_EXCLUDED_PREFIXES.stream().anyMatch(relative::startsWith)) {
             return false;
         }
         return !("/" + relative).contains(FULL_EXCLUDED_TEST_SEGMENT);
+    }
+
+    /** Vrai si l'extension de {@code relative} est celle d'un langage du corpus. */
+    static boolean hasCorpusLanguage(String relative) {
+        String extension = relative.substring(relative.lastIndexOf('.') + 1);
+        return CORPUS_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT));
     }
 
     /** Chemins pertinents des requêtes absents du corpus. */

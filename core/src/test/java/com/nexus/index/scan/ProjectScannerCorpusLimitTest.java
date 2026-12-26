@@ -63,9 +63,11 @@ class ProjectScannerCorpusLimitTest {
         Files.writeString(root.resolve(".gitignore"), "#1234\n"); // 6 UTF-8 bytes
         Files.writeString(root.resolve("A.java"), "12345"); // 5 UTF-8 bytes
 
-        ProjectScanner scanner = new ProjectScanner(1024L, 10, 10L);
+        // Le fichier d'ignore est lu deux fois : comme règle, puis comme fichier texte du projet.
+        assertEquals(2, new ProjectScanner(1024L, 10, 17L).scan(root).size());
+        ProjectScanner scanner = new ProjectScanner(1024L, 10, 16L);
         IOException failure = assertThrows(IOException.class, () -> scanner.scan(root));
 
-        assertTrue(failure.getMessage().contains("11 octets indexables > limite 10"), failure.getMessage());
+        assertTrue(failure.getMessage().contains("17 octets indexables > limite 16"), failure.getMessage());
     }
 }

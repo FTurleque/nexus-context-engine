@@ -5,7 +5,8 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.StatusCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
+import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.TreeFilter;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -94,7 +95,7 @@ final class GitWorkingTreeContext {
         BoundedOutput output = new BoundedOutput(MAX_LOCAL_DIFF_BYTES);
         git.diff()
                 .setCached(cached)
-                .setPathFilter(PathFilterGroup.createFromStrings(gitTargets))
+                .setPathFilter(new ExactPaths(gitTargets))
                 .setOutputStream(output)
                 .call();
 
@@ -130,6 +131,36 @@ final class GitWorkingTreeContext {
                 .sorted()
                 .forEach(path -> output.add("- " + label + " : " + path));
     }
+
+    /**
+     * Chemins exacts, là où {@code PathFilterGroup} filtre par préfixe : un répertoire suivi {@code deploy/}
+     * remplacé par un fichier {@code deploy} servirait le contenu supprimé de tout ce répertoire.
+     */
+    private static final class ExactPaths extends TreeFilter {
+        private final Set<String> paths;
+
+        private ExactPaths(Set<String> paths) {
+            this.paths = paths;
+        }
+
+        @Override
+        public boolean include(TreeWalk walk) {
+            String path = walk.getPathString();
+            return paths.contains(path)
+                    || (walk.isSubtree() && paths.stream().anyMatch(target -> target.startsWith(path + "/")));
+        }
+
+        @Override
+        public boolean shouldBeRecursive() {
+            return true;
+        }
+
+        @Override
+        public TreeFilter clone() {
+            return this;
+        }
+    }
+
     private static final class BoundedOutput extends OutputStream {
         private final byte[] buffer;
         private int size;

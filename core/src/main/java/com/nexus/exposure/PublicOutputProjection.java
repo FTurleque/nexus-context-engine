@@ -202,7 +202,8 @@ public final class PublicOutputProjection {
     }
 
     public static PublicOutput.IndexStatistics statistics(IndexStatistics statistics) {
-        return new PublicOutput.IndexStatistics(statistics.files(), statistics.symbols(), statistics.relations());
+        return new PublicOutput.IndexStatistics(statistics.files(), statistics.symbols(), statistics.relations(),
+                statistics.filesByLanguage());
     }
 
     public static PublicOutput.Freshness freshness(

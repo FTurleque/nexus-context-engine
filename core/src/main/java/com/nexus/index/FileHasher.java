@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class FileHasher {
 
@@ -23,9 +24,20 @@ public final class FileHasher {
     }
 
     public static String sha256(Path file, long maxBytes) throws IOException {
+        return sha256(file, maxBytes, (buffer, length) -> true).orElseThrow();
+    }
+
+    /**
+     * Hash SHA-256 d'un fichier dont chaque bloc lu est aussi présenté à {@code observer}, en une seule
+     * lecture.
+     *
+     * @return le hash, ou vide si {@code observer} a arrêté la lecture avant la fin
+     */
+    public static Optional<String> sha256(Path file, long maxBytes, BlockObserver observer) throws IOException {
         if (maxBytes <= 0) {
             throw new IllegalArgumentException("maxBytes must be greater than zero");
         }
+        Objects.requireNonNull(observer, "observer");
         MessageDigest digest = sha256Digest();
         byte[] buffer = new byte[BUFFER_SIZE];
         long total = 0L;
@@ -42,9 +54,20 @@ public final class FileHasher {
                                     + " (maximum " + maxBytes + " octets)");
                 }
                 digest.update(buffer, 0, read);
+                if (!observer.accept(buffer, read)) {
+                    return Optional.empty();
+                }
             }
         }
-        return HexFormat.of().formatHex(digest.digest());
+        return Optional.of(HexFormat.of().formatHex(digest.digest()));
+    }
+
+    /** Bloc lu d'un fichier : les {@code length} premiers octets de {@code buffer}, réutilisé ensuite. */
+    @FunctionalInterface
+    public interface BlockObserver {
+
+        /** Retourne {@code false} pour arrêter la lecture après ce bloc. */
+        boolean accept(byte[] buffer, int length) throws IOException;
     }
 
     public static String sha256(byte[] content) {

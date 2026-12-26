@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -72,7 +73,7 @@ class ProjectIndexingServiceTest {
         assertEquals(1, first.changedFiles());
         assertEquals(0, first.removedFiles());
         assertTrue(first.fullSearchRebuild());
-        assertEquals(new IndexStatistics(1, 2, 1), first.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 2, 1), first.statistics());
         assertEquals(1, luceneDocumentCount(paths, project));
         assertEquals(IndexStatus.READY, registry.get(project.id()).indexStatus());
 
@@ -80,7 +81,7 @@ class ProjectIndexingServiceTest {
         assertEquals(0, second.changedFiles());
         assertEquals(0, second.removedFiles());
         assertFalse(second.fullSearchRebuild());
-        assertEquals(new IndexStatistics(1, 2, 1), second.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 2, 1), second.statistics());
 
         Files.writeString(sourceFile, """
                 package demo;
@@ -93,7 +94,7 @@ class ProjectIndexingServiceTest {
 
         IndexingReport third = service.index(project.id());
         assertEquals(1, third.changedFiles());
-        assertEquals(new IndexStatistics(1, 3, 1), third.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 3, 1), third.statistics());
         assertEquals(1, luceneDocumentCount(paths, project));
 
         Files.delete(sourceFile);
@@ -101,7 +102,7 @@ class ProjectIndexingServiceTest {
         assertEquals(0, fourth.scannedFiles());
         assertEquals(0, fourth.changedFiles());
         assertEquals(1, fourth.removedFiles());
-        assertEquals(new IndexStatistics(0, 0, 0), fourth.statistics());
+        assertEquals(IndexStatistics.of(Map.of(), 0, 0), fourth.statistics());
         assertEquals(0, luceneDocumentCount(paths, project));
     }
 
@@ -233,7 +234,7 @@ class ProjectIndexingServiceTest {
         // Persistence provenance-aware (P1) : le symbole `run` du provider externe n'est plus
         // avalé par le `run` embarqué équivalent — chaque provenance conserve sa ligne. On a donc
         // 2 symboles embarqués (App, run) + 2 symboles externes (run, ExternalOnly) = 4 au total.
-        assertEquals(new IndexStatistics(1, 4, 1), enriched.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 4, 1), enriched.statistics());
         assertEquals(2, indexRepository.findSymbols(project.id()).stream()
                 .filter(indexed -> indexed.symbol().sourceProvider().equals(provider))
                 .count());
@@ -242,7 +243,7 @@ class ProjectIndexingServiceTest {
         available[0] = false;
         IndexingReport withoutExternalIndex = service.index(project.id());
         assertEquals(0, withoutExternalIndex.changedFiles());
-        assertEquals(new IndexStatistics(1, 2, 0), withoutExternalIndex.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 2, 0), withoutExternalIndex.statistics());
         assertTrue(indexRepository.findSymbols(project.id()).stream()
                 .noneMatch(indexed -> indexed.symbol().sourceProvider().equals(provider)));
     }
@@ -309,15 +310,15 @@ class ProjectIndexingServiceTest {
 
         IndexingReport baseline = service.index(project.id());
         assertEquals(0, invocations[0]);
-        assertEquals(new IndexStatistics(1, 2, 0), baseline.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 2, 0), baseline.statistics());
 
         IndexingReport deep = service.indexWithCodeIntelligence(project.id());
         assertEquals(1, invocations[0]);
-        assertEquals(new IndexStatistics(1, 3, 1), deep.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 3, 1), deep.statistics());
 
         IndexingReport unchanged = service.index(project.id());
         assertEquals(1, invocations[0]);
-        assertEquals(new IndexStatistics(1, 3, 1), unchanged.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 3, 1), unchanged.statistics());
 
         Files.writeString(sourceFile, """
                 package demo;
@@ -328,13 +329,13 @@ class ProjectIndexingServiceTest {
                 """);
         IndexingReport changed = service.index(project.id());
         assertEquals(1, invocations[0]);
-        assertEquals(new IndexStatistics(1, 3, 0), changed.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 3, 0), changed.statistics());
         assertTrue(indexRepository.findSymbols(project.id()).stream()
                 .noneMatch(indexed -> indexed.symbol().sourceProvider().equals(providerName)));
 
         IndexingReport deepAgain = service.indexWithCodeIntelligence(project.id());
         assertEquals(2, invocations[0]);
-        assertEquals(new IndexStatistics(1, 4, 1), deepAgain.statistics());
+        assertEquals(IndexStatistics.of(Map.of("java", 1L), 4, 1), deepAgain.statistics());
     }
 
     @Test

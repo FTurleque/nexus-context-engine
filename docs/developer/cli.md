@@ -24,7 +24,7 @@ nexus --version [--json]
 
 `--json` est global. `stdout` porte les résultats, `stderr` les erreurs.
 
-`inspect` lit les statistiques de l'index et exige un projet `READY` : sur un projet non indexé, en cours d'indexation ou en échec, la commande échoue en erreur runtime (code 1). `freshness`, `symbols` et `usages` ont la même exigence.
+`inspect` lit les statistiques de l'index, dont le nombre de fichiers par langage (`filesByLanguage`, une ligne par langage sans `--json`), et exige un projet `READY` : sur un projet non indexé, en cours d'indexation ou en échec, la commande échoue en erreur runtime (code 1). `freshness`, `symbols` et `usages` ont la même exigence.
 
 `freshness` compare les fichiers courants du projet à son index, par chemin et par SHA-256, sans rien écrire : elle rend le nombre de fichiers ajoutés, modifiés et supprimés et la date de la dernière indexation, jamais un nom de fichier. « À jour » porte sur les seuls fichiers du projet que le scan retient : le résultat ne dit rien d'un import externe (MINOS, SCIP), d'une analyse `--deep-java`, ni d'un changement de version ou de configuration de NEXUS. La commande coûte un parcours complet du projet, sous les bornes du scan.
 

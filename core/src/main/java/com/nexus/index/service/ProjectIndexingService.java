@@ -5,7 +5,6 @@ import com.nexus.index.CodeIndexImporter;
 import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.ExternalCodeIntelligencePayloadImporter;
-import com.nexus.index.FileCategory;
 import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
@@ -28,8 +27,10 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -301,11 +302,8 @@ public final class ProjectIndexingService {
                     project.rootPath(), diff.scannedFiles(), diff.existingFiles(), fullRebuild,
                     semanticFullRebuild, diagnostics);
 
-            boolean codeSourcesChanged = codeIntelligenceSourcesChanged(
-                    fullRebuild, outcome.codeSourcesUpdated(), diff.removedPaths(), diff.existingFiles());
-            Set<String> staleExternalProviders = codeSourcesChanged
-                    ? indexRepository.findExternalProviders(projectId)
-                    : Set.of();
+            Set<String> staleExternalProviders = staleExternalProviders(
+                    projectId, fullRebuild, outcome.updatedLanguages(), diff);
 
             // Barrière de publication. Les index dérivés sont committés avant la génération
             // canonique : tout lecteur qui suit la génération voit alors un Lucene déjà
@@ -386,23 +384,26 @@ public final class ProjectIndexingService {
                 providerDurationsMs);
     }
 
-    private static boolean codeIntelligenceSourcesChanged(
-            boolean fullRebuild,
-            boolean sourceUpdated,
-            Set<String> removedPaths,
-            Map<String, IndexedFile> existingFiles) {
-        if (fullRebuild || sourceUpdated) {
-            return true;
+    /**
+     * Providers externes qui portent des faits dans le langage d'un fichier ajouté, modifié ou supprimé
+     * (ARCH-0080). Une reconstruction les périme tous.
+     */
+    private Set<String> staleExternalProviders(
+            UUID projectId, boolean fullRebuild, Set<String> updatedLanguages, ScanDiff diff) {
+        Set<String> changedLanguages = new HashSet<>(updatedLanguages);
+        diff.removedPaths().stream()
+                .map(path -> diff.existingFiles().get(path).language())
+                .forEach(changedLanguages::add);
+        if (!fullRebuild && changedLanguages.isEmpty()) {
+            return Set.of();
         }
-        return removedPaths.stream()
-                .map(existingFiles::get)
-                .filter(Objects::nonNull)
-                .map(IndexedFile::category)
-                .anyMatch(ProjectIndexingService::isCodeIntelligenceSource);
-    }
-
-    static boolean isCodeIntelligenceSource(FileCategory category) {
-        return category == FileCategory.SOURCE || category == FileCategory.TEST;
+        Set<String> stale = new LinkedHashSet<>();
+        indexRepository.findExternalProviderLanguages(projectId).forEach((provider, languages) -> {
+            if (fullRebuild || !Collections.disjoint(languages, changedLanguages)) {
+                stale.add(provider);
+            }
+        });
+        return stale;
     }
 
     private void markFailed(ProjectDescriptor project, Exception originalFailure) {

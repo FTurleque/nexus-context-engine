@@ -89,7 +89,7 @@ NexusApplication
 - Ollama distant HTTPS par défaut ; HTTP distant seulement via `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`.
 - credentials dans l'URI Ollama refusés.
 - secrets à forte confiance redigés avant embeddings et fragments de contexte.
-- profil sémantique `content-v12` pour reconstruire les vecteurs historiques incompatibles.
+- profil sémantique `content-v13` pour reconstruire les vecteurs historiques incompatibles.
 - lectures recherche/contexte protégées par un verrou partagé conservé pendant toute l'opération ; un dérivé Lucene absent ou issu d'une autre politique force sa reconstruction.
 - parcours Git incrémental : chaque entrée d'arbre est débitée avant collecte selon le budget de découverte.
 - `NEXUS_HOME` privé sur POSIX et chemins persistants symboliques concernés refusés.
@@ -120,29 +120,6 @@ ou :
 
 La protection effective de `main` reste une configuration GitHub externe au code et doit être vérifiée par API après modification. Le ruleset `Protect main` est actif. Le projet est maintenu par **un seul mainteneur** : les audits ne doivent pas transformer l'absence d'une seconde approbation humaine en finding tant que ce modèle n'est pas explicitement modifié.
 
-## Contrat de hardening du 9 septembre 2026
+## Chemins et identité
 
-Voir [SEC-0082](../architecture/adr/SEC-0082-borner-le-support-filesystem-et-la-traversee-des-chemins.md)
-pour la distinction entre traversée strict et compatibility. Le fallback sans
-`SecureDirectoryStream` est best-effort : la revalidation ne détecte pas un ABA
-restauré. `NEXUS_REQUIRE_STRICT_PATH_IO=true` le refuse avant ouverture du fichier.
-REST HTTPS distant et REST loopback hardened exigent ce flag ainsi que
-`NEXUS_REQUIRE_PRIVATE_STORAGE=true`. Le mode Docker `loopback-forward` reste local
-selon sa déclaration opérateur. Windows/UNC local conserve la compatibilité.
-`READY` atteste la génération indexée revalidée, sans snapshot atomique du
-filesystem vivant. Les mutations détectées restent refusées.
-
-Les contextes REST/MCP/CLI projettent les chemins en repository-relative et
-filtrent les diagnostics/métadonnées internes à la frontière de sortie. Les
-requêtes client sont conservées séparément. La redaction des skills précède
-estimation et sélection ; les compteurs décrivent le contenu effectivement fourni.
-
-
-## Identité repository et upgrade V007
-
-Le contrat unique `RepositoryPath` encode les composants filesystem sans remplacer
-les backslashes POSIX. `a\b.java` et `a/b.java` sont deux identités distinctes sur
-POSIX. La résolution sur un autre filesystem refuse les composants qui y seraient
-réinterprétés. V007 invalide les anciens index et impose une reconstruction ; le
-fingerprint `nexus-repository-path-v2` invalide également les dérivés sémantiques
-restés désactivés pendant l'upgrade. Voir [DATA-0049](../architecture/adr/DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md).
+Traversée strict ou compatibility, projection des chemins publics et identité `RepositoryPath` : voir la [vue d'architecture](../architecture/overview.md#contrat-de-hardening-du-9-septembre-2026).

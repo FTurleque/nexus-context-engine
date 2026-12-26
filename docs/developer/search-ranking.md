@@ -423,7 +423,7 @@ La liste est fermée (`RepositoryReferenceCorpus.Family`). `RepositoryReferenceC
 `RepositoryReferenceCorpusTest` indexe l'arbre de travail dans un `NEXUS_HOME` temporaire, exécute chaque requête avec `limit = 20` et calcule précision, rappel, MRR et nDCG à 3 et à 10. Il écrit sous `core/target/search-quality/` :
 
 - `report.tsv` : une ligne par famille, puis l'ensemble ;
-- `queries.tsv` : le rang de chaque chemin pertinent, `absent` s'il n'est pas dans les résultats, `non indexé` si le scanner ne prend pas en charge son type ;
+- `queries.tsv` : le rang de chaque chemin pertinent, `absent` s'il n'est pas dans les résultats, `non indexé` si le scan l'écarte ;
 - `baseline.tsv` : les mêmes valeurs que `report.tsv`, au format de la référence.
 
 Il compare ensuite chaque valeur, arrondie à six décimales, à `core/src/test/resources/corpus/repository-reference-baseline.tsv`, sans tolérance. Une valeur inférieure échoue en nommant la famille, la métrique, la valeur mesurée et la valeur de référence. Les ex æquo et les valeurs supérieures passent.
@@ -440,9 +440,10 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 
 ### Écarts et limites
 
-- La famille `fichier-hors-java-et-markdown` a une référence basse : sept de ses dix requêtes ne visent que des fichiers dont le scanner n'indexe pas le type. Ils comptent zéro au lieu d'être écartés, pour que leur indexation se voie dans la mesure. Les autres familles, sauf `identifiant-exact`, citent aussi des fichiers de ces types quand ils portent le comportement demandé.
+- Les fichiers de configuration et les scripts sont dans l'index : ils répondent à la famille `fichier-hors-java-et-markdown`, et passent devant une page ou une classe quand ils portent les mots d'une requête d'une autre famille.
+- `.nexusignore` écarte `core/src/test/resources/corpus/` : indexé, le fichier des requêtes répondrait à ses propres requêtes.
 - Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
-- `contenu-au-dela-de-la-fenetre` se mesure sous sa référence à K = 10 (`mrr` et `ndcg`) : la comparaison échoue sur ces deux lignes, dont la référence n'est pas abaissée. Un autre écart est à analyser.
+- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la comparaison échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
 - Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.

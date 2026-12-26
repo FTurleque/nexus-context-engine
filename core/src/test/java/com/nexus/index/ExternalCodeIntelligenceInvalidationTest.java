@@ -18,13 +18,65 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ExternalCodeIntelligenceInvalidationTest {
 
     @TempDir
     Path temporaryDirectory;
+
+    @Test
+    void onlyAChangeInALanguageThatCarriesTheFactsPurgesThem() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("project"));
+        Path source = projectRoot.resolve("src/main/java/demo/App.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, "package demo; class App { void run() {} }\n");
+        Files.writeString(projectRoot.resolve("tool.py"), "print('a')\n");
+        Files.writeString(projectRoot.resolve("build.sh"), "echo a\n");
+        Files.writeString(projectRoot.resolve("Dockerfile"), "FROM scratch\n");
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository repository = new SqliteIndexRepository(database);
+        ProjectDescriptor project = new ProjectRegistry(projectRepository).register(projectRoot, "demo");
+        ProjectIndexingService service = ProjectIndexingServices.of(
+                projectRepository, repository, new ProjectScanner(),
+                List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths));
+        service.index(project.id());
+        persistExternalSnapshot(repository, project, "jdtls");
+        persistExternalSnapshot(repository, project, "minos", "tool.py");
+        assertEquals(Map.of("jdtls", Set.of("java"), "minos", Set.of("python")),
+                repository.findExternalProviderLanguages(project.id()));
+
+        Files.writeString(projectRoot.resolve("build.sh"), "echo b\n");
+        Files.writeString(projectRoot.resolve("Dockerfile"), "FROM scratch AS b\n");
+        assertEquals(2, service.index(project.id()).changedFiles());
+        assertTrue(hasProvider(repository, project, "jdtls"));
+        assertTrue(hasProvider(repository, project, "minos"));
+
+        Files.delete(projectRoot.resolve("build.sh"));
+        service.index(project.id());
+        assertTrue(hasProvider(repository, project, "jdtls"));
+
+        Files.writeString(projectRoot.resolve("tool.py"), "print('b')\n");
+        service.index(project.id());
+        assertTrue(hasProvider(repository, project, "jdtls"));
+        assertFalse(hasProvider(repository, project, "minos"));
+
+        Files.writeString(source.resolveSibling("Other.java"), "package demo; class Other {}\n");
+        service.index(project.id());
+        assertFalse(hasProvider(repository, project, "jdtls"));
+
+        persistExternalSnapshot(repository, project, "jdtls");
+        Files.delete(source.resolveSibling("Other.java"));
+        service.index(project.id());
+        assertFalse(hasProvider(repository, project, "jdtls"));
+    }
 
     @Test
     void purgesSnapshotsFromProvidersThatAreNoLongerConfiguredAfterSourceChanges() throws Exception {
@@ -67,7 +119,14 @@ class ExternalCodeIntelligenceInvalidationTest {
             IndexRepository repository,
             ProjectDescriptor project,
             String provider) {
-        String path = "src/main/java/demo/App.java";
+        persistExternalSnapshot(repository, project, provider, "src/main/java/demo/App.java");
+    }
+
+    private static void persistExternalSnapshot(
+            IndexRepository repository,
+            ProjectDescriptor project,
+            String provider,
+            String path) {
         repository.replaceExternalCodeIntelligence(
                 project.id(),
                 new CodeIntelligenceSnapshot(

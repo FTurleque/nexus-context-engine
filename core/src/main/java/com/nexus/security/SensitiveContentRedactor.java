@@ -18,12 +18,12 @@ import java.util.regex.Pattern;
 public final class SensitiveContentRedactor {
 
     /** Version persistée dans les index dérivés ; toute évolution impose leur reconstruction. */
-    public static final String POLICY_VERSION = "secret-redaction-v13";
+    public static final String POLICY_VERSION = "secret-redaction-v14";
 
     /** Passes au plus de {@link #redactMarked} : au moins les deux que chaque index dérivé recevait, plus une de marge. */
     private static final int MAX_MARKED_PASSES = 3;
 
-    private static final String REDACTED = "[REDACTED]";
+    private static final String REDACTED = SecretAssignmentScanner.REDACTED;
     /** Tirets d'ouverture et de fin d'un marqueur de clé privée. */
     private static final String MARKER_DASHES = "-----";
     /** Longueur de {@code -----BEGIN } : tirets, mot {@code BEGIN} et un blanc. */
@@ -222,6 +222,8 @@ public final class SensitiveContentRedactor {
                 || uri && OVERSIZED_URI.matcher(redacted).find()) {
             throw new OversizedSecretException();
         }
+        // L'indicateur qui ouvre une valeur multiligne disparaît au masquage de sa ligne : le repérage le lit avant.
+        List<MultilineSecretScanner.MaskedLine> maskedLines = MultilineSecretScanner.find(redacted);
         redacted = redactStructuredTokens(redacted, 0, EARLY_TOKEN_COUNT);
         redacted = redactJwts(redacted);
         redacted = BEARER.matcher(redacted).replaceAll("$1" + REDACTED);
@@ -235,7 +237,18 @@ public final class SensitiveContentRedactor {
         }
         // Les familles ajoutées en v12 passent en dernier : leur [REDACTED] ne doit couper aucune valeur
         // que les passes précédentes masquaient en entier.
-        return redactStructuredTokens(redacted, EARLY_TOKEN_COUNT, STRUCTURED_TOKENS.size());
+        redacted = redactStructuredTokens(redacted, EARLY_TOKEN_COUNT, STRUCTURED_TOKENS.size());
+        return redactConfigurationForms(MultilineSecretScanner.apply(redacted, maskedLines));
+    }
+
+    /**
+     * Formes des fichiers de configuration, de déploiement et de script. Ces passes lisent le texte que
+     * les précédentes ont masqué et n'y remplacent que des valeurs : aucune valeur masquée ne redevient visible.
+     */
+    private static String redactConfigurationForms(String content) {
+        String redacted = NamedValueSecretScanner.redact(content);
+        redacted = DeploymentSecretScanner.redact(redacted);
+        return CommandSecretScanner.redact(redacted);
     }
 
     private static String redactStructuredTokens(String content, int from, int to) {

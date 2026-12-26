@@ -12,8 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Sonde de 69 cas, versionnée : les 35 cas de l'audit du 2026-10-17 (AUD-SEC-01 de cet audit) et les
- * 34 cas de l'audit du 16/11/2026 (AUD-SEC-01 à AUD-SEC-05, un cas par forme listée). Les 19 formats
+ * Sonde versionnée : les cas de l'audit du 2026-10-17 (AUD-SEC-01 de cet audit), les 34 cas de l'audit
+ * du 16/11/2026 (AUD-SEC-01 à AUD-SEC-05, un cas par forme listée), ceux d'AUD-SEC-15 à AUD-SEC-17 et
+ * ceux des formats de configuration, de déploiement et de script. Les 19 formats
  * retenus sont redigés, les formats déjà couverts le restent, les identifiants ordinaires sont
  * intacts, et les formats hors périmètre de {@code docs/developer/secret-redaction.md} sont épinglés
  * comme limite connue.
@@ -75,9 +76,9 @@ class SecretRedactionProbeTest {
             intact("prose sur les jetons", "the token budget is 2000 tokens per request"),
             intact("clé max_tokens", "max_tokens = 4096"),
             // Hors périmètre (docs/developer/secret-redaction.md) : limite connue épinglée.
-            knownLimit("scalaire YAML de bloc", "password: |\n  yaml-block-secret-0123\n", "yaml-block-secret-0123"),
             knownLimit("valeur sur la ligne suivante", "\"password\":\n  \"next-line-secret-0123\"", "next-line-secret-0123"),
             knownLimit("clé séparée de sa valeur par un blanc", "password hunter2probe0123", "hunter2probe0123"),
+            knownLimit("option courte sshpass -p", "sshpass -p FAKEprobessh0052 ssh app@hote", "FAKEprobessh0052"),
             // Audit du 16/11/2026, AUD-SEC-01 : clé en tête d'une chaîne citée.
             audit("chaîne C# password=", "String cs = \"password=%s;user=sa\";", "FAKEprobepass0001"),
             audit("docker run -e POSTGRES_PASSWORD", "docker run -e \"POSTGRES_PASSWORD=%s\" postgres", "FAKEprobepass0002"),
@@ -144,13 +145,54 @@ class SecretRedactionProbeTest {
             covered("diff, ligne ajoutée", "-  \"password\": \"old\"\n+  \"password\": \"%s\"", "FAKEprobediff0051"),
             intact("put à constante ordinaire", "props.put(TIMEOUT_KEY, \"30\");"),
             intact("infixe to ordinaire", "mapOf(\"timeout\" to \"30\")"),
-            intact("concaténation ordinaire", "label = \"abc\" + sep +\n        \"def\";"));
+            intact("concaténation ordinaire", "label = \"abc\" + sep +\n        \"def\";"),
+            // Paire nom et valeur (v14).
+            configuration("paire YAML env", "  - name: DB_PASSWORD\n    value: %s", "FAKEprobepair0053"),
+            configuration("paire JSON sur une ligne", "{\"name\": \"DB_PASSWORD\", \"value\": \"%s\"}", "FAKEprobepair0054"),
+            configuration("paire JSON sur deux lignes",
+                    "{\n  \"name\": \"DB_PASSWORD\",\n  \"value\": \"%s\"\n}", "FAKEprobepair0055"),
+            configuration("attributs XML name et value", "<property name=\"password\" value=\"%s\"/>", "FAKEprobepair0056"),
+            configuration("attributs XML value et name", "<property value=\"%s\" name=\"password\"/>", "FAKEprobepair0057"),
+            configuration("attributs XML key et value", "<add key=\"DbPassword\" value=\"%s\" />", "FAKEprobepair0058"),
+            intact("paire YAML ordinaire", "  - name: LOG_LEVEL\n    value: debug"),
+            intact("paire JSON ordinaire", "{\"name\": \"LOG_LEVEL\", \"value\": \"debug\"}"),
+            intact("attributs XML ordinaires", "<property name=\"timeout\" value=\"30\"/>"),
+            intact("référence valueFrom", "  - name: DB_PASSWORD\n    valueFrom:\n      fieldRef: app"),
+            intact("valeur d'une autre entrée de liste", "  - name: DB_PASSWORD\n  - name: LOG_LEVEL\n    value: debug"),
+            // Valeur sur plusieurs lignes (v14).
+            configuration("scalaire YAML de bloc", "password: |\n  %s\n", "yaml-block-secret-0123"),
+            configuration("scalaire YAML replié", "db:\n  password: >-\n\n    ligne\n    %s\nvisible: oui", "FAKEprobebloc0059"),
+            configuration("heredoc Terraform", "db_password = <<EOF\n%s\nEOF\nregion = \"eu\"", "FAKEprobeheredoc0060"),
+            configuration("heredoc Terraform indenté", "db_password = <<-EOF\n    %s\n    EOF\n", "FAKEprobeheredoc0061"),
+            configuration("continuation de propriétés", "db.password=\\\n  %s\n", "FAKEprobecont0062"),
+            configuration("triple quote sur plusieurs lignes",
+                    "password = \"\"\"\n%s\"\"\"\nregion = \"eu\"", "FAKEprobetriple0063"),
+            intact("scalaire YAML de bloc ordinaire", "script: |\n  echo bonjour\n"),
+            intact("heredoc ordinaire", "description = <<EOF\ntexte\nEOF\n"),
+            intact("continuation ordinaire", "db.hosts=\\\n  hote1\n"),
+            // Déclarations de déploiement (v14).
+            configuration("instruction ENV", "ENV DB_PASSWORD %s", "FAKEprobeenv0064"),
+            configuration("instruction ARG", "ARG DB_PASSWORD %s", "FAKEprobearg0065"),
+            configuration("directive #define", "#define DB_PASSWORD \"%s\"", "FAKEprobedefine0066"),
+            configuration("affectation ?=", "DB_PASSWORD ?= %s", "FAKEprobemake0067"),
+            configuration("valeur par défaut Terraform",
+                    "variable \"db_password\" {\n  type = string\n  default = \"%s\"\n}", "FAKEprobevar0068"),
+            intact("instruction ENV ordinaire", "ENV PATH /opt/bin"),
+            intact("directive #define ordinaire", "#define BUFFER_SIZE 64"),
+            intact("affectation ?= ordinaire", "CC ?= gcc"),
+            intact("variable Terraform ordinaire", "variable \"region\" {\n  default = \"eu\"\n}"),
+            // Commandes reconnues (v14).
+            configuration("curl -u", "curl -u admin:%s https://exemple.test", "FAKEprobecurl0069"),
+            configuration("curl --user", "curl -s --user \"admin:%s\" https://exemple.test", "FAKEprobecurl0070"),
+            configuration("ConvertTo-SecureString", "ConvertTo-SecureString \"%s\" -AsPlainText", "FAKEprobeps0071"),
+            intact("curl -u à variable", "curl -u \"$USER\" https://exemple.test"),
+            intact("ConvertTo-SecureString à variable", "ConvertTo-SecureString $value -AsPlainText"));
 
     @Test
-    void probeHasEightyNineCasesIncludingTheNineteenAuditFormats() {
-        assertEquals(89, PROBES.size());
+    void probeCountsItsCasesIncludingTheNineteenAuditFormats() {
+        assertEquals(123, PROBES.size());
         assertEquals(19, PROBES.stream().filter(Probe::auditFormat).count());
-        // Trois limites connues : scalaire YAML de bloc, valeur sur la ligne suivante, clé séparée par un blanc.
+        // Trois limites connues : valeur sur la ligne suivante, clé séparée par un blanc, option courte -p.
         // Les formes PasswordAuthentication, PGPASSWORD et DB_PASS sont des règles : aucune limite en plus.
         assertEquals(3, PROBES.stream().filter(probe -> probe.expectation() == Expectation.KNOWN_LIMIT).count());
         // Un cas par forme des constats AUD-SEC-01 à AUD-SEC-05 de l'audit du 16/11/2026 : 34 cas, dont
@@ -203,6 +245,11 @@ class SecretRedactionProbeTest {
     /** Forme listée par l'audit du 16/11/2026 (AUD-SEC-01 à AUD-SEC-05) : redigée dès v12. */
     private static Probe audit(String name, String template, String secret) {
         return new Probe(name, template.replace("%s", secret), secret, Expectation.REDACTED, false, true);
+    }
+
+    /** Forme de fichier de configuration, de déploiement ou de script : redigée dès v14. */
+    private static Probe configuration(String name, String template, String secret) {
+        return covered(name, template, secret);
     }
 
     private static String puttyBlock() {

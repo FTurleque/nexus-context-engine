@@ -80,11 +80,15 @@ class RepositoryReferenceCorpusLoaderTest {
     }
 
     @Test
-    void keepsAFileWhoseTypeTheScannerDoesNotSupport() {
+    void rejectsAFileOfAnyTypeAbsentFromTheIndex() {
         List<Entry> corpus = List.of(new Entry(
-                "ma requête", Family.FICHIER_HORS_JAVA_ET_MARKDOWN, List.of("config/tool.unsupported")));
+                "ma requête", Family.FICHIER_HORS_JAVA_ET_MARKDOWN, List.of("config/tool.properties")));
+        Set<String> nothing = Set.of();
 
-        assertDoesNotThrow(() -> RepositoryReferenceCorpus.requireIndexed(corpus, Set.of()));
+        String message = assertThrows(IllegalStateException.class,
+                () -> RepositoryReferenceCorpus.requireIndexed(corpus, nothing)).getMessage();
+
+        assertTrue(message.contains("config/tool.properties"), message);
     }
 
     @Test

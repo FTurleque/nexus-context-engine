@@ -8,6 +8,8 @@ files: ["core/src/main/java/com/nexus/index/SourceLanguage.java"]
 
 # Indexer les langages additionnels lexicalement et enrichir la structure via des providers
 
+> **Archivé le 2026-12-25** : remplacé par [BE-0096](../../../architecture/adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md) (indexation de tout fichier texte, reconnu par son contenu). Ce document est conservé pour l'historique ; il n'est plus lu par Archgate.
+
 ## Context
 
 Le pipeline d'indexation est générique : `ProjectScanner` découvre les fichiers, SQLite les conserve, Lucene sert la recherche lexicale. Étendre NEXUS à d'autres langages que Java et Markdown recouvre deux besoins de coût très différent : rendre un fichier recherchable et utilisable dans un contexte, ou en extraire des symboles et relations précis. Exiger un parser par langage bloquerait le premier besoin.
@@ -30,7 +32,7 @@ Critères de l'époque (2026-07-20) ; la priorité donnée au premier relève de
 
 ## Decision
 
-**Statut : acceptée (2026-07-20).** Responsable : propriétaire du dépôt.
+**Statut : remplacée (2026-12-25), acceptée le 2026-07-20.** Responsable : propriétaire du dépôt.
 
 NEXUS indexe lexicalement tout langage reconnu et laisse l'analyse structurelle optionnelle. Ce choix rend un langage recherchable sans dépendance nouvelle ni symbole approximatif.
 
@@ -46,11 +48,11 @@ NEXUS indexe lexicalement tout langage reconnu et laisse l'analyse structurelle 
 
 Java et Markdown restent reconnus. Un fichier d'extension non reconnue est ignoré. Un fichier reconnu est persisté dans SQLite, indexé dans Lucene s'il appartient à une catégorie de recherche générique, et son langage est ajouté aux métadonnées du projet. Sans `LanguageAnalyzer` compatible, l'analyse rend un `AnalysisResult` vide et l'indexation lexicale continue.
 
-**Niveau 2, structure optionnelle.** Symboles et relations viennent d'un `LanguageAnalyzer` spécialisé, d'un `CodeIndexImporter` (notamment SCIP), d'un `CodeIntelligenceProvider` ou d'un futur adaptateur Tree-sitter justifié par des mesures. Tous utilisent `CodeSymbol` et `SymbolRelation` et gardent leur provenance ([ARCH-0080](ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md)).
+**Niveau 2, structure optionnelle.** Symboles et relations viennent d'un `LanguageAnalyzer` spécialisé, d'un `CodeIndexImporter` (notamment SCIP), d'un `CodeIntelligenceProvider` ou d'un futur adaptateur Tree-sitter justifié par des mesures. Tous utilisent `CodeSymbol` et `SymbolRelation` et gardent leur provenance ([ARCH-0080](../../../architecture/adr/ARCH-0080-enrichir-l-intelligence-de-code-par-des-providers-et-importers-optionnels.md)).
 
 **Tests.** `FileCategory.TEST` est une heuristique de nom : répertoires `src/test`, `src/it`, `test`, `tests`, `__tests__` ; suffixes `*Test`, `*Tests`, `*IT` en Java et Kotlin ; `test_*.py` et `*_test.py` ; `*.test.*` et `*.spec.*` en JavaScript et TypeScript.
 
-Périmètre : `SourceLanguage`, scan et indexation. Hors périmètre : analyse Java ([BE-0008](BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.md)).
+Périmètre : `SourceLanguage`, scan et indexation. Hors périmètre : analyse Java ([BE-0008](../../../architecture/adr/BE-0008-utiliser-javaparser-comme-analyseur-java-embarque.md)).
 
 ## Do's and Don'ts
 
@@ -105,6 +107,6 @@ Le niveau lexical reste valable si un analyseur structurel s'ajoute. Réexaminer
 ## References
 
 - Changement OpenSpec : aucun.
-- Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
+- Vues arc42 : [section 5, vue des blocs](../../../architecture/arc42/05-vue-blocs.md).
 - Étude ou PR : aucune.
-- Remplace : — · Remplacé par : —
+- Remplace : — · Remplacé par : [BE-0096](../../../architecture/adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md)

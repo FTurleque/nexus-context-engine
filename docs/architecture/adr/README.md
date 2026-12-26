@@ -34,7 +34,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 
 ## Index
 
-37 ADR : architecture 10, backend 12, data 7, general 4, security 4.
+38 ADR : architecture 10, backend 13, data 7, general 4, security 4.
 
 | ADR | Décision | Date | Statut |
 |---|---|---|---|
@@ -46,7 +46,6 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [DATA-0023](DATA-0023-utiliser-sha-256-pour-detecter-les-changements-de-fichiers.md) | Utiliser SHA-256 pour détecter les changements de fichiers | 2026-07-19 | Acceptée |
 | [GEN-0031](GEN-0031-packager-la-cli-dans-un-jar-autonome.md) | Packager la CLI dans un JAR autonome | 2026-07-19 | Acceptée |
 | [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md) | Séparer les instructions contextuelles de la configuration opérationnelle des agents | 2026-07-19 | Acceptée |
-| [BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) | Indexer les langages additionnels lexicalement et enrichir la structure via des providers | 2026-07-20 | Acceptée |
 | [DATA-0049](DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md) | Identité repository par composants et diagnostics publics | 2026-09-09 | Acceptée |
 | [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | 2026-11-07 | Proposée |
 | [BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md) | Intégrer le contexte Git local, borné, mis en cache en mémoire et confiné au dépôt du projet | 2026-11-08 | Acceptée |
@@ -74,4 +73,6 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [ARCH-0093](ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | 2026-12-17 | Acceptée |
 | [SEC-0094](SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | 2026-12-18 | Acceptée |
 | [GEN-0095](GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | 2026-12-22 | Acceptée |
+| [BE-0096](BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md) | Indexer tout fichier texte, reconnu par son contenu | 2026-12-25 | Acceptée |
+| [BE-0097](BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | 2026-12-25 | Acceptée |
 | [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | 2026-12-25 | Acceptée |

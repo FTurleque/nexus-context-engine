@@ -19,7 +19,6 @@ l'[historique du projet](../../project/history/adr/README.md).
 | [DATA-0023](../adr/DATA-0023-utiliser-sha-256-pour-detecter-les-changements-de-fichiers.md) | Utiliser SHA-256 pour détecter les changements de fichiers | Acceptée | 2026-07-19 |
 | [GEN-0031](../adr/GEN-0031-packager-la-cli-dans-un-jar-autonome.md) | Packager la CLI dans un JAR autonome | Acceptée | 2026-07-19 |
 | [SEC-0033](../adr/SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md) | Séparer les instructions contextuelles de la configuration opérationnelle des agents | Acceptée | 2026-07-19 |
-| [BE-0038](../adr/BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) | Indexer les langages additionnels lexicalement et enrichir la structure via des providers | Acceptée | 2026-07-20 |
 | [DATA-0049](../adr/DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md) | Identité repository par composants et diagnostics publics | Acceptée | 2026-09-09 |
 | [SEC-0068](../adr/SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | Proposée | 2026-11-07 |
 | [BE-0070](../adr/BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md) | Intégrer le contexte Git local, borné, mis en cache en mémoire et confiné au dépôt du projet | Acceptée | 2026-11-08 |
@@ -47,6 +46,8 @@ l'[historique du projet](../../project/history/adr/README.md).
 | [ARCH-0093](../adr/ARCH-0093-journaliser-les-erreurs-internes-avec-identifiant-et-regler-le-niveau-par-nexus-log-level.md) | Journaliser les erreurs internes avec un identifiant de corrélation et régler le niveau de journal par NEXUS_LOG_LEVEL | Acceptée | 2026-12-17 |
 | [SEC-0094](../adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md) | Marquer le contenu de contexte issu du dépôt indexé comme non fiable, sans le filtrer | Acceptée | 2026-12-18 |
 | [GEN-0095](../adr/GEN-0095-tenir-le-registre-d-adr-au-format-archgate-avec-trois-gabarits.md) | Tenir le registre d'ADR au format Archgate, avec trois gabarits et l'archive dans l'historique du projet | Acceptée | 2026-12-22 |
+| [BE-0096](../adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md) | Indexer tout fichier texte, reconnu par son contenu | Acceptée | 2026-12-25 |
+| [BE-0097](../adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | Acceptée | 2026-12-25 |
 | [BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | Acceptée | 2026-12-25 |
 
 ## Regroupements thématiques
@@ -64,7 +65,7 @@ migrations, SHA-256, identité repository, règles d'exclusion du scan.
 
 ### Recherche, ranking et contexte
 
-BE-0071, BE-0087, BE-0098, BE-0072, BE-0090, BE-0091 — recherche de candidats et score composé, voisinage du
+BE-0071, BE-0087, BE-0098, BE-0072, BE-0090, BE-0091, BE-0097 — recherche de candidats et score composé, voisinage du
 graphe projeté à la demande et étendu aux relations structurelles, ContextBundle sous budget, recherche sémantique optionnelle et sa
 qualification.
 
@@ -76,7 +77,7 @@ contexte Git local.
 
 ### Intelligence de code
 
-BE-0008, BE-0038, ARCH-0080 — JavaParser, langages additionnels, providers et importers optionnels
+BE-0008, BE-0096, ARCH-0080 — JavaParser, tout fichier texte, providers et importers optionnels
 (SCIP, JDT LS, MINOS).
 
 ### Surfaces d'exposition et fédération

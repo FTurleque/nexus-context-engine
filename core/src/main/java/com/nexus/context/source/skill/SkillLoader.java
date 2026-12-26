@@ -1,6 +1,7 @@
 package com.nexus.context.source.skill;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
+import com.nexus.context.source.ContextDiscoveryLimitExceededException;
 import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.security.ProjectPathGuard;
@@ -40,7 +41,15 @@ public final class SkillLoader {
                 continue;
             }
 
-            String content = budget.readUtf8NoFollow(definition);
+            String content;
+            try {
+                content = budget.readTextNoFollow(definition);
+            } catch (ContextDiscoveryLimitExceededException limitExceeded) {
+                throw limitExceeded;
+            } catch (IOException unreadable) {
+                diagnostics.add(match.skill().name() + " non chargé : " + unreadable.getMessage());
+                continue;
+            }
             List<String> reasons = new ArrayList<>(match.reasons());
             reasons.add("SKILL.md complet chargé après sélection des métadonnées");
             if (!match.skill().resources().isEmpty()) {

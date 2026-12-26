@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.nexus.testsupport.GitExclusions.PROJECT_RULES;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,7 +60,7 @@ class PersistentGitContextSourceProviderBudgetTest {
 
         ContextDiscoveryLimitExceededException failure = assertThrows(
                 ContextDiscoveryLimitExceededException.class,
-                () -> new PersistentGitContextSourceProvider(new LocalGitContextSourceProvider(), 4).discover(query));
+                () -> new PersistentGitContextSourceProvider(new LocalGitContextSourceProvider(PROJECT_RULES), 4).discover(query));
 
         assertTrue(failure.getMessage().contains("octets cumulés"), failure.getMessage());
         assertTrue(budget.snapshot().cumulativeBytes() <= 1_024L);

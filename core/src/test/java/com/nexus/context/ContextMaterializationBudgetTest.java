@@ -22,7 +22,7 @@ class ContextMaterializationBudgetTest {
         Files.writeString(file, "12345");
         ContextMaterializationBudget budget = new ContextMaterializationLimits(5L).newBudget();
 
-        assertEquals("12345", budget.readUtf8NoFollow(file));
+        assertEquals("12345", budget.readTextNoFollow(file));
         assertEquals(1, budget.snapshot().openedFiles());
         assertEquals(5L, budget.snapshot().cumulativeBytes());
         assertEquals(0L, budget.snapshot().remainingBytes());
@@ -34,7 +34,7 @@ class ContextMaterializationBudgetTest {
         Files.writeString(file, "123456");
         ContextMaterializationBudget budget = new ContextMaterializationLimits(5L).newBudget();
 
-        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readUtf8NoFollow(file));
+        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readTextNoFollow(file));
         assertEquals(1, budget.snapshot().openedFiles());
         assertEquals(5L, budget.snapshot().cumulativeBytes());
         assertEquals(0L, budget.snapshot().remainingBytes());
@@ -48,8 +48,8 @@ class ContextMaterializationBudgetTest {
         Files.writeString(second, "");
         ContextMaterializationBudget budget = new ContextMaterializationLimits(1024L, 1, 1_000L).newBudget();
 
-        assertEquals("", budget.readUtf8NoFollow(first));
-        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readUtf8NoFollow(second));
+        assertEquals("", budget.readTextNoFollow(first));
+        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readTextNoFollow(second));
         assertEquals(1, budget.snapshot().openedFiles());
         assertEquals(0, budget.snapshot().remainingFiles());
         assertEquals(0L, budget.snapshot().cumulativeBytes());
@@ -65,7 +65,7 @@ class ContextMaterializationBudgetTest {
                 clock::get);
         clock.addAndGet(5_000_000L);
 
-        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readUtf8NoFollow(file));
+        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readTextNoFollow(file));
         assertEquals(0, budget.snapshot().openedFiles());
         assertEquals(5L, budget.snapshot().elapsedMillis());
         assertEquals(0L, budget.snapshot().remainingDurationMillis());

@@ -8,6 +8,7 @@ import com.nexus.context.DefaultContextBuilder;
 import com.nexus.context.FederatedContextService;
 import com.nexus.context.FragmentMerger;
 import com.nexus.context.source.git.GitContextSourceProvider;
+import com.nexus.context.source.git.GitPathExclusions;
 import com.nexus.context.source.git.GitRecencyCandidateEnricher;
 import com.nexus.context.source.git.LocalGitContextSourceProvider;
 import com.nexus.context.source.git.PersistentGitContextSourceProvider;
@@ -45,6 +46,7 @@ import com.nexus.ranking.ContextRanker;
 import com.nexus.ranking.DeterministicContextRanker;
 import com.nexus.ranking.SemanticHybridContextRanker;
 import com.nexus.ranking.graph.GraphCandidateEnricher;
+import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.search.FederatedSearchService;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchService;
@@ -256,9 +258,11 @@ final class NexusApplicationFactory {
             NexusConfiguration configuration,
             boolean persistentReaders) {
         TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
+        GitPathExclusions gitExclusions =
+                (root, budget) -> new ProjectIgnoreMatcher(root, budget::bytes)::isFileIgnored;
         GitContextSourceProvider gitContextProvider = persistentReaders
-                ? new PersistentGitContextSourceProvider()
-                : new LocalGitContextSourceProvider();
+                ? new PersistentGitContextSourceProvider(gitExclusions)
+                : new LocalGitContextSourceProvider(gitExclusions);
         return new DefaultContextBuilder(
                 projectRepository,
                 searchService,
