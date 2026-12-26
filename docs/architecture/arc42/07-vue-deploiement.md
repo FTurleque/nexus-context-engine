@@ -78,7 +78,7 @@ NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true
 
 Les credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` sont refusés. En Docker, une URL de bouclage peut être adaptée vers `host.docker.internal` après validation de cette politique.
 
-La qualification réelle sémantique utilise périodiquement/manuellement un runtime Ollama `0.33.3` téléchargé depuis la release officielle, vérifié contre un SHA-256 versionné dans le repository, puis exécute le benchmark réel `qwen3-embedding:0.6b` avec seuils de qualité/non-régression.
+Qualification réelle : [Secrets et sémantique](../overview.md#secrets-et-sémantique).
 
 ## 7.5 JDT Language Server
 
@@ -110,12 +110,10 @@ Le reactor produit CLI, ZIP, SBOM/notices et distributions Windows. Docker Distr
 
 Le préflight GHCR est fail-closed. Tags version et SHA sont immuables ; un retry est idempotent uniquement pour le même contenu.
 
-`jdk.incubator.vector` reste absent des launchers de production : la qualification ABBA same-runner n'a pas démontré de bénéfice suffisamment robuste pour justifier l'adoption d'un module incubateur.
+`jdk.incubator.vector` reste absent des launchers de production ([décision](../../developer/runtime-flags-qualification.md#non-retenu)).
 
 ## 7.9 CI et gouvernance
 
 `main` est la seule branche d'intégration ; une release est un tag `vX.Y.Z` posé sur un SHA de `main` (GEN-0089). Les gates applicables qualifient le SHA exact.
 
-Le ruleset GitHub actif `Protect main` protège `main`, impose le passage par pull request et le merge commit, interdit suppression/non-fast-forward et exige les checks permanents approuvés.
-
-NEXUS est actuellement maintenu par **une seule personne**. La politique n'exige pas de seconde approbation humaine ; cette absence n'est pas un finding dans le modèle solo courant. Toute évolution de ce modèle doit être décidée explicitement avant de modifier les règles GitHub.
+Protection de `main` et modèle à un seul mainteneur : [gouvernance](../overview.md#gouvernance).

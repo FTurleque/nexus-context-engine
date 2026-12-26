@@ -46,57 +46,15 @@ Les campagnes NXA3 et NXA4 constituent la baseline de hardening courante. Une an
 | specs OpenSpec (schéma, conventions, contrôles) | [OpenSpec](openspec.md) |
 | traçabilité exigence → preuve | [Traçabilité OpenSpec](openspec-traceability.md) |
 
-## Composition
-
-```text
-CLI / REST / MCP
-       │
-       ▼
-NexusApplication
-       │
-       ├─ SQLite canonique / Lucene dérivé
-       ├─ Search + FederatedSearch
-       ├─ DefaultContextBuilder
-       └─ FederatedContextService
-```
-
 ## Contrats à préserver
 
-### Baseline NXA3
+Les [invariants d'architecture](../architecture/overview.md#invariants) listent les contrats des campagnes NXA3, NXA4 et de leur suite, avec leurs valeurs ; la même page décrit la [composition](../architecture/overview.md#composition). S'y ajoutent :
 
-- SQLite canonique ; index dérivés reconstructibles.
-- `ProjectPathGuard` pour les lectures projet sensibles ; traversal/symlinks refusés.
-- support filesystem borné aux filesystems locaux qualifiés Linux/Windows ; SMB/NFS et filesystems distribués restent non supportés sans qualification dédiée.
-- découverte native bornée avant sélection de tokens par `ContextDiscoveryLimits`/`ContextDiscoveryBudget`.
-- maximum 100 projets uniques, validé avant résolution/readiness.
-- Git local/read-only, historique borné et diff à capacité fixe.
-- REST distant uniquement avec auth, roots et transport TLS effectif.
-- CodeQL/NEXUS CI exact-head.
-- outils fixes vérifiés contre des hashes versionnés.
-- image Docker construite une fois, qualifiée, publiée sans rebuild.
-- V005 impose les invariants de plage `CodeSymbol` dans SQLite.
+- filesystems locaux qualifiés Linux/Windows seulement : SMB/NFS et filesystems distribués ne sont pas supportés sans qualification dédiée ([support](filesystem-support.md)) ;
+- Git local et en lecture seule ; chaque entrée d'arbre est débitée du budget de découverte avant collecte ([contexte Git](git-context.md)) ;
+- limites REST fédérées alignées sur les politiques centrales ;
+- un dérivé Lucene absent ou issu d'une autre politique force sa reconstruction ;
 - Dependabot cible `main`.
-
-### Baseline NXA4 et post-audit
-
-- management Quarkus séparé du listener applicatif (`127.0.0.1:9000`).
-- frames JDT LS et backlog JSON-RPC bornés ; tâche externe globale <= 8 workers actifs.
-- `--deep-java` exige une racine canonique explicitement approuvée avant démarrage JDT LS.
-- métadonnées Code Intelligence bornées en taille et cardinalité avant canonicalisation.
-- requête Lucene analysée <= 128 termes uniques avant expansion multi-champs.
-- limites REST fédérées alignées sur les politiques centrales.
-- `constraints` non supportées rejetées explicitement.
-- Ollama distant HTTPS par défaut ; HTTP distant seulement via `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`.
-- credentials dans l'URI Ollama refusés.
-- secrets à forte confiance redigés avant embeddings et fragments de contexte.
-- profil sémantique `content-v14` pour reconstruire les vecteurs historiques incompatibles.
-- lectures recherche/contexte protégées par un verrou partagé conservé pendant toute l'opération ; un dérivé Lucene absent ou issu d'une autre politique force sa reconstruction.
-- parcours Git incrémental : chaque entrée d'arbre est débitée avant collecte selon le budget de découverte.
-- `NEXUS_HOME` privé sur POSIX et chemins persistants symboliques concernés refusés.
-- sous Windows/filesystems ACL, `NEXUS_REQUIRE_PRIVATE_STORAGE=true` permet d'exiger une preuve de confidentialité et d'échouer fermé sans réécrire naïvement les ACL.
-- le fallback `SafeFileIO` sans `SecureDirectoryStream` capture et revalide l'identité filesystem autour de l'ouverture.
-- la qualification sémantique réelle Ollama tourne sur les PR sémantiques (corpus réduit), sur `main` après fusion (corpus `full` : le dépôt sans documents datés ni tests, voir [semantic-search.md](semantic-search.md)), manuellement et chaque mois avec runtime vérifié par SHA-256 et seuils de non-régression.
-- `jdk.incubator.vector` reste volontairement non activé après qualification ABBA ; toute adoption exige une nouvelle mesure probante.
 
 ## Build
 
@@ -118,7 +76,7 @@ ou :
 4. Ne pas abaisser un budget/seuil pour masquer une régression.
 5. Toute décision structurante durable implique un ADR lorsque le changement dépasse un simple durcissement d'implémentation.
 
-La protection effective de `main` reste une configuration GitHub externe au code et doit être vérifiée par API après modification. Le ruleset `Protect main` est actif. Le projet est maintenu par **un seul mainteneur** : les audits ne doivent pas transformer l'absence d'une seconde approbation humaine en finding tant que ce modèle n'est pas explicitement modifié.
+Protection de `main` et modèle à **un seul mainteneur** : [gouvernance](branch-governance.md).
 
 ## Chemins et identité
 

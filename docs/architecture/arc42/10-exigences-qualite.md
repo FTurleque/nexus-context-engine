@@ -118,9 +118,7 @@ Une qualification périodique/manuelle doit exécuter `RealSemanticSearchBenchma
 
 ### QS-19 — Gouvernance `main`
 
-Le ruleset GitHub actif `Protect main` protège `main` : pull request obligatoire, merge commit seul, suppression/non-fast-forward interdits et checks permanents requis. Le code et les workflows restent une défense en profondeur mais ne remplacent pas ce contrôle repository-admin.
-
-NEXUS est actuellement un projet à **un seul mainteneur**. La qualité de merge est donc portée par la PR, le SHA candidat et les gates automatisés ; aucune seconde approbation humaine n'est exigée par la politique courante. Cette absence ne doit pas être remontée comme finding tant que le modèle de maintenance n'est pas explicitement modifié.
+Un merge dans `main` passe par une pull request et des checks verts sur le SHA candidat, imposés par le ruleset `Protect main` et non par les seuls workflows ; aucune seconde approbation humaine n'est exigée : [gouvernance](../overview.md#gouvernance).
 
 ### QS-20 — Métadonnées Code Intelligence bornées
 
