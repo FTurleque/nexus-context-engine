@@ -151,7 +151,7 @@ Tout fichier texte est indexé lexicalement ([multi-language.md](multi-language.
 
 SQLite conserve la provenance sur `symbols` et `symbol_relations`. Le remplacement d'un snapshot externe ne supprime que les données du provider concerné et ne crée pas de fichier canonique absent de `indexed_files`.
 
-Une indexation normale purge les faits d'un provider externe quand un fichier ajouté, modifié ou supprimé est dans un langage des fichiers qui portent ces faits : un `.java` modifié purge JDT LS, un `.sh` ou un `Dockerfile` non. Une reconstruction les purge tous.
+Une indexation normale purge les faits d'un provider externe quand un fichier ajouté, modifié ou supprimé est dans un langage des fichiers qui portent ces faits : un `.java` modifié purge JDT LS, un `.sh` ou un `Dockerfile` non. Modifier un fichier d'un autre langage ne purge donc pas les faits qui le référencent. Une reconstruction les purge tous.
 
 Depuis V005, les plages de symboles sont aussi contraintes au niveau SQLite :
 

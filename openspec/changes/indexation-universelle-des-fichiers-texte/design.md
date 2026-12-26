@@ -232,8 +232,9 @@ L'auditeur garde toute la liste du mainteneur et l'étend. La liste appliquée e
 
 Ajouts de la revue avant fusion :
 
-- [Décision] Copies : chaque règle s'applique au nom, puis à ce nom privé une à une de ses marques de copie, seize au plus. `*.env.*` couvre un environnement décliné ; il écarte aussi `vite.env.d.ts`.
-- [Décision] Historiques de commandes, configurations d'outils en ligne de commande, `*.agekey`, tout fichier sous `.azure` ou `.config/gcloud`, et les noms qui commencent par `credentials`, `secrets`, `application-secrets` ou `kubeconfig`, limités aux extensions de données.
+- [Décision] Copies : chaque règle s'applique au nom, puis à ce nom privé une à une de ses marques de copie, seize au plus. Une marque se retire aussi juste avant l'extension (`credentials (1).json`).
+- [Décision] `*.env.*` ne s'applique pas à un nom qui finit par une extension de code ou de documentation (`vite.env.d.ts`, `docs/process.env.md`). `scan.rules` ne peut pas dépendre de `SourceLanguage`, du package `index` (ARCH-0092) : `SensitiveFiles.CODE_EXTENSIONS` est une liste fermée, dont un test vérifie l'accord avec `SourceLanguage`. Les scripts shell et PowerShell, `.sql` et `.txt` n'y sont pas : ils portent souvent des valeurs, l'exclusion prime. Un nom qui commence par `.env` reste écarté.
+- [Décision] Historiques de commandes, configurations d'outils en ligne de commande, `*.agekey`, tout fichier sous `.config/gcloud`, les seuls fichiers de jetons et de profil sous `.azure`, et les noms qui commencent par `credentials`, `secrets`, `application-secrets` ou `kubeconfig`, limités aux extensions de données, hors `*.schema.json`. Sans extension, un mot après `-` n'est retenu que s'il nomme un environnement ; `kubeconfig-*` est toujours écarté, car le mot y nomme un cluster.
 
 Règles : comparaison en minuscules ; `.docker/config.json` par ses deux derniers segments ; aucune négation ne réinclut un fichier sensible ; les fichiers générés sont une liste distincte, réincluable. Les formes que la redaction laisse visibles dans des fichiers indexés sont déclarées dans la même page.
 
@@ -264,13 +265,13 @@ BE-0083 dit que les exclusions intégrées priment et qu'aucune négation ne les
 ## Erreurs et reprise
 
 - Aucune erreur nouvelle. Un fichier binaire ou mal encodé n'échoue pas l'indexation. Une instruction, une référence ou un skill binaire est écarté du contexte avec un diagnostic.
-- L'horloge de la découverte native est suspendue pendant la recherche, la matérialisation et la sélection : de gros fichiers de données ne font plus échouer le contexte. Leur lecture et leur redaction restent bornées par `ContextMaterializationBudget`, qui rend un contexte partiel et un diagnostic. Aucune borne ne change.
+- L'horloge de la découverte native est suspendue pendant la recherche, la matérialisation et la sélection : de gros fichiers de données ne font plus échouer le contexte. Leur lecture et leur redaction restent bornées par `ContextMaterializationBudget`, qui rend un contexte partiel et un diagnostic. Un candidat trop gros pour le reste du budget d'octets laisse sa place au suivant ; le délai est aussi contrôlé avant chaque redaction de la sélection, qui garde toujours le fragment le mieux classé de chaque catégorie. Aucune borne ne change.
 - Faits externes : ARCH-0080 purge quand les sources changent. Avec les scripts et `Dockerfile` en `SOURCE`, la catégorie ne suffit plus : un provider est purgé par un changement dans un langage des fichiers qui portent ses faits (`IndexRepository.findExternalProviderLanguages`, sans schéma nouveau).
 - Les bornes existantes échouent comme avant quand le corpus élargi les dépasse (`NEXUS_MAX_INDEX_FILES`, octets totaux) : message inchangé, à documenter dans `docs/developer/indexing-corpus-limits.md` car plus de projets les atteindront.
 
 ## Observabilité
 
-Diagnostics agrégés du rapport d'indexation (binaires, générés, ISO-8859-1) ; nombres par langage dans `inspect`.
+Diagnostics agrégés du rapport d'indexation (binaires, générés, sensibles, ISO-8859-1) ; nombres par langage dans `inspect`.
 
 ## Performance et mesure
 
