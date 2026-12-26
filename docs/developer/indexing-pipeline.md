@@ -237,12 +237,19 @@ Le chemin seul décide, sans tenir compte de la casse et à toute profondeur : l
 | Bases et système | `.pgpass`, `pgpass.conf`, `.my.cnf`, `.mylogin.cnf`, `htpasswd`, `.htdigest`, `shadow`, `gshadow`, `chap-secrets`, `pap-secrets`, `ipsec.secrets`, `wpa_supplicant.conf`, `password.txt`, `db_password.txt` |
 | Historiques | `.bash_history`, `.zsh_history`, `.sh_history`, `.psql_history`, `.mysql_history`, `.python_history` |
 | Coffres et orchestrateurs | `.vault_pass`, `.vault-pass`, `.vault_password`, `.vault_pass.txt`, `vault_pass.txt`, `.vault-token`, `kubeconfig`, `k3s.yaml` |
-| Noms explicites | `credentials`, `rootkey.csv`, `application_default_credentials.json`, `service-account.json`, `local.settings.json` ; `credentials`, `secrets`, `application-secrets` ou `kubeconfig` suivi de `-`, `.` ou `_`, sans autre extension que `json`, `yml`, `yaml`, `toml`, `ini`, `properties`, `xml`, `csv`, `conf` ou `txt` |
+| Noms explicites | `credentials`, `rootkey.csv`, `application_default_credentials.json`, `service-account.json`, `local.settings.json` ; `credentials`, `secrets`, `application-secrets` ou `kubeconfig` suivi de `-`, `.` ou `_`, avec une extension `json`, `yml`, `yaml`, `toml`, `ini`, `properties`, `xml`, `csv`, `conf` ou `txt`, sauf `*.schema.json` ; sans extension, après `_`, ou après `-` quand un mot est un environnement (`secrets-prod`, mais pas `credentials-store`) ; `kubeconfig-*` toujours |
 | Suffixes | `.pem`, `.key`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.jks`, `.jceks`, `.bks`, `.keystore`, `.keytab`, `.kdbx`, `.1pif`, `.ppk`, `.private`, `.agekey`, `.tfstate`, `.tfvars`, `.tfvars.json`, `.env`, `.token`, `.htpasswd`, `.kubeconfig`, `.ovpn`, `.nmconnection`, `.publishsettings`, `_credentials.csv`, `_accesskeys.csv` |
 | Variantes accolées | `*.env.*`, `.env~*`, `.env-*`, `.env_*`, `wp-config.php*`, `*.tfstate.*` |
-| Répertoires | tout fichier sous `.azure` ou `.config/gcloud` ; `.config/gh/hosts.yml` ; sous `secrets`, un fichier sans extension ou en `.txt`, `.password`, `.secret`, `.token` ou `.pass` |
+| Répertoires | tout fichier sous `.config/gcloud` ; sous `.azure`, `accessTokens.json`, `azureProfile.json`, `msal_token_cache*`, `service_principal_entries*`, `*.cache` et `*.bin` ; `.config/gh/hosts.yml` ; sous `secrets`, un fichier sans extension ou en `.txt`, `.password`, `.secret`, `.token` ou `.pass` |
 
-Une copie suit la règle de son original : `~`, `-`, `#…#`, `.bak`, `.backup`, `.old`, `.orig`, `.save`, `.swp`, `.tmp`, `.copy`, `.disabled`, un numéro ou une date en fin de nom sont retirés, seize fois au plus.
+`*.env.*` ne vise pas un nom qui finit par une extension de code ou de documentation (`vite.env.d.ts`, `process.env.md`) ; un script shell, un `.sql` ou un `.txt` reste écarté, comme tout nom qui commence par `.env`.
+
+Une copie suit la règle de son original. Sont retirés en fin de nom ou juste avant l'extension, seize fois au plus :
+
+- `~`, `-`, `#…#`, un numéro, une date, ` (n)` ;
+- après `.`, `_`, `-` ou une espace, avec un numéro facultatif : `bak`, `backup`, `old`, `orig`, `original`, `save`, `sav`, `swp`, `swo`, `tmp`, `copy`, `copie`, `disabled`, `rpmsave`, `rpmnew`, `dpkg-old`, `dpkg-dist` (`.pgpass - Copie`, `credentials (1).json`).
+
+Le rapport d'indexation donne le nombre de fichiers sensibles écartés, sans nom ni chemin.
 
 **Restent indexés, avec une valeur que la redaction peut laisser visible** : `auth.json` (`bearer` de Composer), `settings.xml` (`<passphrase>`), toute clé au nom non sensible sous `data` ou `stringData` d'un Secret Kubernetes, une clé entourée d'espaces insécables, `.yarnrc.yml` (`npmAuthIdent`), `NuGet.Config`, `pip.conf`, `.curlrc`, `wg0.conf` (`PresharedKey`), `unattend.xml`, `*.jwk`, `keys.txt` (clé `age`) et une constante PHP `define('DB_PASSWORD', …)`. Écarter ces fichiers par `.nexusignore`. Une racine de projet elle-même nommée `.kube` ou `.aws` n'est pas reconnue : seul le chemin sous la racine compte.
 
@@ -425,12 +432,12 @@ Spec : [`openspec/specs/project-indexing-exclusions/spec.md`](../../openspec/spe
 | Étiquette | Fait | Source |
 |---|---|---|
 | [Existant vérifié] | `decide` calcule le chemin relatif à la racine du projet et évalue d'abord les exclusions intégrées ; les règles `.gitignore` puis `.nexusignore` ne sont évaluées que si aucune exclusion intégrée ne s'applique. | `ProjectIgnoreMatcher.decide` |
-| [Existant vérifié] | La suite de segments consécutifs `.claude`, `worktrees` est exclue à toute profondeur, sans tenir compte de la casse, pour un fichier comme pour un répertoire. | `ProjectIgnoreMatcher.isBuiltInExcluded` |
+| [Existant vérifié] | La suite de segments consécutifs `.claude`, `worktrees` est exclue à toute profondeur, sans tenir compte de la casse, pour un fichier comme pour un répertoire. | `ProjectIgnoreMatcher.isBuiltInDirectory` |
 | [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `ProjectScanner.preVisitDirectory` et `visitFile` |
 | [Existant vérifié] | Les mêmes exclusions intégrées s'appliquent à la découverte native d'instructions et de skills, qui réutilisent `ProjectIgnoreMatcher`. | `core/src/main/java/com/nexus/context/source/instruction/InstructionDiscoverySupport.java:39`, `:50`, `:60` ; `core/src/main/java/com/nexus/context/source/skill/LocalAgentSkillsProvider.java:42`, `:92`, `:103` |
 | [Existant vérifié] | Une négation d'un fichier d'ignore ne réintègre pas le chemin : l'évaluation des règles n'est atteinte qu'après le retour `true` des exclusions intégrées. | `ProjectIgnoreMatcher.decide` ; `ProjectScannerTest#ignoreNegationCannotReincludeClaudeWorktrees` |
 | [Existant vérifié] | Le chemin est mesuré relativement à la racine du projet : un projet dont la racine est elle-même un worktree `.claude/worktrees/x` voit ses fichiers indexés (déduction de `relativize`, sans test). | `ProjectIgnoreMatcher.decide` |
-| [Existant vérifié] | Les autres exclusions intégrées (répertoires d'un segment, noms de fichiers sensibles, suffixes de clés) sont décrites en [§ Règles d'exclusion](#6-règles-dexclusion-et-sécurité-filesystem) ; la spec ne couvre que `.claude/worktrees`. | `ProjectIgnoreMatcher.isBuiltInExcluded` ; `SensitiveFiles` |
+| [Existant vérifié] | Les autres exclusions intégrées (répertoires d'un segment, noms de fichiers sensibles, suffixes de clés) sont décrites en [§ Règles d'exclusion](#6-règles-dexclusion-et-sécurité-filesystem) ; la spec ne couvre que `.claude/worktrees`. | `ProjectIgnoreMatcher.isBuiltInDirectory` ; `SensitiveFiles` |
 
 ### Vues
 
@@ -441,7 +448,7 @@ flowchart TD
     S["ProjectScanner : preVisitDirectory ou visitFile"] --> I["ProjectIgnoreMatcher.isIgnored(chemin, directory)"]
     I --> R{"chemin relatif vide ?"}
     R -- oui --> N["non exclu"]
-    R -- non --> B{"isBuiltInExcluded"}
+    R -- non --> B{"exclusions intégrées"}
     B --> B1{"un segment parmi .git, target, node_modules, …"}
     B1 -- oui --> E["exclu"]
     B1 -- non --> B2{"segments consécutifs .claude puis worktrees, casse ignorée"}

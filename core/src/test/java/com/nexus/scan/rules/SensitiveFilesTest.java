@@ -1,5 +1,7 @@
 package com.nexus.scan.rules;
 
+import com.nexus.index.FileCategory;
+import com.nexus.index.SourceLanguage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,8 +56,11 @@ class SensitiveFilesTest {
             ".bash_history", ".zsh_history", ".sh_history", ".psql_history", ".mysql_history", ".python_history",
             ".s3cfg", ".boto", ".terraformrc", "terraform.rc", ".mylogin.cnf",
             "application_default_credentials.json", "service-account.json", "local.settings.json", "key.properties",
-            "backup.agekey", ".azure/accessTokens.json", ".azure/cli/state.py", ".config/gcloud/credentials.db",
-            ".config/gh/hosts.yml", "prod.env.local", "credentials-prod.json", "credentials_old.csv", "secrets-prod",
+            "backup.agekey", ".azure/accessTokens.json", ".azure/azureProfile.json", ".azure/msal_token_cache.json", ".azure/service_principal_entries.bin",
+            ".azure/cli/versionCheck.cache", ".config/gcloud/credentials.db",
+            ".config/gh/hosts.yml", "prod.env.local", "prod.env.production", "prod.env.json", "prod.env.sh",
+            ".env.ts", ".env.d.ts", ".env.example.md", "kubeconfig-acme", "secrets-eu-prod", "credentials_store",
+            "credentials.schema.yaml", "credentials-prod.json", "credentials_old.csv", "secrets-prod",
             "secrets.prod.yaml", "kubeconfig-staging", "kubeconfig.prod.conf", "credentials.txt",
             "terraform.tfstate.lock.info", "server.key.old", "#.env#", ".id_rsa.swp", "shadow-",
             "credentials.json.2024-01-31"})
@@ -74,7 +79,10 @@ class SensitiveFilesTest {
             "mes-secrets/lisezmoi.txt", "secrets", "id_rsa.pub", "build-1.sh", "Environment.java",
             "secrets/SecretService.java", "secrets/SecretService.java.bak", "secrets-rotation.md", "credentials.go",
             "credentials-store.ts", "kubeconfig_test.go", "notes.bak", "config/gcloud/readme.py", "src/hosts.yml",
-            ".yarnrc.yml", "NuGet.Config", "pip.conf", "history.sh", "#notes#", "-", "~"})
+            ".yarnrc.yml", "NuGet.Config", "pip.conf", "history.sh", "#notes#", "-", "~",
+            "src/config.env.ts", "vite.env.d.ts", "src/Test.env.java", "docs/process.env.md",
+            ".azure/pipelines/build.yml", ".azure/README.md", ".azure/cli/state.py", "credentials-store",
+            "secrets-rotation", "credentials.schema.json", "secrets-prod.schema.json", "notes - Copie.md", "plan (1).json"})
     void keepsNeighbouringFiles(String path) throws Exception {
         assertFalse(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
     }
@@ -93,8 +101,26 @@ class SensitiveFilesTest {
                 .flatMap(path -> Stream.of(
                                 "~", "-", ".bak", ".backup", ".old", ".orig", ".save", ".swp", ".tmp", ".copy",
                                 ".disabled", ".1", "-2", "_20240131", ".2024-01-31", ".20240131T235959Z",
-                                ".bak.old~", ".1.bak")
+                                ".bak.old~", ".1.bak", "_bak", "-old", ".bak2", " old", ".sav", ".original", ".rpmsave",
+                                ".rpmnew", ".dpkg-old", ".dpkg-dist", ".swo", " - Copie", " - Copy", " copy", " copy 2", " (3)",
+                                " - Copie (2)")
                         .map(suffix -> path + suffix));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "credentials (1).json", "credentials - Copie.json", "credentials - Copy (2).json", "credentials_bak.json",
+            "local.settings - Copie.json", "server (1).key", ".id_rsa.swo", "db_password copy.txt"})
+    void aCopyMarkIsAlsoRemovedBeforeTheExtension(String path) throws Exception {
+        assertTrue(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
+    }
+
+    @Test
+    void theClosedListOfCodeExtensionsAgreesWithTheLanguages() {
+        for (String extension : SensitiveFiles.CODE_EXTENSIONS) {
+            FileCategory category = SourceLanguage.detect(Path.of("a" + extension), "").category();
+            assertTrue(category == FileCategory.SOURCE || category == FileCategory.DOCUMENTATION, extension);
+        }
     }
 
     @Test

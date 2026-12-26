@@ -51,19 +51,36 @@ final class SensitiveFiles {
     /** Début de nom : le fichier et ses variantes accolées ({@code .env.local}, {@code wp-config.php.bak}). */
     private static final List<String> PREFIXES = List.of(".env.", ".env~", ".env-", ".env_", "wp-config.php");
 
-    /** Début de nom qui annonce des secrets quand l'extension est celle d'un fichier de données, ou absente. */
+    /**
+     * Nom qui annonce des secrets, avec une extension de données ou sans extension. {@code credentials-store}
+     * reste indexé, {@code credentials-prod} non ; {@code kubeconfig-acme} est un cluster, donc exclu.
+     */
     private static final Pattern NAMED_SECRETS = Pattern.compile(
-            "(?:credentials|(?:application-)?secrets|kubeconfig)(?:[-_][^.]*"
-                    + "|[-._](?:.*\\.)?(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt))");
+            "(?!.*\\.schema\\.json$)(?:kubeconfig-[^.]*"
+                    + "|(?:credentials|(?:application-)?secrets|kubeconfig)(?:_[^.]*"
+                    + "|-(?:[^.]*[-_])?(?:prod|production|preprod|staging|stage|dev|development|test|qa|uat|int"
+                    + "|integration|recette|sandbox|demo|local|live|ci|default)[0-9]*(?:[-_][^.]*)?"
+                    + "|[-._](?:.*\\.)?(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt)))");
 
-    /** {@code prod.env.local}. */
+    /** {@code prod.env.local}, mais pas un fichier de code ou de documentation comme {@code vite.env.d.ts}. */
     private static final String NAMED_ENVIRONMENT = ".env.";
 
-    private static final List<String> COPY_SUFFIXES = List.of(
-            "~", "-", ".bak", ".backup", ".old", ".orig", ".save", ".swp", ".tmp", ".copy", ".disabled");
+    /** Liste fermée : {@code scan.rules} ne dépend pas de {@code SourceLanguage}. Un script peut porter des valeurs. */
+    static final Set<String> CODE_EXTENSIONS = Set.of(
+            ".adoc", ".c", ".cc", ".cpp", ".cs", ".css", ".cts", ".dart", ".ex", ".exs", ".fs", ".go", ".gradle",
+            ".groovy", ".h", ".hpp", ".hs", ".html", ".java", ".js", ".jsx", ".kt", ".kts", ".lua", ".markdown",
+            ".md", ".mdx", ".mjs", ".cjs", ".mts", ".php", ".py", ".pyi", ".rb", ".rs", ".rst", ".scala", ".scss",
+            ".svelte", ".swift", ".ts", ".tsx", ".vue");
 
-    /** Numéro ou élément de date en fin de nom : {@code .1}, {@code -2024}, {@code _20240131t235959z}. */
-    private static final Pattern COPY_NUMBER = Pattern.compile("[._-][0-9]+(?:t[0-9]+z?)?$");
+    /**
+     * Marque de copie en fin de nom : {@code ~}, mot de copie et numéro ({@code _bak}, {@code " - copie"},
+     * {@code " copy 2"}), {@code " (1)"}, numéro ou date.
+     */
+    private static final Pattern COPY_MARK = Pattern.compile("(?:[~-]"
+            + "|[._ -]{1,3}(?:bak|backup|old|orig|original|save|sav|swp|swo|tmp|copy|copie|disabled|rpmsave|rpmnew"
+            + "|dpkg-old|dpkg-dist)(?: ?[0-9]+)?"
+            + "| ?\\([0-9]+\\)"
+            + "|[._-][0-9]+(?:t[0-9]+z?)?)$");
 
     /** Nombre maximal de marques de copie retirées d'un nom. */
     static final int MAX_COPY_MARKS = 16;
@@ -72,9 +89,11 @@ final class SensitiveFiles {
     private static final List<String> BARE_SECRET_SUFFIXES = List.of(
             ".txt", ".password", ".secret", ".token", ".pass");
 
-    /** Répertoires d'état d'un outil en ligne de commande, sensibles quel que soit le nom du fichier. */
-    private static final List<List<String>> DIRECTORIES = List.of(
-            List.of(".azure"), List.of(".config", "gcloud"));
+    private static final List<String> GOOGLE_CLOUD_DIRECTORY = List.of(".config", "gcloud");
+    private static final String AZURE_DIRECTORY = ".azure";
+    private static final Pattern AZURE_STATE = Pattern.compile(
+            "accesstokens\\.json|azureprofile\\.json|(?:msal_token_cache|service_principal_entries).*"
+                    + "|.*\\.(?:cache|bin)");
 
     /** État Terraform sauvegardé : {@code terraform.tfstate.backup}, {@code terraform.tfstate.1700000000.backup}. */
     private static final String TERRAFORM_STATE_COPY = ".tfstate.";
@@ -93,7 +112,7 @@ final class SensitiveFiles {
             directories.add(lowerCase(segment));
         }
         String fileName = directories.removeLast();
-        return isUnderSensitiveDirectory(directories)
+        return Collections.indexOfSubList(directories, GOOGLE_CLOUD_DIRECTORY) >= 0
                 || namesWithoutCopyMarks(fileName).stream().anyMatch(name -> matches(directories, name));
     }
 
@@ -102,11 +121,17 @@ final class SensitiveFiles {
                 || SUFFIXES.stream().anyMatch(fileName::endsWith)
                 || PREFIXES.stream().anyMatch(fileName::startsWith)
                 || NAMED_SECRETS.matcher(fileName).matches()
-                || fileName.contains(NAMED_ENVIRONMENT)
+                || isNamedEnvironment(fileName)
                 || fileName.contains(TERRAFORM_STATE_COPY)
                 || endsWith(directories, fileName, DOCKER_CONFIGURATION)
                 || endsWith(directories, fileName, GITHUB_CLI_HOSTS)
+                || (directories.contains(AZURE_DIRECTORY) && AZURE_STATE.matcher(fileName).matches())
                 || isBareSecret(directories, fileName);
+    }
+
+    private static boolean isNamedEnvironment(String fileName) {
+        return fileName.contains(NAMED_ENVIRONMENT)
+                && !CODE_EXTENSIONS.contains(fileName.substring(fileName.lastIndexOf('.')));
     }
 
     /** Le nom, puis ce nom privé une à une de ses marques de copie. */
@@ -119,7 +144,7 @@ final class SensitiveFiles {
                 break;
             }
             names.add(stripped);
-            if (current.endsWith(".swp") && stripped.length() > 1 && stripped.startsWith(".")) {
+            if ((current.endsWith(".swp") || current.endsWith(".swo")) && stripped.length() > 1 && stripped.startsWith(".")) {
                 // Vim préfixe d'un point le nom de son fichier d'échange : .id_rsa.swp.
                 names.add(stripped.substring(1));
             }
@@ -132,17 +157,13 @@ final class SensitiveFiles {
         if (name.length() > 2 && name.startsWith("#") && name.endsWith("#")) {
             return name.substring(1, name.length() - 1);
         }
-        for (String suffix : COPY_SUFFIXES) {
-            if (name.endsWith(suffix)) {
-                return name.substring(0, name.length() - suffix.length());
-            }
+        String stripped = COPY_MARK.matcher(name).replaceFirst("");
+        int extension = name.lastIndexOf('.');
+        if (!stripped.equals(name) || extension <= 0) {
+            return stripped;
         }
-        return COPY_NUMBER.matcher(name).replaceFirst("");
-    }
-
-    private static boolean isUnderSensitiveDirectory(List<String> directories) {
-        return DIRECTORIES.stream()
-                .anyMatch(sequence -> Collections.indexOfSubList(directories, sequence) >= 0);
+        // Marque avant l'extension : credentials (1).json.
+        return COPY_MARK.matcher(name.substring(0, extension)).replaceFirst("") + name.substring(extension);
     }
 
     private static boolean endsWith(List<String> directories, String fileName, List<String> pathEnd) {
