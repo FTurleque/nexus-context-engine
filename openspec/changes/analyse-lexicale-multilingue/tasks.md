@@ -42,8 +42,8 @@ Prérequis : le change `corpus-de-reference-qualite-recherche` est fusionné.
 
 ## 7. Validation complète
 
-- [x] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Preuve : `BUILD SUCCESS` sous Windows sur `72e05eb0`, 1 967 tests, 28 sautés, 0 échec.
-- [x] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD. Preuve : `SELF-SMOKE SUCCESS` sur `72e05eb0`.
+- [x] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes de tests consignés ici, sautés compris. Preuve : `BUILD SUCCESS` sous Windows sur `d48326a8`, 2 030 tests, 28 sautés, 0 échec.
+- [x] 7.2 `scripts/self-smoke.ps1`. Vérifier : sortie sans erreur sur le même HEAD. Preuve : `SELF-SMOKE SUCCESS` sur `d48326a8`.
 
 ## Workflow follow-up
 
