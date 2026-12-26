@@ -78,7 +78,7 @@ La valeur d'une clé sensible écrite en scalaire YAML de bloc, en heredoc ou de
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
 
 ### Requirement: Une déclaration de déploiement à nom sensible est redigée
-La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, avec ou sans paramètres, d'une affectation `?=` ou du `default` d'un bloc Terraform `variable` SHALL être masquée quand le nom déclaré est une clé sensible.
+La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une affectation `?=` ou du `default` d'un bloc Terraform `variable` SHALL être masquée quand le nom déclaré est une clé sensible. Une directive `#define` à paramètres l'est quand sa valeur est un littéral cité simple.
 
 #### Scenario: Instruction ENV à séparateur blanc
 - **GIVEN** le contenu `ENV DB_PASSWORD FAKEpass123`
