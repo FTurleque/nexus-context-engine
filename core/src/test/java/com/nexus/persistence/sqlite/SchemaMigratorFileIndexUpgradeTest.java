@@ -53,9 +53,8 @@ class SchemaMigratorFileIndexUpgradeTest {
 
             SchemaMigrator.migrate(connection);
 
-            assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_file_provider"));
-            assertEquals(List.of("file_id", "source_provider"),
-                    indexColumns(connection, "idx_symbol_relations_file_provider"));
+            // V027 remplace l'index de V012 par un index qui commence aussi par file_id.
+            assertEquals("file_id", indexColumns(connection, "idx_symbol_relations_file_kind_target").getFirst());
             assertEquals(before, canonicalSnapshot(connection));
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));
@@ -79,7 +78,6 @@ class SchemaMigratorFileIndexUpgradeTest {
             assertFalse(indexNames(connection, "symbols").contains("idx_symbols_file"));
             // Les index plus larges qui servent désormais ces requêtes restent présents.
             assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_project_provider"));
-            assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_file_provider"));
             assertTrue(indexNames(connection, "indexed_files").contains("sqlite_autoindex_indexed_files_1"));
             assertTrue(indexNames(connection, "symbols").contains("idx_symbols_file_provider"));
             assertEquals(before, canonicalSnapshot(connection));
@@ -155,14 +153,17 @@ class SchemaMigratorFileIndexUpgradeTest {
     @Test
     void v027IndexesStructuralGraphReadsWithoutTouchingCanonicalFactsOrProjectStatus() throws Exception {
         String relationIndex = "idx_symbol_relations_file_kind_target";
+        String replacedIndex = "idx_symbol_relations_file_provider";
         try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
             buildPopulatedBase(connection, 26);
             assertFalse(indexNames(connection, "symbol_relations").contains(relationIndex));
+            assertEquals(List.of("file_id", "source_provider"), indexColumns(connection, replacedIndex));
             List<String> before = canonicalSnapshot(connection);
 
             SchemaMigrator.migrate(connection);
 
             assertEquals(List.of("file_id", "kind", "target_ref"), indexColumns(connection, relationIndex));
+            assertFalse(indexNames(connection, "symbol_relations").contains(replacedIndex));
             assertEquals(before, canonicalSnapshot(connection));
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));

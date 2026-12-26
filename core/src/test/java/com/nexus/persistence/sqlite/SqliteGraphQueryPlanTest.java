@@ -154,7 +154,7 @@ class SqliteGraphQueryPlanTest {
                 1L, "javaparser");
 
         assertSeeksByIndex(plan, "symbol_relations");
-        assertTrue(plan.contains("idx_symbol_relations_file_provider (file_id=? AND source_provider=?)"), plan);
+        assertTrue(plan.contains("idx_symbol_relations_file_kind_target (file_id=?)"), plan);
     }
 
     @Test

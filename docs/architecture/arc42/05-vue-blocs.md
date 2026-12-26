@@ -164,7 +164,7 @@ start_line >= 1
 end_line >= start_line
 ```
 
-V027 ajoute l'index `symbol_relations(file_id, kind, target_ref)` : le voisinage structurel du graphe ([BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)) lit les relations d'un fichier dans l'ordre, sans relecture ni tri.
+V027 remplace l'index par fichier de `symbol_relations` par `(file_id, kind, target_ref)` : le voisinage structurel du graphe ([BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md)) lit les relations d'un fichier dans l'ordre, sans relecture ni tri.
 
 ## 5.5 Frontières de sécurité des blocs
 

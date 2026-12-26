@@ -58,7 +58,7 @@ durabilité restent inchangés. La mémoire temporaire native dépend du travail
 et n'est pas comptée par le gate de heap Java ; voir [réglages des connexions SQLite](sqlite-write-contention.md#réglages-des-connexions-et-lots-décriture).
 
 Chaque connexion fixe aussi `cache_size` à 64 MiB : les index qui commencent par
-`file_id` (V005, V012, V015, V024, V027) reçoivent des clés hors ordre pendant une indexation de
+`file_id` (V005, V015, V024, V027) reçoivent des clés hors ordre pendant une indexation de
 nombreux fichiers et dépassent le cache par défaut de 2 MiB au-delà de quelques
 centaines de milliers de lignes. SQLite alloue ces pages à l'usage, hors heap Java ;
 voir [réglages des connexions SQLite](sqlite-write-contention.md#réglages-des-connexions-et-lots-décriture).

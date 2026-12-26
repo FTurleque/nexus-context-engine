@@ -171,11 +171,11 @@ erDiagram
     }
 ```
 
-Tables et colonnes existantes ; `V027` ajoute un index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
+Tables et colonnes existantes ; `V027` remplace un index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
 ### Plans et décision (tâche 1.1)
 
-- [Décision] Migration `V027__index_structural_graph_reads.sql`, un index seulement : `symbol_relations(file_id, kind, target_ref)`. Aucune génération ni aucun statut ne change.
+- [Décision] Migration `V027__index_structural_graph_reads.sql`, un index : `symbol_relations(file_id, kind, target_ref)`, qui remplace `idx_symbol_relations_file_provider` (`V012`) et sert aussi la suppression par fichier. Aucune génération ni aucun statut ne change.
 
 | Requête | Accès à `symbol_relations` | Autres accès |
 |---|---|---|
@@ -274,10 +274,10 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | Code | Passes | 100 000 symboles, minimum (médiane) | 500 000 symboles, minimum (médiane ; maximum) | Base à 500 000 |
 |---|---|---|---|---|
 | départ | 4 | 3 511 ms (4 925) | 20 248 ms (24 909 ; 32 127) | 491,5 Mo |
-| `V027` : un index sur `symbol_relations` | 3 | 3 253 ms (3 698) | 19 899 ms (20 021 ; 37 507) | 514,5 Mo (+4,7 %) |
+| essai : un index de plus sur `symbol_relations` | 3 | 3 253 ms (3 698) | 19 899 ms (20 021 ; 37 507) | 514,5 Mo (+4,7 %) |
 | essai : un second index sur `symbols` | 4 | 3 215 ms (4 227) | 26 476 ms (29 055 ; 39 363) | 540,3 Mo (+9,9 %) |
 
-- Un index : aucun surcoût visible. Deux index : +31 % entre les minimums à 500 000 symboles, au-dessus du facteur de 1,20 que le « Scale Benchmark » applique à ce palier. Le second index est donc écarté.
+- Un index de plus sur `symbol_relations` : la dispersion de ce poste cache son coût, mesuré à +22 à +31 % de 100 000 à 1 million de symboles par le « Scale Benchmark » de la pull request. `V027` remplace donc l'index de `V012` ; mesures dans `docs/developer/scale-regression-benchmark.md` (« Coût de peuplement de l'index de V027 »). Deux index de plus : +31 % entre les minimums à 500 000 symboles, au-dessus du facteur de 1,20 que le « Scale Benchmark » applique à ce palier. Le second index est donc écarté.
 - La dispersion est forte : ce relevé départage les deux variantes, il ne remplace pas la comparaison sur un même runner faite par la pull request.
 
 ## Compatibilité, migration et retour arrière
