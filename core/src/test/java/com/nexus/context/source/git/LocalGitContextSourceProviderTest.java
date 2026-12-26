@@ -33,6 +33,34 @@ class LocalGitContextSourceProviderTest {
     Path temporaryDirectory;
 
     @Test
+    void historyNeverNamesAFileExcludedFromTheScan() throws Exception {
+        write(".gitignore", "generated/\n");
+        try (Git git = Git.init().setDirectory(temporaryDirectory.toFile()).call()) {
+            commitAll(git, "initial");
+            write("src/OrderService.java", "class OrderService {}\n");
+            write("src/OrderRepository.java", "class OrderRepository {}\n");
+            write("infra/client-acme-prod.tfvars", "region = \"a\"\n");
+            Path removed = write("deploy/.pgpass", "db:5432:*:app:motdepasse\n");
+            commitAll(git, "change order workflow");
+            Files.delete(removed);
+            write("infra/client-acme-prod.tfvars", "region = \"b\"\n");
+        }
+
+        GitContextResult result = new LocalGitContextSourceProvider(PROJECT_RULES).discover(new GitContextQuery(
+                project(), "order workflow",
+                List.of(Path.of("src/OrderService.java"), Path.of("infra/client-acme-prod.tfvars")), true));
+
+        String combined = result.fragments().stream()
+                .map(ContextFragment::content)
+                .reduce("", (left, right) -> left + "\n" + right);
+        assertTrue(combined.contains("change order workflow"), combined);
+        assertTrue(combined.contains("src/OrderRepository.java : 1 commit(s) commun(s)"), combined);
+        assertFalse(combined.contains("client-acme-prod"), combined);
+        assertFalse(combined.contains(".pgpass"), combined);
+        assertEquals(1, result.coChangeLinks());
+    }
+
+    @Test
     void buildsOnlyGitContextRelatedToTargetPaths() throws Exception {
         Path target = write("src/OrderService.java", "class OrderService {}\n");
         Path coupled = write("src/OrderRepository.java", "class OrderRepository {}\n");
