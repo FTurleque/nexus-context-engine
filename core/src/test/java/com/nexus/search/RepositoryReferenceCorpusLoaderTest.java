@@ -66,7 +66,7 @@ class RepositoryReferenceCorpusLoaderTest {
     }
 
     @Test
-    void rejectsAFileAbsentFromTheIndex() {
+    void rejectsASupportedFileAbsentFromTheIndex() {
         List<Entry> corpus = List.of(new Entry("ma requête", Family.IDENTIFIANT_EXACT, List.of(EXISTING_PATH)));
 
         Set<String> otherPaths = Set.of("src/Other.java");

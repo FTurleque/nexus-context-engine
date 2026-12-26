@@ -87,8 +87,7 @@ final class RealSemanticBenchmarkCorpus {
      * par token ; 2 900 000 caractères font environ 702 000 tokens, soit environ 149 minutes d'embeddings
      * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 157 minutes
      * de job avec environ 8 minutes de préparation : 23 minutes, soit 13 % de la borne de 180 minutes, de
-     * marge. Le corpus actuel (environ 2,73 M de caractères, avec les spécifications OpenSpec) en laisse
-     * environ 6 % de croissance. Voir
+     * marge. Le corpus actuel (environ 2,89 M de caractères) en laisse moins de 1 % de croissance. Voir
      * {@code docs/developer/semantic-search.md}.
      */
     static final long FULL_EMBEDDING_CHARS_BUDGET = 2_900_000L;
