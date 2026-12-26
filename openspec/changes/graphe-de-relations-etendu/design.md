@@ -171,23 +171,23 @@ erDiagram
     }
 ```
 
-Tables et colonnes existantes ; `V027` ajoute deux index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
+Tables et colonnes existantes ; `V027` ajoute un index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
 ### Plans et décision (tâche 1.1)
 
-- [Décision] Migration `V027__index_structural_graph_reads.sql`, index seulement : `symbol_relations(file_id, kind, target_ref)` et `symbols(file_id, qualified_name)`. Aucune génération ni aucun statut ne change.
+- [Décision] Migration `V027__index_structural_graph_reads.sql`, un index seulement : `symbol_relations(file_id, kind, target_ref)`. Aucune génération ni aucun statut ne change.
 
 | Requête | Accès à `symbol_relations` | Autres accès |
 |---|---|---|
-| `STRUCTURAL_OUTGOING_SQL`, par fichier et par genre | `SEARCH r USING INDEX idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)` (`V027`), sans tri temporaire | `indexed_files` par son index unique `(project_id, relative_path)` ; `idx_symbols_file_qualified_name (file_id=? AND qualified_name=?)` (`V027`) pour écarter une relation interne |
-| `STRUCTURAL_INCOMING_SQL`, égalité | `SEARCH r USING INDEX idx_symbol_relations_project_kind_target (project_id=? AND kind=? AND target_ref=?)` (`V003`) | symboles des chemins demandés par `file_id` ; porteur par clé primaire |
+| `STRUCTURAL_OUTGOING_SQL`, par fichier et par genre | `SEARCH r USING INDEX idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)` (`V027`), sans tri temporaire | `indexed_files` par son index unique `(project_id, relative_path)` ; symboles du fichier par `file_id`, lus une fois, pour écarter une relation interne |
+| `STRUCTURAL_INCOMING_SQL`, égalité | `SEARCH r USING INDEX idx_symbol_relations_project_kind_target (project_id=? AND kind=? AND target_ref=?)` (`V003`) | symboles des chemins demandés par `file_id` ; porteur par clé primaire ; définitions des cibles par `idx_symbols_qualified_name`, lues une fois |
 | `STRUCTURAL_INCOMING_SQL`, préfixes `.` et `#` | même index, `(project_id=? AND kind=? AND target_ref>? AND target_ref<?)` | idem |
 | `TARGET_SYMBOL_OWNERS_SQL` | aucun | `idx_symbols_qualified_name (qualified_name=?)` |
 
-- Sans `V027`, deux coûts se multiplient. La recherche d'une définition interne par `idx_symbols_qualified_name` relit toutes les définitions homonymes pour chaque relation ; chaque page sortante relit et trie toutes les relations des fichiers demandés. Mesure en pas de la machine SQLite : quand relations et définitions homonymes doublent, le travail est multiplié par 3,9 dans les deux sens ; quand doublent les appels qui répètent un import, par 4,0.
-- Sens sortant : une page de `OUTGOING_SCAN_PAGE_SIZE` cibles reprend par une recherche après la dernière cible lue. Le travail maximal est une lecture de chaque relation structurelle des fichiers demandés, une recherche de définition interne par relation et une résolution des cibles distinctes par page. Rien n'est tronqué avant la borne d'arêtes.
+- Deux formes sont écartées, car leurs coûts se multiplient. Une recherche corrélée de la définition interne relit toutes les définitions homonymes pour chaque relation. Une page servie sans l'ordre de `V027` relit et trie toutes les relations des fichiers demandés. Mesure de ces formes en pas de la machine SQLite : quand relations et définitions homonymes doublent, le travail est multiplié par 3,9 dans les deux sens ; quand doublent les appels qui répètent un import, par 4,0.
+- Sens sortant : une page de `OUTGOING_SCAN_PAGE_SIZE` cibles reprend par une recherche après la dernière cible lue. Le travail maximal est une lecture de chaque relation structurelle des fichiers demandés, une lecture des symboles du fichier et une résolution des cibles distinctes par page. Rien n'est tronqué avant la borne d'arêtes.
 - Sens entrant : une seule lecture, limitée à `M` porteurs. Les arêtes déjà projetées sont au plus `M` : il n'y a pas de page suivante, donc pas de page qui rétrécit. Le travail suit le nombre de relations qui visent les symboles des fichiers demandés.
-- Ordre des colonnes de l'index de `symbols` : `(file_id, qualified_name)`, et non `(qualified_name, file_id)`. La recherche est la même, par égalité sur les deux colonnes ; l'autre ordre ferait de `idx_symbols_qualified_name` un préfixe strict, que `SqliteGraphQueryPlanTest#noIndexIsAStrictPrefixOfAnotherIndexOfTheSameTable` refuse, alors que `SqliteSymbolSearch` nomme cet index (`INDEXED BY`). Il est donc conservé.
+- [Décision] Pas d'index sur `symbols`. Les noms que les porteurs définissent eux-mêmes sont lus une fois par requête, par une sous-requête non corrélée : au sens sortant, les symboles du fichier ; au sens entrant, les définitions des cibles atteintes, par `idx_symbols_qualified_name`, conservé. Le travail reste une somme. Un index `(qualified_name, file_id)` rendrait `idx_symbols_qualified_name` redondant, ce que `SqliteGraphQueryPlanTest#noIndexIsAStrictPrefixOfAnotherIndexOfTheSameTable` refuse, alors que `SqliteSymbolSearch` le nomme. L'ordre inverse, essayé, borne le même travail mais alourdit chaque écriture de symbole (voir « Coût de peuplement »).
 - Preuve : `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, sur trois projets, tous les genres et des statistiques `ANALYZE` ; travail borné par `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms` et `#callsThatRepeatAnImportAreReadOnce`, qui comptent les pas de la machine SQLite et non une durée.
 
 ### Relations d'un même fait par plusieurs fournisseurs (tâche 2.3)
@@ -254,12 +254,30 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 |---|---|---|---|---|
 | imports seuls | départ | 10 | 67,1 ms (51,4 à 146,6) | 120 |
 | imports seuls | change | 10 | 71,6 ms (56,9 à 113,7) | 120 |
-| 90 % d'appels | départ | 5 | 71,7 ms (63,8 à 78,0) | 172 |
-| 90 % d'appels | change | 5 | 119,8 ms (102,9 à 403,0) | 291 |
+| 90 % d'appels | départ | 5 | 78,8 ms (63,8 à 123,3) | 172 |
+| 90 % d'appels | change | 5 | 132,6 ms (117,5 à 189,9) | 291 |
+| 90 % d'appels qui doublonnent les imports | départ | 5 | 72,7 ms (60,5 à 96,1) | 172 |
+| 90 % d'appels qui doublonnent les imports | change, sans `V027` | 5 | 238,4 ms (204,5 à 335,5) | 172 |
+| 90 % d'appels qui doublonnent les imports | change | 5 | 208,5 ms (182,1 à 310,9) | 172 |
 
-- Imports seuls : les imports remplissent la borne aux deux sauts, aucune requête structurelle n'est lancée ; l'écart est dans la dispersion.
-- 90 % d'appels : les relations structurelles coûtent environ 50 ms de plus pour les deux sauts et rapprochent 119 fichiers de plus. Le budget du graphe est de 15 000 ms. La variante est ajoutée au banc par `nexus.scale.benchmark.callPercent`, à 0 par défaut : le profil budgété ne change pas.
+- Imports seuls : les imports remplissent la borne aux deux sauts, aucune requête structurelle n'est lancée ; l'écart est dans la dispersion. Ces deux lignes ont été mesurées avant `V027`, qui ne change pas les requêtes d'imports.
+- 90 % d'appels : les relations structurelles coûtent environ 55 ms de plus pour les deux sauts et rapprochent 119 fichiers de plus. Quand les appels doublonnent les imports, ils sont tous lus sans donner d'arête, pour environ 135 ms de plus. Le budget du graphe est de 15 000 ms.
+- Ce banc a 100 relations par fichier : `V027` n'y gagne presque rien. Son apport se voit sur les fichiers qui portent des milliers de relations, prouvé par le compte de pas de la machine SQLite.
+- Les variantes sont ajoutées au banc par `nexus.scale.benchmark.callPercent`, à 0 par défaut, et `nexus.scale.benchmark.callsRepeatImports`, faux par défaut : le profil budgété ne change pas.
 - [Écart] `verify-scale-budgets.py` n'a pas pu conclure sur ce poste : `NativeContextDiscoveryBudgetBenchmarkTest` dépasse son délai de 15 000 ms avec le code de départ comme avec celui du change, en suite et seul, et ne rend pas de rapport. Il mesure la lecture de 1 000 skills, sans le graphe. Le workflow « Scale Benchmark » de la pull request apporte cette preuve.
+
+### Coût de peuplement (26/12/2026, même poste, autres travaux en cours)
+
+`ScaleRegressionBenchmarkTest`, profil `full` limité à SQLite, `populationMs`, processus alternés.
+
+| Code | Passes | 100 000 symboles, minimum (médiane) | 500 000 symboles, minimum (médiane ; maximum) | Base à 500 000 |
+|---|---|---|---|---|
+| départ | 4 | 3 511 ms (4 925) | 20 248 ms (24 909 ; 32 127) | 491,5 Mo |
+| `V027` : un index sur `symbol_relations` | 3 | 3 253 ms (3 698) | 19 899 ms (20 021 ; 37 507) | 514,5 Mo (+4,7 %) |
+| essai : un second index sur `symbols` | 4 | 3 215 ms (4 227) | 26 476 ms (29 055 ; 39 363) | 540,3 Mo (+9,9 %) |
+
+- Un index : aucun surcoût visible. Deux index : +31 % entre les minimums à 500 000 symboles, au-dessus du facteur de 1,20 que le « Scale Benchmark » applique à ce palier. Le second index est donc écarté.
+- La dispersion est forte : ce relevé départage les deux variantes, il ne remplace pas la comparaison sur un même runner faite par la pull request.
 
 ## Compatibilité, migration et retour arrière
 
@@ -279,7 +297,7 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 - [Risque] Résolution par package erronée quand une classe imbriquée ou héritée porte le même nom simple → la cible nommée n'existe alors pas comme type du projet et aucune arête n'est créée ; au pire une arête manque, jamais une arête fausse vers un fichier sans rapport, sauf homonyme réel dans le même package.
 - [Risque] Plan de requête dégradé sur une grande base → test de plan bloquant et banc d'échelle.
 - [Risque] Héritage incomplet sur un fichier hors norme → diagnostic dans le rapport d'indexation, imports conservés.
-- [Risque] Deux index de plus à maintenir à l'écriture → mesure du peuplement ci-dessus, et facteur du « Scale Benchmark » sur la pull request.
+- [Risque] Un index de plus à maintenir à l'écriture → mesure du peuplement ci-dessus, et facteur du « Scale Benchmark » sur la pull request.
 
 ## Stratégie de vérification
 

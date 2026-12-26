@@ -524,21 +524,21 @@ version courante, ce projet est refusé jusqu'à `nexus index <projet>`.
 
 ## Mise à niveau V027 — index du voisinage structurel
 
-`V027__index_structural_graph_reads.sql` ajoute deux index pour les relations d'héritage,
+`V027__index_structural_graph_reads.sql` ajoute un index pour les relations d'héritage,
 d'implémentation et d'appel du graphe ([search-ranking.md](search-ranking.md#openspec-structural-relation-graph)) :
 `idx_symbol_relations_file_kind_target` sur `symbol_relations(file_id, kind, target_ref)`, qui donne
-les relations d'un fichier dans l'ordre de lecture, et `idx_symbols_file_qualified_name` sur
-`symbols(file_id, qualified_name)`, qui dit si un fichier définit lui-même une cible. La migration est
+les relations d'un fichier dans l'ordre de lecture. La migration est
 une évolution de schéma, pas une invalidation : aucune génération n'est incrémentée, aucun projet ne
 repasse `NOT_INDEXED` et aucun dérivé n'est reconstruit. V001 à V026 et leurs empreintes restent
-inchangées. `SchemaMigratorFileIndexUpgradeTest` migre une base V026 et vérifie les deux index, la
+inchangées. `SchemaMigratorFileIndexUpgradeTest` migre une base V026 et vérifie l'index, la
 conservation des projets, des symboles et des relations, et la migration unique.
 
-Coût : le premier démarrage crée les deux index, en un temps proportionnel au nombre de symboles et
-de relations. Chaque écriture de symbole ou de relation maintient un index de plus.
+Coût : le premier démarrage crée l'index, en un temps proportionnel au nombre de relations. Chaque
+écriture de relation maintient un index de plus ; la base du banc d'échelle grossit de 5 % (514 Mo contre
+492 Mo à 500 000 symboles et autant de relations).
 
-Retour arrière : V027 ne change aucune donnée et un binaire antérieur ouvre la base. Les deux index
-restent, sans effet sur ses requêtes, et alourdissent ses écritures. Pour les retirer, restaurer la
+Retour arrière : V027 ne change aucune donnée et un binaire antérieur ouvre la base. L'index
+reste, sans effet sur ses requêtes, et alourdit ses écritures. Pour le retirer, restaurer la
 sauvegarde de `NEXUS_HOME` prise avant la mise à niveau.
 
 ## OpenSpec installer-client-configuration
