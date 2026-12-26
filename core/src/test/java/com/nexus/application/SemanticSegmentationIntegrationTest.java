@@ -10,6 +10,7 @@ import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
 import com.nexus.search.semantic.SemanticSearchHit;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
+import com.nexus.token.HeuristicTokenEstimator;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
@@ -53,7 +54,7 @@ class SemanticSegmentationIntegrationTest {
     }
 
     @Test
-    void aSubjectAtTheEndOfALongFileIsFoundAndServedByItsSegment() throws Exception {
+    void aSegmentLargerThanItsBudgetShareIsServedWithoutTheSubjectAtItsEnd() throws Exception {
         Files.writeString(root.resolve("long.txt"), FILLER.repeat(900) + TOPIC + "\n");
         try (NexusApplication application = application(32)) {
             ProjectDescriptor project = indexed(application);
@@ -64,11 +65,52 @@ class SemanticSegmentationIntegrationTest {
             assertEquals(901, range.endLine());
             assertTrue(range.startLine() > 500, "plage : " + range);
 
-            ContextItem item = context(application, project).items().getFirst();
+            ContextItem item = context(application, project, 2_000).items().getFirst();
             assertEquals(Path.of("long.txt"), item.path());
             assertEquals(range.startLine(), item.startLine());
+            assertTrue(item.endLine() < range.endLine(), "lignes servies jusqu'à " + item.endLine());
+            assertTrue(item.content().startsWith(FILLER.strip()), "le début du segment est servi");
+            assertFalse(item.content().contains(TOPIC), "le sujet est après la part de budget");
             assertTrue(item.truncated(), "le segment dépasse la part du budget : il est tronqué, pas perdu");
             assertTrue(item.estimatedTokens() <= 1_000);
+        }
+    }
+
+    @Test
+    void aBudgetOfTwiceTheSegmentServesItWholeWithTheSubjectAtItsEnd() throws Exception {
+        Files.writeString(root.resolve("long.txt"), FILLER.repeat(900) + TOPIC + "\n");
+        try (NexusApplication application = application(32)) {
+            ProjectDescriptor project = indexed(application);
+            LineRange range = application.search(project.id(), QUERY, 5, true).results().getFirst()
+                    .candidate().semanticRange();
+            String segment = String.join(System.lineSeparator(), Files.readAllLines(root.resolve("long.txt"))
+                    .subList(range.startLine() - 1, range.endLine()));
+            int sufficient = 2 * new HeuristicTokenEstimator().estimate(segment);
+
+            ContextItem whole = context(application, project, sufficient).items().getFirst();
+            ContextItem cut = context(application, project, sufficient - 1).items().getFirst();
+
+            assertEquals(segment, whole.content());
+            assertTrue(whole.content().contains(TOPIC));
+            assertFalse(whole.truncated());
+            assertEquals(range.endLine(), whole.endLine());
+            assertTrue(cut.truncated(), "budget " + (sufficient - 1));
+        }
+    }
+
+    @Test
+    void theSegmentLimitDiagnosticKeepsAPathWithBrackets() throws Exception {
+        Files.createDirectories(root.resolve("app/[id]"));
+        Files.writeString(root.resolve("app/[id]/long.txt"), FILLER.repeat(900));
+        try (NexusApplication application = application(2)) {
+            ProjectDescriptor project = application.registerProject(root, "segments");
+
+            List<String> diagnostics = segmentDiagnostics(application, project);
+
+            assertEquals(1, diagnostics.size(), diagnostics.toString());
+            assertTrue(diagnostics.getFirst().startsWith(
+                    "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : app/[id]/long.txt (borne de 2 "),
+                    diagnostics.getFirst());
         }
     }
 
@@ -157,8 +199,9 @@ class SemanticSegmentationIntegrationTest {
                 .filter(diagnostic -> diagnostic.startsWith("INDEX_SEMANTIC")).toList();
     }
 
-    private static ContextBundle context(NexusApplication application, ProjectDescriptor project) throws IOException {
-        return application.context(project.id(), QUERY, 2_000, Set.of(), Map.of(), true).bundle();
+    private static ContextBundle context(NexusApplication application, ProjectDescriptor project, int budget)
+            throws IOException {
+        return application.context(project.id(), QUERY, budget, Set.of(), Map.of(), true).bundle();
     }
 
     private List<SemanticSearchHit> hits(UUID project, int limit) throws IOException {
