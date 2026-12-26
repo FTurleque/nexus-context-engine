@@ -11,35 +11,32 @@ import java.util.regex.Pattern;
 /**
  * Fichiers porteurs de secrets, reconnus par leur chemin seul et jamais ouverts (BE-0096).
  *
- * <p>Les entrées sont en minuscules : le nom du fichier est mis en minuscules avant comparaison. Aucune
- * règle de {@code .gitignore} ou de {@code .nexusignore} ne réinclut un de ces fichiers.</p>
- *
- * <p>Une copie d'un fichier sensible l'est aussi : chaque règle s'applique au nom et à ce nom privé de ses
- * marques de copie ({@code .bak}, {@code ~}, {@code #…#}, numéro ou date).</p>
+ * <p>Chaque règle s'applique au nom en minuscules, puis à ce nom privé de ses marques de copie. Aucun
+ * fichier d'ignore ne réinclut un de ces fichiers.</p>
  */
 final class SensitiveFiles {
 
     private static final Set<String> NAMES = Set.of(
             // Variables d'environnement et comptes de registres ou de services
-            ".env", ".envrc", ".npmrc", ".pypirc", ".netrc", "_netrc", ".authinfo", ".git-credentials",
+            ".envrc", ".npmrc", ".pypirc", ".netrc", "_netrc", ".authinfo", ".git-credentials",
             ".cvspass", ".dockercfg", ".dockerconfigjson", ".msmtprc", ".fetchmailrc", ".erlang.cookie",
-            "rclone.conf", ".rclone.conf", ".s3cfg", ".boto", ".terraformrc", "terraform.rc", ".passwd-s3fs", "passwd-s3fs", "sitemanager.xml",
-            "recentservers.xml", "filezilla.xml", "settings-security.xml",
+            "rclone.conf", ".rclone.conf", ".s3cfg", ".boto", ".terraformrc", "terraform.rc",
+            ".passwd-s3fs", "passwd-s3fs", "sitemanager.xml", "recentservers.xml", "filezilla.xml", "settings-security.xml",
             // Clés privées
             "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk",
             "privatekey", "presharedkey", "encrypted_data_bag_secret", "key.properties",
             // Bases de données et mots de passe système
-            ".pgpass", "pgpass.conf", ".my.cnf", ".mylogin.cnf", ".htpasswd", "htpasswd", ".htdigest", "shadow", "gshadow",
-            "chap-secrets", "pap-secrets", "ipsec.secrets", "wpa_supplicant.conf",
+            ".pgpass", "pgpass.conf", ".my.cnf", ".mylogin.cnf", "htpasswd", ".htdigest",
+            "shadow", "gshadow", "chap-secrets", "pap-secrets", "ipsec.secrets", "wpa_supplicant.conf",
             "password.txt", "db_password.txt",
             // Historiques de commandes
             ".bash_history", ".zsh_history", ".sh_history", ".psql_history", ".mysql_history", ".python_history",
             // Coffres et orchestrateurs
             ".vault_pass", ".vault-pass", ".vault_password", ".vault_pass.txt", "vault_pass.txt", ".vault-token",
-            "kubeconfig", "kubeconfig.yaml", "kubeconfig.yml", "k3s.yaml",
+            "kubeconfig", "k3s.yaml",
             // Fichiers nommés d'après leur contenu
             "credentials", "rootkey.csv", "application_default_credentials.json", "service-account.json",
-            "local.settings.json", "application-secrets.properties", "application-secrets.yml", "application-secrets.yaml");
+            "local.settings.json");
 
     private static final List<String> SUFFIXES = List.of(
             // Clés et coffres
@@ -56,10 +53,10 @@ final class SensitiveFiles {
 
     /** Début de nom qui annonce des secrets quand l'extension est celle d'un fichier de données, ou absente. */
     private static final Pattern NAMED_SECRETS = Pattern.compile(
-            "(?:credentials|secrets|kubeconfig)(?:[-_][^.]*"
+            "(?:credentials|(?:application-)?secrets|kubeconfig)(?:[-_][^.]*"
                     + "|[-._](?:.*\\.)?(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt))");
 
-    /** Environnement nommé puis décliné : {@code prod.env.local}. */
+    /** {@code prod.env.local}. */
     private static final String NAMED_ENVIRONMENT = ".env.";
 
     private static final List<String> COPY_SUFFIXES = List.of(
@@ -68,7 +65,7 @@ final class SensitiveFiles {
     /** Numéro ou élément de date en fin de nom : {@code .1}, {@code -2024}, {@code _20240131t235959z}. */
     private static final Pattern COPY_NUMBER = Pattern.compile("[._-][0-9]+(?:t[0-9]+z?)?$");
 
-    /** Marques de copie retirées d'un nom au plus ; au-delà, le nom n'est plus celui d'une copie usuelle. */
+    /** Nombre maximal de marques de copie retirées d'un nom. */
     static final int MAX_COPY_MARKS = 16;
 
     /** Extensions d'une valeur nue sous un répertoire {@code secrets}. */
@@ -157,9 +154,8 @@ final class SensitiveFiles {
     }
 
     /**
-     * Valeur nue montée par Docker ou Jenkins : sous un répertoire {@code secrets}, un fichier sans
-     * extension ou dont l'extension annonce une valeur. Le code et la configuration rangés au même endroit
-     * restent indexés.
+     * Valeur nue montée par Docker ou Jenkins sous un répertoire {@code secrets}. Le code et la
+     * configuration rangés au même endroit restent indexés.
      */
     private static boolean isBareSecret(List<String> directories, String fileName) {
         return directories.contains(SECRETS_DIRECTORY)

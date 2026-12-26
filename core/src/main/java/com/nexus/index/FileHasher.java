@@ -24,15 +24,7 @@ public final class FileHasher {
     }
 
     public static String sha256(Path file, long maxBytes) throws IOException {
-        if (maxBytes <= 0) {
-            throw new IllegalArgumentException("maxBytes must be greater than zero");
-        }
-        MessageDigest digest = sha256Digest();
-        read(file, maxBytes, (buffer, length) -> {
-            digest.update(buffer, 0, length);
-            return true;
-        });
-        return HexFormat.of().formatHex(digest.digest());
+        return sha256(file, maxBytes, (buffer, length) -> true).orElseThrow();
     }
 
     /**
@@ -47,22 +39,6 @@ public final class FileHasher {
         }
         Objects.requireNonNull(observer, "observer");
         MessageDigest digest = sha256Digest();
-        boolean complete = read(file, maxBytes, (buffer, length) -> {
-            digest.update(buffer, 0, length);
-            return observer.accept(buffer, length);
-        });
-        return complete ? Optional.of(HexFormat.of().formatHex(digest.digest())) : Optional.empty();
-    }
-
-    /** Bloc lu d'un fichier : les {@code length} premiers octets de {@code buffer}, réutilisé ensuite. */
-    @FunctionalInterface
-    public interface BlockObserver {
-
-        /** Retourne {@code false} pour arrêter la lecture après ce bloc. */
-        boolean accept(byte[] buffer, int length) throws IOException;
-    }
-
-    private static boolean read(Path file, long maxBytes, BlockObserver observer) throws IOException {
         byte[] buffer = new byte[BUFFER_SIZE];
         long total = 0L;
         try (InputStream input = SafeFileIO.newInputStreamNoFollow(file, maxBytes)) {
@@ -77,12 +53,21 @@ public final class FileHasher {
                             "Fichier trop volumineux au moment du hash : " + file
                                     + " (maximum " + maxBytes + " octets)");
                 }
+                digest.update(buffer, 0, read);
                 if (!observer.accept(buffer, read)) {
-                    return false;
+                    return Optional.empty();
                 }
             }
         }
-        return true;
+        return Optional.of(HexFormat.of().formatHex(digest.digest()));
+    }
+
+    /** Bloc lu d'un fichier : les {@code length} premiers octets de {@code buffer}, réutilisé ensuite. */
+    @FunctionalInterface
+    public interface BlockObserver {
+
+        /** Retourne {@code false} pour arrêter la lecture après ce bloc. */
+        boolean accept(byte[] buffer, int length) throws IOException;
     }
 
     public static String sha256(byte[] content) {

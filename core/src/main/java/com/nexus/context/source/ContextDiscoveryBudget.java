@@ -24,8 +24,8 @@ import java.util.function.LongSupplier;
  * Mutable per-context accounting object shared by all native providers so the
  * configured limits apply to cumulative work, not independently per provider.
  *
- * <p>Le délai ne compte que la découverte : l'appelant suspend l'horloge par {@link #pause()} pendant la
- * recherche, la matérialisation et la sélection, qui ont leurs propres bornes.</p>
+ * <p>Le délai ne compte que la découverte : {@link #pause()} suspend l'horloge pendant les étapes qui ont
+ * leurs propres bornes.</p>
  */
 public final class ContextDiscoveryBudget {
 
@@ -52,7 +52,7 @@ public final class ContextDiscoveryBudget {
         this.startedAtNanos = nanoClock.getAsLong();
     }
 
-    /** Suspend l'horloge de découverte jusqu'à la fermeture ; les suspensions s'imbriquent. */
+    /** Suspend l'horloge jusqu'à la fermeture ; les suspensions s'imbriquent. */
     public synchronized Pause pause() {
         if (openPauses++ == 0) {
             pausedAtNanos = nanoClock.getAsLong();
@@ -66,7 +66,6 @@ public final class ContextDiscoveryBudget {
         }
     }
 
-    /** Suspension de l'horloge, à fermer une seule fois. */
     @FunctionalInterface
     public interface Pause extends AutoCloseable {
         @Override
@@ -109,7 +108,7 @@ public final class ContextDiscoveryBudget {
      * entre sa découverte et son ouverture ne peut donc plus contourner le plafond
      * cumulatif via un {@code Files.size()} devenu obsolète.</p>
      *
-     * <p>Un contenu binaire est refusé, comme à l'indexation.</p>
+     * <p>Un contenu binaire est refusé.</p>
      */
     public String readTextNoFollow(Path path) throws IOException {
         Objects.requireNonNull(path, "path");
@@ -132,8 +131,7 @@ public final class ContextDiscoveryBudget {
     }
 
     /**
-     * Variante pour une source dont l'absence ne doit pas faire échouer le contexte : un contenu illisible
-     * est consigné comme refus et donne un résultat vide. Un budget dépassé échoue toujours.
+     * Texte, ou vide et un refus consigné si le contenu est illisible. Un budget dépassé échoue toujours.
      */
     public Optional<String> readTextOrRefuse(Path root, Path path) throws IOException {
         try {
@@ -152,7 +150,7 @@ public final class ContextDiscoveryBudget {
         }
     }
 
-    /** Refus consignés depuis le dernier appel, dans l'ordre de découverte, sans doublon. */
+    /** Refus distincts consignés depuis le dernier appel, dans l'ordre. */
     public synchronized List<String> drainRefusals() {
         List<String> drained = List.copyOf(refusals);
         refusals.clear();

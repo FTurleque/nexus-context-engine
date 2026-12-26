@@ -10,8 +10,7 @@ import java.util.Arrays;
 /**
  * Ce que le scan retient d'un contenu, en une seule lecture par blocs : nature, hash et première ligne.
  *
- * <p>La lecture d'un binaire s'arrête au bloc qui porte son premier octet nul ; {@code sha256} est alors
- * vide.</p>
+ * <p>La lecture d'un binaire s'arrête au bloc de son premier octet nul, sans {@code sha256}.</p>
  *
  * @param firstLine première ligne, limitée à {@value #FIRST_LINE_BYTES} octets
  */
@@ -20,7 +19,6 @@ record ScannedContent(TextKind kind, String sha256, String firstLine) {
     /** Borne d'une ligne d'interpréteur, celle du noyau Linux ; le reste de la ligne est ignoré. */
     static final int FIRST_LINE_BYTES = 256;
 
-    /** Observe les blocs lus pour le SHA-256 et en tire la nature du contenu et sa première ligne. */
     static final class Observer implements FileHasher.BlockObserver {
 
         private final ProjectTextDecoder.Classifier classifier = new ProjectTextDecoder.Classifier();

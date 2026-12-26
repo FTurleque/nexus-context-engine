@@ -9,81 +9,80 @@ import java.util.Set;
 /**
  * Registre fermé des langages nommés par NEXUS (BE-0096).
  *
- * <p>Le langage décrit un fichier texte ; il ne décide pas de son indexation. Il vient du nom exact du
- * fichier, de son extension, puis de l'interpréteur de sa première ligne ; à défaut, {@link #TEXT}. Il ne
- * garantit pas d'analyse structurelle : celle-ci vient d'un {@link LanguageAnalyzer} ou d'un
- * enrichissement externe tel que SCIP.</p>
+ * <p>Le langage décrit un fichier texte sans décider de son indexation ni garantir d'analyse structurelle.
+ * Il vient du nom exact du fichier, de son extension, puis de l'interpréteur de sa première ligne ; à
+ * défaut, {@link #TEXT}.</p>
  *
  * <p>Noms, extensions et interpréteurs sont écrits en minuscules et n'appartiennent qu'à un langage.</p>
  */
 public enum SourceLanguage {
-    JAVA("java", FileCategory.SOURCE, Set.of(".java")),
-    MARKDOWN("markdown", FileCategory.DOCUMENTATION, Set.of(".md", ".mdx", ".markdown")),
-    KOTLIN("kotlin", FileCategory.SOURCE, Set.of(".kt", ".kts")),
-    TYPESCRIPT("typescript", FileCategory.SOURCE, Set.of(".ts", ".tsx", ".mts", ".cts"), Set.of(),
+    JAVA("java", ".java"),
+    MARKDOWN("markdown", FileCategory.DOCUMENTATION, ".md", ".mdx", ".markdown"),
+    KOTLIN("kotlin", ".kt", ".kts"),
+    TYPESCRIPT("typescript", Set.of(".ts", ".tsx", ".mts", ".cts"), Set.of(),
             Set.of("deno", "ts-node", "tsx")),
-    JAVASCRIPT("javascript", FileCategory.SOURCE, Set.of(".js", ".jsx", ".mjs", ".cjs"), Set.of(),
+    JAVASCRIPT("javascript", Set.of(".js", ".jsx", ".mjs", ".cjs"), Set.of(),
             Set.of("node", "nodejs", "bun")),
-    PYTHON("python", FileCategory.SOURCE, Set.of(".py", ".pyi", ".pyw"), Set.of(), Set.of("python", "pypy")),
-    SQL("sql", FileCategory.SOURCE, Set.of(".sql")),
+    PYTHON("python", Set.of(".py", ".pyi", ".pyw"), Set.of(), Set.of("python", "pypy")),
+    SQL("sql", ".sql"),
 
-    ASTRO("astro", FileCategory.SOURCE, Set.of(".astro")),
-    BATCH("batch", FileCategory.SOURCE, Set.of(".bat", ".cmd")),
-    C("c", FileCategory.SOURCE, Set.of(".c", ".h")),
-    CLOJURE("clojure", FileCategory.SOURCE, Set.of(".clj", ".cljs", ".cljc", ".edn")),
-    CMAKE("cmake", FileCategory.SOURCE, Set.of(".cmake"), Set.of("cmakelists.txt"), Set.of()),
-    CPP("cpp", FileCategory.SOURCE, Set.of(".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".ipp")),
-    CSHARP("csharp", FileCategory.SOURCE, Set.of(".cs", ".csx")),
-    CSS("css", FileCategory.SOURCE, Set.of(".css", ".scss", ".sass", ".less")),
-    DART("dart", FileCategory.SOURCE, Set.of(".dart")),
-    DOCKERFILE("dockerfile", FileCategory.SOURCE, Set.of(".dockerfile"),
+    ASTRO("astro", ".astro"),
+    BATCH("batch", ".bat", ".cmd"),
+    C("c", ".c", ".h"),
+    CLOJURE("clojure", ".clj", ".cljs", ".cljc", ".edn"),
+    CMAKE("cmake", Set.of(".cmake"), Set.of("cmakelists.txt"), Set.of()),
+    CPP("cpp", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".ipp"),
+    CSHARP("csharp", ".cs", ".csx"),
+    CSS("css", ".css", ".scss", ".sass", ".less"),
+    DART("dart", ".dart"),
+    DOCKERFILE("dockerfile", Set.of(".dockerfile"),
             Set.of("dockerfile", "containerfile"), Set.of()),
-    ELIXIR("elixir", FileCategory.SOURCE, Set.of(".ex", ".exs"), Set.of(), Set.of("elixir")),
-    ERLANG("erlang", FileCategory.SOURCE, Set.of(".erl", ".hrl"), Set.of(), Set.of("escript")),
-    FSHARP("fsharp", FileCategory.SOURCE, Set.of(".fs", ".fsi", ".fsx")),
-    GO("go", FileCategory.SOURCE, Set.of(".go")),
-    GRAPHQL("graphql", FileCategory.SOURCE, Set.of(".graphql", ".gql")),
-    GROOVY("groovy", FileCategory.SOURCE, Set.of(".groovy", ".gradle", ".gvy"),
+    ELIXIR("elixir", Set.of(".ex", ".exs"), Set.of(), Set.of("elixir")),
+    ERLANG("erlang", Set.of(".erl", ".hrl"), Set.of(), Set.of("escript")),
+    FSHARP("fsharp", ".fs", ".fsi", ".fsx"),
+    GO("go", ".go"),
+    GRAPHQL("graphql", ".graphql", ".gql"),
+    GROOVY("groovy", Set.of(".groovy", ".gradle", ".gvy"),
             Set.of("jenkinsfile"), Set.of("groovy")),
-    HASKELL("haskell", FileCategory.SOURCE, Set.of(".hs", ".lhs"), Set.of(), Set.of("runhaskell", "runghc")),
-    HCL("hcl", FileCategory.SOURCE, Set.of(".tf", ".hcl")),
-    HTML("html", FileCategory.SOURCE, Set.of(".html", ".htm", ".xhtml")),
-    JULIA("julia", FileCategory.SOURCE, Set.of(".jl"), Set.of(), Set.of("julia")),
-    LUA("lua", FileCategory.SOURCE, Set.of(".lua"), Set.of(), Set.of("lua", "luajit")),
-    MAKEFILE("makefile", FileCategory.SOURCE, Set.of(".mk", ".mak"),
+    HASKELL("haskell", Set.of(".hs", ".lhs"), Set.of(), Set.of("runhaskell", "runghc")),
+    HCL("hcl", ".tf", ".hcl"),
+    HTML("html", ".html", ".htm", ".xhtml"),
+    JULIA("julia", Set.of(".jl"), Set.of(), Set.of("julia")),
+    LUA("lua", Set.of(".lua"), Set.of(), Set.of("lua", "luajit")),
+    MAKEFILE("makefile", Set.of(".mk", ".mak"),
             Set.of("makefile", "gnumakefile"), Set.of("make")),
-    NIX("nix", FileCategory.SOURCE, Set.of(".nix")),
-    OBJECTIVE_C("objective-c", FileCategory.SOURCE, Set.of(".m", ".mm")),
-    PERL("perl", FileCategory.SOURCE, Set.of(".pl", ".pm"), Set.of(), Set.of("perl")),
-    PHP("php", FileCategory.SOURCE, Set.of(".php", ".phtml"), Set.of(), Set.of("php")),
-    POWERSHELL("powershell", FileCategory.SOURCE, Set.of(".ps1", ".psm1", ".psd1"), Set.of(),
+    NIX("nix", ".nix"),
+    OBJECTIVE_C("objective-c", ".m", ".mm"),
+    PERL("perl", Set.of(".pl", ".pm"), Set.of(), Set.of("perl")),
+    PHP("php", Set.of(".php", ".phtml"), Set.of(), Set.of("php")),
+    POWERSHELL("powershell", Set.of(".ps1", ".psm1", ".psd1"), Set.of(),
             Set.of("pwsh", "powershell")),
-    PROTOBUF("protobuf", FileCategory.SOURCE, Set.of(".proto")),
-    R("r", FileCategory.SOURCE, Set.of(".r"), Set.of(), Set.of("rscript")),
-    RUBY("ruby", FileCategory.SOURCE, Set.of(".rb", ".rake", ".gemspec"),
+    PROTOBUF("protobuf", ".proto"),
+    R("r", Set.of(".r"), Set.of(), Set.of("rscript")),
+    RUBY("ruby", Set.of(".rb", ".rake", ".gemspec"),
             Set.of("gemfile", "rakefile", "podfile", "vagrantfile"), Set.of("ruby", "jruby")),
-    RUST("rust", FileCategory.SOURCE, Set.of(".rs")),
-    SCALA("scala", FileCategory.SOURCE, Set.of(".scala", ".sc", ".sbt"), Set.of(), Set.of("scala")),
-    SHELL("shell", FileCategory.SOURCE, Set.of(".sh", ".bash", ".zsh", ".ksh", ".fish"),
+    RUST("rust", ".rs"),
+    SCALA("scala", Set.of(".scala", ".sc", ".sbt"), Set.of(), Set.of("scala")),
+    SHELL("shell", Set.of(".sh", ".bash", ".zsh", ".ksh", ".fish"),
             Set.of(".bashrc", ".bash_profile", ".profile", ".zshrc"),
             Set.of("sh", "bash", "zsh", "ksh", "dash", "ash", "fish")),
-    SVELTE("svelte", FileCategory.SOURCE, Set.of(".svelte")),
-    SWIFT("swift", FileCategory.SOURCE, Set.of(".swift"), Set.of(), Set.of("swift")),
-    VISUAL_BASIC("visual-basic", FileCategory.SOURCE, Set.of(".vb", ".vbs", ".bas")),
-    VUE("vue", FileCategory.SOURCE, Set.of(".vue")),
-    ZIG("zig", FileCategory.SOURCE, Set.of(".zig")),
+    SVELTE("svelte", ".svelte"),
+    SWIFT("swift", Set.of(".swift"), Set.of(), Set.of("swift")),
+    VISUAL_BASIC("visual-basic", ".vb", ".vbs", ".bas"),
+    VUE("vue", ".vue"),
+    ZIG("zig", ".zig"),
 
     INI("ini", FileCategory.RESOURCE, Set.of(".ini", ".cfg"), Set.of(".editorconfig", ".gitconfig"), Set.of()),
-    JSON("json", FileCategory.RESOURCE, Set.of(".json", ".jsonc", ".json5", ".jsonl", ".ipynb")),
-    PROPERTIES("properties", FileCategory.RESOURCE, Set.of(".properties")),
-    TOML("toml", FileCategory.RESOURCE, Set.of(".toml")),
-    XML("xml", FileCategory.RESOURCE, Set.of(".xml", ".xsd", ".xsl", ".xslt", ".svg", ".csproj", ".fsproj",
-            ".vbproj", ".vcxproj", ".props", ".targets", ".nuspec", ".resx", ".xaml", ".plist")),
-    YAML("yaml", FileCategory.RESOURCE, Set.of(".yaml", ".yml")),
+    JSON("json", FileCategory.RESOURCE, ".json", ".jsonc", ".json5", ".jsonl", ".ipynb"),
+    PROPERTIES("properties", FileCategory.RESOURCE, ".properties"),
+    TOML("toml", FileCategory.RESOURCE, ".toml"),
+    XML("xml", FileCategory.RESOURCE, ".xml", ".xsd", ".xsl", ".xslt", ".svg", ".csproj", ".fsproj",
+            ".vbproj", ".vcxproj", ".props", ".targets", ".nuspec", ".resx", ".xaml", ".plist"),
+    YAML("yaml", FileCategory.RESOURCE, ".yaml", ".yml"),
 
-    ASCIIDOC("asciidoc", FileCategory.DOCUMENTATION, Set.of(".adoc", ".asciidoc")),
-    RESTRUCTUREDTEXT("restructuredtext", FileCategory.DOCUMENTATION, Set.of(".rst")),
-    TEXT("text", FileCategory.OTHER, Set.of());
+    ASCIIDOC("asciidoc", FileCategory.DOCUMENTATION, ".adoc", ".asciidoc"),
+    RESTRUCTUREDTEXT("restructuredtext", FileCategory.DOCUMENTATION, ".rst"),
+    TEXT("text", FileCategory.OTHER);
 
     private static final String INTERPRETER_MARK = "#!";
     private static final String ENV_COMMAND = "env";
@@ -106,8 +105,16 @@ public enum SourceLanguage {
     private final Set<String> fileNames;
     private final Set<String> interpreters;
 
-    SourceLanguage(String id, FileCategory category, Set<String> extensions) {
-        this(id, category, extensions, Set.of(), Set.of());
+    SourceLanguage(String id, String... extensions) {
+        this(id, FileCategory.SOURCE, extensions);
+    }
+
+    SourceLanguage(String id, FileCategory category, String... extensions) {
+        this(id, category, Set.of(extensions), Set.of(), Set.of());
+    }
+
+    SourceLanguage(String id, Set<String> extensions, Set<String> fileNames, Set<String> interpreters) {
+        this(id, FileCategory.SOURCE, extensions, fileNames, interpreters);
     }
 
     SourceLanguage(

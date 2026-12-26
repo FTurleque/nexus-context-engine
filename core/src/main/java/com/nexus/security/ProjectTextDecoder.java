@@ -2,6 +2,7 @@ package com.nexus.security;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
+import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CoderResult;
 import java.nio.charset.CodingErrorAction;
@@ -11,11 +12,9 @@ import java.util.Objects;
 /**
  * Seul endroit qui décide si un contenu de projet est du texte et avec quel encodage le lire (BE-0096).
  *
- * <p>La règle est fixe et ne dépend que des octets : marque UTF-16 en tête, sinon un octet nul rend le
- * contenu binaire, sinon UTF-8 strict, sinon ISO-8859-1, qui décode toute suite d'octets. Les marques
- * d'ordre d'octets sont retirées du texte. Le caractère nul rend aussi binaire un contenu à marque UTF-16 :
- * la marque UTF-32LE commence par celle d'UTF-16LE, et un mot entrecoupé de caractères nuls échapperait à
- * la redaction.</p>
+ * <p>Dans l'ordre : marque UTF-16, octet nul (binaire), UTF-8 strict, ISO-8859-1. Les marques sont retirées
+ * du texte. U+0000 rend aussi binaire un contenu à marque UTF-16 : la marque UTF-32LE commence par celle
+ * d'UTF-16LE, et un mot entrecoupé de caractères nuls échapperait à la redaction.</p>
  */
 public final class ProjectTextDecoder {
 
@@ -51,18 +50,13 @@ public final class ProjectTextDecoder {
     /** Variante pour un appelant qui a déjà classé {@code content}. */
     public static String decode(byte[] content, TextKind kind) {
         Objects.requireNonNull(content, "content");
-        return switch (Objects.requireNonNull(kind, "kind")) {
-            case UTF_16_BOM -> new String(content, UTF_16_MARK_BYTES, content.length - UTF_16_MARK_BYTES,
-                    (content[0] & 0xFF) == 0xFF ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16BE);
-            case ISO_8859_1 -> {
-                int start = utf8MarkLength(content);
-                yield new String(content, start, content.length - start, StandardCharsets.ISO_8859_1);
-            }
-            case UTF_8, BINARY -> {
-                int start = utf8MarkLength(content);
-                yield new String(content, start, content.length - start, StandardCharsets.UTF_8);
-            }
+        int start = kind == TextKind.UTF_16_BOM ? UTF_16_MARK_BYTES : utf8MarkLength(content);
+        Charset charset = switch (kind) {
+            case UTF_16_BOM -> (content[0] & 0xFF) == 0xFF ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_16BE;
+            case ISO_8859_1 -> StandardCharsets.ISO_8859_1;
+            case UTF_8, BINARY -> StandardCharsets.UTF_8;
         };
+        return new String(content, start, content.length - start, charset);
     }
 
     private static int utf8MarkLength(byte[] content) {
@@ -137,10 +131,7 @@ public final class ProjectTextDecoder {
             }
         }
 
-        /**
-         * Vrai dès qu'un octet nul est lu dans un contenu sans marque UTF-16, ou un caractère nul dans un
-         * contenu qui la porte : la suite ne change rien.
-         */
+        /** Vrai dès qu'un octet nul, ou U+0000 après une marque UTF-16, est lu : la suite ne change rien. */
         public boolean isBinary() {
             return hasUtf16Mark() ? nullUtf16Unit : nullByte;
         }

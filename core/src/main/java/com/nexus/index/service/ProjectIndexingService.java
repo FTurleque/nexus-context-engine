@@ -385,9 +385,8 @@ public final class ProjectIndexingService {
     }
 
     /**
-     * Providers externes dont les faits ne correspondent plus aux fichiers : ceux qui portent des faits dans
-     * le langage d'un fichier ajouté, modifié ou supprimé (ARCH-0080). Un script modifié ne périme donc pas
-     * les faits Java de JDT LS. Une reconstruction les périme tous.
+     * Providers externes qui portent des faits dans le langage d'un fichier ajouté, modifié ou supprimé
+     * (ARCH-0080). Une reconstruction les périme tous.
      */
     private Set<String> staleExternalProviders(
             UUID projectId, boolean fullRebuild, Set<String> updatedLanguages, ScanDiff diff) {
