@@ -2,13 +2,13 @@
 
 Commande de test ciblé, notée `TEST(<classes>)` ci-dessous : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 
-Prérequis : `fenetres-de-contexte-par-pertinence` est fusionné (même capacité `context-file-fragments`).
+Prérequis : `fenetres-de-contexte-par-pertinence` (même capacité `context-file-fragments`), `redaction-formats-de-configuration` et `indexation-universelle-des-fichiers-texte` sont fusionnés.
 
 ## 1. Décisions préalables (mainteneur)
 
-- [ ] 1.1 Relever la distribution du nombre de segments par fichier sur le dépôt de référence (fenêtre de 12 000 caractères) et faire fixer la borne `S` par défaut et son plafond dur. Couvre `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné`. Vérifier : distribution et décision consignées dans `design.md` (Performance et mesure), la `[Question]` de `proposal.md` retirée.
-- [ ] 1.2 Refaire le relevé du volume du corpus `full` sans plafond par fichier, par une méthode de `RealSemanticBenchmarkCorpus` et non par un script ponctuel, et faire décider son traitement (exclusions réexaminées, plafond relevé sur mesure de débit, ou autre) selon BE-0091. Vérifier : relevé et décision consignés ; ADR rédigé et accepté si le plafond ou la borne de 180 minutes changent (`archgate check --base HEAD`). Cette tâche bloque le groupe 3.
-- [ ] 1.3 Faire trancher la taille de fenêtre de ce change (proposition : inchangée, 12 000). Vérifier : décision consignée, la `[Question]` retirée.
+- [x] 1.1 Relever la distribution du nombre de segments par fichier et fixer la borne `S` (32 par défaut, plafond 256). Couvre `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné`. Preuve : décision du mainteneur du 25/12/2026, `design.md` (Performance et mesure).
+- [ ] 1.2 Appliquer BE-0097 au découpage : la qualification en CI embarque un segment par fichier ; le banc accepte un nombre de segments par propriété système pour la mesure sur le poste. Vérifier : `TEST(RealSemanticBenchmarkCorpusTest)`, volume `full` sous `FULL_EMBEDDING_CHARS_BUDGET` sans le modifier.
+- [x] 1.3 Arrêter la taille de fenêtre : inchangée, 12 000 caractères. Preuve : décision du mainteneur du 25/12/2026.
 
 ## 2. Découpage
 
@@ -16,7 +16,7 @@ Prérequis : `fenetres-de-contexte-par-pertinence` est fusionné (même capacit�
 - [ ] 2.2 Écrire `DocumentSegmenterTest` : document court, document long sans structure (plages contiguës, sans trou), fichier à symboles, Markdown (titres hors bloc de code clôturé), unité plus longue que la fenêtre, ligne plus longue que la fenêtre, caractère hors du plan multilingue de base à la coupure, déterminisme (deux appels, mêmes segments). Couvre `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` et `› Les frontières des segments suivent la structure du document`. Vérifier : `TEST(DocumentSegmenterTest)` échoue tant que la classe n'existe pas.
 - [ ] 2.3 Écrire `DocumentSegmenter` dans `com.nexus.search.semantic` et l'appeler dans `SemanticIndexingService.vectorize`, après la redaction ; en-tête par segment, extrait par segment. Couvre les deux mêmes exigences. Vérifier : `TEST(DocumentSegmenterTest,SemanticIndexingServiceTest,ProjectIndexingSemanticRetryTest,CoreArchitectureTest)`.
 - [ ] 2.4 Appliquer la borne `S` avec son diagnostic et écrire les tests « À la borne » et « Au-delà de la borne » (borne réduite injectée ; le document reste entier dans l'index lexical). Couvre `› Le nombre de segments d'un fichier est borné`. Vérifier : `TEST(DocumentSegmenterTest,SemanticIndexingServiceTest)`.
-- [ ] 2.5 Passer le profil à `content-v13` et vérifier la reconstruction : un index au profil précédent est incompatible, ne rend aucun candidat sémantique, puis est reconstruit à l'indexation suivante. Vérifier : `TEST(SemanticIndexProvenance*Test,LuceneSemanticSearchIndexTest,ProjectIndexingPublicationTest)` ; relever par `git grep -n "content-v12"` chaque mention du profil dans le code, les tests, la documentation et les contrats, et les mettre à jour.
+- [ ] 2.5 Passer le profil à `content-v14` et vérifier la reconstruction : un index au profil précédent est incompatible, ne rend aucun candidat sémantique, puis est reconstruit à l'indexation suivante. Vérifier : `TEST(SemanticIndexProvenance*Test,LuceneSemanticSearchIndexTest,ProjectIndexingPublicationTest)` ; relever par `git grep -n "content-v13"` chaque mention du profil dans le code, les tests, la documentation et les contrats, et les mettre à jour.
 
 ## 3. Index vectoriel et recherche
 
@@ -31,14 +31,14 @@ Prérequis : `fenetres-de-contexte-par-pertinence` est fusionné (même capacit�
 
 ## 5. Mesure et non-régression
 
-- [ ] 5.1 Exécuter la qualification sémantique réelle sur la PR (corpus réduit) puis, après fusion, sur `main` (corpus `full` selon la décision 1.2). Vérifier : workflow « Semantic Search Real Qualification » vert, seuils inchangés, durée et rapport consignés.
-- [ ] 5.2 Sur une branche de mesure, comparer la fenêtre de 12 000 caractères à une fenêtre plus petite sur le corpus réduit (qualité et durée). Aucune exigence couverte : réponse à la `[Question]` de `proposal.md`. Vérifier : tableau consigné dans `design.md` ; décision du mainteneur.
+- [ ] 5.1 Exécuter sur le poste la qualification réelle du corpus `pr` (Ollama local, `qwen3-embedding:0.6b`), avec un segment par fichier puis avec tous les segments. Vérifier : métriques et durées consignées dans `design.md` ; aucune métrique sous son seuil, seuils inchangés.
+- [ ] 5.2 Mesurer de même une fenêtre de 6 000 caractères, sans modifier la valeur livrée. Aucune exigence couverte. Vérifier : tableau consigné dans `design.md`, rendu au mainteneur.
 - [ ] 5.3 Exécuter les tests des adaptateurs. Vérifier : `./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java -am test -Djacoco.skip=true` vert, décomptes consignés.
 
 ## 6. Documentation durable
 
-- [ ] 6.1 Mettre à jour `docs/developer/semantic-search.md` : section `## OpenSpec semantic-embedding-indexing` (comportement vérifié, vues de composants, de séquence, de domaine et d'activité), profil `content-v13`, coût, borne. Vérifier : `bash .claude/scripts/contracts.sh` et syntaxe Mermaid (`scripts/openspec/check-mermaid.mjs`).
-- [ ] 6.2 Mettre à jour `docs/developer/context-building.md` (section `## OpenSpec context-file-fragments`), `docs/developer/current-limitations.md`, `README.md` et `docs/architecture/overview.md` (profil), la note de version et `docs/user/` (reconstruction de l'index sémantique). Vérifier : `bash .claude/scripts/contracts.sh` ; `git grep -n "content-v12" -- README.md docs` ne renvoie plus que les relevés datés et l'historique.
+- [ ] 6.1 Mettre à jour `docs/developer/semantic-search.md` : section `## OpenSpec semantic-embedding-indexing` (comportement vérifié, vues de composants, de séquence, de domaine et d'activité), profil `content-v14`, coût, borne. Vérifier : `bash .claude/scripts/contracts.sh` et syntaxe Mermaid (`scripts/openspec/check-mermaid.mjs`).
+- [ ] 6.2 Mettre à jour `docs/developer/context-building.md` (section `## OpenSpec context-file-fragments`), `docs/developer/current-limitations.md`, `README.md` et `docs/architecture/overview.md` (profil), la note de version et `docs/user/` (reconstruction de l'index sémantique). Vérifier : `bash .claude/scripts/contracts.sh` ; `git grep -n "content-v13" -- README.md docs` ne renvoie plus que les relevés datés et l'historique.
 - [ ] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences ajoutées et modifiée et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`.
 
 ## 7. Validation complète

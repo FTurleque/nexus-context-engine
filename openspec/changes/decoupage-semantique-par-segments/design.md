@@ -168,19 +168,19 @@ Adaptation : un organigramme tient lieu de diagramme d'activité UML.
 
 ## États et transitions
 
-Non applicable : aucun état nouveau. Un index au profil `content-v12` est incompatible, ne rend aucun candidat sémantique, et est reconstruit à l'indexation suivante (mécanisme existant).
+Non applicable : aucun état nouveau. Un index au profil `content-v13` est incompatible, ne rend aucun candidat sémantique, et est reconstruit à l'indexation suivante (mécanisme existant).
 
 ## Contrats d'interface
 
 - [Décision] Aucune clé de sortie publique n'est ajoutée par ce change : la plage du segment sert au choix du fragment de contexte, déjà exposé par `startLine` et `endLine` des éléments de contexte. Exposer la plage sur un résultat de recherche serait un changement de contrat public, laissé à une décision ultérieure.
 - [Décision] Port `SemanticSearchIndex.search` : rend des fichiers distincts ; la sur-récupération de segments est interne à l'index. Ports examinés : `SemanticSearchIndex`, `SemanticIndexSession`, `EmbeddingProvider` (inchangé).
-- [Décision] Configuration : `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` (nom proposé), résolue dans la composition root, bornée par un plafond dur ; valeur par défaut fixée à la tâche 1.1.
+- [Décision] Configuration : `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` (nom proposé), résolue dans la composition root, bornée par un plafond dur ; 32 par défaut, 256 au plus.
 - Diagnostic de borne, en français, par `PublicDiagnosticPolicy`.
 
 ## Persistance et intégrité
 
 - [Décision] Index vectoriel : un document Lucene par segment, avec le chemin (clé de suppression inchangée : tous les segments d'un chemin sont supprimés par le terme `path`), le rang du segment, la plage de lignes, l'extrait et le vecteur.
-- [Décision] Profil `content-v13` (constante `CONTENT_PROFILE_VERSION`, `SemanticIndexingService.java:28`), qui entre dans la provenance : tout index antérieur est incompatible et reconstruit. Aucune migration SQLite : la provenance suffit, comme pour les changements de profil précédents.
+- [Décision] Profil `content-v14` (constante `CONTENT_PROFILE_VERSION`, `SemanticIndexingService.java:28`), qui entre dans la provenance : tout index antérieur est incompatible et reconstruit. Aucune migration SQLite : la provenance suffit, comme pour les changements de profil précédents.
 
 ## Transactions, concurrence et idempotence
 
@@ -202,20 +202,23 @@ Diagnostic de borne dans le rapport d'indexation. [Proposition] Nombre de segmen
 ## Performance et mesure
 
 - [Existant vérifié] Débit mesuré de la qualification réelle : 79 à 179 tokens par seconde sur CPU (`docs/developer/semantic-search.md:239`). Le volume embarqué passe, sur le corpus `full` relevé le 25/12/2026, de 2,68 à 3,83 millions de caractères.
-- [Question] Borne `S` et traitement du corpus `full` : tâches 1.1 et 1.2. Aucun seuil n'est inventé ici.
+- [Décision] Borne `S` : 32 segments par fichier par défaut, plafond dur 256 (mainteneur, 25/12/2026). Distribution relevée le 25/12/2026 sur le dépôt : un fichier à 29 segments, tous les autres à 10 au plus.
+- [Décision] Fenêtre inchangée : 12 000 caractères (mainteneur, 25/12/2026).
+- [Décision] Les corpus `full` et `pr` de la qualification en CI embarquent un segment par fichier (BE-0097). L'effet du découpage complet se mesure sur le poste, avec le même modèle, à la tâche 5.1.
+- [Décision] Le profil suit celui que `redaction-formats-de-configuration` a livré.
 - [Décision] Recherche : sur-récupération de segments bornée par `ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT`, puis regroupement par fichier.
 - Mesure de qualité : seuils existants de la qualification réelle (`openspec/specs/semantic-search-qualification/spec.md`), avant et après ; famille « contenu au-delà de la fenêtre » du corpus de référence quand le sémantique est activé localement.
 
 ## Compatibilité, migration et retour arrière
 
 - Montée : l'index sémantique de chaque projet est reconstruit à la première indexation ; d'ici là, la recherche fonctionne sans candidat sémantique (dégradation existante). Annoncé en note de version avec la durée attendue.
-- Retour arrière : revenir au profil précédent rend l'index `content-v13` incompatible et le fait reconstruire.
+- Retour arrière : revenir au profil précédent rend l'index `content-v14` incompatible et le fait reconstruire.
 
 ## Décisions
 
 - [Décision] Frontières par symboles, titres, puis lignes. Cherché : Lucene 10.6.1 (aucun découpeur de documents) ; JavaParser (symboles Java déjà fournis par l'analyse) ; JDK (`BreakIterator`, orienté phrases, inadapté au code). Les lignes de titre Markdown sont reconnues par leur préfixe `#` hors bloc de code clôturé ; aucun analyseur Markdown n'est ajouté.
 - [Décision] Pas de recouvrement entre segments : il multiplierait le coût d'embedding, déjà limitant, sans mesure qui le justifie.
-- [Décision] Aucun ADR pour le découpage lui-même (détail de la préparation des documents, réversible par le profil). Un ADR est requis si la décision de la tâche 1.2 modifie le plafond du corpus ou la borne de durée fixés par BE-0090 et BE-0091.
+- [Décision] Aucun ADR pour le découpage lui-même (détail de la préparation des documents, réversible par le profil). Le corpus de la qualification suit BE-0097.
 - Alternative écartée : un vecteur par symbole. Elle laisse sans vecteur le code hors symbole et tout fichier sans structure.
 
 ## Risques / Compromis
