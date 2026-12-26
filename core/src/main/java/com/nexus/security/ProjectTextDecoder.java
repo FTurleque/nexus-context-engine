@@ -13,7 +13,9 @@ import java.util.Objects;
  *
  * <p>La règle est fixe et ne dépend que des octets : marque UTF-16 en tête, sinon un octet nul rend le
  * contenu binaire, sinon UTF-8 strict, sinon ISO-8859-1, qui décode toute suite d'octets. Les marques
- * d'ordre d'octets sont retirées du texte.</p>
+ * d'ordre d'octets sont retirées du texte. Le caractère nul rend aussi binaire un contenu à marque UTF-16 :
+ * la marque UTF-32LE commence par celle d'UTF-16LE, et un mot entrecoupé de caractères nuls échapperait à
+ * la redaction.</p>
  */
 public final class ProjectTextDecoder {
 
@@ -87,6 +89,9 @@ public final class ProjectTextDecoder {
         private int firstByte = -1;
         private int secondByte = -1;
         private boolean nullByte;
+        private boolean nullUtf16Unit;
+        private boolean oddPosition;
+        private int highByte;
         private boolean malformedUtf8;
 
         public void accept(byte[] buffer, int offset, int length) {
@@ -102,6 +107,28 @@ public final class ProjectTextDecoder {
                     secondByte = buffer[index] & 0xFF;
                 }
             }
+            if (!hasUtf16Mark()) {
+                checkUtf8(buffer, offset, end);
+            }
+            if (secondByte < 0 || hasUtf16Mark()) {
+                findNullUtf16Unit(buffer, offset, end);
+            }
+        }
+
+        /** Unités de deux octets depuis la marque, y compris quand un bloc en coupe une en deux. */
+        private void findNullUtf16Unit(byte[] buffer, int offset, int end) {
+            for (int index = offset; index < end && !nullUtf16Unit; index++) {
+                int value = buffer[index] & 0xFF;
+                if (oddPosition) {
+                    nullUtf16Unit = highByte == 0 && value == 0;
+                } else {
+                    highByte = value;
+                }
+                oddPosition = !oddPosition;
+            }
+        }
+
+        private void checkUtf8(byte[] buffer, int offset, int end) {
             for (int index = offset; index < end && !nullByte && !malformedUtf8; ) {
                 int copied = Math.min(pending.remaining(), end - index);
                 pending.put(buffer, index, copied);
@@ -110,18 +137,21 @@ public final class ProjectTextDecoder {
             }
         }
 
-        /** Vrai dès qu'un octet nul est lu dans un contenu sans marque UTF-16 : la suite ne change rien. */
+        /**
+         * Vrai dès qu'un octet nul est lu dans un contenu sans marque UTF-16, ou un caractère nul dans un
+         * contenu qui la porte : la suite ne change rien.
+         */
         public boolean isBinary() {
-            return nullByte && !hasUtf16Mark();
+            return hasUtf16Mark() ? nullUtf16Unit : nullByte;
         }
 
         /** Nature du contenu reçu ; aucun appel à {@link #accept} ne doit suivre. */
         public TextKind finish() {
+            if (isBinary()) {
+                return TextKind.BINARY;
+            }
             if (hasUtf16Mark()) {
                 return TextKind.UTF_16_BOM;
-            }
-            if (nullByte) {
-                return TextKind.BINARY;
             }
             if (!malformedUtf8) {
                 checkUtf8(true);

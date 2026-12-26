@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,6 +62,22 @@ class ProjectTextDecoderTest {
     }
 
     @Test
+    void aNullCharacterAfterAUtf16MarkMakesTheContentBinary() {
+        byte[] utf32LittleEndian = concat(bytes(0xFF, 0xFE, 0, 0), "password=x".getBytes(Charset.forName("UTF-32LE")));
+        byte[] utf32BigEndian = concat(bytes(0, 0, 0xFE, 0xFF), "password=x".getBytes(Charset.forName("UTF-32BE")));
+        for (byte[] content : List.of(
+                utf32LittleEndian,
+                utf32BigEndian,
+                concat(UTF_16_LITTLE_ENDIAN_MARK, "pa\0ss".getBytes(StandardCharsets.UTF_16LE)),
+                concat(UTF_16_BIG_ENDIAN_MARK, "pass\0".getBytes(StandardCharsets.UTF_16BE)))) {
+            assertEquals(TextKind.BINARY, ProjectTextDecoder.classify(content));
+        }
+        // Octets nuls voisins de deux unités différentes : U+0100 puis U+0001 en gros-boutiste.
+        assertText(TextKind.UTF_16_BOM, "\u0100\u0001",
+                concat(UTF_16_BIG_ENDIAN_MARK, bytes(1, 0, 0, 1)));
+    }
+
+    @Test
     void aNullByteInTheLastPositionOfALargeContentIsFound() {
         byte[] content = new byte[100_000];
         Arrays.fill(content, (byte) 'x');
@@ -95,6 +112,10 @@ class ProjectTextDecoderTest {
                 utf8("déploiement € \uD83D\uDE00"),
                 concat(UTF_8_MARK, utf8("été")),
                 concat(UTF_16_LITTLE_ENDIAN_MARK, "été".getBytes(StandardCharsets.UTF_16LE)),
+                concat(UTF_16_BIG_ENDIAN_MARK, bytes(1, 0, 0, 1)),
+                concat(UTF_16_BIG_ENDIAN_MARK, "pass\0".getBytes(StandardCharsets.UTF_16BE)),
+                concat(bytes(0xFF, 0xFE, 0, 0), "password=x".getBytes(Charset.forName("UTF-32LE"))),
+                concat(bytes(0, 0, 0xFE, 0xFF), "password=x".getBytes(Charset.forName("UTF-32BE"))),
                 bytes('a', 0xE9, 'b'),
                 bytes('a', 0xE2, 0x82),
                 bytes('a', 'b', 0),
