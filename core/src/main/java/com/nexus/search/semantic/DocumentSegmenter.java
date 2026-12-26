@@ -164,12 +164,14 @@ final class DocumentSegmenter {
             boolean markdown = symbols.isEmpty() && SourceLanguage.MARKDOWN.id().equals(document.language());
             MarkdownHeadings headings = new MarkdownHeadings(content, scanEnd);
             int line = 1;
-            for (int offset = 0; offset < scanEnd; line++) {
+            int offset = 0;
+            while (offset < scanEnd) {
                 lineStarts.set(offset);
                 if (locateSymbols(line, offset) || (markdown && headings.startsAt(offset))) {
                     unitStarts.set(offset);
                 }
                 offset = nextLine(offset, scanEnd);
+                line++;
             }
         }
 

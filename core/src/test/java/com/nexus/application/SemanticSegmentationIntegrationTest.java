@@ -48,7 +48,7 @@ class SemanticSegmentationIntegrationTest {
 
     @BeforeEach
     void createProject() throws IOException {
-        root = Files.createDirectories(temporaryDirectory.resolve("project"));
+        root = Files.createDirectories(temporaryDirectory.resolve("project")).toRealPath();
         paths = new NexusPaths(temporaryDirectory.resolve("home"));
         Files.writeString(root.resolve("other.txt"), "autre document\n");
     }
@@ -199,8 +199,7 @@ class SemanticSegmentationIntegrationTest {
                 .filter(diagnostic -> diagnostic.startsWith("INDEX_SEMANTIC")).toList();
     }
 
-    private static ContextBundle context(NexusApplication application, ProjectDescriptor project, int budget)
-            throws IOException {
+    private static ContextBundle context(NexusApplication application, ProjectDescriptor project, int budget) {
         return application.context(project.id(), QUERY, budget, Set.of(), Map.of(), true).bundle();
     }
 
