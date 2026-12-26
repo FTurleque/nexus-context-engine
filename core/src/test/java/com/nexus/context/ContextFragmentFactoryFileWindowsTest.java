@@ -9,6 +9,7 @@ import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.testsupport.LogCapture;
 import com.nexus.token.TokenEstimator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -393,6 +394,20 @@ class ContextFragmentFactoryFileWindowsTest {
 
         assertRange(semanticFragments(source, new LineRange(150, 200)).getFirst(), 150, 200);
         assertRange(semanticFragments(source, new LineRange(150, 201)).getFirst(), 1, 40);
+    }
+
+    @Test
+    void onlyASemanticRangeBeyondTheContentIsReportedAsStale() throws IOException {
+        Path empty = write("Empty.txt", "");
+        Path shortened = write("Shortened.txt", "une ligne");
+        try (LogCapture capture = LogCapture.attach(ContextFragmentFactory.class)) {
+            assertEquals(List.of(), semanticFragments(empty, new LineRange(1, 1)));
+            assertEquals(List.of(), capture.records());
+
+            assertEquals(1, semanticFragments(shortened, new LineRange(1, 2)).size());
+            assertEquals(1, capture.records().size());
+            assertTrue(capture.records().getFirst().getMessage().contains("stale semantic range"));
+        }
     }
 
     @Test

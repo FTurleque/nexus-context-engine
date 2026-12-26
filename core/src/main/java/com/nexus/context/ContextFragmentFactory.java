@@ -232,7 +232,7 @@ public final class ContextFragmentFactory {
 
     /**
      * Plage sémantique du candidat le mieux classé qui en porte une, ou {@code null}. Une plage qui dépasse le
-     * contenu courant date d'un autre contenu : elle est ignorée.
+     * contenu courant date d'un autre contenu : elle est ignorée. Le segment d'un fichier vide porte la plage 1-1.
      */
     private static LineRange semanticRange(Path relativePath, List<String> lines, List<RankedCandidate> candidates) {
         LineRange range = candidates.stream()
@@ -240,7 +240,7 @@ public final class ContextFragmentFactory {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        if (range == null || range.endLine() <= lines.size()) {
+        if (range == null || range.endLine() <= Math.max(1, lines.size())) {
             return range;
         }
         LOGGER.log(
