@@ -42,7 +42,7 @@ Prérequis : `corpus-de-reference-qualite-recherche` et `redaction-formats-de-co
 
 - [x] 6.1 Réécrire `docs/developer/multi-language.md` (principe, règle de détection, tableau des langages nommés, limites) avec la section `## OpenSpec universal-text-indexing` et les vues de séquence et de domaine du design. Vérifier : `bash .claude/scripts/contracts.sh` et syntaxe Mermaid (`scripts/openspec/check-mermaid.mjs`). Preuve : contrats verts ; Mermaid : 25 diagrammes, aucun invalide.
 - [x] 6.2 Reporter les vues de composants et d'activité dans `docs/developer/indexing-pipeline.md` et la vue de blocs dans `docs/architecture/arc42/05-vue-blocs.md` ; mettre à jour `docs/developer/indexing-corpus-limits.md`, `docs/developer/current-limitations.md`, `docs/developer/cli.md`, `docs/developer/rest-api.md`, `README.md` (« Capacités ») et `docs/user/`. Vérifier : `bash .claude/scripts/contracts.sh` ; les contrats qui citent des faits chiffrés du README passent (`scripts/release/test-operational-doc-contracts.sh`). Preuve : contrats verts.
-- [x] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences du delta et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. Ouverte : le contrat refuse une section de matrice sans spec de référence ; les exigences et leurs tests sont dans la table de `design.md`, à reporter à la synchronisation de la spec. matrice écrite à la synchronisation de la spec, dans le même commit que l'archivage.
+- [x] 6.3 Mettre à jour `docs/developer/openspec-traceability.md` avec les exigences du delta et leurs tests réels. Vérifier : `bash .claude/scripts/contracts.sh`. matrice écrite à la synchronisation de la spec, dans le même commit que l'archivage.
 
 ## 7. Validation complète
 
