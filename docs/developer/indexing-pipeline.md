@@ -240,14 +240,14 @@ Le chemin seul décide, sans tenir compte de la casse et à toute profondeur : l
 | Noms explicites | `credentials`, `rootkey.csv`, `application_default_credentials.json`, `service-account.json`, `local.settings.json` ; `credentials`, `secrets`, `application-secrets` ou `kubeconfig` suivi de `-`, `.` ou `_`, avec une extension `json`, `yml`, `yaml`, `toml`, `ini`, `properties`, `xml`, `csv`, `conf` ou `txt`, sauf `*.schema.json` ; sans extension, après `_`, ou après `-` quand un mot est un environnement (`secrets-prod`, mais pas `credentials-store`) ; `kubeconfig-*` toujours |
 | Suffixes | `.pem`, `.key`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.jks`, `.jceks`, `.bks`, `.keystore`, `.keytab`, `.kdbx`, `.1pif`, `.ppk`, `.private`, `.agekey`, `.tfstate`, `.tfvars`, `.tfvars.json`, `.env`, `.token`, `.htpasswd`, `.kubeconfig`, `.ovpn`, `.nmconnection`, `.publishsettings`, `_credentials.csv`, `_accesskeys.csv` |
 | Variantes accolées | `*.env.*`, `.env~*`, `.env-*`, `.env_*`, `wp-config.php*`, `*.tfstate.*` |
-| Répertoires | tout fichier sous `.config/gcloud` ; sous `.azure`, `accessTokens.json`, `azureProfile.json`, `msal_token_cache*`, `service_principal_entries*`, `*.cache` et `*.bin` ; `.config/gh/hosts.yml` ; sous `secrets`, un fichier sans extension ou en `.txt`, `.password`, `.secret`, `.token` ou `.pass` |
+| Répertoires | tout fichier sous `.config/gcloud` ; sous `.azure`, `accessTokens.json`, `azureProfile.json`, `AzureRmContext*`, `TokenCache.dat`, `config`, `msal_token_cache*`, `service_principal_entries*`, `*.cache` et `*.bin` ; `.config/gh/hosts.yml` ; sous `secrets`, un fichier sans extension ou en `.txt`, `.password`, `.secret`, `.token` ou `.pass` |
 
 `*.env.*` ne vise pas un nom qui finit par une extension de code ou de documentation (`vite.env.d.ts`, `process.env.md`) ; un script shell, un `.sql` ou un `.txt` reste écarté, comme tout nom qui commence par `.env`.
 
 Une copie suit la règle de son original. Sont retirés en fin de nom ou juste avant l'extension, seize fois au plus :
 
 - `~`, `-`, `#…#`, un numéro, une date, ` (n)` ;
-- après `.`, `_`, `-` ou une espace, avec un numéro facultatif : `bak`, `backup`, `old`, `orig`, `original`, `save`, `sav`, `swp`, `swo`, `tmp`, `copy`, `copie`, `disabled`, `rpmsave`, `rpmnew`, `dpkg-old`, `dpkg-dist` (`.pgpass - Copie`, `credentials (1).json`).
+- après `.`, `_`, `-` ou une espace, avec un numéro facultatif : `bak`, `backup`, `old`, `orig`, `original`, `save`, `sav`, `swp`, `swo`, `tmp`, `copy`, `copie`, `disabled`, `rpmsave`, `rpmnew`, `dpkg-old`, `dpkg-dist` (`.pgpass - Copie`, `credentials (1).json`) ; avant le nom, `Copie de ` et `copy of `.
 
 Le rapport d'indexation donne le nombre de fichiers sensibles écartés, sans nom ni chemin.
 

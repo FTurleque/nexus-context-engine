@@ -232,7 +232,7 @@ L'auditeur garde toute la liste du mainteneur et l'étend. La liste appliquée e
 
 Ajouts de la revue avant fusion :
 
-- [Décision] Copies : chaque règle s'applique au nom, puis à ce nom privé une à une de ses marques de copie, seize au plus. Une marque se retire aussi juste avant l'extension (`credentials (1).json`).
+- [Décision] Copies : chaque règle s'applique au nom, puis à ce nom privé une à une de ses marques de copie, seize au plus. Une marque se retire aussi en début de nom (`Copie de credentials.json`) et juste avant l'extension (`credentials (1).json`).
 - [Décision] `*.env.*` ne s'applique pas à un nom qui finit par une extension de code ou de documentation (`vite.env.d.ts`, `docs/process.env.md`). `scan.rules` ne peut pas dépendre de `SourceLanguage`, du package `index` (ARCH-0092) : `SensitiveFiles.CODE_EXTENSIONS` est une liste fermée, dont un test vérifie l'accord avec `SourceLanguage`. Les scripts shell et PowerShell, `.sql` et `.txt` n'y sont pas : ils portent souvent des valeurs, l'exclusion prime. Un nom qui commence par `.env` reste écarté.
 - [Décision] Historiques de commandes, configurations d'outils en ligne de commande, `*.agekey`, tout fichier sous `.config/gcloud`, les seuls fichiers de jetons et de profil sous `.azure`, et les noms qui commencent par `credentials`, `secrets`, `application-secrets` ou `kubeconfig`, limités aux extensions de données, hors `*.schema.json`. Sans extension, un mot après `-` n'est retenu que s'il nomme un environnement ; `kubeconfig-*` est toujours écarté, car le mot y nomme un cluster.
 

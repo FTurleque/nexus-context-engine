@@ -57,7 +57,8 @@ class SensitiveFilesTest {
             ".s3cfg", ".boto", ".terraformrc", "terraform.rc", ".mylogin.cnf",
             "application_default_credentials.json", "service-account.json", "local.settings.json", "key.properties",
             "backup.agekey", ".azure/accessTokens.json", ".azure/azureProfile.json", ".azure/msal_token_cache.json", ".azure/service_principal_entries.bin",
-            ".azure/cli/versionCheck.cache", ".config/gcloud/credentials.db",
+            ".azure/cli/versionCheck.cache", ".azure/AzureRmContext.json", ".azure/AzureRmContextSettings.json",
+            ".azure/TokenCache.dat", ".azure/config", ".config/gcloud/credentials.db",
             ".config/gh/hosts.yml", "prod.env.local", "prod.env.production", "prod.env.json", "prod.env.sh",
             ".env.ts", ".env.d.ts", ".env.example.md", "kubeconfig-acme", "secrets-eu-prod", "credentials_store",
             "credentials.schema.yaml", "credentials-prod.json", "credentials_old.csv", "secrets-prod",
@@ -82,7 +83,7 @@ class SensitiveFilesTest {
             ".yarnrc.yml", "NuGet.Config", "pip.conf", "history.sh", "#notes#", "-", "~",
             "src/config.env.ts", "vite.env.d.ts", "src/Test.env.java", "docs/process.env.md",
             ".azure/pipelines/build.yml", ".azure/README.md", ".azure/cli/state.py", "credentials-store",
-            "secrets-rotation", "credentials.schema.json", "secrets-prod.schema.json", "notes - Copie.md", "plan (1).json"})
+            "secrets-rotation", "credentials.schema.json", "secrets-prod.schema.json", "notes - Copie.md", "Copie de notes.md", "copy of", ".azure/config.md", "plan (1).json"})
     void keepsNeighbouringFiles(String path) throws Exception {
         assertFalse(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
     }
@@ -110,8 +111,9 @@ class SensitiveFilesTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "credentials (1).json", "credentials - Copie.json", "credentials - Copy (2).json", "credentials_bak.json",
-            "local.settings - Copie.json", "server (1).key", ".id_rsa.swo", "db_password copy.txt"})
-    void aCopyMarkIsAlsoRemovedBeforeTheExtension(String path) throws Exception {
+            "local.settings - Copie.json", "server (1).key", ".id_rsa.swo", "db_password copy.txt",
+            "Copie de credentials.json", "copy of .pgpass", "Copie (2) de id_rsa", "Copy (3) of prod.tfvars"})
+    void aCopyMarkIsAlsoRemovedAtTheStartAndBeforeTheExtension(String path) throws Exception {
         assertTrue(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
     }
 

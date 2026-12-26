@@ -82,6 +82,9 @@ final class SensitiveFiles {
             + "| ?\\([0-9]+\\)"
             + "|[._-][0-9]+(?:t[0-9]+z?)?)$");
 
+    /** Marque de copie en début de nom : {@code "copie de "}, {@code "copy (2) of "}. */
+    private static final Pattern COPY_PREFIX = Pattern.compile("^cop(?:ie|y)(?: ?\\([0-9]+\\))? (?:de|of) ");
+
     /** Nombre maximal de marques de copie retirées d'un nom. */
     static final int MAX_COPY_MARKS = 16;
 
@@ -92,7 +95,8 @@ final class SensitiveFiles {
     private static final List<String> GOOGLE_CLOUD_DIRECTORY = List.of(".config", "gcloud");
     private static final String AZURE_DIRECTORY = ".azure";
     private static final Pattern AZURE_STATE = Pattern.compile(
-            "accesstokens\\.json|azureprofile\\.json|(?:msal_token_cache|service_principal_entries).*"
+            "accesstokens\\.json|azureprofile\\.json|tokencache\\.dat|config"
+                    + "|(?:azurermcontext|msal_token_cache|service_principal_entries).*"
                     + "|.*\\.(?:cache|bin)");
 
     /** État Terraform sauvegardé : {@code terraform.tfstate.backup}, {@code terraform.tfstate.1700000000.backup}. */
@@ -156,6 +160,10 @@ final class SensitiveFiles {
     private static String withoutLastCopyMark(String name) {
         if (name.length() > 2 && name.startsWith("#") && name.endsWith("#")) {
             return name.substring(1, name.length() - 1);
+        }
+        String original = COPY_PREFIX.matcher(name).replaceFirst("");
+        if (!original.equals(name)) {
+            return original;
         }
         String stripped = COPY_MARK.matcher(name).replaceFirst("");
         int extension = name.lastIndexOf('.');
