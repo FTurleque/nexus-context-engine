@@ -78,7 +78,7 @@ class GraphNeighborhoodProjectionTest {
         }
 
         @Override
-        public IndexStatistics statistics(UUID ignored) { return new IndexStatistics(0, 0, 0); }
+        public IndexStatistics statistics(UUID ignored) { return IndexStatistics.of(Map.of(), 0, 0); }
 
         @Override
         public ReadSession openReadSession() {

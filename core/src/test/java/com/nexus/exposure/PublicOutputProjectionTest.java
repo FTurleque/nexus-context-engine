@@ -298,7 +298,7 @@ class PublicOutputProjectionTest {
     @Test
     void indexReportFiltersDiagnosticPaths() {
         ProjectDescriptor project = project("demo");
-        IndexingReport report = new IndexingReport(project.id(), 3, 2, 0, true, new IndexStatistics(3, 1, 0),
+        IndexingReport report = new IndexingReport(project.id(), 3, 2, 0, true, IndexStatistics.of(Map.of("java", 3L), 1, 0),
                 Duration.ofMillis(7), 1, List.of(root.resolve("secret").toString()), Map.of());
 
         PublicOutput.Index index = PublicOutputProjection.index(project, report);

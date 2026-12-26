@@ -22,6 +22,14 @@ import static com.nexus.persistence.sqlite.SqliteIndexRows.*;
 
 /** Capacité interne de persistance ; partage les sessions et transactions de SqliteDatabase. */
 final class SqliteFileQueries {
+    static final String FILES_BY_LANGUAGE_SQL = """
+            SELECT language, COUNT(*)
+            FROM indexed_files
+            WHERE project_id = ?
+            GROUP BY language
+            ORDER BY language
+            """;
+
     private final SqliteDatabase database;
     SqliteFileQueries(SqliteDatabase database) { this.database = database; }
 
@@ -140,8 +148,7 @@ final class SqliteFileQueries {
 
     IndexStatistics statistics(UUID projectId) {
         try (Connection connection = database.openConnection()) {
-            long files = count(connection,
-                    "SELECT COUNT(*) FROM indexed_files WHERE project_id = ?", projectId);
+            Map<String, Long> filesByLanguage = filesByLanguage(connection, projectId);
             long symbols = count(connection, """
                     SELECT COUNT(*)
                     FROM symbols s
@@ -150,9 +157,22 @@ final class SqliteFileQueries {
                     """, projectId);
             long relations = count(connection,
                     "SELECT COUNT(*) FROM symbol_relations WHERE project_id = ?", projectId);
-            return new IndexStatistics(files, symbols, relations);
+            return IndexStatistics.of(filesByLanguage, symbols, relations);
         } catch (SQLException exception) {
             throw persistence("Impossible de calculer les statistiques du projet " + projectId, exception);
+        }
+    }
+
+    private static Map<String, Long> filesByLanguage(Connection connection, UUID projectId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(FILES_BY_LANGUAGE_SQL)) {
+            statement.setString(1, projectId.toString());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                Map<String, Long> filesByLanguage = new LinkedHashMap<>();
+                while (resultSet.next()) {
+                    filesByLanguage.put(resultSet.getString(1), resultSet.getLong(2));
+                }
+                return filesByLanguage;
+            }
         }
     }
 

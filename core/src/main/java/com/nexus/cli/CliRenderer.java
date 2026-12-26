@@ -233,6 +233,8 @@ final class CliRenderer {
         printProject(project);
         out.printf("Index : %d fichiers, %d symboles, %d relations%n",
                 statistics.files(), statistics.symbols(), statistics.relations());
+        statistics.filesByLanguage().forEach((language, files) ->
+                out.printf("  %-18s %d%n", human(language), files));
     }
 
     void renderFreshness(ProjectDescriptor project, IndexFreshness freshness, long durationMs) throws IOException {

@@ -87,7 +87,7 @@ class ProjectIndexingSemanticRetryTest {
         IndexingReport report = fixture.service.index(fixture.project.id());
 
         assertEquals(IndexStatus.READY, fixture.registry.get(fixture.project.id()).indexStatus());
-        assertEquals(new IndexStatistics(3, 0, 0), report.statistics());
+        assertEquals(IndexStatistics.of(Map.of("markdown", 3L), 0, 0), report.statistics());
         assertEquals(2, fixture.requests.get(), "deux appels HTTP pour l'unique lot");
         assertEquals(List.of(Duration.ofSeconds(2)), fixture.pauses);
         assertFalse(fixture.lucene.search(fixture.project.id(), "retrymarker", 5).isEmpty(), "index lexical");

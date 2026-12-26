@@ -152,6 +152,7 @@ class NexusMcpOutputParityTest {
         Map<?, ?> statistics = call("inspect_index", Map.of("project", "first"));
         assertEquals(List.of(),
                 PublicOutputSchema.divergences(PublicOutput.IndexStatistics.class, statistics, List.of()));
+        assertEquals("{java=1}", statistics.get("filesByLanguage").toString());
         Map<?, ?> freshness = call("check_index_freshness", Map.of("project", "first"));
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Freshness.class, freshness, List.of()));
     }
