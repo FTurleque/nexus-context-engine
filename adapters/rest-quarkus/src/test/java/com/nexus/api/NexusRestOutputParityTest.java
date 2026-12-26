@@ -133,6 +133,30 @@ class NexusRestOutputParityTest {
     }
 
     @Test
+    void indexStatisticsGiveTheNumberOfFilesByLanguage() throws Exception {
+        Path root = Files.createDirectories(classDirectory.resolve("polyglot"));
+        Files.writeString(root.resolve("ci.yml"), "name: ci\n");
+        Files.writeString(root.resolve("release"), "#!/usr/bin/env bash\necho ok\n");
+        Files.writeString(root.resolve("App.java"), "class App {}\n");
+        Files.writeString(root.resolve("Main.java"), "class Main {}\n");
+        String id = given().contentType(ContentType.JSON)
+                .body(Map.of("rootPath", root.toString(), "name", "polyglot-" + UUID.randomUUID()))
+                .when().post("/api/v1/projects")
+                .then().statusCode(201).extract().path("id");
+        given().when().get("/api/v1/projects/{projectId}/index", id).then().statusCode(409);
+        given().when().post("/api/v1/projects/{projectId}/index", id).then().statusCode(200);
+
+        String json = given().when().get("/api/v1/projects/{projectId}/index", id)
+                .then().statusCode(200).extract().asString();
+
+        Map<?, ?> statistics = JSON.readValue(json, Map.class);
+        assertEquals(List.of(),
+                PublicOutputSchema.divergences(PublicOutput.IndexStatistics.class, statistics, List.of()));
+        assertEquals(4, statistics.get("files"));
+        assertEquals("{java=2, shell=1, yaml=1}", statistics.get("filesByLanguage").toString());
+    }
+
+    @Test
     void searchResponseRedactsExternalSymbolSignatures() throws Exception {
         String token = "ghp_" + "d".repeat(36);
         Path root = classDirectory.resolve("first");

@@ -3,12 +3,12 @@ package com.nexus.index.scan;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.FileCategory;
-import com.nexus.index.FileHasher;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SourceLanguage;
 import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.security.ProjectFileLimits;
 import com.nexus.security.ProjectPathGuard;
+import com.nexus.security.ProjectTextDecoder.TextKind;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -23,6 +23,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+/**
+ * Parcourt un projet et retient chaque fichier texte non exclu (BE-0096).
+ *
+ * <p>Exclusions, liens symboliques, taille et budgets sont évalués avant toute ouverture du fichier. La
+ * lecture du SHA-256 classe ensuite le contenu par {@link com.nexus.security.ProjectTextDecoder} :
+ * l'extension donne un langage, jamais une exclusion.</p>
+ */
 public final class ProjectScanner {
 
     /** Compatibilité API : la politique par fichier reste centralisée dans ProjectFileLimits. */
@@ -40,6 +47,7 @@ public final class ProjectScanner {
 
     private final long maxFileSizeBytes;
     private final ProjectScanLimits scanLimits;
+    private final ContentReader contentReader;
 
     /** Scanner aux bornes par défaut ; la composition root passe les bornes résolues. */
     public ProjectScanner() {
@@ -55,11 +63,22 @@ public final class ProjectScanner {
     }
 
     public ProjectScanner(long maxFileSizeBytes, ProjectScanLimits scanLimits) {
+        this(maxFileSizeBytes, scanLimits, ScannedContent::read);
+    }
+
+    ProjectScanner(long maxFileSizeBytes, ProjectScanLimits scanLimits, ContentReader contentReader) {
         if (maxFileSizeBytes <= 0) {
             throw new IllegalArgumentException("maxFileSizeBytes must be greater than zero");
         }
         this.maxFileSizeBytes = maxFileSizeBytes;
         this.scanLimits = Objects.requireNonNull(scanLimits, "scanLimits");
+        this.contentReader = Objects.requireNonNull(contentReader, "contentReader");
+    }
+
+    /** Seul point d'ouverture du contenu d'un fichier de projet par le scan. */
+    @FunctionalInterface
+    interface ContentReader {
+        ScannedContent read(Path file, long maxBytes) throws IOException;
     }
 
     public long maxFileSizeBytes() {
@@ -86,6 +105,8 @@ public final class ProjectScanner {
         int[] skippedFiles = {0};
         int[] visitedEntries = {0};
         long[] consumedBytes = {0L};
+        int[] binaryFiles = {0};
+        int[] latin1Files = {0};
         ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(
                 root,
                 (ignoreFile, bytes) -> consumeByteBudget(
@@ -111,10 +132,6 @@ public final class ProjectScanner {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 consumeVisitedEntry(visitedEntries);
                 if (ignoreMatcher.isIgnored(file, false)) {
-                    return FileVisitResult.CONTINUE;
-                }
-
-                if (!isSupportedTextSource(file)) {
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -153,21 +170,40 @@ public final class ProjectScanner {
 
                 consumeByteBudget(consumedBytes, size, "octets indexables");
 
+                ScannedContent content = contentReader.read(safeFile, maxFileSizeBytes);
+                if (content.kind() == TextKind.BINARY) {
+                    // Seuls les octets lus restent au débit : la lecture s'arrête au premier octet nul.
+                    consumedBytes[0] -= Math.max(0L, size - content.readBytes());
+                    skippedFiles[0]++;
+                    binaryFiles[0]++;
+                    return FileVisitResult.CONTINUE;
+                }
+                if (content.kind() == TextKind.ISO_8859_1) {
+                    latin1Files[0]++;
+                }
+
+                SourceLanguage language = SourceLanguage.detect(safeFile, content.firstLine());
                 files.add(new ScannedFile(
                         safeFile,
                         repositoryPath,
-                        language(safeFile),
+                        language.id(),
                         size,
-                        FileHasher.sha256(safeFile, maxFileSizeBytes),
+                        content.sha256(),
                         safeAttributes.lastModifiedTime().toInstant(),
                         estimateTokens(size),
-                        classify(root.relativize(safeFile))));
+                        classify(root.relativize(safeFile), language)));
                 return FileVisitResult.CONTINUE;
             }
         });
 
         files.sort(Comparator.comparing(ScannedFile::relativePath));
         diagnostics.sort(String::compareTo);
+        if (binaryFiles[0] > 0) {
+            diagnostics.add("fichiers binaires non indexés : " + binaryFiles[0]);
+        }
+        if (latin1Files[0] > 0) {
+            diagnostics.add("fichiers hors UTF-8 décodés en ISO-8859-1 : " + latin1Files[0]);
+        }
         return new ProjectScanResult(files, skippedFiles[0], diagnostics);
     }
 
@@ -194,17 +230,7 @@ public final class ProjectScanner {
         consumedBytes[0] += bytes;
     }
 
-    private static boolean isSupportedTextSource(Path file) {
-        return SourceLanguage.detect(file).isPresent();
-    }
-
-    private static String language(Path file) throws IOException {
-        return SourceLanguage.detect(file)
-                .map(SourceLanguage::id)
-                .orElseThrow(() -> new IOException("Langage source non pris en charge : " + file));
-    }
-
-    private static FileCategory classify(Path relativePath) {
+    private static FileCategory classify(Path relativePath, SourceLanguage language) {
         String repositoryPath = toRepositoryPath(relativePath);
         String lowerPath = repositoryPath.toLowerCase(Locale.ROOT);
         String fileName = relativePath.getFileName().toString();
@@ -219,13 +245,13 @@ public final class ProjectScanner {
         if (isInstructionFile(lowerPath, lowerFileName)) {
             return FileCategory.INSTRUCTION;
         }
-        if (lowerFileName.endsWith(".md")) {
+        if (language == SourceLanguage.TEXT && lowerFileName.endsWith(".txt")) {
             return FileCategory.DOCUMENTATION;
         }
-        if (isTestFile(lowerPath, fileName, lowerFileName)) {
+        if (language.category() == FileCategory.SOURCE && isTestFile(lowerPath, fileName, lowerFileName)) {
             return FileCategory.TEST;
         }
-        return FileCategory.SOURCE;
+        return language.category();
     }
 
     private static boolean isTestFile(String lowerPath, String fileName, String lowerFileName) {

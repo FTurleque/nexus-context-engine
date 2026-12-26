@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -126,6 +127,30 @@ class ScipCodeIndexImporterTest {
         assertEquals(SymbolKind.CLASS, snapshot.symbols().getFirst().symbol().kind());
         assertEquals(5, snapshot.symbols().getFirst().symbol().startLine());
         assertEquals(7, snapshot.symbols().getFirst().symbol().endLine());
+    }
+
+    @Test
+    void ignoresADocumentThatNamesAFileLeftOutOfTheScan() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("excluded-document"));
+        String symbol = "scip-java maven demo app 1.0 demo/Secret#";
+        byte[] definition = message(
+                packedInt32Field(1, 0, 0, 0, 1),
+                stringField(2, symbol),
+                varintField(3, 1));
+        byte[] document = message(
+                stringField(1, "infra/prod.tfvars"),
+                messageField(2, definition),
+                messageField(3, message(stringField(1, symbol), varintField(5, 7), stringField(6, "Secret"))));
+        writeSourceLines(projectRoot, "infra/prod.tfvars", 2);
+        Files.write(projectRoot.resolve("index.scip"), messageField(2, document));
+        ScipCodeIndexImporter importer = new ScipCodeIndexImporter();
+
+        CodeIntelligenceSnapshot excluded = importer.importIndex(projectRoot, Set.of("App.java")).orElseThrow();
+
+        assertTrue(excluded.symbols().isEmpty());
+        assertTrue(excluded.relations().isEmpty());
+        assertEquals(1, importer.importIndex(projectRoot, Set.of("infra/prod.tfvars")).orElseThrow()
+                .symbols().size(), "le document est valide : seule la liste des fichiers scannés l'écarte");
     }
 
     @Test

@@ -54,7 +54,8 @@ class MultiLanguageIndexingIntegrationTest {
                 from invoice_payment
                 where paid_at is not null;
                 """);
-        write(projectRoot, "src/ignored/legacy.rb", "puts 'not supported'");
+        write(projectRoot, "scripts/legacy.rb", "puts 'legacy exporter'");
+        write(projectRoot, "cmd/export.go", "package main");
 
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
         SqliteDatabase database = new SqliteDatabase(paths);
@@ -71,8 +72,10 @@ class MultiLanguageIndexingIntegrationTest {
                 searchIndex).index(project.id());
 
         ProjectDescriptor indexedProject = projectRepository.findById(project.id()).orElseThrow();
-        assertEquals(Set.of("python", "typescript", "kotlin", "sql"), indexedProject.languages());
-        assertEquals(4, report.statistics().files());
+        assertEquals(Set.of("python", "typescript", "kotlin", "sql", "ruby", "go"), indexedProject.languages());
+        assertEquals(6, report.statistics().files());
+        assertEquals("{go=1, kotlin=1, python=1, ruby=1, sql=1, typescript=1}",
+                report.statistics().filesByLanguage().toString());
         assertEquals(0, report.statistics().symbols());
         assertEquals(0, report.statistics().relations());
 

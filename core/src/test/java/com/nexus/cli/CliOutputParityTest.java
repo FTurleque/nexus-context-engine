@@ -189,6 +189,37 @@ class CliOutputParityTest {
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Index.class, payload, ENVELOPE));
     }
 
+    @Test
+    void inspectGivesTheNumberOfFilesByLanguageSortedByLanguage() throws Exception {
+        Path root = Files.createDirectories(temporary.resolve("polyglot"));
+        Files.writeString(root.resolve("ci.yml"), "name: ci\n");
+        Files.writeString(root.resolve("release"), "#!/usr/bin/env bash\necho ok\n");
+        Files.writeString(root.resolve("App.java"), "class App {}\n");
+        Files.writeString(root.resolve("Main.java"), "class Main {}\n");
+        assertEquals(NexusCli.EXIT_SUCCESS, cli("project", "add", root.toString(), "polyglot"));
+        assertEquals(NexusCli.EXIT_SUCCESS, cli("index", "polyglot"));
+
+        Map<?, ?> index = (Map<?, ?>) json("inspect", "polyglot").get("index");
+
+        assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.IndexStatistics.class, index, List.of()));
+        assertEquals(4, index.get("files"));
+        assertEquals("{java=2, shell=1, yaml=1}", index.get("filesByLanguage").toString());
+
+        String text = text("inspect", "polyglot");
+        assertTrue(text.contains("Index : 4 fichiers"), text);
+        assertTrue(text.lines().toList().containsAll(List.of(
+                "  java               2", "  shell              1", "  yaml               1")), text);
+    }
+
+    @Test
+    void inspectRefusesAProjectThatIsNotReady() throws Exception {
+        Path root = Files.createDirectories(temporary.resolve("never-indexed"));
+        assertEquals(NexusCli.EXIT_SUCCESS, cli("project", "add", root.toString(), "never-indexed"));
+
+        assertEquals(cli("search", "never-indexed", "order"), cli("inspect", "never-indexed"));
+        assertFalse(cli("inspect", "never-indexed") == NexusCli.EXIT_SUCCESS);
+    }
+
     /** Copie du JSON d'un contexte dont une clé de {@code metadata} est renommée sur place. */
     private static Map<String, Object> withRenamedMetadataKey(Map<?, ?> payload, String key) {
         Map<String, Object> copy = new java.util.LinkedHashMap<>();
@@ -232,6 +263,14 @@ class CliOutputParityTest {
             assertEquals(NexusCli.EXIT_SUCCESS, NexusCli.execute(withJson, new ByteArrayInputStream(new byte[0]), out, err));
         }
         return JSON.readValue(stdout.toString(StandardCharsets.UTF_8), Map.class);
+    }
+
+    private static String text(String... args) {
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        try (PrintStream out = new PrintStream(stdout, true, StandardCharsets.UTF_8)) {
+            assertEquals(NexusCli.EXIT_SUCCESS, NexusCli.execute(args, new ByteArrayInputStream(new byte[0]), out, out));
+        }
+        return stdout.toString(StandardCharsets.UTF_8);
     }
 
     private static int cli(String... args) {

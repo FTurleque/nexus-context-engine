@@ -1,7 +1,5 @@
 package com.nexus.search.semantic;
 
-import com.nexus.index.SourceLanguage;
-
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
@@ -31,7 +29,8 @@ import java.util.stream.Stream;
  * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
  * ADR backend et data et les classes de premier niveau des paquets de contexte et de
  * recherche comme distracteurs, pour qu'une pull request reçoive un verdict sous
- * 45 minutes. Les deux corpus sont copiés dans un répertoire dédié avant indexation.</p>
+ * 45 minutes. Les deux corpus sont copiés dans un répertoire dédié avant indexation et ne gardent que
+ * les extensions de {@link #CORPUS_EXTENSIONS} (BE-0097).</p>
  *
  * <p>Le travail du corpus {@code full} est celui des embeddings Ollama séquentiels : il
  * croît avec le volume de texte indexé (au plus {@code SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS}
@@ -57,8 +56,12 @@ final class RealSemanticBenchmarkCorpus {
      * volume croît à chaque sprint sans rien ajouter à la mesure. {@code rapport-supervisor/} est un
      * dossier local ignoré par Git : l'exclure donne le même corpus sur un poste et sur un checkout propre.
      * {@code scripts/tests/} et {@code scripts/release/fixtures/} sont des sources de test hors {@code src/test/}.
+     * {@code .claude/agent-memory/} est produit par la clôture des sprints ; le runbook de baseline date de
+     * l'itération 16.
      */
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
+            ".claude/agent-memory/",
+            "docs/developer/large-scale-baseline-runbook.md",
             "openspec/changes/",
             "docs/project/audits/",
             "docs/project/history/",
@@ -66,6 +69,14 @@ final class RealSemanticBenchmarkCorpus {
             "docs/project/sprints/",
             "scripts/release/fixtures/",
             "scripts/tests/");
+
+    /**
+     * Extensions des sept langages du corpus (Java, Markdown, Kotlin, TypeScript, JavaScript, Python, SQL).
+     * La liste est fermée et indépendante du registre du scanner : un langage que NEXUS apprend à indexer
+     * n'allonge pas la qualification réelle (BE-0097).
+     */
+    private static final Set<String> CORPUS_EXTENSIONS = Set.of(
+            "java", "md", "kt", "kts", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "sql");
 
     /** Segment de chemin des sources de test, laissées hors du corpus {@code full}. */
     static final String FULL_EXCLUDED_TEST_SEGMENT = "/src/test/";
@@ -172,6 +183,7 @@ final class RealSemanticBenchmarkCorpus {
                 paths.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                         .filter(path -> matcher.matches(directory.relativize(path)))
                         .map(path -> normalize(root.relativize(path)))
+                        .filter(RealSemanticBenchmarkCorpus::hasCorpusLanguage)
                         .sorted()
                         .forEach(sliceFiles::add);
             }
@@ -184,8 +196,8 @@ final class RealSemanticBenchmarkCorpus {
     }
 
     /**
-     * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources supportées par
-     * le scanner hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
+     * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources des sept
+     * langages du corpus hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
      * le scanner applique à la copie les mêmes exclusions qu'au dépôt.
      */
     static Set<String> fullCorpusFiles(Path root) throws IOException {
@@ -225,7 +237,7 @@ final class RealSemanticBenchmarkCorpus {
     static long embeddingChars(Path root, Set<String> files) throws IOException {
         long total = 0L;
         for (String relative : files) {
-            if (SourceLanguage.detect(Path.of(relative)).isPresent()) {
+            if (hasCorpusLanguage(relative)) {
                 total += Math.min(
                         sizeWithUnixLineEndings(root.resolve(relative)),
                         SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS);
@@ -268,13 +280,19 @@ final class RealSemanticBenchmarkCorpus {
         if (IGNORE_FILE_NAMES.contains(fileName)) {
             return true;
         }
-        if (SourceLanguage.detect(Path.of(relative)).isEmpty()) {
+        if (!hasCorpusLanguage(relative)) {
             return false;
         }
         if (FULL_EXCLUDED_PREFIXES.stream().anyMatch(relative::startsWith)) {
             return false;
         }
         return !("/" + relative).contains(FULL_EXCLUDED_TEST_SEGMENT);
+    }
+
+    /** Vrai si l'extension de {@code relative} est celle d'un langage du corpus. */
+    static boolean hasCorpusLanguage(String relative) {
+        String extension = relative.substring(relative.lastIndexOf('.') + 1);
+        return CORPUS_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT));
     }
 
     /** Chemins pertinents des requêtes absents du corpus. */

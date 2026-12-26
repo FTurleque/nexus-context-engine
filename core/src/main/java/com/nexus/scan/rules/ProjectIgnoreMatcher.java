@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -53,6 +54,14 @@ public final class ProjectIgnoreMatcher {
             "dist",
             "coverage");
 
+    /** Noms de {@link #BUILT_IN_DIRECTORIES} qu'un fichier peut porter : un script {@code build} reste indexé. */
+    private static final Set<String> BUILD_OUTPUT_DIRECTORIES = Set.of(
+            "target",
+            "build",
+            "out",
+            "dist",
+            "coverage");
+
     /**
      * Répertoires d'outils identifiés par une suite de segments consécutifs,
      * exclus à toute profondeur. Une entrée de {@link #BUILT_IN_DIRECTORIES}
@@ -62,30 +71,23 @@ public final class ProjectIgnoreMatcher {
     private static final List<List<String>> BUILT_IN_DIRECTORY_SEQUENCES = List.of(
             List.of(".claude", "worktrees"));
 
-    private static final Set<String> SENSITIVE_FILE_NAMES = Set.of(
-            ".env",
-            ".npmrc",
-            ".pypirc",
-            ".netrc",
-            ".git-credentials",
-            "id_rsa",
-            "id_ed25519",
-            "credentials",
-            "credentials.json",
-            "secrets.json",
-            "secrets.yml",
-            "secrets.yaml",
-            "application-secrets.properties");
+    /** Fichiers générés, exclus sauf négation dans un {@code .nexusignore}. */
+    private static final Set<String> GENERATED_FILE_NAMES = Set.of(
+            "package-lock.json",
+            "npm-shrinkwrap.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "cargo.lock",
+            "poetry.lock",
+            "pipfile.lock",
+            "composer.lock",
+            "gemfile.lock",
+            "go.sum");
 
-    private static final Set<String> SENSITIVE_SUFFIXES = Set.of(
-            ".pem",
-            ".key",
-            ".p12",
-            ".pfx",
-            ".jks",
-            ".keystore",
-            ".kdbx",
-            ".ppk");
+    private static final List<String> GENERATED_SUFFIXES = List.of(
+            ".min.js",
+            ".min.css",
+            ".map");
 
     private static final IgnoreFileBudget NO_EXTERNAL_BUDGET = (file, bytes) -> { };
 
@@ -155,8 +157,9 @@ public final class ProjectIgnoreMatcher {
             return true;
         }
 
-        return evaluate(gitScopes, normalizedPath, directory)
-                || evaluate(nexusScopes, normalizedPath, directory);
+        return evaluate(gitScopes, normalizedPath, directory).orElse(false)
+                || evaluate(nexusScopes, normalizedPath, directory)
+                        .orElseGet(() -> !directory && isGenerated(relativePath));
     }
 
     private void loadIgnoreFile(
@@ -224,8 +227,9 @@ public final class ProjectIgnoreMatcher {
         consumedIgnoreBytes += bytes;
     }
 
-    private static boolean evaluate(List<ScopedIgnoreNode> scopes, Path path, boolean directory) {
-        Boolean decision = null;
+    /** Décision de la dernière règle qui vise {@code path}, vide si aucune ne le vise. */
+    private static Optional<Boolean> evaluate(List<ScopedIgnoreNode> scopes, Path path, boolean directory) {
+        Optional<Boolean> decision = Optional.empty();
         for (ScopedIgnoreNode scope : scopes) {
             if (!path.startsWith(scope.baseDirectory())) {
                 continue;
@@ -236,31 +240,29 @@ public final class ProjectIgnoreMatcher {
             }
             Boolean scopedDecision = scope.node().checkIgnored(toGitPath(relativeToScope), directory);
             if (scopedDecision != null) {
-                decision = scopedDecision;
+                decision = Optional.of(scopedDecision);
             }
         }
-        return Boolean.TRUE.equals(decision);
+        return decision;
     }
 
     private static boolean isBuiltInExcluded(Path relativePath, boolean directory) {
-        for (Path segment : relativePath) {
-            if (BUILT_IN_DIRECTORIES.contains(segment.toString().toLowerCase(Locale.ROOT))) {
+        int lastSegment = relativePath.getNameCount() - 1;
+        for (int index = 0; index <= lastSegment; index++) {
+            String segment = relativePath.getName(index).toString().toLowerCase(Locale.ROOT);
+            boolean ordinaryFile = !directory && index == lastSegment && BUILD_OUTPUT_DIRECTORIES.contains(segment);
+            if (BUILT_IN_DIRECTORIES.contains(segment) && !ordinaryFile) {
                 return true;
             }
         }
-        if (containsBuiltInDirectorySequence(relativePath)) {
-            return true;
-        }
+        return containsBuiltInDirectorySequence(relativePath)
+                || (!directory && SensitiveFiles.contains(relativePath));
+    }
 
-        if (directory) {
-            return false;
-        }
-
+    private static boolean isGenerated(Path relativePath) {
         String fileName = relativePath.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (SENSITIVE_FILE_NAMES.contains(fileName) || fileName.startsWith(".env.")) {
-            return true;
-        }
-        return SENSITIVE_SUFFIXES.stream().anyMatch(fileName::endsWith);
+        return GENERATED_FILE_NAMES.contains(fileName)
+                || GENERATED_SUFFIXES.stream().anyMatch(fileName::endsWith);
     }
 
     private static boolean containsBuiltInDirectorySequence(Path relativePath) {
