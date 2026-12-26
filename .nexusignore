@@ -17,6 +17,9 @@ openspec/changes/archive/
 docs/project/history/
 docs/project/audits/
 
+# Reference corpus of the search: indexing its queries would answer them with themselves.
+core/src/test/resources/corpus/
+
 # Secrets and credentials
 .env
 .env.*
