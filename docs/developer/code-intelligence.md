@@ -111,11 +111,7 @@ nexus index mon-projet --deep-java
 
 Sur Windows, plusieurs racines sont séparées par `;` ; sur Unix par `:` (`File.pathSeparator`). Les entrées sont résolues en chemins réels et la comparaison est exacte : approuver un parent n'approuve pas implicitement tous ses descendants.
 
-Cette frontière est obligatoire parce que JDT LS peut importer les métadonnées Maven/Gradle du workspace. Sans `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, ou si la racine canonique du projet n'y figure pas, le subprocess échoue fermé **avant son démarrage**. La variable de confiance n'est pas transmise au processus enfant car elle ne fait pas partie de l'allowlist d'environnement JDT.
-
-JDT LS fournit références, implémentations, hiérarchies de types et d'appels. Le transport JSON-RPC/LSP est borné : messages 16 MiB, headers 64 KiB, lignes de header 8 KiB et file entrante 256 messages maximum.
-
-Les tâches externes sont en plus bornées en temps et en concurrence globale (8 workers actifs maximum). La configuration JDT conserve elle-même un plafond de **3600 secondes** et **10000 symboles** et rejette les valeurs numériques invalides ou hors borne au lieu de revenir silencieusement au défaut. Voir [`jdt-language-server.md`](jdt-language-server.md).
+Sans racine approuvée, le subprocess échoue fermé **avant son démarrage**. JDT LS fournit références, implémentations, hiérarchies de types et d'appels. Son transport est borné, avec 256 messages en attente au plus. Confiance, bornes et configuration : [`jdt-language-server.md`](jdt-language-server.md).
 
 ```text
 sourceProvider = jdtls
@@ -155,6 +151,8 @@ Tout fichier texte est indexé lexicalement ([multi-language.md](multi-language.
 
 SQLite conserve la provenance sur `symbols` et `symbol_relations`. Le remplacement d'un snapshot externe ne supprime que les données du provider concerné et ne crée pas de fichier canonique absent de `indexed_files`.
 
+Une indexation normale purge les faits d'un provider externe quand un fichier ajouté, modifié ou supprimé est dans un langage des fichiers qui portent ces faits : un `.java` modifié purge JDT LS, un `.sh` ou un `Dockerfile` non. Une reconstruction les purge tous.
+
 Depuis V005, les plages de symboles sont aussi contraintes au niveau SQLite :
 
 ```text
@@ -164,7 +162,7 @@ end_line >= start_line
 
 ## Recherche et scale
 
-Les recherches symboliques/usages utilisent les requêtes repository ciblées et les projections de graphe sont bornées. La documentation historique qui annonçait encore un chargement projet-wide et un futur correctif « Itération 19 » est obsolète.
+Les recherches symboliques/usages utilisent les requêtes repository ciblées et les projections de graphe sont bornées.
 
 La recherche lexicale Lucene borne également une requête analysée à **128 termes uniques** avant expansion sur les cinq champs de recherche, afin de rester sous le budget de clauses Lucene par défaut.
 
@@ -175,18 +173,5 @@ Les providers externes lourds restent optionnels et doivent rester bornés avant
 `SymbolRelation` porte une confiance normalisée entre `0` et `1`. Les faits directs de providers sans probabilité utilisent généralement `1.0`. Une donnée dérivée sans confiance acceptable est rejetée plutôt que promue arbitrairement.
 
 CLI, REST et MCP ne doivent pas perdre cette provenance.
-
-## Qualification
-
-Les protections couvrent notamment :
-
-- JavaParser et ranges ;
-- SCIP absent/présent, confinement, bounds protobuf, plafonds de transport non extensibles et cardinalité ;
-- limites communes des champs et du budget de métadonnées décodées ;
-- JDT LS opt-in, racines projet explicitement approuvées, framing borné, queue bornée, timeout et configuration fail-closed ;
-- contrat/replay MINOS ;
-- provenance/déduplication ;
-- recherche symbolique ciblée et graphe borné ;
-- requêtes Lucene à forte cardinalité.
 
 Voir [`current-limitations.md`](current-limitations.md), [`large-scale-search.md`](large-scale-search.md) et [`jdt-language-server.md`](jdt-language-server.md).

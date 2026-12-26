@@ -549,7 +549,7 @@ M disponibles ; les skills ne sont pas tronqués
 
 Les skills ne sont pas des documents ordinaires.
 
-`ProjectScanner` catégorise comme `SKILL` tous les fichiers texte supportés situés sous :
+`ProjectScanner` catégorise comme `SKILL` tout fichier texte non exclu, quel que soit son langage, situé sous :
 
 ```text
 .github/skills/
@@ -562,9 +562,10 @@ Cela inclut :
 ```text
 SKILL.md
 references/*.md
+scripts/*.py
 ```
 
-`LuceneFileSearchStrategy` exclut `FileCategory.SKILL` de la recherche générique.
+`LuceneFileSearchStrategy` exclut `FileCategory.SKILL` de la recherche générique : ces fichiers sont indexés sans être cherchables.
 
 Conséquence :
 

@@ -127,9 +127,9 @@ Toujours utiliser `NexusPaths` pour résoudre ces emplacements.
 2. initialise `ProjectIgnoreMatcher` ;
 3. parcourt l'arbre avec `Files.walkFileTree` sans suivre les liens symboliques ;
 4. applique les exclusions, refuse liens symboliques et entrées non régulières, puis applique les bornes de nombre, de taille et de volume, avant toute ouverture ;
-5. lit chaque fichier une fois, par blocs, pour son SHA-256 et sa nature ; la lecture d'un binaire s'arrête au bloc du premier octet nul, et seuls les octets lus sont débités ;
+5. lit chaque fichier une fois, par blocs, pour son SHA-256 et sa nature ; la lecture d'un binaire s'arrête au bloc du premier octet nul, et chaque bloc lu est débité du volume total ;
 6. donne un langage par `SourceLanguage`, `text` à défaut, et une `FileCategory` ;
-7. trie le résultat par chemin repository canonique, puis ajoute les diagnostics agrégés (binaires, ISO-8859-1).
+7. trie le résultat par chemin repository canonique, puis ajoute les diagnostics agrégés (binaires, générés, ISO-8859-1).
 
 Tout fichier texte est retenu : ni l'extension ni le langage ne filtrent. Règle de décodage, langages et catégories : [multi-language.md](multi-language.md#openspec-universal-text-indexing).
 
@@ -170,10 +170,10 @@ flowchart TD
     D -- oui --> X2["écartée avec diagnostic"]
     D -- non --> E{"taille > maximum ?"}
     E -- oui --> X3["écartée avec diagnostic de taille"]
-    E -- non --> V{"volume total dépassé ?"}
+    E -- non --> F["lecture par blocs : SHA-256 et nature du contenu"]
+    F --> V{"volume total dépassé ?"}
     V -- oui --> Z
-    V -- non --> F["lecture : SHA-256 et nature du contenu"]
-    F --> G{"binaire ?"}
+    V -- non --> G{"binaire ?"}
     G -- oui --> X4["écartée, comptée"]
     G -- non --> H["langage : nom, extension, première ligne, sinon text"]
     H --> I["fichier retenu"]
@@ -232,16 +232,21 @@ Le chemin seul décide, sans tenir compte de la casse et à toute profondeur : l
 
 | Forme | Entrées |
 |---|---|
-| Comptes et environnement | `.env`, `.envrc`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.authinfo`, `.git-credentials`, `.cvspass`, `.dockercfg`, `.dockerconfigjson`, `.docker/config.json`, `.msmtprc`, `.fetchmailrc`, `.erlang.cookie`, `rclone.conf`, `.rclone.conf`, `.passwd-s3fs`, `passwd-s3fs`, `sitemanager.xml`, `recentservers.xml`, `filezilla.xml`, `settings-security.xml` |
-| Clés | `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ecdsa_sk`, `id_ed25519`, `id_ed25519_sk`, `privatekey`, `presharedkey`, `encrypted_data_bag_secret` |
-| Bases et système | `.pgpass`, `pgpass.conf`, `.my.cnf`, `.htpasswd`, `htpasswd`, `.htdigest`, `shadow`, `gshadow`, `chap-secrets`, `pap-secrets`, `ipsec.secrets`, `wpa_supplicant.conf`, `password.txt`, `db_password.txt` |
-| Coffres et orchestrateurs | `.vault_pass`, `.vault-pass`, `.vault_password`, `.vault_pass.txt`, `vault_pass.txt`, `.vault-token`, `kubeconfig`, `kubeconfig.yaml`, `kubeconfig.yml`, `k3s.yaml` |
-| Noms explicites | `credentials` seul ou en `.json`, `.toml`, `.yml`, `.yaml`, `.xml`, `.properties`, `.ini`, `.csv`, `.tfrc.json` ; `rootkey.csv` ; `secrets` en `.json`, `.yml`, `.yaml`, `.toml`, `.properties`, `.ini` ; `application-secrets` en `.properties`, `.yml`, `.yaml` |
-| Suffixes | `.pem`, `.key`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.jks`, `.jceks`, `.bks`, `.keystore`, `.keytab`, `.kdbx`, `.1pif`, `.ppk`, `.private`, `.tfstate`, `.tfvars`, `.tfvars.json`, `.env`, `.token`, `.htpasswd`, `.kubeconfig`, `.ovpn`, `.nmconnection`, `.publishsettings`, `_credentials.csv`, `_accesskeys.csv` |
-| Variantes accolées | `.env.*`, `.env~*`, `.env-*`, `.env_*`, `wp-config.php*`, `*.tfstate.*` |
-| Répertoire `secrets` | à toute profondeur, un fichier sans extension ou en `.txt` ; le code et la configuration rangés au même endroit restent indexés |
+| Comptes et environnement | `.env`, `.envrc`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.authinfo`, `.git-credentials`, `.cvspass`, `.dockercfg`, `.dockerconfigjson`, `.docker/config.json`, `.msmtprc`, `.fetchmailrc`, `.erlang.cookie`, `rclone.conf`, `.rclone.conf`, `.s3cfg`, `.boto`, `.terraformrc`, `terraform.rc`, `.passwd-s3fs`, `passwd-s3fs`, `sitemanager.xml`, `recentservers.xml`, `filezilla.xml`, `settings-security.xml` |
+| Clés | `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ecdsa_sk`, `id_ed25519`, `id_ed25519_sk`, `privatekey`, `presharedkey`, `encrypted_data_bag_secret`, `key.properties` |
+| Bases et système | `.pgpass`, `pgpass.conf`, `.my.cnf`, `.mylogin.cnf`, `htpasswd`, `.htdigest`, `shadow`, `gshadow`, `chap-secrets`, `pap-secrets`, `ipsec.secrets`, `wpa_supplicant.conf`, `password.txt`, `db_password.txt` |
+| Historiques | `.bash_history`, `.zsh_history`, `.sh_history`, `.psql_history`, `.mysql_history`, `.python_history` |
+| Coffres et orchestrateurs | `.vault_pass`, `.vault-pass`, `.vault_password`, `.vault_pass.txt`, `vault_pass.txt`, `.vault-token`, `kubeconfig`, `k3s.yaml` |
+| Noms explicites | `credentials`, `rootkey.csv`, `application_default_credentials.json`, `service-account.json`, `local.settings.json` ; `credentials`, `secrets`, `application-secrets` ou `kubeconfig` suivi de `-`, `.` ou `_`, sans autre extension que `json`, `yml`, `yaml`, `toml`, `ini`, `properties`, `xml`, `csv`, `conf` ou `txt` |
+| Suffixes | `.pem`, `.key`, `.p8`, `.p12`, `.pfx`, `.pkcs12`, `.jks`, `.jceks`, `.bks`, `.keystore`, `.keytab`, `.kdbx`, `.1pif`, `.ppk`, `.private`, `.agekey`, `.tfstate`, `.tfvars`, `.tfvars.json`, `.env`, `.token`, `.htpasswd`, `.kubeconfig`, `.ovpn`, `.nmconnection`, `.publishsettings`, `_credentials.csv`, `_accesskeys.csv` |
+| Variantes accolées | `*.env.*`, `.env~*`, `.env-*`, `.env_*`, `wp-config.php*`, `*.tfstate.*` |
+| Répertoires | tout fichier sous `.azure` ou `.config/gcloud` ; `.config/gh/hosts.yml` ; sous `secrets`, un fichier sans extension ou en `.txt`, `.password`, `.secret`, `.token` ou `.pass` |
 
-**Restent indexés, avec une valeur que la redaction peut laisser visible** : `auth.json` (`bearer` de Composer), `settings.xml` (`<passphrase>`), `secret.yaml` (`tls.key` sous `data`), `.curlrc`, `wg0.conf` (`PresharedKey`), `unattend.xml`, `*.jwk`, `keys.txt` (clé `age`) et une constante PHP `define('DB_PASSWORD', …)`. Écarter ces fichiers par `.nexusignore`. Une racine de projet elle-même nommée `.kube` ou `.aws` n'est pas reconnue : seul le chemin sous la racine compte.
+Une copie suit la règle de son original : `~`, `-`, `#…#`, `.bak`, `.backup`, `.old`, `.orig`, `.save`, `.swp`, `.tmp`, `.copy`, `.disabled`, un numéro ou une date en fin de nom sont retirés, seize fois au plus.
+
+**Restent indexés, avec une valeur que la redaction peut laisser visible** : `auth.json` (`bearer` de Composer), `settings.xml` (`<passphrase>`), toute clé au nom non sensible sous `data` ou `stringData` d'un Secret Kubernetes, une clé entourée d'espaces insécables, `.yarnrc.yml` (`npmAuthIdent`), `NuGet.Config`, `pip.conf`, `.curlrc`, `wg0.conf` (`PresharedKey`), `unattend.xml`, `*.jwk`, `keys.txt` (clé `age`) et une constante PHP `define('DB_PASSWORD', …)`. Écarter ces fichiers par `.nexusignore`. Une racine de projet elle-même nommée `.kube` ou `.aws` n'est pas reconnue : seul le chemin sous la racine compte.
+
+Le contexte Git applique ces mêmes exclusions aux diffs et aux chemins de l'historique.
 
 ### Fichiers générés
 
@@ -419,13 +424,13 @@ Spec : [`openspec/specs/project-indexing-exclusions/spec.md`](../../openspec/spe
 
 | Étiquette | Fait | Source |
 |---|---|---|
-| [Existant vérifié] | `isIgnored` calcule le chemin relatif à la racine du projet et évalue d'abord les exclusions intégrées ; les règles `.gitignore` puis `.nexusignore` ne sont évaluées que si aucune exclusion intégrée ne s'applique. | `core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java:145-163` |
-| [Existant vérifié] | La suite de segments consécutifs `.claude`, `worktrees` est exclue à toute profondeur, sans tenir compte de la casse, pour un fichier comme pour un répertoire. | `ProjectIgnoreMatcher.java:71-72`, `:248-260`, `:268-288` |
-| [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `core/src/main/java/com/nexus/index/scan/ProjectScanner.java:119-129`, `:132-136` |
+| [Existant vérifié] | `decide` calcule le chemin relatif à la racine du projet et évalue d'abord les exclusions intégrées ; les règles `.gitignore` puis `.nexusignore` ne sont évaluées que si aucune exclusion intégrée ne s'applique. | `ProjectIgnoreMatcher.decide` |
+| [Existant vérifié] | La suite de segments consécutifs `.claude`, `worktrees` est exclue à toute profondeur, sans tenir compte de la casse, pour un fichier comme pour un répertoire. | `ProjectIgnoreMatcher.isBuiltInExcluded` |
+| [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `ProjectScanner.preVisitDirectory` et `visitFile` |
 | [Existant vérifié] | Les mêmes exclusions intégrées s'appliquent à la découverte native d'instructions et de skills, qui réutilisent `ProjectIgnoreMatcher`. | `core/src/main/java/com/nexus/context/source/instruction/InstructionDiscoverySupport.java:39`, `:50`, `:60` ; `core/src/main/java/com/nexus/context/source/skill/LocalAgentSkillsProvider.java:42`, `:92`, `:103` |
-| [Existant vérifié] | Une négation d'un fichier d'ignore ne réintègre pas le chemin : l'évaluation des règles n'est atteinte qu'après le retour `true` des exclusions intégrées. | `ProjectIgnoreMatcher.java:156-158` ; `ProjectScannerTest#ignoreNegationCannotReincludeClaudeWorktrees` |
-| [Existant vérifié] | Le chemin est mesuré relativement à la racine du projet : un projet dont la racine est elle-même un worktree `.claude/worktrees/x` voit ses fichiers indexés (déduction de `relativize`, sans test). | `ProjectIgnoreMatcher.java:151` |
-| [Existant vérifié] | Les autres exclusions intégrées (répertoires d'un segment, noms de fichiers sensibles, suffixes de clés) sont décrites en [§ Règles d'exclusion](#6-règles-dexclusion-et-sécurité-filesystem) ; la spec ne couvre que `.claude/worktrees`. | `ProjectIgnoreMatcher.java:36-61` ; `SensitiveFiles` |
+| [Existant vérifié] | Une négation d'un fichier d'ignore ne réintègre pas le chemin : l'évaluation des règles n'est atteinte qu'après le retour `true` des exclusions intégrées. | `ProjectIgnoreMatcher.decide` ; `ProjectScannerTest#ignoreNegationCannotReincludeClaudeWorktrees` |
+| [Existant vérifié] | Le chemin est mesuré relativement à la racine du projet : un projet dont la racine est elle-même un worktree `.claude/worktrees/x` voit ses fichiers indexés (déduction de `relativize`, sans test). | `ProjectIgnoreMatcher.decide` |
+| [Existant vérifié] | Les autres exclusions intégrées (répertoires d'un segment, noms de fichiers sensibles, suffixes de clés) sont décrites en [§ Règles d'exclusion](#6-règles-dexclusion-et-sécurité-filesystem) ; la spec ne couvre que `.claude/worktrees`. | `ProjectIgnoreMatcher.isBuiltInExcluded` ; `SensitiveFiles` |
 
 ### Vues
 
@@ -465,7 +470,7 @@ Exigences : `project-indexing-exclusions › Les worktrees Claude Code sont excl
 - [Écart] 2 — Le scénario « Worktree à la racine du projet » parle de « résultats » ; `ProjectScannerTest#excludesClaudeWorktreesWithoutAnyIgnoreRule` vérifie la liste scannée, pas les résultats d'une recherche après indexation.
 - [Écart] 3 — L'exigence dit « le scan » ; le code applique la même règle à la découverte native d'instructions et de skills (voir ci-dessus) sans que la spec ni un test la couvre.
 - Limite : « Skills et instructions voisins » est vérifié au niveau du scan (`.claude/skills/exemple/SKILL.md` est dans la liste scannée), pas au niveau de la découverte native de skills.
-- Limite : ni la spec ni un test ne couvrent un projet dont la racine est déjà un worktree (déduit seulement du code, `ProjectIgnoreMatcher.java:151`, aujourd'hui dans `com.nexus.scan.rules`).
+- Limite : ni la spec ni un test ne couvrent un projet dont la racine est déjà un worktree (déduit seulement de `ProjectIgnoreMatcher.decide`).
 
 ### Propositions et questions ouvertes
 

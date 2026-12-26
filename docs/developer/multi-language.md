@@ -15,12 +15,12 @@ Un langage est donc utile au moteur sans parser embarqué. Un fichier sans symbo
 
 | Contenu | Décision |
 |---|---|
-| marque UTF-16 en tête | texte UTF-16 |
-| un octet nul | binaire, non indexé |
+| marque UTF-16 en tête | texte UTF-16, binaire s'il contient U+0000 (cas d'UTF-32) |
+| un octet nul | binaire, écarté |
 | UTF-8 valide, avec ou sans marque | texte UTF-8 |
 | autre | texte ISO-8859-1 |
 
-La marque est retirée du texte. Le rapport d'indexation donne deux nombres, sans chemin : fichiers binaires écartés et fichiers décodés en ISO-8859-1. Un fichier devenu binaire après son indexation n'est pas servi en contexte (`CONTEXT_READ_REFUSED`).
+La marque est retirée du texte. Un binaire n'est jamais servi en contexte : source, instruction ou skill est écarté avec un diagnostic (`CONTEXT_READ_REFUSED`).
 
 ### Langage
 
@@ -39,7 +39,7 @@ Le chemin l'emporte sur cette catégorie pour les instructions, skills et profil
 
 ### Exclusions
 
-Elles précèdent toute ouverture d'un fichier : voir [règles d'exclusion](indexing-pipeline.md#6-règles-dexclusion-et-sécurité-filesystem), où figurent les fichiers sensibles et générés.
+Voir [règles d'exclusion](indexing-pipeline.md#6-règles-dexclusion-et-sécurité-filesystem) : fichiers sensibles et générés.
 
 ### Vues
 
