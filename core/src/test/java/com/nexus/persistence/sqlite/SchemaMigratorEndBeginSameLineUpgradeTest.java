@@ -69,8 +69,8 @@ class SchemaMigratorEndBeginSameLineUpgradeTest {
             assertEquals("end-begin-same-line", app.getProject(id).name());
             assertThrows(IllegalStateException.class, () -> app.search(id, "EndBeginSameLine", 10, false));
             var repository = new SqliteIndexRepository(new SqliteDatabase(paths));
-            // V022, V023, V025 puis V026 incrémentent chacune la génération une fois.
-            assertEquals(LEGACY_GENERATION + 4, repository.generation(id));
+            // V022, V023, V025, V026 puis V027 incrémentent chacune la génération une fois.
+            assertEquals(LEGACY_GENERATION + 5, repository.generation(id));
 
             var report = app.index(id, false, false).report();
 
