@@ -75,7 +75,7 @@ class ScanWideningIncrementalIndexingTest {
 
     private static ScannedContent readJavaOnly(Path file, long maxBytes) throws IOException {
         return file.toString().endsWith(".java")
-                ? ScannedContent.read(file, maxBytes)
+                ? ProjectScanner.readContent(file, maxBytes)
                 : new ScannedContent(TextKind.BINARY, "", "", 0L);
     }
 }

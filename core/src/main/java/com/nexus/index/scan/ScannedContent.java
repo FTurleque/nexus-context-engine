@@ -4,8 +4,6 @@ import com.nexus.index.FileHasher;
 import com.nexus.security.ProjectTextDecoder;
 import com.nexus.security.ProjectTextDecoder.TextKind;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Arrays;
 
 /**
@@ -22,24 +20,31 @@ record ScannedContent(TextKind kind, String sha256, String firstLine, long readB
     /** Borne d'une ligne d'interpréteur, celle du noyau Linux ; le reste de la ligne est ignoré. */
     static final int FIRST_LINE_BYTES = 256;
 
-    static ScannedContent read(Path file, long maxBytes) throws IOException {
-        ProjectTextDecoder.Classifier classifier = new ProjectTextDecoder.Classifier();
-        byte[] head = new byte[FIRST_LINE_BYTES];
-        long[] readBytes = {0L};
-        String hash = FileHasher.sha256(file, maxBytes, (buffer, length) -> {
-            if (readBytes[0] < FIRST_LINE_BYTES) {
-                int kept = (int) readBytes[0];
+    /** Observe les blocs lus pour le SHA-256 et en tire la nature du contenu et sa première ligne. */
+    static final class Observer implements FileHasher.BlockObserver {
+
+        private final ProjectTextDecoder.Classifier classifier = new ProjectTextDecoder.Classifier();
+        private final byte[] head = new byte[FIRST_LINE_BYTES];
+        private long readBytes;
+
+        @Override
+        public boolean accept(byte[] buffer, int length) {
+            if (readBytes < FIRST_LINE_BYTES) {
+                int kept = (int) readBytes;
                 System.arraycopy(buffer, 0, head, kept, Math.min(length, FIRST_LINE_BYTES - kept));
             }
-            readBytes[0] += length;
+            readBytes += length;
             classifier.accept(buffer, 0, length);
             return !classifier.isBinary();
-        }).orElse("");
-        TextKind kind = classifier.finish();
-        String firstLine = kind == TextKind.BINARY
-                ? ""
-                : firstLine(Arrays.copyOf(head, (int) Math.min(readBytes[0], FIRST_LINE_BYTES)));
-        return new ScannedContent(kind, hash, firstLine, readBytes[0]);
+        }
+
+        ScannedContent finish(String sha256) {
+            TextKind kind = classifier.finish();
+            String firstLine = kind == TextKind.BINARY
+                    ? ""
+                    : firstLine(Arrays.copyOf(head, (int) Math.min(readBytes, FIRST_LINE_BYTES)));
+            return new ScannedContent(kind, sha256, firstLine, readBytes);
+        }
     }
 
     private static String firstLine(byte[] head) {

@@ -3,6 +3,7 @@ package com.nexus.index.scan;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.FileCategory;
+import com.nexus.index.FileHasher;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SourceLanguage;
 import com.nexus.scan.rules.ProjectIgnoreMatcher;
@@ -63,7 +64,7 @@ public final class ProjectScanner {
     }
 
     public ProjectScanner(long maxFileSizeBytes, ProjectScanLimits scanLimits) {
-        this(maxFileSizeBytes, scanLimits, ScannedContent::read);
+        this(maxFileSizeBytes, scanLimits, ProjectScanner::readContent);
     }
 
     ProjectScanner(long maxFileSizeBytes, ProjectScanLimits scanLimits, ContentReader contentReader) {
@@ -79,6 +80,13 @@ public final class ProjectScanner {
     @FunctionalInterface
     interface ContentReader {
         ScannedContent read(Path file, long maxBytes) throws IOException;
+    }
+
+    /** Lit un fichier une seule fois : son hash, sa nature et sa première ligne viennent des mêmes blocs. */
+    static ScannedContent readContent(Path file, long maxBytes) throws IOException {
+        ScannedContent.Observer observer = new ScannedContent.Observer();
+        String sha256 = FileHasher.sha256(file, maxBytes, observer).orElse("");
+        return observer.finish(sha256);
     }
 
     public long maxFileSizeBytes() {

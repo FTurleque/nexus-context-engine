@@ -260,7 +260,7 @@ class ProjectScannerTest {
         List<String> opened = new ArrayList<>();
         ProjectScanner scanner = new ProjectScanner(20L, ProjectScanLimits.defaults(), (file, maxBytes) -> {
             opened.add(file.getFileName().toString());
-            return ScannedContent.read(file, maxBytes);
+            return ProjectScanner.readContent(file, maxBytes);
         });
 
         ProjectScanResult result = scanner.scanWithDiagnostics(temporaryDirectory);
