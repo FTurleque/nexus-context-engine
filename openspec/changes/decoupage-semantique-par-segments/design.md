@@ -189,8 +189,9 @@ Non applicable : aucun état nouveau. Un index au profil `content-v13` est incom
 - [Décision] Aucune clé de sortie publique n'est ajoutée par ce change : la plage du segment sert au choix du fragment de contexte, déjà exposé par `startLine` et `endLine` des éléments de contexte. Exposer la plage sur un résultat de recherche serait un changement de contrat public, laissé à une décision ultérieure.
 - [Décision] Port `SemanticSearchIndex.search` : rend des fichiers distincts ; la sur-récupération de segments est interne à l'index. Ports examinés : `SemanticSearchIndex`, `SemanticIndexSession`, `EmbeddingProvider` (inchangé).
 - [Décision] Configuration : `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` (nom proposé), résolue dans la composition root, bornée par un plafond dur ; 32 par défaut, 256 au plus.
-- [Décision] `SemanticIndexing.Session.applyChanges` rend les diagnostics publics du lot, que `IndexDocumentPublisher` ajoute au rapport d'indexation.
-- Diagnostic de borne, en français, par `PublicDiagnosticPolicy`.
+- [Décision] `SemanticIndexing.Session.applyChanges` rend les diagnostics internes du lot, que `IndexDocumentPublisher` ajoute au rapport d'indexation.
+- [Décision] Diagnostic de borne en français, construit sans filtre, avec le chemin relatif tel quel, comme `INDEX_REDACTION_LIMIT`. `PublicOutputProjection.index` le filtre par `PublicDiagnosticPolicy` en sortie de la CLI, de REST et de MCP. Le filtrer à la construction ferait échouer l'indexation sur un chemin que la redaction refuse, et masquerait un chemin comme `app/[id]/`.
+- [Écart] Une recherche arrêtée à sa borne de requêtes n'est signalée qu'au journal. `NexusApplication.SearchOperation` et `PublicOutput.Search` n'ont aucun champ de diagnostic ; `unservedProjects` de la recherche fédérée désigne un projet non servi, pas un résultat partiel. Un canal demanderait une clé publique, hors de ce change.
 
 ## Persistance et intégrité
 
@@ -217,12 +218,12 @@ Diagnostic de borne dans le rapport d'indexation. [Proposition] Nombre de segmen
 ## Performance et mesure
 
 - [Existant vérifié] Débit mesuré de la qualification réelle : 79 à 179 tokens par seconde sur CPU (`docs/developer/semantic-search.md:239`). Le volume embarqué passe, sur le corpus `full` relevé le 25/12/2026, de 2,68 à 3,83 millions de caractères.
-- [Décision] Borne `S` : 32 segments par fichier par défaut, plafond dur 256 (mainteneur, 25/12/2026). Distribution relevée le 25/12/2026 sur le dépôt : un fichier à 29 segments, tous les autres à 10 au plus.
+- [Décision] Borne `S` : 32 segments par fichier par défaut, plafond dur 256 (mainteneur, 25/12/2026). Distribution relevée le 25/12/2026 sur le dépôt : un fichier à 29 segments, tous les autres à 10 au plus. Ce relevé divise la taille par la fenêtre ; `openspec-traceability.md` comptait alors 347 424 caractères. Au 26/12/2026 il en compte 414 353, soit 35 fenêtres pleines, et 44 segments réels, car une coupe à un titre ou à une ligne laisse un segment plus court que la fenêtre. Il dépasse donc la borne par défaut, seul du dépôt : 282 lignes ne sont pas couvertes par l'index sémantique, et le rapport d'indexation le signale. L'index lexical les couvre.
 - [Décision] Fenêtre inchangée : 12 000 caractères (mainteneur, 25/12/2026).
 - [Décision] Les corpus `full` et `pr` de la qualification en CI embarquent un segment par fichier (BE-0097). L'effet du découpage complet se mesure sur le poste, avec le même modèle, à la tâche 5.1.
 - [Décision] Le profil suit celui que `redaction-formats-de-configuration` a livré.
 - [Décision] Recherche : au plus 16 requêtes, chacune hors des fichiers déjà trouvés et de `max(limit, ResultLimitPolicy.MAX_INTERNAL_RETRIEVAL_LIMIT)` segments au plus, puis regroupement par fichier. Une seule sur-récupération ne suffit pas : huit fichiers de 256 segments proches occuperaient ses 2 000 places.
-- [Décision] Corpus `full` : `docs/developer/openspec-traceability.md` (écrit à l'archivage) et `scripts/archive/` rejoignent les exclusions permises par BE-0091 ; aucune requête ne les vise. Les pages `lucene-lifecycle-qualification.md`, `arc42/09-decisions.md` et `arc42/11-risques-dette.md` perdent leurs doublons. Le plafond ne change pas.
+- [Décision] Corpus `full` : `docs/developer/openspec-traceability.md` (écrit à l'archivage) et `scripts/archive/` rejoignent les exclusions permises par BE-0091 ; aucune requête ne les vise. Cette exclusion retire aussi du corpus `full` le distracteur le plus gênant : `openspec-traceability.md` entre dans le top 3 de cinq requêtes sur six dès que tous ses segments sont indexés. Il reste dans le corpus `pr`, dont les métriques ci-dessous le subissent ; les métriques `full` ne le mesurent pas. Les pages `lucene-lifecycle-qualification.md`, `arc42/09-decisions.md` et `arc42/11-risques-dette.md` perdent leurs doublons, de même que `docs/developer/README.md`, `risks/register.md` et `arc42/07-vue-deploiement.md`. Le plafond ne change pas.
 
 ### Relevé du 26/12/2026 (tâches 5.1 et 5.2)
 
@@ -249,7 +250,7 @@ Lecture :
 
 - Aucune métrique ne passe sous son seuil. Toutes baissent ou stagnent sur ce banc : le découpage n'y apporte pas de gain mesuré.
 - Entre (a) et (b), une requête sort du top 3 (`git-context.md`, premier avec (a)) et une autre perd un rang. Le seul changement du texte embarqué est l'endroit de la coupe d'un fichier long et la liste de symboles de son en-tête. Couper à une ligne au lieu d'un titre, ou retirer les blancs de fin, déplace les mêmes rangs sans gain : sur six requêtes, le banc est sensible à la fin du texte. Aucun réglage n'a été retenu pour le satisfaire.
-- Entre (b) et (c), `openspec-traceability.md`, le fichier le plus découpé, entre dans le top 3 de cinq requêtes sur six au lieu d'une : un fichier long et générique a autant de chances que de segments d'être proche d'une requête. Le banc ne vise que des sujets traités au début des fichiers ; il ne mesure pas le gain attendu, couvert par `SemanticSegmentationIntegrationTest`.
+- Entre (b) et (c), `openspec-traceability.md`, le fichier le plus découpé, entre dans le top 3 de cinq requêtes sur six au lieu d'une : un fichier long et générique a autant de chances que de segments d'être proche d'une requête. Le banc ne vise que des sujets traités au début des fichiers ; il ne mesure pas le gain attendu : retrouver le fichier et le segment d'un sujet tardif, couvert par `SemanticSearchStrategyTest` et `SemanticSegmentationIntegrationTest`.
 - La fenêtre de 6 000 caractères est moins bonne sur les trois métriques. La valeur livrée reste 12 000.
 
 Indexation complète du dépôt par la CLI (`index --rebuild`, 1 133 fichiers de `a88eb577`, une exécution) :
@@ -263,6 +264,20 @@ Indexation complète du dépôt par la CLI (`index --rebuild`, 1 133 fichiers de
 | ce change, 256 segments | 295,1 s | 6,13 Mo |
 
 Avec la valeur livrée, un seul fichier dépasse la borne : `docs/developer/openspec-traceability.md`, 282 lignes non couvertes, signalées dans le rapport d'indexation.
+
+Copie durable de ce relevé : `docs/project/history/decoupage-semantique-mesures-2026-12-26.md`.
+
+### Budget nécessaire pour servir un segment entier
+
+Un segment n'a qu'un vecteur, qui ne dit pas où est le sujet : le contexte sert le segment depuis sa première ligne, et `BudgetedContextSelector` donne à un fragment au plus la moitié du budget de tâche (budget demandé moins instructions, skills et Git retenus). `HeuristicTokenEstimator` compte 3,5 caractères par token.
+
+| Cas | Caractères | Tokens | Budget de tâche minimal |
+|---|---:|---:|---:|
+| segment de 12 000 caractères, fins de ligne LF | 12 000 | 3 429 | 6 858 |
+| segment de `SemanticSegmentationIntegrationTest` (lignes 613 à 901), LF | 11 251 | 3 215 | 6 430 |
+| même segment servi sous Windows (fins de ligne CRLF) | 11 539 | 3 297 | 6 594 |
+
+Le minimum exact est le double des tokens du segment : `aBudgetOfTwiceTheSegmentServesItWholeWithTheSubjectAtItsEnd` le vérifie à N et à N - 1. Le budget par défaut est de 2 000 tokens en CLI, en REST et en MCP (`ContextBudgetPolicy.DEFAULT_CONTEXT_TOKEN_BUDGET`) : aucun canal ne sert par défaut plus de 1 000 tokens d'un segment, soit environ 3 500 caractères. En fédéré, le budget candidat d'un projet est au plus trois fois sa part du budget global : le minimum croît avec le nombre de projets au-delà de trois. Ni la fenêtre ni le budget par défaut ne changent ici.
 - Mesure de qualité : seuils existants de la qualification réelle (`openspec/specs/semantic-search-qualification/spec.md`), avant et après ; famille « contenu au-delà de la fenêtre » du corpus de référence quand le sémantique est activé localement.
 
 ## Compatibilité, migration et retour arrière
@@ -295,12 +310,12 @@ Avec la valeur livrée, un seul fichier dépasse la borne : `docs/developer/open
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
 | `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Document court ; Document long | Activité, Modèle de domaine | 2.2, 2.3 | `DocumentSegmenterTest#aDocumentThatFillsTheWindowExactlyIsOneSegment`, `#oneMoreCharacterThanTheWindowOpensASecondSegment`, `#aLongDocumentIsCoveredByContiguousRangesWithinTheWindow` |
-| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Contenu en fin de fichier retrouvé | Séquence | 3.3 | `SemanticSearchStrategyTest#aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment` ; `SemanticSegmentationIntegrationTest#aSubjectAtTheEndOfALongFileIsFoundAndServedByItsSegment` |
+| `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments` | Contenu en fin de fichier retrouvé | Séquence | 3.3 | `SemanticSearchStrategyTest#aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment` ; `SemanticSegmentationIntegrationTest#aSegmentLargerThanItsBudgetShareIsServedWithoutTheSubjectAtItsEnd`, `#aBudgetOfTwiceTheSegmentServesItWholeWithTheSubjectAtItsEnd` |
 | `semantic-embedding-indexing › Les frontières des segments suivent la structure du document` | Fichier à symboles ; Markdown ; Fonction plus longue que la fenêtre ; Ligne plus longue que la fenêtre | Activité | 2.2, 2.3 | `DocumentSegmenterTest#everySegmentAfterTheFirstStartsOnAFunction`, `#everyMarkdownSegmentAfterTheFirstStartsOnAHeadingOutsideAFence`, `#aFunctionLongerThanTheWindowIsCutAtLineStarts`, `#aLineLongerThanTheWindowIsCutWithoutSplittingASurrogatePair` |
-| `semantic-embedding-indexing › Un fichier figure au plus une fois dans les résultats sémantiques` | Deux segments du même fichier parmi les plus proches ; Nombre de fichiers rendus | Séquence, Contrats d'interface | 3.1, 3.2 | `LuceneSemanticSearchIndexTest#aFileFiguresOnceWithItsBestSegment`, `#theLimitCountsFilesNotSegments`, `#filesWithTheMaximumNumberOfCloseSegmentsDoNotHideTheOthers` |
-| `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné` | À la borne ; Au-delà de la borne | Séquence, Activité | 1.1, 2.4 | `DocumentSegmenterTest#theSegmentLimitIsExactAndCountsTheLinesLeftOut` ; `SemanticIndexingServiceTest#theSegmentLimitIsReportedOnlyWhenItLeavesLinesOut` ; `SemanticSegmentationIntegrationTest#theSegmentLimitIsReportedAndTheLexicalIndexKeepsTheWholeFile` |
+| `semantic-embedding-indexing › Un fichier figure au plus une fois dans les résultats sémantiques` | Deux segments du même fichier parmi les plus proches ; Nombre de fichiers rendus | Séquence, Contrats d'interface | 3.1, 3.2 | `LuceneSemanticSearchIndexTest#aFileFiguresOnceWithItsBestSegment`, `#theLimitCountsFilesNotSegments`, `#filesWithTheMaximumNumberOfCloseSegmentsDoNotHideTheOthers`, `#theNumberOfRequestsIsBoundedAndAnIncompleteSearchIsReported` |
+| `semantic-embedding-indexing › Le nombre de segments d'un fichier est borné` | À la borne ; Au-delà de la borne | Séquence, Activité | 1.1, 2.4 | `DocumentSegmenterTest#theSegmentLimitIsExactAndCountsTheLinesLeftOut` ; `SemanticIndexingServiceTest#theSegmentLimitIsReportedOnlyWhenItLeavesLinesOut`, `#theSegmentLimitDiagnosticKeepsAnyRepositoryPath` ; `SemanticSegmentationIntegrationTest#theSegmentLimitIsReportedAndTheLexicalIndexKeepsTheWholeFile`, `#theSegmentLimitDiagnosticKeepsAPathWithBrackets` |
 | `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Aucun terme présent | — | 4.2 | `ContextFragmentFactoryFileWindowsTest` (existant, à garder vert) |
-| `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Candidat sémantique sans terme présent ; Candidat sémantique avec terme présent | Composants, Modèle de domaine | 4.1, 4.2 | `ContextFragmentFactoryFileWindowsTest#withoutAnyMatchTheRangeOfTheSemanticSegmentIsServed`, `#aMatchingLineTakesPrecedenceOverTheRangeOfTheSemanticSegment` |
+| `context-file-fragments › Sans correspondance, les quarante premières lignes sont servies` | Candidat sémantique sans terme présent ; Candidat sémantique avec terme présent | Composants, Modèle de domaine | 4.1, 4.2 | `ContextFragmentFactoryFileWindowsTest#withoutAnyMatchTheRangeOfTheSemanticSegmentIsServed`, `#aMatchingLineTakesPrecedenceOverTheRangeOfTheSemanticSegment`, `#onlyASemanticRangeBeyondTheContentIsReportedAsStale` |
 
 ## Questions ouvertes
 
