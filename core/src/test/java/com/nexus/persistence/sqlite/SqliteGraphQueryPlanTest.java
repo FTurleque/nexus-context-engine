@@ -68,13 +68,11 @@ class SqliteGraphQueryPlanTest {
 
         String outgoing = queryPlan(
                 database, SqliteGraphQueries.STRUCTURAL_OUTGOING_SQL,
-                "project-0", "src/Seed.java", "CALLS", "demo.Last", 64);
+                "project-0", "src/Seed.java", "CALLS");
         assertSeeksByIndex(outgoing, "r");
         assertTrue(outgoing.contains(
-                "idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)"), outgoing);
+                "idx_symbol_relations_file_provider (file_id=?)"), outgoing);
         assertTrue(readsOwnSymbolsOnce(outgoing, "(file_id=?)"), outgoing);
-        // Sans tri temporaire, une page s'arrête à sa limite et la suivante reprend par une recherche.
-        assertFalse(outgoing.contains("TEMP B-TREE"), outgoing);
 
         String incoming = queryPlan(
                 database, SqliteGraphQueries.STRUCTURAL_INCOMING_SQL,
@@ -154,7 +152,7 @@ class SqliteGraphQueryPlanTest {
                 1L, "javaparser");
 
         assertSeeksByIndex(plan, "symbol_relations");
-        assertTrue(plan.contains("idx_symbol_relations_file_kind_target (file_id=?)"), plan);
+        assertTrue(plan.contains("idx_symbol_relations_file_provider (file_id=? AND source_provider=?)"), plan);
     }
 
     @Test

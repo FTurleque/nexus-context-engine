@@ -184,20 +184,16 @@ Portée démontrée : la requête courte d'un projet seul dans sa base (index gl
 
 Réserve sur le facteur 1,35 : une fois ce changement fusionné, la base de comparaison de la PR suivante contiendra déjà `V024` ; le facteur reste pourtant 1,35 pour toute régression future, ce qui desserre le contrôle de 1,20 à 1,35 sur le palier 1M sans qu'une régression le justifie. C'est un relâchement à revoir à la première base mesurée avec `V024` (suite à créer par le mainteneur : revenir à 1,20 si le peuplement mesuré sur cette base ne dépasse pas 1,20 de la précédente).
 
-#### Coût de peuplement de l'index de V027
+#### Index ordonné par fichier et par genre, écarté
 
-V027 remplace l'index `(file_id, source_provider)` de `symbol_relations` par `(file_id, kind, target_ref)`. Les garder tous les deux dépasse les plafonds de peuplement : +22 à +31 % de 100k à 1M sur le runner de la PR #484, et 49 626 ms à 1M pour un plafond absolu de 48 906 ms.
+Un index `symbol_relations(file_id, kind, target_ref)` donnerait au voisinage structurel du graphe les relations d'un fichier déjà triées. Il coûte trop au peuplement, sur les runners de la PR #484 (médianes à 1M) :
 
-Mesure isolée du 2026-12-26 : insertion d'un million de relations dans le schéma complet, temps processeur, sur un poste chargé. Médiane de trois passes alternées pour `USES`, une seule passe pour `CALLS`.
+| Variante | Peuplement à 1M par rapport à `main` | Plafond franchi |
+|---|---|---|
+| ajouté à l'index de `V012` | +22 à +31 % de 100k à 1M ; 49 626 ms à 1M | absolu à 1M (48 906 ms) |
+| à la place de l'index de `V012` | 43 918 ms pour 40 047 ms (+10 %) | proportionnel au palier 500k (43 693 ms) |
 
-| Index de `symbol_relations` par fichier | `USES` | `CALLS` |
-|---|---:|---:|
-| V012 seul (V026) | 25,9 s | 24,3 s |
-| V012 et V027 | 42,3 s | 34,2 s |
-| V027 à la place de V012 (retenu) | 27,1 s | 26,7 s |
-| V012 et index partiel, genres du graphe seulement | 28,5 s | 40,5 s |
-
-Le banc complet confirme jusqu'à 500k (médianes de six peuplements, `main` puis V027) : 4 329 et 3 902 ms à 100k, 25 603 et 26 797 ms à 500k. À 1M, la dispersion du poste (49 à 83 s pour le même code) ne permet pas de conclure ; la comparaison sur un même runner de la PR décide.
+Le graphe lit donc par l'index de `V012` et trie les relations de chaque fichier demandé ([search-ranking.md](search-ranking.md#openspec-structural-relation-graph)).
 
 Autres plafonds SQLite :
 
@@ -217,7 +213,7 @@ Le rapport général (hors `sqliteOnly=true`) porte la clé `reindexExistingFile
 - chaque variante est répétée trois fois et publie la durée de toute la session (`samplesMs`, `medianMs`) et celle de la seule publication (`publishSamplesMs`, `publishMedianMs`) ;
 - le scénario vérifie que les comptes de fichiers, symboles et relations restent inchangés (aucune duplication).
 
-La suppression des relations d'un fichier est servie par `idx_symbol_relations_file_kind_target` (migration `V027`) ; sans index sur `file_id`, elle parcourait toute la table à chaque fichier. Le scénario ne porte pas de plafond dans `scripts/verify-scale-budgets.py` : il rend la durée visible et reste hors du protocole de population, dont la version n'change pas. Un plafond ne se fixe qu'après des mesures répétées sur le runner CI.
+La suppression des relations d'un fichier est servie par `idx_symbol_relations_file_provider` (migration `V012`) ; sans cet index elle parcourait toute la table à chaque fichier. Le scénario ne porte pas de plafond dans `scripts/verify-scale-budgets.py` : il rend la durée visible et reste hors du protocole de population, dont la version n'change pas. Un plafond ne se fixe qu'après des mesures répétées sur le runner CI.
 
 ## Publication de la mise en attente
 

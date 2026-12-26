@@ -27,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Les migrations d'index (V012 : index par fichier de symbol_relations ; V013 : suppression des index
  * préfixes redondants ; V015 : préfiltre approché des symboles scopé par fichier ; V016 : pagination des
- * fichiers en attente ; V017 : préfiltre approché global d'un projet dominant ; V027 : lectures
- * structurelles du graphe) créent ou suppriment des
+ * fichiers en attente ; V017 : préfiltre approché global d'un projet dominant) créent ou suppriment des
  * index sans toucher aux faits canoniques ni au statut d'indexation des projets (AUD-PRF-01, AUD-PRF-15,
  * AUD-PRF-09, AUD-PRF-27, AUD-PRF-29).
  */
@@ -53,8 +52,9 @@ class SchemaMigratorFileIndexUpgradeTest {
 
             SchemaMigrator.migrate(connection);
 
-            // V027 remplace l'index de V012 par un index qui commence aussi par file_id.
-            assertEquals("file_id", indexColumns(connection, "idx_symbol_relations_file_kind_target").getFirst());
+            assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_file_provider"));
+            assertEquals(List.of("file_id", "source_provider"),
+                    indexColumns(connection, "idx_symbol_relations_file_provider"));
             assertEquals(before, canonicalSnapshot(connection));
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));
@@ -78,6 +78,7 @@ class SchemaMigratorFileIndexUpgradeTest {
             assertFalse(indexNames(connection, "symbols").contains("idx_symbols_file"));
             // Les index plus larges qui servent désormais ces requêtes restent présents.
             assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_project_provider"));
+            assertTrue(indexNames(connection, "symbol_relations").contains("idx_symbol_relations_file_provider"));
             assertTrue(indexNames(connection, "indexed_files").contains("sqlite_autoindex_indexed_files_1"));
             assertTrue(indexNames(connection, "symbols").contains("idx_symbols_file_provider"));
             assertEquals(before, canonicalSnapshot(connection));
@@ -147,27 +148,6 @@ class SchemaMigratorFileIndexUpgradeTest {
             assertEquals("READY", projectStatus(connection));
             assertEquals(7L, projectGeneration(connection));
             assertTrue(appliedVersions(connection).contains(17));
-        }
-    }
-
-    @Test
-    void v027IndexesStructuralGraphReadsWithoutTouchingCanonicalFactsOrProjectStatus() throws Exception {
-        String relationIndex = "idx_symbol_relations_file_kind_target";
-        String replacedIndex = "idx_symbol_relations_file_provider";
-        try (Connection connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
-            buildPopulatedBase(connection, 26);
-            assertFalse(indexNames(connection, "symbol_relations").contains(relationIndex));
-            assertEquals(List.of("file_id", "source_provider"), indexColumns(connection, replacedIndex));
-            List<String> before = canonicalSnapshot(connection);
-
-            SchemaMigrator.migrate(connection);
-
-            assertEquals(List.of("file_id", "kind", "target_ref"), indexColumns(connection, relationIndex));
-            assertFalse(indexNames(connection, "symbol_relations").contains(replacedIndex));
-            assertEquals(before, canonicalSnapshot(connection));
-            assertEquals("READY", projectStatus(connection));
-            assertEquals(7L, projectGeneration(connection));
-            assertTrue(appliedVersions(connection).contains(27));
         }
     }
 

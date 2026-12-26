@@ -387,7 +387,7 @@ erDiagram
     }
 ```
 
-Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_kind_target`, déjà triées par cible ; le sens entrant par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY` ; le premier vient de la [migration V027](release-and-recovery.md#mise-à-niveau-v027--index-du-voisinage-structurel). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête et non une fois par relation.
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête et non une fois par relation.
 
 ### Écarts et limites (structural-relation-graph)
 

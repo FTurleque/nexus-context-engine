@@ -82,7 +82,7 @@ class SchemaMigratorLowerNameIndexUpgradeTest {
         try (Connection connection = database.openConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM schema_migrations")) {
             assertTrue(count.next());
-            assertEquals(27, count.getInt(1));
+            assertEquals(26, count.getInt(1));
         }
     }
 

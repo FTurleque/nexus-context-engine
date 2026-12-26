@@ -171,21 +171,21 @@ erDiagram
     }
 ```
 
-Tables et colonnes existantes ; `V027` remplace un index. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
+Tables, colonnes et index existants. Arête structurelle sortante : `SYMBOL_RELATIONS.file_id` → `INDEXED_FILES` (porteur) et `target_ref` = `SYMBOLS.qualified_name` → `INDEXED_FILES` (cible). Arête entrante : symboles définis dans le chemin demandé → relations dont `target_ref` les désigne → fichier porteur.
 
 ### Plans et décision (tâche 1.1)
 
-- [Décision] Migration `V027__index_structural_graph_reads.sql`, un index : `symbol_relations(file_id, kind, target_ref)`, qui remplace `idx_symbol_relations_file_provider` (`V012`) et sert aussi la suppression par fichier. Aucune génération ni aucun statut ne change.
+- [Décision] Aucune migration : les index existants servent les requêtes. Un index `symbol_relations(file_id, kind, target_ref)` éviterait le tri du sens sortant, mais dépasse les plafonds de peuplement du « Scale Benchmark », ajouté à celui de `V012` comme à sa place ; mesures dans `docs/developer/scale-regression-benchmark.md` (« Index ordonné par fichier et par genre, écarté »).
 
 | Requête | Accès à `symbol_relations` | Autres accès |
 |---|---|---|
-| `STRUCTURAL_OUTGOING_SQL`, par fichier et par genre | `SEARCH r USING INDEX idx_symbol_relations_file_kind_target (file_id=? AND kind=? AND target_ref>?)` (`V027`), sans tri temporaire | `indexed_files` par son index unique `(project_id, relative_path)` ; symboles du fichier par `file_id`, lus une fois, pour écarter une relation interne |
+| `STRUCTURAL_OUTGOING_SQL`, par fichier et par genre | `SEARCH r USING INDEX idx_symbol_relations_file_provider (file_id=?)` (`V012`), puis filtre sur le genre et tri par cible | `indexed_files` par son index unique `(project_id, relative_path)` ; symboles du fichier par `file_id`, lus une fois, pour écarter une relation interne |
 | `STRUCTURAL_INCOMING_SQL`, égalité | `SEARCH r USING INDEX idx_symbol_relations_project_kind_target (project_id=? AND kind=? AND target_ref=?)` (`V003`) | symboles des chemins demandés par `file_id` ; porteur par clé primaire ; définitions des cibles par `idx_symbols_qualified_name`, lues une fois |
 | `STRUCTURAL_INCOMING_SQL`, préfixes `.` et `#` | même index, `(project_id=? AND kind=? AND target_ref>? AND target_ref<?)` | idem |
 | `TARGET_SYMBOL_OWNERS_SQL` | aucun | `idx_symbols_qualified_name (qualified_name=?)` |
 
-- Deux formes sont écartées, car leurs coûts se multiplient. Une recherche corrélée de la définition interne relit toutes les définitions homonymes pour chaque relation. Une page servie sans l'ordre de `V027` relit et trie toutes les relations des fichiers demandés. Mesure de ces formes en pas de la machine SQLite : quand relations et définitions homonymes doublent, le travail est multiplié par 3,9 dans les deux sens ; quand doublent les appels qui répètent un import, par 4,0.
-- Sens sortant : une page de `OUTGOING_SCAN_PAGE_SIZE` cibles reprend par une recherche après la dernière cible lue. Le travail maximal est une lecture de chaque relation structurelle des fichiers demandés, une lecture des symboles du fichier et une résolution des cibles distinctes par page. Rien n'est tronqué avant la borne d'arêtes.
+- Deux formes sont écartées, car leurs coûts se multiplient. Une recherche corrélée de la définition interne relit toutes les définitions homonymes pour chaque relation. Une requête relancée pour chaque page relit et trie à chaque fois toutes les relations du fichier. Mesure de ces formes en pas de la machine SQLite : quand relations et définitions homonymes doublent, le travail est multiplié par 3,9 dans les deux sens ; quand doublent les appels qui répètent un import, par 4,0.
+- Sens sortant : une seule lecture par fichier et par genre, au fil d'un curseur ; les cibles sont résolues par pages de `OUTGOING_SCAN_PAGE_SIZE`. Le travail maximal est une lecture des relations du fichier pour chacun des trois genres, le tri de celles de ce genre, une lecture des symboles du fichier et une résolution des cibles distinctes par page. Rien n'est tronqué avant la borne d'arêtes.
 - Sens entrant : une seule lecture, limitée à `M` porteurs. Les arêtes déjà projetées sont au plus `M` : il n'y a pas de page suivante, donc pas de page qui rétrécit. Le travail suit le nombre de relations qui visent les symboles des fichiers demandés.
 - [Décision] Pas d'index sur `symbols`. Les noms que les porteurs définissent eux-mêmes sont lus une fois par requête, par une sous-requête non corrélée : au sens sortant, les symboles du fichier ; au sens entrant, les définitions des cibles atteintes, par `idx_symbols_qualified_name`, conservé. Le travail reste une somme. Un index `(qualified_name, file_id)` rendrait `idx_symbols_qualified_name` redondant, ce que `SqliteGraphQueryPlanTest#noIndexIsAStrictPrefixOfAnotherIndexOfTheSameTable` refuse, alors que `SqliteSymbolSearch` le nomme. L'ordre inverse, essayé, borne le même travail mais alourdit chaque écriture de symbole (voir « Coût de peuplement »).
 - Preuve : `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, sur trois projets, tous les genres et des statistiques `ANALYZE` ; travail borné par `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms` et `#callsThatRepeatAnImportAreReadOnce`, qui comptent les pas de la machine SQLite et non une durée.
@@ -245,7 +245,7 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | ensemble | code et documentation | 0,246667 | 0,388905 | 0,408227 | 0,441570 |
 
 - La référence versionnée reçoit ces huit hausses, comme le demande sa règle de mise à jour. Elles viennent du contenu du dépôt, pas du classement. Sur une copie où le change est archivé, `ndcg@10` monte encore (0,525352 et 0,441682) et aucune valeur ne passe sous la référence relevée.
-- Remesure du 26/12/2026, après les corrections de relecture des trois changes du sprint (migration `V027`, tri des ex æquo par Lucene, fenêtres sans accents) : les quarante-huit valeurs et tous les rangs de `queries.tsv` sont identiques au relevé « code et documentation ».
+- Remesure du 26/12/2026, après les corrections de relecture des trois changes du sprint (lecture bornée du voisinage, tri des ex æquo par Lucene, fenêtres sans accents) : les quarante-huit valeurs et tous les rangs de `queries.tsv` sont identiques au relevé « code et documentation ».
 
 ### Coût du voisinage (25 et 26/12/2026, même poste, autres travaux en cours)
 
@@ -255,15 +255,17 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 |---|---|---|---|---|
 | imports seuls | départ | 10 | 67,1 ms (51,4 à 146,6) | 120 |
 | imports seuls | change | 10 | 71,6 ms (56,9 à 113,7) | 120 |
+| imports seuls | change, code livré, poste plus chargé | 5 | 98,3 ms (61,6 à 114,8) | 120 |
 | 90 % d'appels | départ | 5 | 78,8 ms (63,8 à 123,3) | 172 |
-| 90 % d'appels | change | 5 | 132,6 ms (117,5 à 189,9) | 291 |
+| 90 % d'appels | change, essai avec index ordonné | 5 | 132,6 ms (117,5 à 189,9) | 291 |
+| 90 % d'appels | change, code livré, poste plus chargé | 5 | 136,6 ms (120,9 à 244,3) | 291 |
 | 90 % d'appels qui doublonnent les imports | départ | 5 | 72,7 ms (60,5 à 96,1) | 172 |
-| 90 % d'appels qui doublonnent les imports | change, sans `V027` | 5 | 238,4 ms (204,5 à 335,5) | 172 |
-| 90 % d'appels qui doublonnent les imports | change | 5 | 208,5 ms (182,1 à 310,9) | 172 |
+| 90 % d'appels qui doublonnent les imports | change, essai avec index ordonné | 5 | 208,5 ms (182,1 à 310,9) | 172 |
+| 90 % d'appels qui doublonnent les imports | change, code livré, poste plus chargé | 5 | 314,8 ms (256,3 à 558,7) | 172 |
 
-- Imports seuls : les imports remplissent la borne aux deux sauts, aucune requête structurelle n'est lancée ; l'écart est dans la dispersion. Ces deux lignes ont été mesurées avant `V027`, qui ne change pas les requêtes d'imports.
-- 90 % d'appels : les relations structurelles coûtent environ 55 ms de plus pour les deux sauts et rapprochent 119 fichiers de plus. Quand les appels doublonnent les imports, ils sont tous lus sans donner d'arête, pour environ 135 ms de plus. Le budget du graphe est de 15 000 ms.
-- Ce banc a 100 relations par fichier : `V027` n'y gagne presque rien. Son apport se voit sur les fichiers qui portent des milliers de relations, prouvé par le compte de pas de la machine SQLite.
+- Imports seuls : les imports remplissent la borne aux deux sauts, aucune requête structurelle n'est lancée ; l'écart est dans la dispersion.
+- 90 % d'appels : les relations structurelles coûtent environ 55 à 60 ms de plus pour les deux sauts et rapprochent 119 fichiers de plus. Quand les appels doublonnent les imports, ils sont tous lus sans donner d'arête, pour environ 240 ms de plus avec le code livré. Le budget du graphe est de 15 000 ms.
+- Le code livré n'a pas l'index ordonné et trie les relations de chaque fichier. Ses mesures ont été prises plus tard, sur un poste plus chargé : la ligne « imports seuls », que l'index ne concerne pas, monte aussi. La borne du travail est prouvée par le compte de pas de la machine SQLite, indépendant du poste.
 - Les variantes sont ajoutées au banc par `nexus.scale.benchmark.callPercent`, à 0 par défaut, et `nexus.scale.benchmark.callsRepeatImports`, faux par défaut : le profil budgété ne change pas.
 - [Écart] `verify-scale-budgets.py` n'a pas pu conclure sur ce poste : `NativeContextDiscoveryBudgetBenchmarkTest` dépasse son délai de 15 000 ms avec le code de départ comme avec celui du change, en suite et seul, et ne rend pas de rapport. Il mesure la lecture de 1 000 skills, sans le graphe. Le workflow « Scale Benchmark » de la pull request apporte cette preuve.
 
@@ -277,7 +279,7 @@ Point de départ `2fbf4424`, puis code et tests du change : les huit valeurs de 
 | essai : un index de plus sur `symbol_relations` | 3 | 3 253 ms (3 698) | 19 899 ms (20 021 ; 37 507) | 514,5 Mo (+4,7 %) |
 | essai : un second index sur `symbols` | 4 | 3 215 ms (4 227) | 26 476 ms (29 055 ; 39 363) | 540,3 Mo (+9,9 %) |
 
-- Un index de plus sur `symbol_relations` : la dispersion de ce poste cache son coût, mesuré à +22 à +31 % de 100 000 à 1 million de symboles par le « Scale Benchmark » de la pull request. `V027` remplace donc l'index de `V012` ; mesures dans `docs/developer/scale-regression-benchmark.md` (« Coût de peuplement de l'index de V027 »). Deux index de plus : +31 % entre les minimums à 500 000 symboles, au-dessus du facteur de 1,20 que le « Scale Benchmark » applique à ce palier. Le second index est donc écarté.
+- Un index de plus sur `symbol_relations` : la dispersion de ce poste cache son coût, mesuré à +22 à +31 % de 100 000 à 1 million de symboles par le « Scale Benchmark » de la pull request ; mis à la place de l'index de `V012`, il coûte encore 10 % à 1 million et dépasse le plafond proportionnel. Deux index de plus : +31 % entre les minimums à 500 000 symboles, au-dessus du facteur de 1,20 appliqué à ce palier. Aucun index n'est ajouté.
 - La dispersion est forte : ce relevé départage les deux variantes, il ne remplace pas la comparaison sur un même runner faite par la pull request.
 
 ## Compatibilité, migration et retour arrière
