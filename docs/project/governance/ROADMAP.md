@@ -1,52 +1,222 @@
-# Feuille de route NEXUS
+# Feuille de route — NEXUS
 
-Cette feuille de route décrit l'état architectural **courant** et les travaux encore réellement ouverts. Les détails historiques restent dans GitHub.
+Mise à jour : 27 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 
-## Stratégie de branches
+## En bref
 
-```text
-main = intégration, qualification et release (tags v*)
+- **But** : donner à un assistant IA le contexte utile d'un ou plusieurs projets, court, expliqué et préparé sur le poste.
+- **Où on en est** : le moteur est publié, et sa recherche vient d'être nettement améliorée sur `main`. Six étapes sur huit sont livrées.
+- **Prochaine étape** : reconnaître les fonctions et les classes d'autres langages que Java.
+- **Ce qui bloque** : les critères de réussite de la mesure préalable, que le propriétaire doit fixer.
+
+## Vue d'ensemble
+
+| Étape | Ce qu'elle apporte | État | Avancement |
+|---|---|---|---|
+| 1. Indexer et chercher | Fichiers, symboles, graphe, Git et recherche par le sens | Livré | |
+| 2. Construire le contexte | Instructions, skills et extraits choisis dans un budget | Livré | |
+| 3. S'en servir partout | Ligne de commande, API REST, MCP, Windows et Docker | Livré | |
+| 4. Sécurité et fiabilité | Secrets masqués, accès bornés, publications vérifiées | Livré | |
+| 5. Audit de novembre | Constats actionnables fermés | Livré | 42 / 42 |
+| 6. Une recherche plus juste | Accents, pertinence, relations et tous les fichiers texte | Livré | |
+| 7. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | À décider | 0 / 29 |
+| 8. Prochaine version | Mettre l'étape 6 entre les mains des utilisateurs | À faire | |
+
+L'avancement compte les constats fermés (étape 5) et les tâches cochées du changement OpenSpec (étape 7).
+
+```mermaid
+flowchart LR
+    acquis["Étapes 1 à 6<br/>Livrées"] --> version["Étape 8 : prochaine version<br/>À faire"]
+    acquis --> langages["Étape 7 : autres langages<br/>À décider"]
+    criteres(["Décision n° 1"]) --> langages
+    licences(["Contrôle des licences<br/>issue #55"]) --> langages
 ```
 
-Toute PR entre sur `main` qualifiée sur son HEAD exact, et une release est un tag posé sur un SHA de `main` (GEN-0089). Le contrat de protection de `main` est décrit dans [`developer/branch-governance.md`](../../developer/branch-governance.md) et doit être appliqué dans les règles GitHub du repository.
+## Prochaines actions
 
-## Baseline fonctionnelle NEXUS 0.3.1
+| Ordre | Action | Qui | Étape |
+|---|---|---|---|
+| 1 | Fixer les critères de la mesure : vitesse, mémoire, taille ajoutée | Propriétaire | 7 |
+| 2 | Décider de publier l'étape 6 dans une nouvelle version | Propriétaire | 8 |
+| 3 | Mesurer l'analyse de Python et de TypeScript sur une branche à part | Assistant | 7 |
+| 4 | Contrôler les licences des composants retenus (issue #55) | Propriétaire, avec l'assistant | 7 |
 
-- Java 21 cible/runtime minimum ;
-- SQLite canonique, Lucene dérivé ;
-- indexation incrémentale et recovery fail-closed ;
-- JavaParser, Markdown, SCIP borné, JDT LS opt-in, import MINOS ;
-- recherche fichier/symbole/graphe/Git et fédération multi-projet ;
-- recherche sémantique locale opt-in avec provenance ;
-- contexte projet/fédéré sous budget ;
-- instructions natives, Agent Skills, AI Skills Registry ;
-- CLI, REST Quarkus et MCP Java STDIO ;
-- distribution ZIP, Windows self-contained et Docker ;
-- CodeQL, OSV, Trivy, SBOM, attestations et benchmarks de régression.
+## Étapes en détail
 
-## Hardening intégré
+Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
-Les contrats issus de NXA3, de NXA4 et de la revue du 7 septembre 2026 sont listés avec leurs valeurs dans les [invariants d'architecture](../../architecture/overview.md#invariants), complétés par le [guide développeur](../../developer/README.md#contrats-à-préserver).
+<details>
+<summary><strong>1. Indexer et chercher — Livré</strong></summary>
 
-## Qualification de scale
+**Pourquoi** : retrouver vite le bon passage dans un ou plusieurs projets.
 
-Le Scale Benchmark couvre SQLite et la recherche, le graphe, la fédération jusqu'à 100 projets et la découverte native au seuil de son budget : [banc de régression](../../developer/scale-regression-benchmark.md).
+- Index local, mis à jour par différence et reconstructible.
+- Recherche par fichier, symbole, relation et historique Git, jusqu'à cent projets à la fois.
+- Recherche par le sens en option, avec un modèle local.
+- Import d'analyses venues de MINOS ou d'autres outils.
 
-## Gouvernance effective
+**Détail** : [recherche](../../developer/search-ranking.md), [recherche sémantique](../../developer/semantic-search.md).
 
-`Protect main` exige une PR à jour avec `main`, des checks verts sur son HEAD exact et un merge commit. La maintenance est **solo** : l'absence de revue humaine distincte n'est pas un hardening à poursuivre. Contrat complet et revalidation par API : [gouvernance des branches](../../developer/branch-governance.md).
+</details>
 
-## Travail restant
+<details>
+<summary><strong>2. Construire le contexte — Livré</strong></summary>
 
-### Watch items
+**Pourquoi** : un assistant travaille mieux avec peu de texte bien choisi.
 
-Les améliorations suivantes restent conditionnées à une preuve reproductible :
+- Instructions et skills du projet découverts automatiquement.
+- Extraits choisis dans une limite de taille, avec la raison de chaque choix.
+- Contexte commun à plusieurs projets, réparti équitablement.
 
-- isolation processus plus forte uniquement si un provider réellement non coopératif est introduit et démontre ce mode d'échec ;
-- extension du support à un filesystem réseau/distribué précis au-delà de la qualification SMB loopback actuelle ;
-- moteur de recherche substring alternatif si les besoins réels dépassent les stratégies actuelles ;
-- réévaluation du Vector API uniquement si le workload devient significativement plus vectoriel ou si une API non incubateur apporte un gain net.
+**Détail** : [construction du contexte](../../developer/context-building.md), [skills](../../developer/agent-skills.md).
 
-## Références
+</details>
 
-[Architecture](../../architecture/overview.md) et [guide développeur](../../developer/README.md), qui renvoie à chaque sujet.
+<details>
+<summary><strong>3. S'en servir partout — Livré</strong></summary>
+
+**Pourquoi** : offrir les mêmes réponses à une personne, un outil ou un assistant.
+
+- Ligne de commande, API REST et serveur MCP, avec les mêmes limites.
+- Archive, installateur Windows et image Docker.
+
+**Détail** : [démarrage](../../user/quickstart.md), [Windows](../../user/windows-installation.md), [Docker](../../user/docker-installation.md).
+
+</details>
+
+<details>
+<summary><strong>4. Sécurité et fiabilité — Livré</strong></summary>
+
+**Pourquoi** : un index contient du code privé et lit des dépôts qui ne sont pas toujours sûrs.
+
+- Secrets masqués avant l'indexation par le sens et avant toute réponse.
+- API fermée hors du poste sans jeton, dossiers autorisés et chiffrement.
+- Temps, mémoire et taille bornés pour chaque opération.
+- Image publiée identique à celle qui a été vérifiée.
+
+**Limite connue** : les dossiers partagés sur le réseau ne sont pas pris en charge.
+
+**Détail** : [secrets](../../developer/secret-redaction.md), [exposition REST](../../developer/rest-exposure-security.md).
+
+</details>
+
+<details>
+<summary><strong>5. Audit de novembre — Livré</strong></summary>
+
+**Pourquoi** : fermer chaque défaut relevé, avec sa preuve.
+
+- Les 42 constats actionnables ont été fermés le 23 décembre 2026.
+- Les corrections sont dans les versions 0.3.0 et 0.3.1.
+
+**Détail** : [audit](../audits/README.md).
+
+</details>
+
+<details>
+<summary><strong>6. Une recherche plus juste — Livré</strong></summary>
+
+**Pourquoi** : trouver la bonne réponse même quand la question n'emploie pas les mots exacts.
+
+- Qualité mesurée sur un jeu de questions de référence.
+- Accents ignorés et extraits centrés sur le passage utile.
+- Relations du code plus complètes et tous les fichiers texte indexés.
+- État de l'index visible, projets supprimables et première prise en main guidée.
+- Secrets masqués aussi dans les fichiers de configuration.
+
+**Limite connue** : livré sur `main` les 25 et 26 décembre 2026, après la version 0.3.1.
+
+**Détail** : [sprints](../sprints/README.md).
+
+</details>
+
+### 7. Symboles des autres langages — À décider
+
+**Pourquoi** : hors de Java, NEXUS trouve un fichier mais ne sait pas où commence une fonction.
+
+**Fait**
+
+- Changement spécifié ; le moteur d'analyse à étudier est retenu, sans code natif.
+
+**Reste**
+
+- [ ] Fixer les critères de réussite avant toute mesure
+- [ ] Mesurer sur du Python et du TypeScript, puis décider de poursuivre ou non
+- [ ] Contrôler les licences et faire accepter la décision d'architecture
+- [ ] Intégrer l'analyse, vérifier le module et documenter les langages couverts
+
+**Terminée quand** : une fonction d'un langage retenu se trouve par son nom, avec ses lignes exactes.
+
+**Dépend de** : décision n° 1, puis issue #55.
+
+**Détail** : [changement](../../../openspec/changes/structure-multi-langage/proposal.md).
+
+### 8. Prochaine version — À faire
+
+**Pourquoi** : la recherche améliorée n'est disponible qu'en construisant le projet soi-même.
+
+**Reste**
+
+- [ ] Choisir le numéro et la date
+- [ ] Préparer les notes et la mise à niveau des index
+- [ ] Publier l'archive, l'installateur et l'image
+
+**Terminée quand** : une version publiée contient l'étape 6.
+
+**Dépend de** : décision n° 2.
+
+**Détail** : [publication et reprise](../../developer/release-and-recovery.md).
+
+## Décisions attendues
+
+| N° | Décision du propriétaire | Ce qu'elle débloque | Sans réponse |
+|---|---|---|---|
+| 1 | Fixer les critères de la mesure des autres langages | L'étape 7 | Les symboles restent réservés à Java et aux index importés |
+| 2 | Publier une nouvelle version | L'étape 8 | L'étape 6 reste sur `main` |
+
+## Risques
+
+| Risque | Effet possible | Ce qui est prévu |
+|---|---|---|
+| Très gros index | Certaines recherches ralentissent | Mesures régulières, moteur de rechange si besoin |
+| Dossier local hostile | Un fichier est remplacé pendant sa lecture | Contrôles avant et après, mode strict disponible |
+| Consignes piégées dans un dépôt | Un assistant obéit à un texte malveillant | Contenu marqué comme non fiable |
+| Outil externe qui ne répond plus | Indexation incomplète | Durée limitée, isolation renforcée si un cas réel se présente |
+
+## Hors périmètre
+
+- Surveiller les fichiers en continu et réindexer seul.
+- Dépendre d'un fournisseur d'IA, d'un éditeur ou d'un assistant précis.
+- Prendre en charge les dossiers réseau sans qualification dédiée.
+- Écrire dans les projets indexés.
+
+## Livré
+
+| Date | Résultat |
+|---|---|
+| 26 décembre 2026 | Recherche plus juste, sur `main` |
+| 24 décembre 2026 | Version 0.3.1 |
+| 23 décembre 2026 | Version 0.3.0 et constats de l'audit fermés |
+| 11 novembre 2026 | Versions 0.2.0 et 0.2.1 |
+
+## Améliorations envisagées
+
+Ce qui marche déjà et pourrait marcher mieux. Rien n'est engagé ni daté.
+
+| Amélioration | Ce qu'elle change | Condition de départ | Origine |
+|---|---|---|---|
+| Recherche rapide d'un morceau de mot | Moins d'attente sur un gros projet (issue #216) | Lenteur mesurée | [Projet](../../architecture/risks/register.md) |
+| Découper le connecteur Java externe | Code plus simple à maintenir (issue #217) | Aucune | [Projet](https://github.com/FTurleque/nexus-context-engine/issues/217) |
+| Mieux isoler les outils externes | Une panne reste sans effet sur NEXUS | Un cas réel qui échoue | [Projet](../../architecture/risks/register.md) |
+| Calcul vectoriel accéléré | Recherche par le sens plus rapide | Gain net mesuré | [Projet](../../developer/runtime-flags-qualification.md) |
+
+## Idées de fonctionnalités
+
+Ce que l'application ne fait pas encore. Une idée retenue devient une étape.
+
+| Idée | Intérêt | Condition de départ | Origine |
+|---|---|---|---|
+| Relations entre fichiers des autres langages | Suivre les appels hors de Java | Étape 7 livrée | [Projet](../../../openspec/changes/structure-multi-langage/proposal.md) |
+| Prise en charge d'un dossier réseau précis | Travailler sur un projet partagé | Qualification sur ce système | [Projet](../../developer/filesystem-support.md) |
+| Comparer deux contextes | Comprendre pourquoi une réponse a changé | Accord du propriétaire | Proposition |
+
+**Origine** : « Projet » vient d'un document du dépôt ; « Proposition » est une suggestion de l'assistant, que le propriétaire n'a pas encore examinée.
