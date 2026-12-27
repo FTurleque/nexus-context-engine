@@ -242,8 +242,17 @@ Trois diagnostics par fichier, aucun n'échoue l'indexation. Un module absent ou
 
 ## Performance et mesure
 
+- [Décision] Critères d'acceptation fixés par le mainteneur le 27/12/2026, avant toute mesure. Durée et mémoire comparent la même indexation du dépôt de référence avec et sans l'analyseur ; la taille compare les deux JAR :
+
+  | Mesure | Écart admis |
+  |---|---|
+  | Durée d'indexation | +25 % au plus |
+  | Pic mémoire | +20 % au plus |
+  | Taille du JAR autonome | +30 Mio au plus |
+
+  Aucun critère propre n'est fixé pour le débit d'analyse : il est relevé, et la durée d'indexation en tient lieu.
 - [Question] Débit d'analyse du moteur en WebAssembly sur JVM : non mesuré. Le groupe 1 des tâches le mesure sur le dépôt de référence, en mesures alternées avec et sans l'analyseur (règle AUD-PRF-03 de `openspec/config.yaml`), avant toute intégration.
-- [Question] Taille ajoutée au JAR par le runtime et le module : à relever au groupe 1.
+- [Question] Taille ajoutée au JAR par le runtime et le module : à relever au groupe 1, puis à comparer au critère ci-dessus.
 - Aucun budget existant n'est modifié par ce design.
 
 ## Compatibilité, migration et retour arrière
@@ -255,7 +264,7 @@ Trois diagnostics par fichier, aucun n'échoue l'indexation. Un module absent ou
 ## Décisions
 
 - [Décision] Moteur : tree-sitter en WebAssembly sur un runtime Java pur, choisi par le mainteneur le 25/12/2026 parmi trois options. Écartées : liaison JNI (`tree-sitter-ng`), mûre et riche en grammaires, mais code natif exécuté sur un contenu non fiable dans la JVM, et une bibliothèque par plateforme dans un JAR autonome ; `universal-ctags` en outil externe, qui ne donne rien par défaut et aucune relation ; liaison officielle `jtreesitter`, qui exige JDK 22.
-- [Décision] ADR `BE-0097 — Extraire la structure des langages par tree-sitter compilé en WebAssembly`, statut « proposée » jusqu'à la mesure ; il cite l'ADR qui remplace BE-0038, ARCH-0080 (port et provenance), GEN-0031 (JAR autonome) et SEC-0094.
+- [Décision] ADR « Extraire la structure des langages par tree-sitter compilé en WebAssembly », au prochain numéro d'ADR libre, statut « proposée » jusqu'à la mesure ; il complète BE-0096 et cite ARCH-0080 (port et provenance), GEN-0031 (JAR autonome) et SEC-0094.
 - [Décision] Cherché avant d'ajouter une dépendance : JDK 21 (aucun analyseur multi-langage) ; JavaParser 3.29.0 (`pom.xml:43`, Java seulement) ; Lucene (aucun) ; port `CodeIndexImporter` et SCIP (demandent un outil externe par langage, donc rien par défaut). La solution vit dans une dépendance absente : l'ajout a été arbitré par le mainteneur, sous la condition de mesure du groupe 1.
 - [Proposition] Source du module : d'abord la bibliothèque publiée si elle existe et couvre les requêtes ; sinon un module construit par NEXUS (répertoire `packaging/grammars/`, workflow dédié, chaîne épinglée par empreinte).
 
@@ -290,4 +299,4 @@ Trois diagnostics par fichier, aucun n'échoue l'indexation. Un module absent ou
 
 ## Questions ouvertes
 
-Aucune qui puisse attendre : les cinq questions de `proposal.md` conditionnent l'approche et sont résolues par le groupe 1 des tâches avant toute implémentation.
+Aucune qui puisse attendre : les quatre questions de `proposal.md` conditionnent l'approche et sont résolues par le groupe 1 des tâches avant toute implémentation.
