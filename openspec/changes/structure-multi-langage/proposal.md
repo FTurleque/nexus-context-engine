@@ -12,7 +12,7 @@ Faits relus au HEAD `9701c2c8` de `main` (25/12/2026) ; faits externes relus le 
 
 - [Existant vérifié] Seul Java a un analyseur structurel embarqué : la composition n'enregistre que `JavaParserLanguageAnalyzer` et `MarkdownLanguageAnalyzer` (`core/src/main/java/com/nexus/application/NexusApplicationFactory.java:212`), et ce dernier ne produit aucun symbole (`core/src/main/java/com/nexus/index/markdown/MarkdownLanguageAnalyzer.java`).
 - [Existant vérifié] Le port existe : un `LanguageAnalyzer` déclare les fichiers qu'il traite et rend des `CodeSymbol` et des `SymbolRelation` avec leur provenance (`core/src/main/java/com/nexus/index/LanguageAnalyzer.java`, `core/src/main/java/com/nexus/index/CodeSymbol.java:14`).
-- [Existant vérifié] BE-0038 interdit d'ajouter un adaptateur Tree-sitter « sans mesures qui le justifient » et prévoit son réexamen « si un binding Tree-sitter stable se justifie pour plusieurs langages » (`docs/architecture/adr/BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md`, sections Don't et Réversibilité).
+- [Existant vérifié] BE-0096, qui remplace BE-0038, interdit d'ajouter un adaptateur Tree-sitter « sans mesures qui le justifient » (`docs/architecture/adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md`, section Don't). BE-0038 prévoyait déjà ce réexamen « si un binding Tree-sitter stable se justifie pour plusieurs langages » (`docs/project/history/adr/BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md`, section Réversibilité) ; BE-0096 n'a pas repris cette phrase. Relu le 27/12/2026.
 - [Existant vérifié] Les genres de symboles sont fermés : classe, interface, record, énumération, annotation, méthode, constructeur, type (`core/src/main/java/com/nexus/index/SymbolKind.java`) ; l'import SCIP range déjà les fonctions sous `METHOD` (`core/src/main/java/com/nexus/index/scip/ScipSnapshotMapper.java`, `mapKind`).
 - [Existant vérifié] L'analyse d'un fichier est bornée à 20 000 symboles et 10 000 relations (`core/src/main/java/com/nexus/index/AnalysisLimits.java`).
 - [Existant vérifié] La CLI est livrée en JAR autonome (GEN-0031, `core/pom.xml:338-345`) et les outils téléchargés ont une empreinte versionnée (`config/tool-integrity.properties`).
@@ -61,13 +61,12 @@ Aucune. Si `indexation-universelle-des-fichiers-texte` est archivé avant ce cha
 - Code : nouvel analyseur dans un package du cœur à créer sous `com.nexus.index` (arête à déclarer dans ARCH-0092), `NexusApplicationFactory.java:212`, `IndexStatistics`, `PublicOutput`, `CliRenderer`.
 - Contrat public : **ajout** d'une clé à la sortie de `inspect`.
 - Effets coûteux à inverser : taille du JAR autonome, de l'archive ZIP, de l'installateur Windows et de l'image Docker en hausse ; durée d'indexation en hausse ; les projets déjà indexés n'acquièrent les symboles qu'après une reconstruction (`index --rebuild`), car un fichier inchangé n'est pas réanalysé.
-- ADR : nouvel ADR `BE-0097` (numéro à confirmer), lié à l'ADR qui remplace BE-0038 et à ARCH-0080.
+- ADR : nouvel ADR au prochain numéro d'ADR libre, qui complète BE-0096 et cite ARCH-0080.
 - Documentation durable : `docs/developer/multi-language.md`, `docs/developer/code-intelligence.md`, `docs/developer/ci-and-supply-chain.md`, `docs/developer/current-limitations.md`, arc42 §5 et §7, `README.md`, `docs/developer/openspec-traceability.md`.
 - Dépendance entre changes : après `indexation-universelle-des-fichiers-texte`.
 
 ## Questions ouvertes
 
-- [Question] Critères d'acceptation de la mesure (débit d'analyse, mémoire, taille ajoutée au JAR, durée d'indexation du dépôt de référence). Ils sont fixés par le mainteneur **avant** la mesure (tâche 1.1) ; aucune valeur n'est proposée ici faute de source.
 - [Question] Publication de `treesitter4j` : coordonnées Maven, version, date de dernière version et prise en charge des requêtes tree-sitter n'ont pas pu être relevées le 25/12/2026. À relever à la tâche 1.2 ; si la bibliothèque n'est pas publiée ou ne couvre pas le besoin, NEXUS construit son propre module sur Endive.
 - [Question] Liste des langages dotés d'une grammaire à la première livraison. Cible proposée, à confirmer par la disponibilité de chaque grammaire en WebAssembly : Python, TypeScript, TSX, JavaScript, Kotlin, Go, Rust, C, C++, C#, PHP, Ruby, Swift, Scala, Bash, PowerShell, Lua, Dart, Elixir, SQL. Arrêtée à la tâche 1.4.
 - [Question] Délai d'analyse par fichier par défaut : aucune source. Fixé à la tâche 1.3 à partir de la mesure.
