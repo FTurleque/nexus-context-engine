@@ -2,6 +2,7 @@ package com.nexus.index.service;
 
 import com.nexus.index.IndexWriteSession;
 import com.nexus.index.IndexedFileUpdate;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.search.SearchIndexSession;
@@ -45,7 +46,7 @@ final class IndexPublication implements AutoCloseable {
     }
 
     /** Diagnostics publics de l'index sémantique pour ce lot ; aucun quand il est désactivé. */
-    List<String> applySemantic(List<SearchDocument> documents, Set<String> removedPaths) throws IOException {
+    List<IndexingDiagnostic> applySemantic(List<SearchDocument> documents, Set<String> removedPaths) throws IOException {
         return semantic == null ? List.of() : semantic.applyChanges(documents, removedPaths);
     }
 

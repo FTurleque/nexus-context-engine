@@ -5,6 +5,7 @@ import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputSchema;
+import com.sun.nio.file.ExtendedOpenOption;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.jupiter.api.AfterEach;
@@ -12,8 +13,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 
@@ -155,6 +159,31 @@ class NexusMcpOutputParityTest {
         assertEquals("{java=1}", statistics.get("filesByLanguage").toString());
         Map<?, ?> freshness = call("check_index_freshness", Map.of("project", "first"));
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Freshness.class, freshness, List.of()));
+    }
+
+    @Test
+    void anUnreadableFileIsReportedWithTheSharedDiagnostic() throws Exception {
+        Path root = Files.createDirectories(temporary.resolve("unreadable"));
+        Path file = Files.writeString(root.resolve("dump.data"), "x");
+        application.registerProject(root, "unreadable");
+        try (var denied = deny(file)) {
+            Map<?, ?> payload = call("index_project", Map.of("project", "unreadable"));
+
+            assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Index.class, payload, List.of()));
+            assertTrue(((List<?>) ((Map<?, ?>) payload.get("report")).get("diagnostics"))
+                    .contains("INDEX_ENTRY_UNREADABLE: entrée ignorée, accès refusé : dump.data"), payload.toString());
+        }
+    }
+
+    /** Fichier que le compte de test ne peut plus ouvrir : aucun droit sous POSIX, ouverture exclusive sous Windows. */
+    private static java.io.Closeable deny(Path file) throws java.io.IOException {
+        if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
+            Files.setPosixFilePermissions(file, java.util.Set.of());
+            // Un compte privilégié lit malgré tout : la CLI, elle, exige ce refus en CI.
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(file), "le compte de test lit un fichier sans droits");
+            return () -> Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        }
+        return FileChannel.open(file, StandardOpenOption.READ, ExtendedOpenOption.NOSHARE_READ);
     }
 
     @Test

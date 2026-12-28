@@ -9,6 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -319,5 +320,15 @@ class ProjectPathGuardTest {
     void masksAPathOutsideTheRoot() throws IOException {
         assertEquals("[INTERNAL_PATH]", guard.repositoryPath(outside.toRealPath().resolve("secret.txt")));
         assertEquals("[INTERNAL_PATH]", guard.repositoryPath(guard.root().resolve("..").resolve("outside")));
+    }
+
+    @Test
+    void aRefusalOfThePolicyIsNotAnInputOutputError() throws IOException {
+        Path root = Files.createDirectory(temporaryDirectory.resolve("typed"));
+        ProjectPathGuard guard = new ProjectPathGuard(root);
+
+        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(temporaryDirectory.resolve("x")));
+        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(root));
+        assertThrows(NoSuchFileException.class, () -> guard.requireRegularFile(root.resolve("absent")));
     }
 }

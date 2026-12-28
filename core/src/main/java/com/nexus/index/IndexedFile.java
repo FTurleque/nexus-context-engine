@@ -25,4 +25,14 @@ public record IndexedFile(
         Objects.requireNonNull(modifiedAt, "modifiedAt");
         Objects.requireNonNull(category, "category");
     }
+
+    /**
+     * Seule règle « fichier modifié » de l'indexation incrémentale et de la fraîcheur : contenu, langage ou
+     * catégorie différent. Taille, date et estimation de tokens n'y entrent pas.
+     */
+    public boolean differsFrom(ScannedFile scanned) {
+        return !contentHash.equals(scanned.contentHash())
+                || !language.equals(scanned.language())
+                || category != scanned.category();
+    }
 }

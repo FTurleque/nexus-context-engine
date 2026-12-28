@@ -20,3 +20,21 @@ Chaque diagnostic d'un rapport d'indexation SHALL commencer par un code stable e
 - **GIVEN** un projet dont un fichier est illisible
 - **WHEN** il est indexé par la CLI en JSON, par REST et par MCP
 - **THEN** les trois rapports ont les mêmes clés et le même texte pour ce fichier, sans chemin absolu
+
+### Requirement: Les diagnostics d'indexation détaillés sont bornés par code
+Un rapport d'indexation SHALL détailler au plus 1 000 diagnostics d'un même code, les premiers dans l'ordre du rapport. Le nombre des autres SHALL figurer à la fin du rapport, avec le même code, dans l'ordre des codes. Une indexation réussie SHALL rendre son rapport quel que soit le nombre de ses diagnostics.
+
+#### Scenario: Code à la borne
+- **GIVEN** une indexation qui produit 1 000 diagnostics d'un même code
+- **WHEN** son rapport est rendu
+- **THEN** les 1 000 diagnostics sont détaillés, sans nombre agrégé
+
+#### Scenario: Code au-delà de la borne
+- **GIVEN** une indexation qui produit 1 001 diagnostics d'un même code
+- **WHEN** son rapport est rendu
+- **THEN** les 1 000 premiers sont détaillés et le rapport finit par ce code et `autres diagnostics non détaillés : 1`
+
+#### Scenario: Rapport très long
+- **GIVEN** une indexation réussie qui produit 100 001 diagnostics d'un même code
+- **WHEN** son rapport est rendu par un canal public
+- **THEN** le rapport est rendu, avec 1 000 diagnostics détaillés et le nombre des autres

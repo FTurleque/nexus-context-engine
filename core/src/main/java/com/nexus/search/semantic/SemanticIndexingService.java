@@ -1,5 +1,6 @@
 package com.nexus.search.semantic;
 
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.SearchDocument;
 import com.nexus.search.semantic.DocumentSegmenter.DocumentSegment;
@@ -150,9 +151,9 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
 
         @Override
-        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
-            List<String> diagnostics = new ArrayList<>();
+            List<IndexingDiagnostic> diagnostics = new ArrayList<>();
             delegate.applyChanges(vectorize(documents, diagnostics), removedRelativePaths);
             return List.copyOf(diagnostics);
         }
@@ -172,7 +173,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
          * deux segments avant d'être masquée, et embedding et extrait partent de ce texte. Un document que la
          * redaction refuse est écarté seul.
          */
-        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents, List<String> diagnostics)
+        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents, List<IndexingDiagnostic> diagnostics)
                 throws IOException {
             Objects.requireNonNull(documents, "documents");
             List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
@@ -203,10 +204,10 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
 
         /** Diagnostic interne : la projection publique du rapport le filtre en sortie (CLI, REST, MCP). */
-        private String segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
-            return "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : " + document.relativePath()
-                    + " (borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
-                    + uncoveredLines + " ligne(s) non couverte(s))";
+        private IndexingDiagnostic segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
+            return new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet",
+                    document.relativePath(), "borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
+                    + uncoveredLines + " ligne(s) non couverte(s)");
         }
 
         /** Segments d'une requête au fournisseur : au plus {@code batchSize}, et une fenêtre de texte cumulé. */

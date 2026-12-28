@@ -369,16 +369,34 @@ class ProjectIndexingServiceTest {
         assertEquals(1, searchIndex.search(project.id(), "firstMarker", 10).size());
         assertEquals(1, searchIndex.search(project.id(), "secondMarker", 10).size());
         assertTrue(searchIndex.search(project.id(), "leakMarker", 10).isEmpty());
-        assertEquals(List.of("INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : leak.md"
-                        + " (valeur sensible dépassant la limite de redaction)"),
-                report.diagnostics().stream().filter(diagnostic -> diagnostic.startsWith("INDEX_REDACTION")).toList());
-        assertFalse(String.join("\n", report.diagnostics()).contains("yyyy"));
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_REDACTION_LIMIT",
+                        "fichier exclu des index lexical et sémantique", "leak.md",
+                        "valeur sensible dépassant la limite de redaction")),
+                report.diagnostics());
+        assertFalse(report.diagnostics().toString().contains("yyyy"));
 
         Files.writeString(projectRoot.resolve("first.md"), "# firstMarker\npassword = \"" + value + "\"\n");
         IndexingReport incremental = service.index(project.id());
         assertFalse(incremental.fullSearchRebuild());
         assertTrue(searchIndex.search(project.id(), "firstMarker", 10).isEmpty());
         assertEquals(1, luceneDocumentCount(paths, project));
+    }
+
+    @Test
+    void everyPublishedDiagnosticStartsWithItsCode() throws Exception {
+        IndexedProjectFixture project = new IndexedProjectFixture(
+                temporaryDirectory, new ProjectScanner(6_000L), new MarkdownLanguageAnalyzer());
+        project.write("gros.txt", "x".repeat(6_001));
+        project.write(".pgpass", "FAKE");
+        project.write("cle.pem", "FAKE");
+        project.write("leak.md", "password = \"" + "FAKE".repeat(1_250) + "\"\n");
+
+        assertEquals(List.of(
+                "INDEX_FILE_TOO_LARGE: fichier ignoré : gros.txt (6001 octets > limite 6000 octets)",
+                "INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 2",
+                "INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : leak.md"
+                        + " (valeur sensible dépassant la limite de redaction)"),
+                project.published(project.index()));
     }
 
     private static int luceneDocumentCount(NexusPaths paths, ProjectDescriptor project) throws Exception {

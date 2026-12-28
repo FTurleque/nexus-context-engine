@@ -2,6 +2,7 @@ package com.nexus.search.semantic;
 
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.search.candidate.LineRange;
 import com.nexus.security.OversizedSecretException;
@@ -208,8 +209,8 @@ class SemanticIndexingServiceTest {
             assertEquals(List.of(new LineRange(1, 1), new LineRange(2, 2), new LineRange(3, 3)),
                     index.rebuilt.stream().map(vector -> new LineRange(vector.startLine(), vector.endLine())).toList());
 
-            assertEquals(List.of("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : docs/a.md"
-                            + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
+            assertEquals(List.of(new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet",
+                            "docs/a.md", "borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s)")),
                     session.applyChanges(List.of(document("docs/a.md", line.repeat(4))), Set.of()));
             assertEquals(3, index.rebuilt.size());
         }
@@ -226,12 +227,14 @@ class SemanticIndexingServiceTest {
             SemanticIndexingService service = new SemanticIndexingService(
                     new CapturingBatchProvider(), new CapturingSemanticIndex(3), 200, 32, 1);
             try (SemanticIndexing.Session session = service.openSession(PROJECT_ID, "fp", true)) {
-                List<String> diagnostics = session.applyChanges(
+                List<IndexingDiagnostic> diagnostics = session.applyChanges(
                         List.of(document(path, content.repeat(5))), Set.of());
 
                 assertEquals(1, diagnostics.size());
-                assertTrue(diagnostics.getFirst().startsWith("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : "
-                        + path + " (borne de 1 segment(s) par fichier, "), diagnostics.getFirst());
+                assertEquals("INDEX_SEMANTIC_SEGMENT_LIMIT", diagnostics.getFirst().code());
+                assertEquals(path, diagnostics.getFirst().repositoryPath());
+                assertTrue(diagnostics.getFirst().detail().startsWith("borne de 1 segment(s) par fichier, "),
+                        diagnostics.getFirst().detail());
             }
         }
     }

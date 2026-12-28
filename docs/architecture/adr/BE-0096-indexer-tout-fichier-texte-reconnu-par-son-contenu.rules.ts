@@ -3,11 +3,12 @@
 // Règle de l'ADR BE-0096 (tout fichier texte est indexé, reconnu par son contenu).
 // - Décision : ProjectTextDecoder décide seul « texte ou binaire » ; aucun fichier texte n'est écarté
 //   faute de langage ; SourceLanguage rend « text » par défaut.
-// - Contrôle : ProjectScanner appelle ProjectTextDecoder et ne teste pas la présence d'un langage ;
+// - Contrôle : ProjectScanner appelle ProjectTextDecoder ; ni lui ni ProjectScanVisitor ne testent la présence d'un langage ;
 //   SourceLanguage déclare une constante d'identifiant "text". Seuls les commentaires sont effacés.
 
 const SOURCE_LANGUAGE = "core/src/main/java/com/nexus/index/SourceLanguage.java";
 const PROJECT_SCANNER = "core/src/main/java/com/nexus/index/scan/ProjectScanner.java";
+const PROJECT_SCAN_VISITOR = "core/src/main/java/com/nexus/index/scan/ProjectScanVisitor.java";
 const LANGUAGE_FILTER = /SourceLanguage\s*\.\s*detect\s*\([^;]*?\)\s*\.\s*(?:isPresent|isEmpty|orElseThrow)\b|\bOptional\s*<\s*SourceLanguage\s*>/;
 
 /** Efface les commentaires et, sauf si garderLitteraux, les littéraux (longueur et sauts de ligne conservés). */
@@ -60,7 +61,7 @@ function masquerJava(source: string, garderLitteraux = false): string {
 export default {
   rules: {
     "scanner-does-not-filter-by-extension": {
-      description: "ProjectScanner classe un fichier par son contenu et SourceLanguage déclare le langage text (BE-0096)",
+      description: "Le scan classe un fichier par son contenu et SourceLanguage déclare le langage text (BE-0096)",
       severity: "error",
       async check(ctx) {
         const scanner = masquerJava(await ctx.readFile(PROJECT_SCANNER), true);
@@ -71,12 +72,15 @@ export default {
             fix: "Classer le contenu lu par ProjectTextDecoder.",
           });
         }
-        if (LANGUAGE_FILTER.test(scanner)) {
-          ctx.report.violation({
-            message: "ProjectScanner écarte un fichier sans langage reconnu : BE-0096 indexe tout fichier texte.",
-            file: PROJECT_SCANNER,
-            fix: "Utiliser le langage rendu par SourceLanguage, « text » par défaut, sans test de présence.",
-          });
+        const visitor = masquerJava(await ctx.readFile(PROJECT_SCAN_VISITOR), true);
+        for (const [file, source] of [[PROJECT_SCANNER, scanner], [PROJECT_SCAN_VISITOR, visitor]]) {
+          if (LANGUAGE_FILTER.test(source)) {
+            ctx.report.violation({
+              message: "Le scan écarte un fichier sans langage reconnu : BE-0096 indexe tout fichier texte.",
+              file,
+              fix: "Utiliser le langage rendu par SourceLanguage, « text » par défaut, sans test de présence.",
+            });
+          }
         }
         const languages = masquerJava(await ctx.readFile(SOURCE_LANGUAGE), true);
         if (!/\b[A-Z_]+\s*\(\s*"text"/.test(languages)) {

@@ -32,7 +32,9 @@ Sonde hors dépôt, Windows, JDK 24, 27/12/2026 :
 | `ProjectScanner` | modifié | Ouvre la racine, lance le parcours, construit `ProjectScanResult` |
 | `ProjectScanVisitor` | nouveau, `com.nexus.index.scan`, visibilité package | Décide du sort de chaque entrée ; compteurs en champs |
 | `UnreadableEntryPolicy` | nouveau, `com.nexus.index.scan`, visibilité package | Dit si une `IOException` est un refus d'accès |
-| `IndexingDiagnostic` | nouveau record, `com.nexus.index` | Code, message, chemin et détail |
+| `ProjectReadException` | nouvelle, `com.nexus.security`, sous-classe d'`IOException` | Chemin relatif et raison d'une lecture impossible ; texte public pour la CLI |
+| `UnsafeProjectPathException` | nouvelle, `com.nexus.security`, sous-classe d'`IOException` | Refus de `ProjectPathGuard`, distinct d'une erreur d'entrée-sortie |
+| `IndexingDiagnostic` | nouveau record, `com.nexus.index` | Code, message, chemin et détail ; borne des diagnostics détaillés par code |
 | `AnalysisRefusedException` | nouvelle, `com.nexus.index`, sous-classe d'`IOException` | Refus d'un fichier par son analyseur, sans chemin absolu |
 | `JavaParserLanguageAnalyzer` | modifié | Lève `AnalysisRefusedException` pour ses quatre refus |
 | `IndexDocumentPublisher` | modifié | Capte ce refus et publie une analyse vide |
@@ -216,11 +218,19 @@ sequenceDiagram
 | Nature | Reconnue à | Sort |
 |---|---|---|
 | Refus d'analyse | `AnalysisRefusedException` | Fichier gardé sans symboles, projet `READY` |
-| Refus d'accès | `AccessDeniedException` ; sous Windows, aussi une `FileSystemException` simple à l'ouverture | Entrée écartée, projet `READY` |
+| Refus d'accès | `AccessDeniedException` ; sous POSIX, un répertoire listé mais non traversable ; sous Windows, une `FileSystemException` simple à l'ouverture du contenu d'un fichier | Entrée écartée, projet `READY` |
 | Dépassement de budget | `IOException` « Corpus d'indexation trop volumineux » | Projet `FAILED` |
-| Erreur réelle ou arbre qui change | toute autre `IOException` | Projet `FAILED`, chemin relatif dans le message |
+| Erreur réelle ou arbre qui change | toute autre `IOException`, ou une `Error` de la JVM, relancée telle quelle | Projet `FAILED`, chemin relatif dans le message d'une erreur de lecture |
 
-Sous POSIX, une `FileSystemException` simple peut signaler un manque de descripteurs ou une panne du disque. L'accepter viderait l'index sans raison : elle reste un échec.
+Ailleurs, une `FileSystemException` simple peut signaler un manque de descripteurs ou une panne du disque. L'accepter viderait l'index sans raison : elle reste un échec. Une racine listée mais non traversable est un échec pour la même raison.
+
+La CLI et le journal nomment le fichier dont la lecture échoue. REST et MCP rendent leur erreur interne habituelle, avec un identifiant de corrélation et sans nom de fichier.
+
+### Chemin parcouru et chemin réel
+
+Derrière une jonction Windows interne au projet, `ProjectPathGuard` rend le chemin réel. Il sert aux seules lectures. L'identité, le langage, la catégorie, les règles d'ignore du projet et les diagnostics suivent le chemin parcouru : sinon deux entrées porteraient le même chemin et la publication échouerait.
+
+Les exclusions intégrées et les fichiers sensibles se jugent sur les deux chemins. Une jonction dont la cible est hors du projet, ou contient un répertoire déjà traversé, est écartée seule avec `INDEX_ENTRY_UNSAFE`, comme un lien symbolique l'est avec `INDEX_ENTRY_SYMLINK`.
 
 ### Fichier déjà indexé devenu illisible
 
@@ -232,7 +242,7 @@ Sous POSIX, une `FileSystemException` simple peut signaler un manque de descript
 
 ## États et transitions
 
-`NOT_INDEXED`, `INDEXING`, `READY` et `FAILED` ne changent pas. Un refus d'analyse ou d'accès ne mène plus à `FAILED`. `StackOverflowError`, qui laissait le projet en `INDEXING`, devient un refus d'analyse.
+`NOT_INDEXED`, `INDEXING`, `READY` et `FAILED` ne changent pas. Un refus d'analyse ou d'accès ne mène plus à `FAILED`. `StackOverflowError`, qui laissait le projet en `INDEXING`, devient un refus d'analyse ; toute autre `Error` laisse le projet `FAILED`. JavaParser est initialisé avant le premier fichier, pour qu'une pile épuisée ne laisse aucune de ses classes inutilisable.
 
 ## Contrats d'interface
 
@@ -248,9 +258,9 @@ INDEX_FILE_TOO_LARGE: fichier ignoré : depasse.txt (21 octets > limite 20 octet
 INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 2
 ```
 
-Ce format redonne à l'identique les trois textes déjà codés. Clés et types JSON inchangés (ARCH-0085). Le texte passe toujours par `PublicDiagnosticPolicy.texts`, qui masque les chemins absolus et les secrets.
+Ce format redonne à l'identique les trois textes déjà codés. Clés et types JSON inchangés (ARCH-0085). Le message et le détail passent par `PublicDiagnosticPolicy`, qui masque les chemins absolus et les secrets. Le chemin relatif suit `PublicProjectPathPolicy` puis la redaction : `PublicDiagnosticPolicy` masquerait à tort un chemin comme `app/[id]/page.tsx`.
 
-Ordre : diagnostics d'entrée triés par chemin puis par code, agrégats du scan dans leur ordre actuel, puis publication et fournisseurs.
+Ordre : diagnostics d'entrée triés par chemin puis par code, agrégats du scan dans leur ordre actuel, puis publication et fournisseurs. Le rapport détaille au plus 1 000 diagnostics par code et finit par le nombre des autres : la projection publique refuse plus de 100 000 valeurs, et un projet `READY` doit toujours rendre son rapport.
 
 ## Persistance et intégrité
 
@@ -260,7 +270,7 @@ Aucune migration. Un fichier refusé par l'analyseur a une ligne de fichier, san
 
 La barrière de publication (DATA-0074) et les verrous de projet ne changent pas. La relecture d'un fichier par `readVerifiedSnapshot` reste stricte : un accès perdu ou un contenu changé entre le scan et la publication fait échouer l'indexation, car les deux scans ne peuvent plus concorder.
 
-`INDEX_ANALYSIS_REFUSED` suit la règle d'`INDEX_SUPERTYPE_LIMIT` : il apparaît quand le fichier est analysé, donc pas à l'incrémental suivant si le fichier n'a pas changé. L'index, lui, est identique.
+`INDEX_ANALYSIS_REFUSED` suit la règle d'`INDEX_SUPERTYPE_LIMIT` : il apparaît quand le fichier est nouveau, modifié ou reconstruit, donc pas à l'incrémental suivant s'il n'a pas changé, même si l'index sémantique seul est reconstruit. L'index, lui, est identique.
 
 ## Sécurité et isolation
 
@@ -319,34 +329,48 @@ Les textes de diagnostic changent hors des trois codes existants : à signaler d
 
 | Exigence | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| Un fichier refusé par son analyseur reste indexé sans symboles | Syntaxe invalide parmi d'autres fichiers | Séquence | 4.1, 4.2 | test non écrit |
-| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier à la borne de symboles | Quatre natures d'échec | 4.1 | test non écrit |
-| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier au-delà de la borne de symboles | Quatre natures d'échec | 4.1, 4.2 | test non écrit |
-| Un fichier refusé par son analyseur reste indexé sans symboles | Expression trop imbriquée | États et transitions | 4.1, 4.2 | test non écrit |
-| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier valide devenu invalide | Persistance et intégrité | 4.2 | test non écrit |
-| Une entrée illisible est écartée sans arrêter l'indexation | Fichier dont la lecture est refusée | Activité | 3.1, 3.2, 3.4 | test non écrit |
-| Une entrée illisible est écartée sans arrêter l'indexation | Répertoire dont l'ouverture est refusée | Activité | 3.1, 3.4 | test non écrit |
-| Une entrée illisible est écartée sans arrêter l'indexation | Fichier ouvert en exclusivité sous Windows | Quatre natures d'échec | 3.1, 3.4 | test non écrit |
-| Un fichier indexé devenu illisible est retiré avec un diagnostic | Fichier indexé devenu illisible | Fichier déjà indexé devenu illisible | 3.3 | test non écrit |
-| Un fichier indexé devenu illisible est retiré avec un diagnostic | Répertoire indexé devenu illisible | Fichier déjà indexé devenu illisible | 3.3 | test non écrit |
-| Un fichier indexé devenu illisible est retiré avec un diagnostic | Fichier redevenu lisible | Fichier déjà indexé devenu illisible | 3.3 | test non écrit |
-| Une défaillance du projet entier reste un échec d'indexation | Corpus au-delà de la borne d'entrées | Activité | 3.4 | test non écrit |
-| Une défaillance du projet entier reste un échec d'indexation | Corpus à la borne d'entrées | Activité | 3.4 | test non écrit |
-| Une défaillance du projet entier reste un échec d'indexation | Erreur de lecture du disque | Quatre natures d'échec | 3.2 | test non écrit |
-| Une défaillance du projet entier reste un échec d'indexation | Fichier d'ignore illisible | Sécurité et isolation | 3.2 | test non écrit |
-| Une défaillance du projet entier reste un échec d'indexation | Droits modifiés entre les deux scans | Séquence | 3.4 | test non écrit |
-| Une entrée ignorée et illisible n'est pas signalée | Répertoire ignoré et illisible | Activité | 3.1, 3.4 | test non écrit |
-| Une entrée ignorée et illisible n'est pas signalée | Répertoire illisible non ignoré | Activité | 3.1, 3.4 | test non écrit |
-| Les diagnostics d'indexation portent un code stable | Rapport avec plusieurs diagnostics | Codes, Domaine | 2.1, 2.2, 2.3 | test non écrit |
-| Les diagnostics d'indexation portent un code stable | Intelligence de code externe invalidée | Codes | 2.2 | test non écrit |
-| Les diagnostics d'indexation portent un code stable | Même rapport sur les trois canaux | Composants | 2.4 | test non écrit |
-| La fraîcheur d'un index se vérifie à la demande sans écriture | Langage ou catégorie seul différent | Domaine | 5.1 | test non écrit |
-| La fraîcheur d'un index se vérifie à la demande sans écriture | Fichier indexé devenu illisible | Fichier déjà indexé devenu illisible | 5.2 | test non écrit |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Syntaxe invalide parmi d'autres fichiers | Séquence | 4.1, 4.2 | `docs/developer/openspec-traceability.md` |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier à la borne de symboles | Quatre natures d'échec | 4.1 | `docs/developer/openspec-traceability.md` |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier au-delà de la borne de symboles | Quatre natures d'échec | 4.1, 4.2 | `docs/developer/openspec-traceability.md` |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Expression trop imbriquée | États et transitions | 4.1, 4.2 | `docs/developer/openspec-traceability.md` |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier valide devenu invalide | Persistance et intégrité | 4.2 | `docs/developer/openspec-traceability.md` |
+| Un fichier refusé par son analyseur reste indexé sans symboles | Fichier refusé et inchangé | Transactions, concurrence et idempotence | 8.4 | `docs/developer/openspec-traceability.md` |
+| Une entrée illisible est écartée sans arrêter l'indexation | Fichier dont la lecture est refusée | Activité | 3.1, 3.2, 3.4 | `docs/developer/openspec-traceability.md` |
+| Une entrée illisible est écartée sans arrêter l'indexation | Répertoire dont l'ouverture est refusée | Activité | 3.1, 3.4 | `docs/developer/openspec-traceability.md` |
+| Une entrée illisible est écartée sans arrêter l'indexation | Fichier ouvert en exclusivité sous Windows | Quatre natures d'échec | 3.1, 3.4 | `docs/developer/openspec-traceability.md` |
+| Une entrée illisible est écartée sans arrêter l'indexation | Répertoire listé mais non traversable | Quatre natures d'échec | 8.2 | `docs/developer/openspec-traceability.md` |
+| Un fichier indexé devenu illisible est retiré avec un diagnostic | Fichier indexé devenu illisible | Fichier déjà indexé devenu illisible | 3.3 | `docs/developer/openspec-traceability.md` |
+| Un fichier indexé devenu illisible est retiré avec un diagnostic | Répertoire indexé devenu illisible | Fichier déjà indexé devenu illisible | 3.3 | `docs/developer/openspec-traceability.md` |
+| Un fichier indexé devenu illisible est retiré avec un diagnostic | Fichier redevenu lisible | Fichier déjà indexé devenu illisible | 3.3 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Corpus au-delà de la borne d'entrées | Activité | 3.4 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Corpus à la borne d'entrées | Activité | 3.4 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Erreur de lecture du disque | Quatre natures d'échec | 3.2 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Fichier d'ignore illisible | Sécurité et isolation | 3.2 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Droits modifiés entre les deux scans | Séquence | 3.4 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Racine listée mais non traversable | Quatre natures d'échec | 8.2 | `docs/developer/openspec-traceability.md` |
+| Une défaillance du projet entier reste un échec d'indexation | Mémoire épuisée pendant une analyse | États et transitions | 8.2 | `docs/developer/openspec-traceability.md` |
+| Une entrée ignorée et illisible n'est pas signalée | Répertoire ignoré et illisible | Activité | 3.1, 3.4 | `docs/developer/openspec-traceability.md` |
+| Une entrée ignorée et illisible n'est pas signalée | Répertoire illisible non ignoré | Activité | 3.1, 3.4 | `docs/developer/openspec-traceability.md` |
+| Un fichier est identifié par son chemin parcouru | Jonction interne au projet | Chemin parcouru et chemin réel | 8.1 | `docs/developer/openspec-traceability.md` |
+| Un fichier est identifié par son chemin parcouru | Règle du projet sur un des deux chemins | Chemin parcouru et chemin réel | 8.1 | `docs/developer/openspec-traceability.md` |
+| Un fichier est identifié par son chemin parcouru | Fichier d'ignore derrière la jonction | Chemin parcouru et chemin réel | 8.1 | `docs/developer/openspec-traceability.md` |
+| Un fichier est identifié par son chemin parcouru | Exclusion intégrée sur le chemin réel | Chemin parcouru et chemin réel | 9.2 | `docs/developer/openspec-traceability.md` |
+| Un répertoire redirigé hors du projet ou vers un ancêtre est écarté seul | Jonction vers l'extérieur du projet | Chemin parcouru et chemin réel | 9.1 | `docs/developer/openspec-traceability.md` |
+| Un répertoire redirigé hors du projet ou vers un ancêtre est écarté seul | Jonction vers un de ses ancêtres | Chemin parcouru et chemin réel | 9.1 | `docs/developer/openspec-traceability.md` |
+| Un répertoire redirigé hors du projet ou vers un ancêtre est écarté seul | Jonction ignorée | Chemin parcouru et chemin réel | 9.1 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation portent un code stable | Rapport avec plusieurs diagnostics | Codes, Domaine | 2.1, 2.2, 2.3 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation portent un code stable | Intelligence de code externe invalidée | Codes | 2.2 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation portent un code stable | Même rapport sur les trois canaux | Composants | 2.4 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation détaillés sont bornés par code | Code à la borne | Contrats d'interface | 8.3 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation détaillés sont bornés par code | Code au-delà de la borne | Contrats d'interface | 8.3 | `docs/developer/openspec-traceability.md` |
+| Les diagnostics d'indexation détaillés sont bornés par code | Rapport très long | Contrats d'interface | 8.3 | `docs/developer/openspec-traceability.md` |
+| La fraîcheur d'un index se vérifie à la demande sans écriture | Langage ou catégorie seul différent | Domaine | 5.1 | `docs/developer/openspec-traceability.md` |
+| La fraîcheur d'un index se vérifie à la demande sans écriture | Fichier indexé devenu illisible | Fichier déjà indexé devenu illisible | 5.2 | `docs/developer/openspec-traceability.md` |
 | La fraîcheur d'un index se vérifie à la demande sans écriture | Les cinq scénarios existants | Inchangés | 5.1 | tests existants, `docs/developer/openspec-traceability.md` |
-| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline à sa longueur enregistrée | Décision 6 | 1.2 | test non écrit |
-| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline qui grossit | Décision 6 | 1.2 | test non écrit |
-| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline qui raccourcit | Décision 6 | 1.2 | test non écrit |
-| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Scan sorti de la baseline | Composants | 1.1, 1.2 | test non écrit |
+| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline à sa longueur enregistrée | Décision 6 | 1.2 | `docs/developer/openspec-traceability.md` |
+| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline qui grossit | Décision 6 | 1.2 | `docs/developer/openspec-traceability.md` |
+| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Méthode de la baseline qui raccourcit | Décision 6 | 1.2 | `docs/developer/openspec-traceability.md` |
+| Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Scan sorti de la baseline | Composants | 1.1, 1.2 | `docs/developer/openspec-traceability.md` |
 | Les méthodes du cœur restent sous 80 lignes hors baseline décroissante | Les quatre scénarios existants | Inchangés | 1.2 | tests existants, `docs/developer/openspec-traceability.md` |
 
 ## Questions ouvertes

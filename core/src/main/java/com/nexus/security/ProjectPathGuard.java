@@ -39,7 +39,7 @@ public final class ProjectPathGuard {
     public Path resolve(Path relativePath) throws IOException {
         Objects.requireNonNull(relativePath, "relativePath");
         if (relativePath.isAbsolute()) {
-            throw new IOException("Chemin absolu interdit dans le repository : " + relativePath);
+            throw new UnsafeProjectPathException("Chemin absolu interdit dans le repository : " + relativePath);
         }
         return requireContained(root.resolve(relativePath).normalize());
     }
@@ -56,16 +56,19 @@ public final class ProjectPathGuard {
     /**
      * Retourne le fichier canonique uniquement s'il est régulier, contenu dans le
      * repository et si aucun composant sous la racine n'est un lien symbolique.
+     *
+     * @throws UnsafeProjectPathException si la politique refuse le chemin ; toute autre exception est une
+     *                                    erreur d'entrée-sortie
      */
     public Path requireRegularFile(Path candidate) throws IOException {
         Path contained = requireContained(candidate);
         rejectSymbolicLinkComponents(contained);
         Path real = contained.toRealPath();
         if (!real.startsWith(root)) {
-            throw new IOException("Chemin réel hors repository : " + candidate);
+            throw new UnsafeProjectPathException("Chemin réel hors repository : " + candidate);
         }
         if (!Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Fichier absent ou non régulier : " + repositoryPath(contained));
+            throw new UnsafeProjectPathException("Fichier absent ou non régulier : " + repositoryPath(contained));
         }
         return real;
     }
@@ -79,10 +82,10 @@ public final class ProjectPathGuard {
         rejectSymbolicLinkComponents(contained);
         Path real = contained.toRealPath();
         if (!real.startsWith(root)) {
-            throw new IOException("Chemin réel hors repository : " + candidate);
+            throw new UnsafeProjectPathException("Chemin réel hors repository : " + candidate);
         }
         if (!Files.isDirectory(real, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("Répertoire absent ou invalide : " + repositoryPath(contained));
+            throw new UnsafeProjectPathException("Répertoire absent ou invalide : " + repositoryPath(contained));
         }
         return real;
     }
@@ -121,7 +124,7 @@ public final class ProjectPathGuard {
             // Path does not exist yet; the caller's existence check will surface a clear error.
         }
         if (!absolute.startsWith(root)) {
-            throw new IOException("Chemin hors repository : " + candidate.toAbsolutePath().normalize());
+            throw new UnsafeProjectPathException("Chemin hors repository : " + candidate.toAbsolutePath().normalize());
         }
         return absolute;
     }
@@ -131,7 +134,7 @@ public final class ProjectPathGuard {
         for (Path segment : root.relativize(candidate)) {
             current = current.resolve(segment);
             if (Files.isSymbolicLink(current)) {
-                throw new IOException("Lien symbolique interdit dans le repository : " + repositoryPath(current));
+                throw new UnsafeProjectPathException("Lien symbolique interdit dans le repository : " + repositoryPath(current));
             }
         }
     }

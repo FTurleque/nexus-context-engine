@@ -109,6 +109,15 @@ class ContextMaterializationBudgetTest {
     }
 
     @Test
+    void theRefusedDurationIsNamedInFrench() {
+        IllegalArgumentException refusal = assertThrows(
+                IllegalArgumentException.class, () -> new ContextMaterializationLimits(1L, 1, 0L));
+
+        assertEquals("maxDurationMillis doit être compris entre 1 et "
+                + ContextMaterializationLimits.MAX_CONFIGURABLE_DURATION_MILLIS + " millisecondes", refusal.getMessage());
+    }
+
+    @Test
     void absentOrBlankVariablesKeepTheDefaults() {
         assertEquals(ContextMaterializationLimits.defaults(), ContextMaterializationLimits.from(Map.of()));
         assertEquals(ContextMaterializationLimits.defaults(), ContextMaterializationLimits.from(Map.of(

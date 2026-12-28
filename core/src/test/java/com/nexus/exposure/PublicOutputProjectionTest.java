@@ -8,6 +8,7 @@ import com.nexus.context.FederatedContextItem;
 import com.nexus.index.CodeSymbol;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
@@ -299,12 +300,42 @@ class PublicOutputProjectionTest {
     void indexReportFiltersDiagnosticPaths() {
         ProjectDescriptor project = project("demo");
         IndexingReport report = new IndexingReport(project.id(), 3, 2, 0, true, IndexStatistics.of(Map.of("java", 3L), 1, 0),
-                Duration.ofMillis(7), 1, List.of(root.resolve("secret").toString()), Map.of());
+                Duration.ofMillis(7), 1, List.of(
+                        new IndexingDiagnostic("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", "a.txt",
+                                "Chemin refusé : " + root.resolve("secret")),
+                        new IndexingDiagnostic("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", "b.txt",
+                                "hors projet : " + root.resolveSibling("ailleurs"))), Map.of());
 
         PublicOutput.Index index = PublicOutputProjection.index(project, report);
 
         assertEquals(7, index.report().durationMs());
-        assertFalse(index.report().diagnostics().getFirst().contains(root.toString()));
+        assertEquals(List.of("INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : a.txt (Chemin refusé : ./secret)",
+                "INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : b.txt ([INTERNAL_PATH])"), index.report().diagnostics());
+    }
+
+    @Test
+    void indexDiagnosticsAreRenderedWithTheirCodePathAndDetail() {
+        ProjectDescriptor project = project("demo");
+        IndexingReport report = new IndexingReport(project.id(), 0, 0, 0, true, IndexStatistics.of(Map.of(), 0, 0),
+                Duration.ZERO, 0, List.of(
+                        new IndexingDiagnostic("INDEX_ENTRY_UNREADABLE", "entrée ignorée, accès refusé",
+                                "app/[id]/pgdata", null),
+                        new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 2"),
+                        new IndexingDiagnostic("INDEX_SUPERTYPE_LIMIT", "héritage incomplet", "src/A.java", "1 supertype"),
+                        new IndexingDiagnostic("INDEX_REDACTION_LIMIT", "fichier exclu des index lexical et sémantique",
+                                "leak.md", "valeur sensible dépassant la limite de redaction"),
+                        new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet", "docs/a.md",
+                                "borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s)")));
+
+        assertEquals(List.of(
+                "INDEX_ENTRY_UNREADABLE: entrée ignorée, accès refusé : app/[id]/pgdata",
+                "INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 2",
+                "INDEX_SUPERTYPE_LIMIT: héritage incomplet : src/A.java (1 supertype)",
+                "INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : leak.md"
+                        + " (valeur sensible dépassant la limite de redaction)",
+                "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : docs/a.md"
+                        + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
+                PublicOutputProjection.index(project, report).report().diagnostics());
     }
 
     @Test

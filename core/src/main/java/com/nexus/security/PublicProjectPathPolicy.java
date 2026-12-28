@@ -46,6 +46,11 @@ public final class PublicProjectPathPolicy {
         return RepositoryPath.encode(relative);
     }
 
+    /** Chemin relatif déjà validé, sans secret apparent dans ses noms. */
+    public static String expose(RepositoryPath repositoryPath) {
+        return SensitiveContentRedactor.redact(repositoryPath.value());
+    }
+
     private static IllegalStateException outsideProject() {
         return new IllegalStateException("Le chemin du résultat sort de la racine du projet");
     }

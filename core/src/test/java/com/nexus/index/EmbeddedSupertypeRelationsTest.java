@@ -93,12 +93,12 @@ class EmbeddedSupertypeRelationsTest {
 
         IndexingReport report = indexing.index(projectId);
 
-        List<String> supertypeDiagnostics = report.diagnostics().stream()
-                .filter(diagnostic -> diagnostic.startsWith("INDEX_SUPERTYPE_LIMIT: "))
+        List<IndexingDiagnostic> supertypeDiagnostics = report.diagnostics().stream()
+                .filter(diagnostic -> diagnostic.code().equals("INDEX_SUPERTYPE_LIMIT"))
                 .toList();
         assertEquals(1, supertypeDiagnostics.size(), report.diagnostics().toString());
-        assertTrue(supertypeDiagnostics.getFirst().contains(oversized), supertypeDiagnostics.getFirst());
-        assertFalse(supertypeDiagnostics.getFirst().contains(tempDir.toString()), supertypeDiagnostics.getFirst());
+        assertEquals(oversized, supertypeDiagnostics.getFirst().repositoryPath());
+        assertFalse(supertypeDiagnostics.toString().contains(tempDir.toString()), supertypeDiagnostics.toString());
         assertEquals(Map.of(CONTRACT, Set.of(STRIPE, oversized)),
                 repository.findGraphNeighbors(projectId, Set.of(CONTRACT), 10));
     }

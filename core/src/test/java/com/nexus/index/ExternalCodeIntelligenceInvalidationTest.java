@@ -1,6 +1,7 @@
 package com.nexus.index;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.scan.ProjectScanner;
 import com.nexus.index.service.ProjectIndexingService;
@@ -76,6 +77,27 @@ class ExternalCodeIntelligenceInvalidationTest {
         Files.delete(source.resolveSibling("Other.java"));
         service.index(project.id());
         assertFalse(hasProvider(repository, project, "jdtls"));
+    }
+
+    @Test
+    void aRebuildNamesTheInvalidatedProviderInFrench() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("project"));
+        Path source = projectRoot.resolve("src/main/java/demo/App.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, "package demo; class App { void run() {} }\n");
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository repository = new SqliteIndexRepository(database);
+        ProjectDescriptor project = new ProjectRegistry(projectRepository).register(projectRoot, "demo");
+        ProjectIndexingService service = ProjectIndexingServices.of(
+                projectRepository, repository, new ProjectScanner(),
+                List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths));
+        service.index(project.id());
+        persistExternalSnapshot(repository, project, "minos");
+
+        assertEquals(List.of("INDEX_EXTERNAL_INVALIDATED: intelligence de code externe invalidée : minos"),
+                PublicOutputProjection.index(project, service.rebuild(project.id())).report().diagnostics());
     }
 
     @Test

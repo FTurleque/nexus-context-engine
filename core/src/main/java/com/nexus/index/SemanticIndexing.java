@@ -38,7 +38,7 @@ public interface SemanticIndexing {
          *
          * @return diagnostics publics du lot, dans l'ordre des documents : ce que l'index ne couvre pas
          */
-        List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException;
 
         void commit() throws IOException;

@@ -311,7 +311,11 @@ final class CliRenderer {
     }
 
     void renderError(String message, int exitCode) {
-        message = PublicDiagnosticPolicy.internal().text(message);
+        renderPublicError(PublicDiagnosticPolicy.internal().text(message), exitCode);
+    }
+
+    /** Message déjà projeté par la politique publique de son type d'erreur. */
+    void renderPublicError(String message, int exitCode) {
         if (json) {
             try {
                 writeJson(err, Map.of("error", true, "exitCode", exitCode, "message", message));

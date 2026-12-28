@@ -1,5 +1,6 @@
 package com.nexus.index;
 
+import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.scan.ProjectScanner;
@@ -370,6 +371,48 @@ class ProjectIndexingPublicationTest {
         }
     }
 
+    @Test
+    void anUnchangedRefusedFileIsNotReportedWhenOnlyTheSemanticIndexIsRebuilt() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("project"));
+        Files.writeString(projectRoot.resolve("Casse.java"), "class Casse { void f( }\n");
+        Env env = env();
+        ProjectDescriptor project = env.registry().register(projectRoot, "semantic-only");
+        CountingEmbeddingProvider embeddings = new CountingEmbeddingProvider();
+        ProjectIndexingService service = service(env, env.indexRepository(), new JavaParserLanguageAnalyzer(),
+                new SemanticIndexingService(embeddings, new LuceneSemanticSearchIndex(env.paths(), 3)));
+        assertEquals(List.of("INDEX_ANALYSIS_REFUSED"),
+                service.index(project.id()).diagnostics().stream().map(IndexingDiagnostic::code).toList());
+        embeddings.model = "another-test-model";
+        int before = embeddings.calls;
+
+        IndexingReport report = service.index(project.id());
+
+        assertTrue(embeddings.calls > before, "l'index sémantique est reconstruit");
+        assertEquals(0, report.changedFiles());
+        assertEquals(List.of(), report.diagnostics());
+    }
+
+    private static final class CountingEmbeddingProvider implements EmbeddingProvider {
+        private String model = "counting-test-model";
+        private int calls;
+
+        @Override
+        public String modelId() {
+            return model;
+        }
+
+        @Override
+        public int dimensions() {
+            return 3;
+        }
+
+        @Override
+        public float[] embed(String text) {
+            calls++;
+            return new float[] {1.0f, 0.0f, 0.0f};
+        }
+    }
+
     private ProjectIndexingService service(
             Env env,
             IndexRepository repository,
@@ -490,7 +533,7 @@ class ProjectIndexingPublicationTest {
     private record FailingCommitSession(SemanticIndexing.Session session, BooleanSupplier failCommit)
             implements SemanticIndexing.Session {
         @Override
-        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
             return session.applyChanges(documents, removedRelativePaths);
         }

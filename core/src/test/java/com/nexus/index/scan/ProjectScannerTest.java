@@ -1,6 +1,7 @@
 package com.nexus.index.scan;
 
 import com.nexus.index.FileCategory;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.ScannedFile;
 import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.Test;
@@ -8,11 +9,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -151,8 +154,8 @@ class ProjectScannerTest {
 
         assertTrue(result.files().isEmpty());
         assertEquals(1, result.skippedFiles());
-        assertTrue(result.diagnostics().stream().anyMatch(message ->
-                message.contains("LinkedSecret.java") && message.contains("lien symbolique")));
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_ENTRY_SYMLINK",
+                "entrée ignorée, lien symbolique interdit", "LinkedSecret.java", null)), result.diagnostics());
     }
 
     @Test
@@ -216,7 +219,7 @@ class ProjectScannerTest {
 
         assertEquals(List.of("App.java"), result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(3, result.skippedFiles());
-        assertEquals(List.of("fichiers binaires non indexés : 3"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_BINARY", "fichiers binaires non indexés : 3")), result.diagnostics());
     }
 
     @Test
@@ -242,7 +245,8 @@ class ProjectScannerTest {
 
         assertEquals(List.of("latin1.properties", "latin2.properties", "utf16.txt"),
                 result.files().stream().map(ScannedFile::relativePath).toList());
-        assertEquals(List.of("fichiers hors UTF-8 décodés en ISO-8859-1 : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_LATIN1",
+                "fichiers hors UTF-8 décodés en ISO-8859-1 : 2")), result.diagnostics());
         assertEquals(0, result.skippedFiles());
     }
 
@@ -269,8 +273,10 @@ class ProjectScannerTest {
                 result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"), opened.stream().sorted().toList());
         assertEquals(
-                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1",
-                        "fichiers sensibles non indexés : 3"),
+                List.of(new IndexingDiagnostic("INDEX_FILE_TOO_LARGE", "fichier ignoré", "depasse.txt",
+                                "21 octets > limite 20 octets"),
+                        new IndexingDiagnostic("INDEX_FILES_GENERATED", "fichiers générés non indexés : 1"),
+                        new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 3")),
                 result.diagnostics());
     }
 
@@ -284,7 +290,8 @@ class ProjectScannerTest {
 
         ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
 
-        assertEquals(List.of("fichiers générés non indexés : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_GENERATED", "fichiers générés non indexés : 2")),
+                result.diagnostics());
         assertEquals(2, result.skippedFiles());
     }
 
@@ -297,7 +304,8 @@ class ProjectScannerTest {
 
         ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
 
-        assertEquals(List.of("fichiers sensibles non indexés : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 2")),
+                result.diagnostics());
         assertEquals(2, result.skippedFiles());
     }
 
@@ -322,6 +330,58 @@ class ProjectScannerTest {
         write(".nexusignore", "!package-lock.json\n");
 
         assertEquals(List.of(".nexusignore", "package-lock.json"), scanPaths());
+    }
+
+    @Test
+    void aReadErrorStopsTheScanAndNamesOnlyTheRelativePath() throws Exception {
+        write("docs/A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new IOException("Input/output error"));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : docs/A.txt (Input/output error)", failure.getMessage());
+    }
+
+    @Test
+    void anAbsolutePathInTheCauseIsLeftOutOfTheMessage() throws Exception {
+        write("A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new IOException("Fichier trop volumineux : " + file));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : A.txt", failure.getMessage());
+        assertTrue(failure.getCause().getMessage().contains("trop volumineux"));
+    }
+
+    @Test
+    void aDeniedAncestorOfTheProjectStopsTheScanInsteadOfEmptyingIt() throws Exception {
+        write("A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new AccessDeniedException("home"));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : A.txt (accès refusé)", failure.getMessage());
+    }
+
+    @Test
+    void aDeniedFileIsSkippedAloneAndDiagnosticsAreSortedByPath() throws Exception {
+        write("b/denied.txt", "x");
+        write("a.txt", "x".repeat(21));
+        write("z.txt", "x");
+        ProjectScanner scanner = failingOn("denied.txt", file -> new AccessDeniedException(file.toString()));
+
+        ProjectScanResult result = scanner.scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("z.txt"), result.files().stream().map(ScannedFile::relativePath).toList());
+        assertEquals(2, result.skippedFiles());
+        assertEquals(List.of("INDEX_FILE_TOO_LARGE a.txt", "INDEX_ENTRY_UNREADABLE b/denied.txt"),
+                result.diagnostics().stream().map(found -> found.code() + " " + found.repositoryPath()).toList());
+        assertEquals(List.of("b/denied.txt"), result.unreadablePaths());
+    }
+
+    /** Scanner borné à 20 octets par fichier, dont la lecture du fichier {@code name} échoue. */
+    private static ProjectScanner failingOn(String name, Function<Path, IOException> failure) {
+        return ProjectScanners.failingOn(name, 20L, failure);
     }
 
     private List<String> scanPaths() throws Exception {

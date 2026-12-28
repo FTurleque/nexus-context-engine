@@ -7,6 +7,7 @@ import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.config.ResultLimitPolicy;
+import com.nexus.security.ProjectReadException;
 import com.nexus.security.PublicDiagnosticPolicy;
 
 import java.io.ByteArrayInputStream;
@@ -68,6 +69,9 @@ public final class NexusCli {
         } catch (IllegalArgumentException exception) {
             renderer.renderError(exception.getMessage(), EXIT_USAGE_ERROR);
             return EXIT_USAGE_ERROR;
+        } catch (ProjectReadException unreadable) {
+            renderer.renderPublicError(unreadable.publicMessage(), EXIT_RUNTIME_ERROR);
+            return EXIT_RUNTIME_ERROR;
         } catch (Exception exception) {
             renderer.renderError(PublicDiagnosticPolicy.causeMessage(exception), EXIT_RUNTIME_ERROR);
             return EXIT_RUNTIME_ERROR;

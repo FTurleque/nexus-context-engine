@@ -42,7 +42,7 @@ public record ContextMaterializationLimits(
         if (maxDurationMillis <= 0L || maxDurationMillis > MAX_CONFIGURABLE_DURATION_MILLIS) {
             throw new IllegalArgumentException(
                     "maxDurationMillis doit être compris entre 1 et "
-                            + MAX_CONFIGURABLE_DURATION_MILLIS + " milliseconds");
+                            + MAX_CONFIGURABLE_DURATION_MILLIS + " millisecondes");
         }
     }
 

@@ -76,7 +76,7 @@ class SchemaMigratorCompositeNameUpgradeTest {
             var report = app.index(id, false, false).report();
 
             assertTrue(report.diagnostics().stream().anyMatch(diagnostic ->
-                    diagnostic.startsWith("INDEX_REDACTION_LIMIT") && diagnostic.contains("large.md")),
+                    diagnostic.code().equals("INDEX_REDACTION_LIMIT") && diagnostic.repositoryPath().equals("large.md")),
                     report.diagnostics().toString());
             assertFalse(report.diagnostics().toString().contains(LEAK_TERM));
             assertTrue(lexical.search(id, LEAK_TERM, 10).isEmpty());

@@ -61,7 +61,7 @@ sequenceDiagram
     SVC-->>CLI: IndexingReport
 ```
 
-La barrière de publication enchaîne dans cet ordre : commit des index Lucene, publication canonique (qui incrémente la génération), scan de contrôle, puis `READY`. Rien n'est servi avant `READY` : un échec avant le commit Lucene laisse la génération, les faits canoniques et les index dérivés précédents intacts ; un échec après laisse le projet `FAILED`, reconstruit au prochain passage. Voir [§ 9](#9-coûts-mesurés-du-pipeline).
+La barrière de publication enchaîne dans cet ordre : commit des index Lucene, publication canonique (qui incrémente la génération), scan de contrôle, puis `READY`. Rien n'est servi avant `READY` : un échec avant le commit Lucene laisse la génération, les faits canoniques et les index dérivés précédents intacts ; un échec après laisse le projet `FAILED`, reconstruit au prochain passage. Un fichier refusé par son analyseur ou une entrée illisible n'arrête pas l'indexation ([§ 8](#refus-danalyse-et-entrées-illisibles)). Voir [§ 9](#9-coûts-mesurés-du-pipeline).
 
 ## 3. Enregistrement d'un projet
 
@@ -126,10 +126,11 @@ Toujours utiliser `NexusPaths` pour résoudre ces emplacements.
 1. construit un `ProjectPathGuard` sur la racine réelle ;
 2. initialise `ProjectIgnoreMatcher` ;
 3. parcourt l'arbre avec `Files.walkFileTree` sans suivre les liens symboliques ;
-4. applique les exclusions, refuse liens symboliques et entrées non régulières, puis applique les bornes de nombre, de taille et de volume, avant toute ouverture ;
+4. par `ProjectScanVisitor`, applique les exclusions, refuse liens symboliques et entrées non régulières, puis applique les bornes de nombre, de taille et de volume, avant toute ouverture ;
 5. lit chaque fichier une fois, par blocs, pour son SHA-256 et sa nature ; la lecture d'un binaire s'arrête au bloc du premier octet nul, et chaque bloc lu est débité du volume total ;
 6. donne un langage par `SourceLanguage`, `text` à défaut, et une `FileCategory` ;
-7. trie le résultat par chemin repository canonique, puis ajoute les diagnostics agrégés (binaires, générés, ISO-8859-1).
+7. écarte une entrée dont le système refuse l'accès, avec un diagnostic ([refus et entrées illisibles](#refus-danalyse-et-entrées-illisibles)) ;
+8. trie les fichiers par chemin repository canonique, puis les diagnostics d'entrée par chemin et par code, et ajoute les agrégats (binaires, générés, sensibles, ISO-8859-1).
 
 Tout fichier texte est retenu : ni l'extension ni le langage ne filtrent. Règle de décodage, langages et catégories : [multi-language.md](multi-language.md#openspec-universal-text-indexing).
 
@@ -171,6 +172,8 @@ flowchart TD
     D -- non --> E{"taille > maximum ?"}
     E -- oui --> X3["écartée avec diagnostic de taille"]
     E -- non --> F["lecture par blocs : SHA-256 et nature du contenu"]
+    F -- "accès refusé" --> X5["écartée, comptée, INDEX_ENTRY_UNREADABLE"]
+    F -- "autre erreur de lecture" --> Z
     F --> V{"volume total dépassé ?"}
     V -- oui --> Z
     V -- non --> G{"binaire ?"}
@@ -277,15 +280,15 @@ Les liens symboliques et entrées non régulières sont refusés pour les fichie
 Pour chaque chemin fonctionnel `(projectId, relativePath)` :
 
 ```text
-nouveau hash == ancien hash
+même SHA-256, même langage et même catégorie
 → inchangé
 → pas de nouvelle analyse structurelle
 
-nouveau hash != ancien hash
+SHA-256, langage ou catégorie différent
 → modifié
 → nouvelle analyse
 
-chemin ancien absent du scan
+chemin ancien absent du scan, ou devenu illisible
 → supprimé
 → suppression SQLite + Lucene
 ```
@@ -297,7 +300,9 @@ Le self-smoke valide qu'une seconde indexation sans modification retourne :
 0 supprimé
 ```
 
-Un projet en cours d'indexation passe par `INDEXING`. Une défaillance positionne le projet en `FAILED`; un état non `READY` impose ensuite une reconstruction cohérente avant que recherche et contexte ne soient servis.
+`IndexedFile.differsFrom` porte cette règle pour l'indexation et pour la vérification de fraîcheur.
+
+Un projet en cours d'indexation passe par `INDEXING`. Une défaillance du projet entier le positionne en `FAILED` ; un état non `READY` impose ensuite une reconstruction cohérente avant que recherche et contexte ne soient servis.
 
 ## 8. Analyse structurelle embarquée
 
@@ -357,6 +362,183 @@ classDiagram
     AnalysisResult --> CodeSymbol
     AnalysisResult --> SymbolRelation
 ```
+
+### Refus d'analyse et entrées illisibles
+
+Un seul fichier ne fait pas échouer l'indexation. Quatre natures d'échec se distinguent :
+
+| Nature | Reconnue à | Sort |
+|---|---|---|
+| Refus d'analyse : syntaxe invalide, trop de symboles ou d'imports, imbrication qui épuise la pile | `AnalysisRefusedException` | fichier gardé dans l'index lexical, sans symbole ni relation, avec `INDEX_ANALYSIS_REFUSED` ; projet `READY` |
+| Refus d'accès | `AccessDeniedException` sur l'entrée elle-même ; sous POSIX, un répertoire listé mais non traversable ; sous Windows, une `FileSystemException` simple à l'ouverture du contenu d'un fichier, par exemple un fichier ouvert sans partage | entrée écartée et comptée, avec `INDEX_ENTRY_UNREADABLE` ; projet `READY` |
+| Dépassement d'une borne du corpus | `ScanBudgetExceededException`, « Corpus d'indexation trop volumineux » | projet `FAILED` |
+| Erreur réelle ou arbre qui change : racine illisible ou non traversable, fichier d'ignore illisible, erreur de lecture, région verrouillée, scans différents | toute autre `IOException`, ou une `Error` de la JVM, relancée telle quelle | projet `FAILED` ; `ProjectReadException` nomme le chemin relatif |
+
+- `UnreadableEntryPolicy` décide du refus d'accès. Hors de l'ouverture d'un fichier sous Windows, une `FileSystemException` simple peut signaler un manque de descripteurs ou une panne du disque : elle reste un échec. `ProjectPathGuard` signale ses propres refus par `UnsafeProjectPathException`, qu'`INDEX_ENTRY_UNSAFE` rapporte. Le refus d'un répertoire au-dessus du projet reste aussi un échec, pour ne pas vider l'index.
+- Les règles d'exclusion passent avant : une entrée ignorée et illisible ne donne aucun diagnostic. Elle compte dans la borne d'entrées, comme les autres.
+- Un fichier d'ignore illisible fait échouer l'indexation : continuer sans ses règles pourrait indexer un fichier exclu.
+- Un fichier indexé devenu illisible est retiré comme un fichier supprimé. `INDEX_UNREADABLE_REMOVED` donne l'entrée et le nombre de fichiers retirés, une seule fois ; `INDEX_ENTRY_UNREADABLE` revient à chaque indexation. Le retour des droits suffit à les réindexer.
+- `INDEX_ANALYSIS_REFUSED` apparaît quand le fichier est nouveau, modifié ou reconstruit, donc pas à l'indexation suivante s'il n'a pas changé, même si l'index sémantique seul est reconstruit. L'index est le même en incrémental et en reconstruction.
+- La relecture d'un fichier à la publication reste stricte : un accès perdu après le premier scan fait échouer l'indexation.
+- La CLI et le journal nomment le fichier dont la lecture échoue. REST et MCP rendent une erreur interne avec un identifiant de corrélation, sans nom de fichier : le journal du serveur le donne.
+- Un fichier est identifié, classé et signalé par son chemin parcouru, auquel s'appliquent les règles d'ignore du projet. Derrière une jonction Windows interne au projet, le chemin réel contrôlé sert aux seules lectures : le même contenu donne deux entrées. Les exclusions intégrées et les fichiers sensibles se jugent sur les deux chemins.
+- Une jonction dont la cible est hors du projet, ou contient un répertoire déjà traversé pour l'atteindre, est écartée seule avec `INDEX_ENTRY_UNSAFE`.
+- L'analyseur Java initialise les classes de JavaParser sur un source interne avant son premier fichier : une classe dont l'initialisation épuise la pile resterait inutilisable jusqu'à l'arrêt de la JVM.
+
+Vue d'activité (organigramme, adaptation UML) — quel sort pour une entrée que le système refuse ?
+
+```mermaid
+flowchart TD
+    A["échec signalé sur une entrée"] --> R{"racine du projet ?"}
+    R -- oui --> Z["échec : projet FAILED"]
+    R -- non --> B{"borne d'entrées dépassée ?"}
+    B -- oui --> Z
+    B -- non --> I{"ignorée par les règles d'exclusion ?"}
+    I -- oui --> S["écartée par la règle d'exclusion, sans diagnostic d'illisibilité"]
+    I -- non --> P{"refus d'accès ?"}
+    P -- non --> Z
+    P -- oui --> E["écartée, comptée, INDEX_ENTRY_UNREADABLE"]
+    E --> X{"couvre des fichiers déjà indexés ?"}
+    X -- oui --> D["retirés, INDEX_UNREADABLE_REMOVED"]
+    X -- non --> F["suite du scan"]
+    D --> F
+```
+
+Vue UML de séquence — quel échec reste local, lequel arrête le projet ?
+
+```mermaid
+sequenceDiagram
+    participant S as ProjectIndexingService
+    participant N as ProjectScanner
+    participant P as IndexDocumentPublisher
+    participant A as JavaParserLanguageAnalyzer
+    participant Q as SQLite et Lucene
+
+    S->>N: scanWithDiagnostics(racine)
+    alt racine illisible, borne dépassée, fichier d'ignore illisible ou erreur de lecture
+        N-->>S: IOException
+        S->>Q: état FAILED
+    else entrées illisibles écartées
+        N-->>S: fichiers lisibles et diagnostics
+        S->>Q: fichiers indexés
+        S->>S: INDEX_UNREADABLE_REMOVED pour ceux qu'une entrée illisible couvre
+        loop chaque fichier modifié
+            P->>A: analyze(contenu)
+            alt analyse acceptée
+                A-->>P: symboles et relations
+            else syntaxe, borne ou imbrication
+                A-->>P: AnalysisRefusedException
+                P->>P: analyse vide et INDEX_ANALYSIS_REFUSED
+            end
+            P->>Q: document lexical et analyse
+        end
+        S->>N: second scan
+        alt fingerprint différent
+            S->>Q: état FAILED
+        else fingerprint identique
+            S->>Q: état READY
+        end
+    end
+```
+
+Exigences : `project-indexing-pipeline › Un fichier refusé par son analyseur reste indexé sans symboles`, `› Une entrée illisible est écartée sans arrêter l'indexation`, `› Un fichier indexé devenu illisible est retiré avec un diagnostic`, `› Une défaillance du projet entier reste un échec d'indexation` ; `project-indexing-exclusions › Une entrée ignorée et illisible n'est pas signalée`.
+
+### Diagnostics d'indexation
+
+Un diagnostic est un `IndexingDiagnostic` typé dans tout le cœur. `PublicOutputProjection` le rend seule en texte, `<code>: <message>[ : <chemin relatif>][ (<détail>)]`, le même en CLI, REST et MCP.
+
+| Code | Origine | Chemin |
+|---|---|---|
+| `INDEX_ENTRY_SYMLINK` | lien symbolique | oui |
+| `INDEX_ENTRY_NOT_REGULAR` | entrée non régulière | oui |
+| `INDEX_ENTRY_UNSAFE` | refus de `ProjectPathGuard`, ou répertoire redirigé hors du projet ou vers un ancêtre | oui |
+| `INDEX_FILE_TOO_LARGE` | taille au-delà de la limite | oui |
+| `INDEX_FILES_BINARY`, `INDEX_FILES_LATIN1`, `INDEX_FILES_GENERATED`, `INDEX_FILES_SENSITIVE` | agrégats du scan | non |
+| `INDEX_ENTRY_UNREADABLE` | refus d'accès | oui |
+| `INDEX_UNREADABLE_REMOVED` | fichiers indexés retirés | oui |
+| `INDEX_ANALYSIS_REFUSED` | refus de l'analyseur | oui |
+| `INDEX_SUPERTYPE_LIMIT`, `INDEX_REDACTION_LIMIT`, `INDEX_SEMANTIC_SEGMENT_LIMIT` | supertype omis, valeur sensible hors borne, segments sémantiques hors borne | oui |
+| `INDEX_EXTERNAL_IMPORT`, `INDEX_EXTERNAL_PROVIDER` | durée et volume d'un import ou d'un fournisseur | non |
+| `INDEX_EXTERNAL_INVALIDATED` | faits externes invalidés | non |
+
+Un rapport détaille au plus 1 000 diagnostics par code (`IndexingDiagnostic.MAX_DETAILED_PER_CODE`), les premiers dans son ordre. Il finit par le nombre des autres, avec le même code : `INDEX_ENTRY_SYMLINK: autres diagnostics non détaillés : 12`.
+
+Vue de composants (organigramme à sous-graphes) — qui produit un diagnostic et qui le rend ?
+
+```mermaid
+flowchart LR
+    subgraph indexation["Projets et indexation"]
+        service["ProjectIndexingService"]
+        scanner["ProjectScanner"]
+        visitor["ProjectScanVisitor"]
+        policy["UnreadableEntryPolicy"]
+        publisher["IndexDocumentPublisher"]
+        java["JavaParserLanguageAnalyzer"]
+        external["ExternalCodeIntelligenceRefresher"]
+        semantic["SemanticIndexing.Session"]
+        report["IndexingReport"]
+    end
+    subgraph sortie["Sécurité et sortie publique"]
+        projection["PublicOutputProjection"]
+        diagnostics["PublicDiagnosticPolicy"]
+    end
+    service --> scanner
+    scanner --> visitor
+    visitor --> policy
+    service --> publisher
+    publisher --> java
+    publisher --> semantic
+    service --> external
+    service -->|diagnostics typés| report
+    projection -->|lit| report
+    projection -->|filtre le texte| diagnostics
+```
+
+Vue UML de classes — quels contrats portent les diagnostics ?
+
+```mermaid
+classDiagram
+    class IndexingDiagnostic {
+        <<record>>
+        +String code
+        +String message
+        +String repositoryPath
+        +String detail
+    }
+    class ProjectScanResult {
+        <<record>>
+        +List~ScannedFile~ files
+        +int skippedFiles
+        +List~IndexingDiagnostic~ diagnostics
+    }
+    class IndexingReport {
+        <<record>>
+        +int skippedFiles
+        +List~IndexingDiagnostic~ diagnostics
+    }
+    class SemanticIndexingSession {
+        <<interface>>
+        +applyChanges(documents, removedPaths) List~IndexingDiagnostic~
+    }
+    class AnalysisRefusedException {
+        +String reason
+    }
+    class IndexedFile {
+        <<record>>
+        +differsFrom(ScannedFile) boolean
+    }
+    class IndexFreshness {
+        <<record>>
+        +compare(scanned, indexed, date) IndexFreshness
+    }
+    ProjectScanResult *-- IndexingDiagnostic
+    IndexingReport *-- IndexingDiagnostic
+    SemanticIndexingSession ..> IndexingDiagnostic
+    IndexFreshness ..> IndexedFile
+    AnalysisRefusedException --|> IOException
+```
+
+`SemanticIndexingSession` désigne l'interface imbriquée `SemanticIndexing.Session`. `repositoryPath` et `detail` peuvent être absents : un agrégat n'a pas de chemin. Exigences : `public-output-projection › Les diagnostics d'indexation portent un code stable`, `project-lifecycle-operations › La fraîcheur d'un index se vérifie à la demande sans écriture`.
 
 ## 9. Coûts mesurés du pipeline
 
@@ -431,9 +613,11 @@ Spec : [`openspec/specs/project-indexing-exclusions/spec.md`](../../openspec/spe
 
 | Étiquette | Fait | Source |
 |---|---|---|
-| [Existant vérifié] | `decide` calcule le chemin relatif à la racine du projet et évalue d'abord les exclusions intégrées ; les règles `.gitignore` puis `.nexusignore` ne sont évaluées que si aucune exclusion intégrée ne s'applique. | `ProjectIgnoreMatcher.decide` |
+| [Existant vérifié] | `decide` calcule le chemin relatif à la racine du projet et évalue d'abord les exclusions intégrées, sur le chemin parcouru puis sur le chemin réel ; les règles `.gitignore` puis `.nexusignore` ne sont évaluées que si aucune exclusion intégrée ne s'applique. | `ProjectIgnoreMatcher.decide` |
 | [Existant vérifié] | La suite de segments consécutifs `.claude`, `worktrees` est exclue à toute profondeur, sans tenir compte de la casse, pour un fichier comme pour un répertoire. | `ProjectIgnoreMatcher.isBuiltInDirectory` |
-| [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `ProjectScanner.preVisitDirectory` et `visitFile` |
+| [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `ProjectScanVisitor.preVisitDirectory` et `visitFile` |
+| [Existant vérifié] | Une entrée illisible passe par les mêmes règles d'exclusion avant d'être signalée ; un fichier d'ignore illisible fait échouer le scan, et l'erreur le nomme. | `ProjectScanVisitor.visitFileFailed`, `ProjectIgnoreMatcher` ; `UnreadableEntriesIndexingTest` |
+| [Existant vérifié] | Identité, langage, catégorie, règles d'ignore du projet et diagnostics suivent le chemin parcouru ; les exclusions intégrées et les fichiers sensibles se jugent aussi sur le chemin réel. Un fichier d'ignore atteint par une jonction interne s'applique aux chemins parcourus par elle. | `ProjectScanVisitor.retain`, `ProjectIgnoreMatcher.registerDirectory`, `ScannedFile.traversedPath` ; `JunctionIndexingTest` |
 | [Existant vérifié] | Les mêmes exclusions intégrées s'appliquent à la découverte native d'instructions et de skills, qui réutilisent `ProjectIgnoreMatcher`. | `core/src/main/java/com/nexus/context/source/instruction/InstructionDiscoverySupport.java:39`, `:50`, `:60` ; `core/src/main/java/com/nexus/context/source/skill/LocalAgentSkillsProvider.java:42`, `:92`, `:103` |
 | [Existant vérifié] | Une négation d'un fichier d'ignore ne réintègre pas le chemin : l'évaluation des règles n'est atteinte qu'après le retour `true` des exclusions intégrées. | `ProjectIgnoreMatcher.decide` ; `ProjectScannerTest#ignoreNegationCannotReincludeClaudeWorktrees` |
 | [Existant vérifié] | Le chemin est mesuré relativement à la racine du projet : un projet dont la racine est elle-même un worktree `.claude/worktrees/x` voit ses fichiers indexés (déduction de `relativize`, sans test). | `ProjectIgnoreMatcher.decide` |
@@ -445,7 +629,7 @@ Vue Organigramme — Dans quel ordre le scan décide-t-il d'exclure un chemin, e
 
 ```mermaid
 flowchart TD
-    S["ProjectScanner : preVisitDirectory ou visitFile"] --> I["ProjectIgnoreMatcher.isIgnored(chemin, directory)"]
+    S["ProjectScanVisitor : preVisitDirectory, visitFile ou visitFileFailed"] --> I["ProjectIgnoreMatcher.decide(chemin, directory)"]
     I --> R{"chemin relatif vide ?"}
     R -- oui --> N["non exclu"]
     R -- non --> B{"exclusions intégrées"}
@@ -504,6 +688,8 @@ Spec : [`openspec/specs/project-indexing-pipeline/spec.md`](../../openspec/specs
 | [Existant vérifié] | Les tests écrivent dans un index dérivé par les fabriques `SearchIndexWrites` et `SemanticIndexWrites`, qui ouvrent une session, appliquent le lot et committent. | `core/src/test/java/com/nexus/search/SearchIndexWrites.java` ; `core/src/test/java/com/nexus/search/semantic/SemanticIndexWrites.java` |
 | [Existant vérifié] | Les tests obtiennent un verrou limité au processus de `ProjectIndexLockManagers.processLocalOnly()` (source de test, package `com.nexus.index.lock`) ; `ProjectIndexLockManager` n'a plus de fabrique publique sans `NEXUS_HOME`. | `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` |
 | [Existant vérifié] | Le port `IndexRepository` n'écrit les analyses de fichiers que par `openWriteSession` (mise en attente, publication) ; il ne déclare aucune écriture directe. Les tests écrivent par le support `IndexRepositoryWrites.apply`, qui ouvre une session, met en attente par lots de `SqliteBatchInsert.ROW_LIMIT` fichiers et publie. | `core/src/main/java/com/nexus/index/IndexRepository.java` ; `core/src/test/java/com/nexus/index/IndexRepositoryWrites.java` |
+| [Existant vérifié] | Un fichier refusé par son analyseur est publié avec son document lexical et une analyse vide ; toute autre erreur d'analyse laisse le projet `FAILED` ([§ 8](#refus-danalyse-et-entrées-illisibles)). | `core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java` ; `AnalysisRefusalIndexingTest` |
+| [Existant vérifié] | Une entrée illisible est écartée seule ; un fichier indexé qu'elle couvre est retiré avec un diagnostic. | `core/src/main/java/com/nexus/index/scan/UnreadableEntryPolicy.java`, `core/src/main/java/com/nexus/index/service/ProjectIndexingService.java` ; `UnreadableEntriesIndexingTest` |
 
 ### Vues
 
@@ -601,6 +787,8 @@ Exigences : `project-indexing-pipeline › Un échec à la barrière de publicat
 - [Écart] 2 — Levé par `audit-1116-s5-frontieres-coeur-api-index` : `DirectSearchIndexSession` et `DirectSemanticIndexSession` n'existent plus, les ports n'exposent que `openSession`, et les garanties « un commit » et « génération précédente servie » valent pour toute implémentation.
 - Limite : la CLI reconnaît le dépassement de borne par la sous-chaîne « 128 MiB transport limit » du message ; une exception typée portée par le port rendrait ce contrat explicite.
 - Limite : le heap vivant d'un rebuild reste proportionnel au nombre de fichiers (listes du scan, table des fichiers existants, ensemble des chemins) ; mesure dans `docs/project/history/indexing-staged-writes-measures-2026-11-07.md`.
+- Limite : sous Windows, une région verrouillée d'un fichier reste un échec de l'indexation : le JDK rend la même `IOException` que pour une panne. Le message nomme le fichier, à ajouter au besoin à `.nexusignore`.
+- Limite : l'imbrication acceptée dépend de la taille de pile de la JVM ; deux postes peuvent différer sur un fichier extrême.
 
 ### Propositions et questions ouvertes
 
@@ -615,7 +803,7 @@ Vérifier la fraîcheur d'un index et retirer un projet. Commandes, endpoints et
 
 | Étiquette | Fait | Source |
 |---|---|---|
-| [Existant vérifié] | La fraîcheur compare le scan du projet aux fichiers indexés, par chemin et SHA-256, avec le scanner et les bornes de l'indexation ; elle prend le verrou partagé et n'écrit rien. | `NexusApplicationFreshnessTest` |
+| [Existant vérifié] | La fraîcheur compare le scan du projet aux fichiers indexés, par chemin, puis par SHA-256, langage et catégorie (`IndexedFile.differsFrom`), avec le scanner et les bornes de l'indexation ; elle prend le verrou partagé et n'écrit rien. Un fichier indexé devenu illisible compte comme supprimé. | `NexusApplicationFreshnessTest`, `UnreadableEntriesIndexingTest` |
 | [Existant vérifié] | Deux vérifications de fraîcheur au plus s'exécutent à la fois par processus, une seule par projet ; la suivante est refusée sans attente par l'erreur de capacité d'indexation, sans prendre de place à l'indexation. | `NexusApplicationFreshnessTest`, `NexusProjectLifecycleResourceTest`, `NexusMcpIndexToolsTest` |
 | [Existant vérifié] | Une analyse profonde d'une racine absente de `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` est refusée avant tout changement d'état ; JDT LS revérifie la confiance à son démarrage. | `NexusApplicationDeepJavaTrustTest`, `NexusMcpServerIntegrationTest` |
 | [Existant vérifié] | Le retrait prend le verrou exclusif sans attente et une place de `NEXUS_MAX_CONCURRENT_INDEXING` ; s'il est refusé, rien n'est modifié. | `NexusApplicationRemoveProjectTest` |
