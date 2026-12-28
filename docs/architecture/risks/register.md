@@ -18,7 +18,24 @@ La garantie inter-processus vise `NEXUS_HOME` sur filesystem local. Une fixture 
 
 ### Provider externe non coopératif — conditionnel
 
-Aucun provider Java tiers arbitraire ne s'exécute en production : ce n'est pas un défaut actif du runtime. `ExternalTaskRunner` borne toute intégration in-process, garde le slot jusqu'à terminaison et ouvre un circuit-breaker après timeout ; une isolation processus demanderait un cas reproductible : [Code Intelligence externe](../overview.md#code-intelligence-externe).
+Aucun provider Java tiers arbitraire ne s'exécute en production : ce n'est pas un défaut actif du runtime. `ExternalTaskRunner` borne les providers et importers lancés par l'indexation, garde le slot jusqu'à terminaison et ouvre un circuit-breaker après timeout : [Code Intelligence externe](../overview.md#code-intelligence-externe). L'import MINOS n'y passe pas : il est borné en taille et en nombre de faits, sans délai.
+
+Examen du 28 décembre 2026 : aucun cas réel d'échec, donc aucune isolation ajoutée.
+
+| Outil | Exécution | Cas examinés |
+|---|---|---|
+| JDT LS | processus séparé, 1 Gio de tas, détruit de force à la fermeture de la session s'il ne s'arrête pas | issues #151 et #51 : déjà isolé ; audit du 16/11/2026, AUD-PRF-09 : mémoire croissante avec les fichiers ouverts, non mesurée, dans son propre processus |
+| SCIP | code NEXUS dans la JVM, avec délai | issues #151 et #51 : import interne et borné, sans tâche bloquée observée |
+| MINOS | code NEXUS dans la JVM, sans délai | absent des deux issues ; audit du 17/10/2026, AUD-ARC-10 : défaut de structure corrigé, sans blocage |
+
+Les audits du 17/10 et du 16/11/2026 ne relèvent ni tâche externe bloquée après son délai, ni mémoire de NEXUS épuisée par un outil ; ils n'ont pas observé ces outils à l'exécution. `NonCooperativeTaskSupport` ignore l'interruption exprès, pour les tests : ce n'est pas un cas réel.
+
+Le sujet se rouvre si un cas remplit ces quatre conditions :
+
+1. il touche un provider ou un importer de production ;
+2. il se reproduit depuis un dépôt ou un fichier identifié ;
+3. il laisse une tâche vivante après son délai, arrête NEXUS, l'empêche de servir un autre projet ou épuise sa mémoire ;
+4. ni une borne existante ni une correction simple ne le règle.
 
 ### Recovery sémantique
 

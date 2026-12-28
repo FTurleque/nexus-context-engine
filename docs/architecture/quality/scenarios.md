@@ -69,7 +69,7 @@ Les minima JaCoCo bloquants restent 70 % lignes / 50 % branches. Une mesure hist
 ## Scénarios volontairement ouverts
 
 - **#50** lifecycle Lucene persistant : benchmark avant changement ;
-- **#51** provider externe non coopératif : fixture/cas réel avant isolation processus plus forte ;
+- **#51** provider externe non coopératif : un cas réel qui remplit les [conditions de réouverture](../risks/register.md) avant une isolation processus plus forte ;
 - **#52** filesystem hostile/réseau : matrice et qualification dédiée ;
 - **#53** cache Git persistant : mesures cold/warm + modèle d'invalidation ;
 - **#54** recovery Ollama/Lucene physique ;
