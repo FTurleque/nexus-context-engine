@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: L'assistant refuse une URL Ollama que NEXUS refuserait au démarrage
-Quand Ollama est activé, l'assistant Windows SHALL refuser, avant toute écriture, une URL que `OllamaEndpointResolver` refuse, que l'URL soit saisie ou reprise d'une installation précédente. Une URL HTTP vers un hôte distant SHALL être refusée, sauf si `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA` vaut `true` dans l'environnement de l'installateur. Le message SHALL nommer HTTPS et cette variable.
+Quand Ollama est activé, l'assistant Windows SHALL refuser, avant toute écriture, une URL saisie ou reprise d'une installation précédente que `OllamaEndpointResolver` refuse, dont une URL HTTP distante sans `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true` dans l'environnement de l'installateur. Dans ce dernier cas, le message SHALL nommer HTTPS et cette variable. Quand Ollama est désactivé, il SHALL remplacer une URL refusée sans exception par l'URL locale par défaut, sans arrêter l'installation.
 
 #### Scenario: URL HTTP distante
 - **GIVEN** la variable `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA` absente de l'environnement
@@ -26,6 +26,12 @@ Quand Ollama est activé, l'assistant Windows SHALL refuser, avant toute écritu
 - **GIVEN** la même URL enregistrée et une installation `/VERYSILENT /SUPPRESSMSGBOXES /LOG`
 - **WHEN** l'installation s'exécute
 - **THEN** le refus est journalisé et le code de sortie est non nul
+
+#### Scenario: Ollama désactivé, URL refusée
+- **GIVEN** Ollama désactivé et une URL refusée enregistrée par une installation précédente, par exemple avec un guillemet double
+- **WHEN** l'installation s'exécute
+- **THEN** les configurations générées et le registre reçoivent `http://127.0.0.1:11434`
+- **AND** l'installation n'est pas arrêtée et le journal ne contient pas l'URL refusée
 
 ### Requirement: L'exception HTTP de l'assistant est transmise aux programmes installés
 Quand l'assistant accepte une URL Ollama HTTP distante grâce à `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`, il SHALL écrire cette variable dans chaque configuration qu'il génère : `docker\.env`, `config\nexus-native.env.cmd` et l'environnement des connecteurs MCP natifs. Dans tout autre cas, il SHALL NOT l'écrire à `true`.
@@ -55,7 +61,7 @@ Le dépôt SHALL porter une seule table de cas (URL, exception, verdict attendu)
 ## MODIFIED Requirements
 
 ### Requirement: L'assistant accepte un accent circonflexe dans les valeurs de la configuration générée
-L'assistant d'installation SHALL accepter le caractère `^` dans `NEXUS_HOME`, le token REST et le dossier de dépôt Docker, et SHALL l'écrire tel quel dans `config\nexus-native.env.cmd` et `docker\.env`. Il SHALL le refuser dans l'URL Ollama, où il n'est pas un caractère d'URI valide. Il SHALL refuser, dans ces quatre valeurs, retour chariot, saut de ligne et guillemet double.
+L'assistant d'installation SHALL accepter le caractère `^` dans `NEXUS_HOME`, le token REST et le dossier de dépôt Docker, et SHALL l'écrire tel quel dans `config\nexus-native.env.cmd` et `docker\.env`. Il SHALL le refuser dans l'URL Ollama quand Ollama est activé : ce n'est pas un caractère d'URI valide. Il SHALL refuser retour chariot, saut de ligne et guillemet double dans ces trois valeurs, et dans l'URL Ollama quand Ollama est activé.
 
 #### Scenario: Profil contenant un accent circonflexe en mode Docker
 - **GIVEN** un profil Windows `C:\Users\a^b` (variable `USERPROFILE`), un déploiement Docker, le profil d'installation standard (page Runtime sautée) et les valeurs par défaut

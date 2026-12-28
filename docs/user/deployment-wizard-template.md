@@ -192,9 +192,10 @@ ollama_base_url:
   type: url
   default: "http://127.0.0.1:11434"
   required: true
+  http_hosts: loopback_only # sauf NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true dans l'environnement
 ```
 
-En profil recommandé, cocher Ollama utilise l'URL par défaut sans exposer cet écran avancé.
+En profil recommandé, cocher Ollama utilise l'URL par défaut, ou celle de l'installation précédente, sans exposer cet écran avancé. L'URL est aussi contrôlée sur la page de récapitulatif.
 
 ## Écran `docker-desktop`
 

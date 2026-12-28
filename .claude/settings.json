@@ -4,20 +4,21 @@
     "archgate": {
       "source": {
         "source": "git",
-        "url": "https://plugins.archgate.dev/archgate.git"
+        "url": "https://plugins.archgate.dev/archgate.git",
+        "ref": "187eddbef8116e82baf27c3df45a8765b8d068e6"
       }
     },
     "ai-toolkit-registry": {
       "source": {
         "source": "github",
-        "repo": "FTurleque/ai-toolkit-registry"
+        "repo": "FTurleque/ai-toolkit-registry",
+        "ref": "0ad28c8780fa7cc96f71ecd0caeeceac0c3fc2b3"
       }
     }
   },
   "enabledPlugins": {
     "archgate@archgate": true,
-    "code-supervisor@ai-toolkit-registry": true,
-    "openspec@ai-toolkit-registry": true
+    "code-supervisor@ai-toolkit-registry": true
   },
   "permissions": {
     "allow": [

@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 from contract_checks import Checker
+from environment_variables import environment_variables
 
 
 FROM_LINE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?", re.IGNORECASE)
@@ -75,6 +76,60 @@ def dependabot_errors(relative: str, source: str) -> list[str]:
     if not DEPENDABOT_JAVA_IGNORE.search(entries[0]):
         return [f"{relative}: the docker entry must ignore version-update:semver-major of eclipse-temurin"]
     return []
+
+
+# Variables lues par le code et volontairement absentes du Compose, avec leur raison.
+JDTLS_REASON = "l'image n'embarque pas JDT LS"
+LOOPBACK_REASON = "lue seulement pour une écoute loopback ; le conteneur écoute sur 0.0.0.0"
+COMPOSE_EXCLUSIONS = {
+    "NEXUS_JDTLS_HOME": JDTLS_REASON,
+    "NEXUS_JDTLS_JAVA": JDTLS_REASON,
+    "NEXUS_JDTLS_MAX_SYMBOLS": JDTLS_REASON,
+    "NEXUS_JDTLS_TIMEOUT_SECONDS": JDTLS_REASON,
+    "NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS": JDTLS_REASON,
+    "NEXUS_REST_HARDEN_LOCAL": LOOPBACK_REASON,
+    "NEXUS_REST_TRUST_LOCAL": LOOPBACK_REASON,
+}
+# Variables lues que le Compose ne laisse pas vides : valeur exacte attendue, et sa raison. Le message
+# d'une variable obligatoire (`:?`) n'est pas comparé.
+CONTAINER_REASON = "imposée par l'image et ses montages"
+BOUND_REASON = "valeur chiffrée dans le Compose, réglable dans .env"
+COMPOSE_ASSIGNED = {
+    "NEXUS_HOME": ("/data/nexus", CONTAINER_REASON),
+    "NEXUS_REST_ALLOWED_PROJECT_ROOTS": ('"/workspace"', CONTAINER_REASON),
+    "NEXUS_DOCKER_HOST_FORWARD_ADDRESS": ('"${NEXUS_DOCKER_BIND_ADDRESS:-127.0.0.1}"', "dérivée de l'adresse publiée"),
+    "NEXUS_RUNTIME": ('"${NEXUS_RUNTIME:-docker}"', "le Compose lance toujours un conteneur"),
+    "NEXUS_REST_EXPOSURE_MODE": ('"${NEXUS_REST_EXPOSURE_MODE:-loopback-forward}"', "publication sur l'hôte loopback par défaut"),
+    "NEXUS_REST_API_TOKEN": ('"${NEXUS_REST_API_TOKEN:?}"', "obligatoire : le conteneur écoute hors loopback"),
+    "NEXUS_MAX_FILE_SIZE_BYTES": ('"${NEXUS_MAX_FILE_SIZE_BYTES:-8388608}"', BOUND_REASON),
+    "NEXUS_MAX_CONTEXT_MATERIALIZATION_BYTES": ('"${NEXUS_MAX_CONTEXT_MATERIALIZATION_BYTES:-67108864}"', BOUND_REASON),
+    "NEXUS_MAX_SCIP_INDEX_BYTES": ('"${NEXUS_MAX_SCIP_INDEX_BYTES:-268435456}"', BOUND_REASON),
+    "NEXUS_MAX_SCIP_MESSAGE_BYTES": ('"${NEXUS_MAX_SCIP_MESSAGE_BYTES:-16777216}"', BOUND_REASON),
+    "NEXUS_CODE_INTELLIGENCE_TIMEOUT_SECONDS": ('"${NEXUS_CODE_INTELLIGENCE_TIMEOUT_SECONDS:-180}"', BOUND_REASON),
+    "NEXUS_MAX_CONCURRENT_INDEXING": ('"${NEXUS_MAX_CONCURRENT_INDEXING:-2}"', BOUND_REASON),
+}
+COMPOSE_ENVIRONMENT = re.compile(r"^    environment:\n(?P<entries>(?:      .*\n)+)", re.MULTILINE)
+
+
+def compose_environment_errors(compose: str, read: list[str], exclusions: dict[str, str],
+                               assigned: dict[str, tuple[str, str]]) -> list[str]:
+    """Errors of the environment block: every variable the code reads is excluded, or transmitted under its own name and
+    empty by default, unless `assigned` names its exact value."""
+    if not read:
+        return ["no NEXUS_* variable found in the production sources"]
+    block = COMPOSE_ENVIRONMENT.search(compose)
+    transmitted = dict(re.findall(r"(?m)^      (NEXUS_\w+): *(.*)$", block.group("entries"))) if block else {}
+    errors = [f"docker-compose.yml.template neither transmits nor excludes {name}, read by the code"
+              for name in read if name not in transmitted and name not in exclusions]
+    errors += [f"COMPOSE_EXCLUSIONS keeps {name}, which the code no longer reads" for name in sorted(exclusions) if name not in read]
+    errors += [f"COMPOSE_EXCLUSIONS keeps {name}, which docker-compose.yml.template transmits" for name in sorted(exclusions) if name in transmitted]
+    errors += [f"COMPOSE_ASSIGNED keeps {name}, which the code no longer reads or the template no longer transmits"
+               for name in sorted(assigned) if name not in read or name not in transmitted]
+    for name in read:
+        expected = assigned[name][0] if name in assigned else f'"${{{name}:-}}"'
+        if name in transmitted and re.sub(r":\?[^}]*", ":?", transmitted[name]) != expected:
+            errors.append(f"docker-compose.yml.template must set {name} to {expected}")
+    return errors
 
 
 def main() -> int:
@@ -180,6 +235,10 @@ def main() -> int:
     if images != 3:
         fail(f"expected 3 external base images in packaging/docker, found {images}")
     for error in dependabot_errors(".github/dependabot.yml", text(".github/dependabot.yml")):
+        fail(error)
+
+    # Variables of the code: a value set in .env that never reaches the container is silently lost.
+    for error in compose_environment_errors(compose, environment_variables(root), COMPOSE_EXCLUSIONS, COMPOSE_ASSIGNED):
         fail(error)
 
     print("docker-image-hardening-contracts=PASS")

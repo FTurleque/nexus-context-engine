@@ -853,15 +853,41 @@ Cette section décrit les propriétés de l'image Docker et de son exécution pa
 | Étiquette | Fait | Source |
 |---|---|---|
 | [Existant vérifié] | Root possède `/opt/nexus` et les scripts de `/usr/local/bin` ; l'UID 10001 ne possède que `/data/nexus` et `/workspace`. Le contrat refuse un `COPY --chown` vers ces deux chemins et vérifie qu'il rejette sa fixture négative. | `scripts/release/test-operational-doc-contracts.sh:88-116` |
-| [Existant vérifié] | Le build depuis les sources lit le `.dockerignore` racine (liste d'exclusion) ; le build runtime lit `packaging/docker/Dockerfile.runtime.dockerignore` (liste d'autorisation), livré avec le payload Windows et le staging de repli. | `scripts/release/docker_contracts.py:118-143` |
-| [Existant vérifié] | L'image porte `LICENSE`, `THIRD_PARTY_NOTICES.txt`, les labels OCI `source`, `licenses`, `revision`, `version` et un `HEALTHCHECK` ; le compose déclare `read_only`, `tmpfs: /tmp:exec`, `cap_drop: [ALL]` et `no-new-privileges`. | `scripts/release/docker_contracts.py:145-172` |
+| [Existant vérifié] | Le build depuis les sources lit le `.dockerignore` racine (liste d'exclusion) ; le build runtime lit `packaging/docker/Dockerfile.runtime.dockerignore` (liste d'autorisation), livré avec le payload Windows et le staging de repli. | `scripts/release/docker_contracts.py:173-198` |
+| [Existant vérifié] | L'image porte `LICENSE`, `THIRD_PARTY_NOTICES.txt`, les labels OCI `source`, `licenses`, `revision`, `version` et un `HEALTHCHECK` ; le compose déclare `read_only`, `tmpfs: /tmp:exec`, `cap_drop: [ALL]` et `no-new-privileges`. | `scripts/release/docker_contracts.py:200-226` |
 | [Existant vérifié] | Le workflow `Docker distribution` vérifie l'immuabilité, les notices et les labels, attend l'état `healthy` sans compose, teste le compose durci et sonde le contexte de repli. | `.github/workflows/docker-distribution.yml:143-176`, `.github/workflows/docker-distribution.yml:277-337`, `.github/workflows/docker-distribution.yml:339-415` |
-| [Existant vérifié] | L'image construite sur le poste porte sa version : le compose généré passe `NEXUS_IMAGE_VERSION` et `NEXUS_IMAGE_REVISION` en `build.args`, lus dans le `.env` que l'installateur écrit (version de l'installeur, commit empaqueté s'il est connu) ; le repli `docker build` de `nexus-docker-up.cmd` passe les mêmes arguments. Sans révision, `Dockerfile.runtime` pose `org.opencontainers.image.revision=unknown` : l'image de base UBI porte son propre label `revision`, qu'un label vide ou absent laisserait apparaître. `build-windows-installer.ps1` n'écrit la révision que pour un arbre de travail non modifié dont HEAD est le commit construit. | `packaging/docker/docker-compose.yml.template:6-13`, `packaging/windows/nexus-installer.iss.template:1387-1392`, `packaging/windows/nexus-installer.iss.template:1421-1423`, `scripts/release/build-windows-installer.ps1:126-149`, `packaging/docker/Dockerfile.runtime:6-15` |
+| [Existant vérifié] | L'image construite sur le poste porte sa version : le compose généré passe `NEXUS_IMAGE_VERSION` et `NEXUS_IMAGE_REVISION` en `build.args`, lus dans le `.env` que l'installateur écrit (version de l'installeur, commit empaqueté s'il est connu) ; le repli `docker build` de `nexus-docker-up.cmd` passe les mêmes arguments. Sans révision, `Dockerfile.runtime` pose `org.opencontainers.image.revision=unknown` : l'image de base UBI porte son propre label `revision`, qu'un label vide ou absent laisserait apparaître. `build-windows-installer.ps1` n'écrit la révision que pour un arbre de travail non modifié dont HEAD est le commit construit. | `packaging/docker/docker-compose.yml.template:6-13`, `packaging/windows/nexus-installer.iss.template:1664-1669`, `packaging/windows/nexus-installer.iss.template:1698-1700`, `scripts/release/build-windows-installer.ps1:126-149`, `packaging/docker/Dockerfile.runtime:6-15` |
 | [Existant vérifié] | Le workflow `Docker distribution` vérifie le label `version` de l'image de repli et la valeur `unknown` du label `revision` sans révision ; `scripts/release/test-docker-runtime.ps1` refuse une image dont le label `version` diffère du `pom.xml` ou dont le label `revision` est vide ; `scripts/release/test-windows-installer.ps1` vérifie les arguments du compose, du `.env` et du repli. | `.github/workflows/docker-distribution.yml:383-393`, `scripts/release/test-docker-runtime.ps1:44-55`, `scripts/release/test-windows-installer.ps1:263-268` |
 | [Existant vérifié] | Les trois images externes (une pour le build, deux pour l'exécution) sont écrites en clair dans `FROM`, avec tag et digest : une variable ou un digest absent échoue avec le fichier et la ligne, comme un `COPY --from=` ou un `RUN --mount=…,from=` qui ne nomme pas une étape déclarée plus haut. Les deux images d'exécution sont identiques et leur tag est celui du Java déclaré ([Java livré](#java-livré)). | `scripts/release/docker_contracts.py` (`base_images`, `stage_sources`), `scripts/release/workflow_hygiene.py` (`runtime_image_errors`) |
+| [Existant vérifié] | Le compose transmet chaque variable `NEXUS_*` lue par `core/src/main` et `adapters/*/src/main`, ou `COMPOSE_EXCLUSIONS` la nomme avec sa raison : les cinq `NEXUS_JDTLS_*` (l'image n'embarque pas JDT LS), `NEXUS_REST_HARDEN_LOCAL` et `NEXUS_REST_TRUST_LOCAL` (lues seulement pour une écoute loopback, le conteneur écoute sur `0.0.0.0`). Chaque variable vaut `"${NEXUS_X:-}"`, sous son propre nom : vide, NEXUS applique sa valeur par défaut. `COMPOSE_ASSIGNED` donne la valeur exacte et la raison des exceptions : valeurs imposées par le conteneur, dérivées de la publication, obligatoires ou chiffrées dans le Compose. Le contrat nomme une variable oubliée, une exclusion ou une exception devenue inutile, et refuse un autre nom, un littéral ou un défaut non prévu, dont toute valeur par défaut de `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA`. `test-docker-dotenv-roundtrip.sh` vérifie par `docker compose config` qu'une borne du fichier d'environnement atteint le service, et que les bornes et l'exception HTTP sont vides sans réglage. | `scripts/release/environment_variables.py`, `scripts/release/docker_contracts.py` (`compose_environment_errors`), `scripts/release/test-docker-dotenv-roundtrip.sh`, `packaging/docker/docker-compose.yml.template` |
+
+### Vue (container-image-hardening)
+
+Vue Déploiement (C4) — Par où passe une variable jusqu'au conteneur ? (existant)
+
+```mermaid
+C4Deployment
+    title Transmission des variables au conteneur NEXUS
+    Deployment_Node(poste, "Poste Windows", "Docker Desktop") {
+        Deployment_Node(dossier, "Dossier d'installation", "docker") {
+            Container(env, ".env", "Fichier", "Écrit par l'assistant, complété par l'utilisateur")
+            Container(compose, "docker-compose.yml", "Compose", "Transmet ou exclut chaque variable")
+        }
+        Deployment_Node(conteneur, "Conteneur nexus", "Java 21") {
+            Container(nexus, "NEXUS REST", "Quarkus", "Vide : valeur par défaut du code")
+        }
+    }
+    System_Ext(ollama, "Ollama", "Local, ou distant en HTTPS")
+    Rel(env, compose, "valeurs")
+    Rel(compose, nexus, "environment")
+    Rel(nexus, ollama, "embeddings, si activé")
+```
+
+Exigence portée : « Le compose officiel transmet les variables lues par NEXUS ».
 
 ### Écarts et limites (container-image-hardening)
 
+- L'extracteur lit les littéraux Java `"NEXUS_*"` : une variable lue seulement par une expression de configuration Quarkus (`${NEXUS_X}` dans `application.properties`) ou composée à l'exécution lui échappe. Aucune ne l'est aujourd'hui dans les sources de production.
 - Le tmpfs `/tmp` est monté `exec` : SQLite et JNA chargent depuis `/tmp` les bibliothèques natives qu'ils extraient.
 - L'absence de `/workspace/.git` dans l'étape `build` n'est vérifiée que par le contrat sur `.dockerignore` ; aucun job ne construit cette étape seule.
 - La construction par `docker compose build` d'une installation Docker réelle n'est exécutée par aucun workflow : la CI construit `Dockerfile.runtime` avec les mêmes arguments, et le smoke de l'installateur reste en mode natif.

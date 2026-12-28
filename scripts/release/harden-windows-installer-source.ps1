@@ -224,11 +224,11 @@ end;
       Result := False;
       exit;
     end;
+    { The Ollama URL is checked on the Ready page, or replaced there when Ollama is off. }
     if ContainsUnsafeConfigChars(RuntimePage.Values[0]) or
-       ContainsUnsafeConfigChars(DockerPage.Values[5]) or
-       ContainsUnsafeConfigChars(OllamaPage.Values[0]) then
+       ContainsUnsafeConfigChars(DockerPage.Values[5]) then
     begin
-      SuppressibleMsgBox('Les chemins et URL générés ne peuvent pas contenir de retour à la ligne ni de guillemet double.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox('Les chemins générés ne peuvent pas contenir de retour à la ligne ni de guillemet double.', mbError, MB_OK, IDOK);
       Result := False;
       exit;
     end;

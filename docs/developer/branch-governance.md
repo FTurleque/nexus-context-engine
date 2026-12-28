@@ -146,6 +146,8 @@ Le dépôt public est surveillé en continu, indépendamment des PR : les gates 
 
 - **[Existant vérifié]** Dependabot suit les images de base : l'entrée `docker` de `.github/dependabot.yml` vise `/packaging/docker` et ignore les montées majeures d'`eclipse-temurin`, car NEXUS livre Java 21 ([GEN-0002](../architecture/adr/GEN-0002-compiler-le-coeur-en-java-21.md)). `scripts/release/docker_contracts.py` échoue si l'une ou l'autre manque. Une PR de cette entrée ne met à jour que l'image : la reprendre avec le skill `nexus-dependency-bump`, section « JDK livré ».
 
+- **[Existant vérifié]** Les marketplaces de plugins Claude Code de `.claude/settings.json` sont épinglés par le SHA complet d'un commit relu, hooks compris : ces hooks s'exécutent sur le poste du mainteneur. `scripts/release/plugin_marketplace_contracts.py`, lancé par `scripts/release/test-tool-integrity-anchors.sh`, nomme un marketplace sans `ref`, sur une branche, un tag ou un SHA abrégé, et un plugin activé sans marketplace déclaré. Montée : skill `nexus-dependency-bump`, section « Marketplace de plugins Claude Code ».
+
 ### Vues (repository-security-settings)
 
 Vue Activité (organigramme) — Que devient un secret poussé, une dépendance vulnérable ou un signalement ? (existant)
@@ -170,10 +172,11 @@ flowchart TD
 
 `SECURITY.md` reste la procédure de référence ; la vue n'en donne que les aiguillages.
 
-Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`, `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21`.
+Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`, `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21`. L'exigence `repository-security-settings › Les marketplaces de plugins du dépôt sont épinglés par commit` n'a pas de vue : le contrat ci-dessus la porte.
 
 ### Écarts et limites
 
+- **[Limite]** Le marketplace `archgate` ne publie qu'un commit sans historique. Si une nouvelle publication rend le SHA épinglé inaccessible, Claude Code ne charge plus ce plugin : relire le contenu publié et monter le `ref`. Le contrat contrôle la forme du SHA, pas son accessibilité.
 - **[Limite]** Les réglages sont modifiés à la main par le mainteneur ; aucun contrôle automatique du dépôt ne détecte leur désactivation. La vérification reste la lecture `gh api` ci-dessus.
 - **[Limite]** Que Dependabot reconnaisse les trois images ne se lit que dans son journal GitHub (Insights, Dependency graph, Dependabot) ; le contrôle hebdomadaire `java-upstream` ([Java livré](ci-and-supply-chain.md#java-livré)) n'en dépend pas.
 

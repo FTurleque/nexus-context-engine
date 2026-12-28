@@ -229,13 +229,248 @@ begin
   StringChangeEx(Result, '\', '/', True);
 end;
 
+function IsAsciiDigit(C: Char): Boolean;
+begin
+  Result := (C >= '0') and (C <= '9');
+end;
+
+function IsHexDigit(C: Char): Boolean;
+begin
+  Result := IsAsciiDigit(C) or ((C >= 'a') and (C <= 'f')) or ((C >= 'A') and (C <= 'F'));
+end;
+
+function IsAsciiAlphanumeric(C: Char): Boolean;
+begin
+  Result := IsAsciiDigit(C) or ((C >= 'a') and (C <= 'z')) or ((C >= 'A') and (C <= 'Z'));
+end;
+
+function IsIpv4Address(Value: String): Boolean;
+var
+  I, Parts, Digits, Octet: Integer;
+begin
+  Result := False;
+  Parts := 1;
+  Digits := 0;
+  Octet := 0;
+  for I := 1 to Length(Value) do
+    if Value[I] = '.' then
+    begin
+      if Digits = 0 then exit;
+      Parts := Parts + 1;
+      Digits := 0;
+      Octet := 0;
+    end
+    else
+    begin
+      if not IsAsciiDigit(Value[I]) then exit;
+      Digits := Digits + 1;
+      Octet := Octet * 10 + Ord(Value[I]) - Ord('0');
+      if (Digits > 3) or (Octet > 255) then exit;
+    end;
+  Result := (Parts = 4) and (Digits > 0);
+end;
+
+{ Number of 16-bit groups of one side of an IPv6 address, or -1 when it is malformed.
+  An IPv4 address, admitted at the end of the address only, counts for two groups. }
+function Ipv6GroupCount(Value: String; AllowIpv4Tail: Boolean): Integer;
+var
+  I, Separator: Integer;
+  Group: String;
+begin
+  Result := 0;
+  while Value <> '' do
+  begin
+    Separator := Pos(':', Value);
+    if Separator = 0 then
+    begin
+      if AllowIpv4Tail and IsIpv4Address(Value) then
+      begin
+        Result := Result + 2;
+        exit;
+      end;
+      Group := Value;
+      Value := '';
+    end
+    else
+    begin
+      Group := Copy(Value, 1, Separator - 1);
+      Value := Copy(Value, Separator + 1, Length(Value));
+      if Value = '' then Group := '';
+    end;
+    Result := Result + 1;
+    for I := 1 to Length(Group) do
+      if not IsHexDigit(Group[I]) then Result := -1;
+    if (Group = '') or (Length(Group) > 4) or (Result < 0) then
+    begin
+      Result := -1;
+      exit;
+    end;
+  end;
+end;
+
+function IsIpv6Address(Value: String): Boolean;
+var
+  Compression, Before, After: Integer;
+begin
+  Compression := Pos('::', Value);
+  if Compression = 0 then
+  begin
+    Result := Ipv6GroupCount(Value, True) = 8;
+    exit;
+  end;
+  Before := Ipv6GroupCount(Copy(Value, 1, Compression - 1), False);
+  After := Ipv6GroupCount(Copy(Value, Compression + 2, Length(Value)), True);
+  Result := (Before >= 0) and (After >= 0) and (Before + After <= 7);
+end;
+
+{ Host name as java.net.URI reads it: letters, digits and inner hyphens, a letter at the
+  start of the last of several labels, an optional final dot. }
+function IsUriHostName(Value: String): Boolean;
+var
+  I, LabelStart: Integer;
+  C: Char;
+begin
+  Result := False;
+  if (Length(Value) > 1) and (Value[Length(Value)] = '.') then
+    Delete(Value, Length(Value), 1);
+  LabelStart := 1;
+  for I := 1 to Length(Value) + 1 do
+  begin
+    if I <= Length(Value) then C := Value[I] else C := '.';
+    if C = '.' then
+    begin
+      if I = LabelStart then exit;
+      if not (IsAsciiAlphanumeric(Value[LabelStart]) and IsAsciiAlphanumeric(Value[I - 1])) then exit;
+      if I <= Length(Value) then LabelStart := I + 1;
+    end
+    else if not (IsAsciiAlphanumeric(C) or (C = '-')) then exit;
+  end;
+  Result := (LabelStart = 1) or not IsAsciiDigit(Value[LabelStart]);
+end;
+
+function IsUriPort(Value: String): Boolean;
+var
+  I, Port: Integer;
+begin
+  Result := False;
+  if (Value = '') or (Length(Value) > 5) then exit;
+  Port := 0;
+  for I := 1 to Length(Value) do
+  begin
+    if not IsAsciiDigit(Value[I]) then exit;
+    Port := Port * 10 + Ord(Value[I]) - Ord('0');
+  end;
+  Result := (Port >= 1) and (Port <= 65535);
+end;
+
+{ Path, query and fragment of a URI in ASCII: any other character must be written %HH. }
+function IsUriTail(Value: String): Boolean;
+var
+  I: Integer;
+  InPath, InFragment: Boolean;
+begin
+  Result := False;
+  InPath := True;
+  InFragment := False;
+  I := 1;
+  while I <= Length(Value) do
+  begin
+    if Value[I] = '%' then
+    begin
+      if I + 2 > Length(Value) then exit;
+      if not (IsHexDigit(Value[I + 1]) and IsHexDigit(Value[I + 2])) then exit;
+      I := I + 2;
+    end
+    else if Value[I] = '#' then
+    begin
+      if InFragment then exit;
+      InFragment := True;
+      InPath := False;
+    end
+    else if Value[I] = '?' then
+      InPath := False
+    else if (Value[I] = '[') or (Value[I] = ']') then
+    begin
+      if InPath then exit;
+    end
+    else if not (IsAsciiAlphanumeric(Value[I]) or (Pos(Value[I], '_-!.~''()*;/:@&=+$,') > 0)) then exit;
+    I := I + 1;
+  end;
+  Result := True;
+end;
+
 function IsLoopbackOllamaHost(Host: String): Boolean;
 begin
   // Miroir de com.nexus.search.semantic.ollama.OllamaEndpointResolver#isLoopbackHost.
   Host := Lowercase(Trim(Host));
   if (Length(Host) >= 2) and (Host[1] = '[') and (Host[Length(Host)] = ']') then
     Host := Copy(Host, 2, Length(Host) - 2);
-  Result := (Host = 'localhost') or (Host = '::1') or (Copy(Host, 1, 4) = '127.');
+  Result := (Host = 'localhost') or (Host = '::1') or
+            ((Copy(Host, 1, 4) = '127.') and IsIpv4Address(Host));
+end;
+
+{ Empty when NEXUS starts with this Ollama URL, else the reason of the refusal. The rule is the
+  one of OllamaEndpointResolver#validateEndpoint; scripts/release/test-ollama-endpoint-policy.ps1
+  compares both on one table of cases. The message never repeats the URL: it may hold a password. }
+function OllamaUrlRefusal(Url: String; AllowInsecure: Boolean): String;
+var
+  AuthorityEnd, HostEnd: Integer;
+  Secure, HostValid: Boolean;
+  Rest, Authority, Host: String;
+begin
+  Result := 'L''URL Ollama est invalide. Attendu : http:// ou https://, un nom d''hôte ou une adresse IP, ' +
+    'puis un port facultatif de 1 à 65535. Encodez tout caractère réservé du chemin, par exemple %20 pour une espace.';
+  Secure := CompareText(Copy(Url, 1, 8), 'https://') = 0;
+  if Secure then
+    Rest := Copy(Url, 9, Length(Url))
+  else if CompareText(Copy(Url, 1, 7), 'http://') = 0 then
+    Rest := Copy(Url, 8, Length(Url))
+  else
+    exit;
+
+  AuthorityEnd := 1;
+  while (AuthorityEnd <= Length(Rest)) and (Pos(Rest[AuthorityEnd], '/?#') = 0) do
+    AuthorityEnd := AuthorityEnd + 1;
+  Authority := Copy(Rest, 1, AuthorityEnd - 1);
+  if Pos('@', Authority) > 0 then
+  begin
+    Result := 'L''URL Ollama ne doit pas contenir d''identifiants (utilisateur ou mot de passe avant l''hôte).';
+    exit;
+  end;
+
+  if Copy(Authority, 1, 1) = '[' then
+  begin
+    HostEnd := Pos(']', Authority);
+    if HostEnd = 0 then exit;
+    Host := Copy(Authority, 1, HostEnd);
+    HostValid := IsIpv6Address(Copy(Host, 2, HostEnd - 2));
+  end
+  else
+  begin
+    HostEnd := Pos(':', Authority) - 1;
+    if HostEnd < 0 then HostEnd := Length(Authority);
+    Host := Copy(Authority, 1, HostEnd);
+    HostValid := IsIpv4Address(Host) or IsUriHostName(Host);
+  end;
+  if not HostValid then exit;
+  if HostEnd < Length(Authority) then
+  begin
+    if Authority[HostEnd + 1] <> ':' then exit;
+    if not IsUriPort(Copy(Authority, HostEnd + 2, Length(Authority))) then exit;
+  end;
+  if not IsUriTail(Copy(Rest, AuthorityEnd, Length(Rest))) then exit;
+
+  if Secure or AllowInsecure or IsLoopbackOllamaHost(Host) then
+    Result := ''
+  else
+    Result := 'Une instance Ollama distante doit être jointe en HTTPS : en HTTP, le code indexé circulerait en clair. ' +
+      'Pour l''accepter malgré tout, définissez NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true dans l''environnement avant de relancer l''installateur.';
+end;
+
+{ The HTTP exception is a choice made outside the wizard, read as NEXUS reads it. }
+function InsecureRemoteOllamaAllowed(): Boolean;
+begin
+  Result := CompareText(Trim(GetEnv('NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA')), 'true') = 0;
 end;
 
 function OllamaUrlForDocker(Url: String): String;
@@ -714,6 +949,15 @@ begin
             (Pos('ghcr.io/fturleque/nexus-context-engine@', Image) = 1);
 end;
 
+procedure LoadPreviousOllamaSettings;
+var
+  Value: String;
+begin
+  if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'SemanticProvider', Value) then SemanticPage.Values[0] := Lowercase(Trim(Value)) = 'ollama';
+  if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'OllamaBaseUrl', Value) and
+     (Trim(Value) <> '') then OllamaPage.Values[0] := Value;
+end;
+
 procedure LoadPreviousSettings;
 var
   Value: String;
@@ -725,8 +969,7 @@ begin
   if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'NativeRestHost', Value) then RuntimePage.Values[1] := Value;
   if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'NativeRestPort', Value) then RuntimePage.Values[2] := Value;
   if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'RestApiToken', Value) then RuntimePage.Values[3] := Value;
-  if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'SemanticProvider', Value) then SemanticPage.Values[0] := Lowercase(Trim(Value)) = 'ollama';
-  if RegQueryStringValue(HKCU, InstallerRegistryPath(), 'OllamaBaseUrl', Value) then OllamaPage.Values[0] := Value;
+  LoadPreviousOllamaSettings;
   if RegQueryDWordValue(HKCU, InstallerRegistryPath(), 'OllamaAutoInstall', Mode) then OllamaPrereqPage.Values[0] := Mode <> 0;
   if RegQueryDWordValue(HKCU, InstallerRegistryPath(), 'DockerAutoInstall', Mode) then DockerPrereqPage.Values[0] := Mode <> 0;
   { The official NEXUS image follows the version being installed: a saved official
@@ -1015,6 +1258,9 @@ begin
     DeploymentPage.SelectedValueIndex := 0;
     ProfilePage.SelectedValueIndex := 0;
     SemanticPage.Values[0] := False;
+    { Read from the smoke key only, so the Ollama URL check and the HTTP exception are
+      exercised by a silent install without touching a real installation. }
+    LoadPreviousOllamaSettings;
     DockerPrereqPage.Values[0] := False;
     { The smoke writes the Codex Desktop TOML fragment, its connect script and the
       generic JSON fragment, so their encoding is checked on an accented install folder.
@@ -1113,6 +1359,7 @@ var
   PortValue: Integer;
   ResolvedPort: Integer;
   ReservedPort: Integer;
+  Refusal: String;
 begin
   Result := True;
 
@@ -1182,6 +1429,22 @@ begin
     SuppressibleMsgBox('L''URL Ollama ne peut pas être vide lorsque Ollama est activé.', mbError, MB_OK, IDOK);
     Result := False;
     exit;
+  end;
+
+  { The Ready page checks a URL whose Ollama page was skipped, before any write. With Ollama off, a refused URL gives way to the default. }
+  if (CurPageID = wpReady) and (not OllamaEnabled()) and (OllamaUrlRefusal(OllamaPage.Values[0], False) <> '') then begin Log('URL Ollama refusée remplacée par l''URL locale par défaut : Ollama est désactivé.'); OllamaPage.Values[0] := 'http://127.0.0.1:11434'; end;
+  if ((CurPageID = OllamaPage.ID) or (CurPageID = wpReady)) and OllamaEnabled() then
+  begin
+    OllamaPage.Values[0] := Trim(OllamaPage.Values[0]);
+    Refusal := OllamaUrlRefusal(OllamaPage.Values[0], InsecureRemoteOllamaAllowed());
+    if Refusal <> '' then
+    begin
+      if not IsCustomProfile() then
+        Refusal := Refusal + #13#10 + 'L''URL reprise de l''installation précédente se modifie dans le profil personnalisé.';
+      SuppressibleMsgBox(Refusal, mbError, MB_OK, IDOK);
+      Result := False;
+      exit;
+    end;
   end;
 
   if (CurPageID = DockerPrereqPage.ID) and InstallDocker() and not DockerRuntimePresent() and not DockerPrereqPage.Values[0] then
@@ -1281,6 +1544,8 @@ var
   DownloadedSize: Int64;
 begin
   Result := '';
+  { The smoke qualifies the installer, never a third-party download. }
+  if IsSmokeBuild() then exit;
   // Fail-closed strict : aucun téléchargement ni exécution si la sémantique est désactivée, si
   // Ollama est déjà présent, ou si l'installation automatique n'a pas été explicitement choisie.
   if not OllamaEnabled() or OllamaPresent() then exit;
@@ -1365,6 +1630,16 @@ begin
     Log('Unable to write ' + Path);
 end;
 
+{ NEXUS refuses a remote Ollama over HTTP unless this variable is set. The installed programs do
+  not inherit the environment of the wizard, so the exception is written with the URL, and only
+  for a URL that needs it. }
+function OllamaInsecureExceptionNeeded(): Boolean;
+begin
+  Result := OllamaEnabled() and InsecureRemoteOllamaAllowed() and
+    (OllamaUrlRefusal(OllamaPage.Values[0], True) = '') and
+    (OllamaUrlRefusal(OllamaPage.Values[0], False) <> '');
+end;
+
 procedure WriteNativeConfiguration;
 var
   Content: String;
@@ -1378,6 +1653,8 @@ begin
     'set "NEXUS_REST_API_TOKEN=' + RuntimePage.Values[3] + '"' + #13#10 +
     'set "NEXUS_SEMANTIC_PROVIDER=' + SemanticProviderValue() + '"' + #13#10 +
     'set "NEXUS_OLLAMA_BASE_URL=' + OllamaPage.Values[0] + '"' + #13#10;
+  if OllamaInsecureExceptionNeeded() then
+    Content := Content + 'set "NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true"' + #13#10;
   SaveUtf8TextFile(ExpandConstant('{app}\config\nexus-native.env.cmd'), Content);
 end;
 
@@ -1421,6 +1698,8 @@ begin
   EnvContent := EnvContent + 'NEXUS_IMAGE_VERSION={#NexusVersion}' + #13#10;
   if '{#NexusRevision}' <> '' then
     EnvContent := EnvContent + 'NEXUS_IMAGE_REVISION={#NexusRevision}' + #13#10;
+  if OllamaInsecureExceptionNeeded() then
+    EnvContent := EnvContent + 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true' + #13#10;
   SaveUtf8TextFile(ExpandConstant('{app}\docker\.env'), EnvContent);
 
   if not LoadStringFromFile(ExpandConstant('{app}\docker\docker-compose.yml.template'), ComposeTemplate) then
@@ -1482,8 +1761,8 @@ var
   Count: Integer;
 begin
   Count := 0;
-  SetArrayLength(Names, 3);
-  SetArrayLength(Values, 3);
+  SetArrayLength(Names, 4);
+  SetArrayLength(Values, 4);
   Names[Count] := 'NEXUS_HOME';
   Values[Count] := TrimTrailingBackslash(RuntimePage.Values[0]);
   Count := Count + 1;
@@ -1497,6 +1776,12 @@ begin
   begin
     Names[Count] := 'NEXUS_OLLAMA_BASE_URL';
     Values[Count] := OllamaPage.Values[0];
+    Count := Count + 1;
+  end;
+  if OllamaInsecureExceptionNeeded() then
+  begin
+    Names[Count] := 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA';
+    Values[Count] := 'true';
     Count := Count + 1;
   end;
   SetArrayLength(Names, Count);

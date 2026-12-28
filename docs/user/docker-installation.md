@@ -401,6 +401,32 @@ security_opt:
 
 Le repository reste monté en lecture seule (`/workspace:ro`) et la sonde du Compose reprend celle de l'image. Le workflow `docker-distribution.yml` démarre ce Compose durci, attend l'état `healthy`, vérifie que le code n'est pas modifiable puis enregistre, indexe et interroge un projet de test.
 
+### Bornes et réglages facultatifs
+
+Le Compose transmet au conteneur les variables ci-dessous si elles figurent dans `.env`. Absentes ou vides, NEXUS garde ses valeurs par défaut.
+
+| Variable | Ce qu'elle règle | Défaut et maximum |
+|---|---|---|
+| `NEXUS_MAX_INDEX_FILES` | entrées parcourues par projet : fichiers, dossiers et entrées ignorées, pas seulement les fichiers indexés | [corpus](../developer/indexing-corpus-limits.md#limites-par-défaut) |
+| `NEXUS_MAX_INDEX_TOTAL_BYTES` | octets lus par projet | [corpus](../developer/indexing-corpus-limits.md#limites-par-défaut) |
+| `NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES`, `NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES`, `NEXUS_CONTEXT_DISCOVERY_MAX_BYTES`, `NEXUS_CONTEXT_DISCOVERY_MAX_MILLIS` | découverte des instructions et des skills | [découverte native](../developer/native-context-discovery-limits.md) |
+| `NEXUS_MAX_CONTEXT_MATERIALIZATION_FILES`, `NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS` | lecture des fichiers d'un contexte | [contexte](../developer/context-building.md) |
+| `NEXUS_FEDERATION_DEADLINE_SECONDS` | durée d'une requête sur plusieurs projets | [fédération](../developer/large-scale-search.md#vecteur-de-requête-unique-et-échéance-globale) |
+| `NEXUS_SEMANTIC_RRF_WEIGHT` | poids de la recherche sémantique dans le classement | [recherche sémantique](../developer/semantic-search.md) |
+| `NEXUS_REQUIRE_PRIVATE_STORAGE`, `NEXUS_REQUIRE_STRICT_PATH_IO` | `true` exige un stockage privé et une lecture stricte des chemins, sinon NEXUS refuse | sans objet |
+| `NEXUS_LOG_LEVEL` | journaux de la CLI et du serveur MCP lancés dans le conteneur ; sans effet sur l'API REST | sans objet |
+
+```env
+NEXUS_MAX_INDEX_FILES=200000
+```
+
+Relancez ensuite `docker compose up -d` (ou `nexus-docker-up.cmd`) : le conteneur est recréé avec la nouvelle valeur.
+
+- Une variable de même nom définie dans l'environnement du poste l'emporte sur `docker\.env`. `docker compose config` montre les valeurs retenues, jeton REST compris : ne partagez pas sa sortie.
+- Une borne invalide n'arrête pas le conteneur, qui reste `healthy` : l'API répond par une erreur 500 et la raison est dans `docker logs <conteneur>`.
+
+Une réinstallation Windows réécrit tout le fichier `docker\.env` : remettez-y vos réglages.
+
 ## Sémantique / Ollama
 
 La recherche sémantique reste désactivée par défaut.
@@ -425,7 +451,15 @@ http://127.0.0.1:11434
 
 Le setup NEXUS peut **installer automatiquement Ollama** (sémantique activée + Ollama absent + option d'installation automatique cochée + signature Authenticode `CN=Ollama Inc.` vérifiée) ; sinon il configure uniquement la connexion. Ollama n'est jamais installé si la sémantique est désactivée, ni réinstallé s'il est déjà présent.
 
-Dans un conteneur, `127.0.0.1` désigne le conteneur lui-même. Pour un Ollama tournant sur l'hôte Windows, NEXUS écrit automatiquement `http://host.docker.internal:11434` dans le `.env` Docker et résout aussi cette bascule à l'exécution (`NEXUS_RUNTIME=docker`). Le service Compose déclare `extra_hosts: host.docker.internal:host-gateway` pour rester portable sur Docker Engine Linux. Un Ollama distant ou sur DNS personnalisé est conservé tel quel.
+Dans un conteneur, `127.0.0.1` désigne le conteneur lui-même. Pour un Ollama tournant sur l'hôte, gardez l'URL locale (`http://127.0.0.1:11434`) dans `.env` : NEXUS la valide, puis la redirige lui-même vers `host.docker.internal` (`NEXUS_RUNTIME=docker`). Le service Compose déclare `extra_hosts: host.docker.internal:host-gateway` pour rester portable sur Docker Engine Linux.
+
+Un Ollama distant se joint en HTTPS. Une URL `http://` vers un autre hôte, `http://host.docker.internal:11434` compris, est refusée : l'assistant Windows la bloque dès l'installation ; écrite à la main dans `.env`, elle fait répondre l'API par une erreur 500, dont `docker logs` donne la raison, alors que le conteneur reste `healthy`. Pour l'accepter malgré tout, ajoutez à `.env` :
+
+```env
+NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true
+```
+
+Le code indexé et les requêtes circulent alors en clair sur le réseau. Le Compose ne donne jamais cette exception par défaut.
 
 ## Récapitulatif Windows avant déploiement Docker
 

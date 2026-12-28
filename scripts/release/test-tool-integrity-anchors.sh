@@ -419,4 +419,24 @@ test "$LAST_JAVA_CHECK" -lt "$(grep -n 'name: Export exact qualified image' "$DI
 # The Windows distribution applies the same rule to the runtime it ships (tests: Test-NexusScript.ps1).
 grep -qF 'Assert-NexusBundledJava -JavaExecutable $runtimeJava' "$ROOT/scripts/release/build-windows-distribution.ps1"
 
+# Claude Code plugins carry hooks that run on the workstation: every marketplace is pinned by the
+# full SHA of a reviewed commit, and an enabled plugin belongs to a declared marketplace.
+MARKETPLACES="$ROOT/scripts/release/plugin_marketplace_contracts.py"
+(cd "$ROOT" && python3 "$MARKETPLACES")
+MARKETPLACE_TREE="$TMP/marketplaces"
+mkdir -p "$MARKETPLACE_TREE/.claude"
+for case in \
+  '"registre": {"source": {"repo": "a/b"}}|outil@registre|marketplace registre has no ref' \
+  '"registre": {"source": {"repo": "a/b", "ref": "main"}}|outil@registre|has ref '"'main'" \
+  '"registre": {"source": {"repo": "a/b", "ref": "0123456789ab"}}|outil@registre|has ref '"'0123456789ab'" \
+  '"registre": {"source": {"ref": "0123456789abcdef0123456789abcdef01234567"}}|outil@absent|plugin outil@absent names no marketplace'; do
+  rest="${case#*|}"
+  printf '{"extraKnownMarketplaces": {%s}, "enabledPlugins": {"%s": true}}\n' "${case%%|*}" "${rest%%|*}" \
+    > "$MARKETPLACE_TREE/.claude/settings.json"
+  if output="$(cd "$MARKETPLACE_TREE" && python3 "$MARKETPLACES" 2>&1)" || ! printf '%s\n' "$output" | grep -qF "${rest#*|}"; then
+    echo "plugin_marketplace_contracts.py did not report '${rest#*|}': ${output}" >&2
+    exit 1
+  fi
+done
+
 printf 'Pinned tool integrity anchor tests passed\n'

@@ -8,6 +8,9 @@ import tempfile
 import unittest
 
 RELEASE = Path(__file__).resolve().parents[1] / 'release'
+sys.path.insert(0, str(RELEASE))
+
+from environment_variables import environment_variables  # noqa: E402
 
 DOCKER_PAGE = 'docs/user/docker-installation.md'
 
@@ -93,6 +96,8 @@ class DockerBaseImageContractTest(unittest.TestCase):
             for name in self.READ:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(RELEASE.parents[1] / name, root / name)
+            variables = environment_variables(RELEASE.parents[1])
+            write(root, 'core/src/main/java/Variables.java', '\n'.join(f'"{name}"' for name in variables))
             if relative:
                 source = (root / relative).read_text(encoding='utf-8')
                 self.assertIn(old, source)
@@ -142,6 +147,10 @@ class DockerBaseImageContractTest(unittest.TestCase):
     def test_dependabot_on_another_directory_is_refused(self):
         self.refused('.github/dependabot.yml must declare one docker entry on /packaging/docker',
                      '.github/dependabot.yml', 'directory: /packaging/docker', 'directory: /')
+
+    def test_variable_missing_from_the_compose_is_refused(self):
+        self.refused('docker-compose.yml.template neither transmits nor excludes NEXUS_MAX_INDEX_FILES, read by the code',
+                     'packaging/docker/docker-compose.yml.template', '      NEXUS_MAX_INDEX_FILES: "${NEXUS_MAX_INDEX_FILES:-}"\n', '')
 
 
 class FailClosedOnAnEmptyTreeTest(unittest.TestCase):

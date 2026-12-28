@@ -4,15 +4,15 @@ NEXUS borne séparément le parcours, le volume lu et les documents retenus en m
 
 ## Limites par défaut
 
-| Limite | Défaut | Portée |
-|---|---:|---|
-| `NEXUS_MAX_INDEX_FILES` | `100000` | nombre d'entrées non racine rencontrées par le walk : fichiers, répertoires et entrées ensuite ignorées |
-| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | octets lus dans les fichiers retenus par les contrôles |
-| `NEXUS_MAX_FILE_SIZE_BYTES` | `8388608` (8 MiB) | taille maximale d'un fichier individuel, plafond configurable 256 MiB |
-| batch index dérivé | `128` documents | nombre maximal de contenus source retenus simultanément avant flush Lucene |
-| batch index dérivé | `16777216` octets (16 MiB) | volume source maximal retenu simultanément avant flush Lucene |
+| Limite | Défaut | Maximum | Portée |
+|---|---:|---:|---|
+| `NEXUS_MAX_INDEX_FILES` | `100000` | `1000000` | nombre d'entrées non racine rencontrées par le walk : fichiers, répertoires et entrées ensuite ignorées |
+| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | `17179869184` (16 GiB) | octets lus dans les fichiers retenus par les contrôles |
+| `NEXUS_MAX_FILE_SIZE_BYTES` | `8388608` (8 MiB) | `268435456` (256 MiB) | taille maximale d'un fichier individuel |
+| batch index dérivé | `128` documents | non réglable | nombre maximal de contenus source retenus simultanément avant flush Lucene |
+| batch index dérivé | `16777216` octets (16 MiB) | non réglable | volume source maximal retenu simultanément avant flush Lucene |
 
-Une valeur nulle, négative ou illisible est une erreur.
+Une valeur nulle, négative, illisible ou au-delà du maximum est une erreur.
 
 ## Parcours et volume
 

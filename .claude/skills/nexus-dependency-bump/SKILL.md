@@ -1,6 +1,6 @@
 ---
 name: nexus-dependency-bump
-description: Monter une dépendance, un outil épinglé ou une action GitHub dans NEXUS sans casser les ancres d'intégrité ni les contrats documentaires — propriétés Maven du pom, wrapper Maven, Quarkus et SDK MCP, actions épinglées par SHA, CodeQL. Utiliser pour une montée de version manuelle ou pour corriger une PR Dependabot.
+description: Monter une dépendance, un outil épinglé ou une action GitHub dans NEXUS sans casser les ancres d'intégrité ni les contrats documentaires — propriétés Maven du pom, wrapper Maven, Quarkus et SDK MCP, actions épinglées par SHA, CodeQL, marketplaces de plugins Claude Code. Utiliser pour une montée de version manuelle ou pour corriger une PR Dependabot.
 argument-hint: "<dépendance> <version>"
 ---
 
@@ -87,6 +87,20 @@ Les wrappers `mvnw`/`mvnw.cmd` sont **durcis** (ancre SHA-512 versionnée, véri
 ## Archgate
 
 Version `archgate.version` et ancre `archgate.<v>.linux-x64.sha256` dans `config/tool-integrity.properties`, à changer ensemble. Relever l'empreinte sur deux sources au moins : `gh release view v<v> -R archgate/cli --json assets` (champ `digest`) et le fichier `archgate-linux-x64.tar.gz.sha256` de la release, puis `sha256sum` sur l'archive téléchargée. Lancer `archgate check` avec la nouvelle version avant la PR.
+
+## Marketplace de plugins Claude Code
+
+`.claude/settings.json` épingle chaque marketplace par le SHA complet d'un commit relu (`ref`). Les plugins y sont en chemin relatif : ce SHA fixe aussi leurs hooks, qui s'exécutent sur le poste.
+
+1. Relever la tête courante, puis cloner le marketplace sans extraire ses fichiers, dans un dossier temporaire :
+   ```bash
+   git ls-remote <url> HEAD
+   git clone --no-checkout <url> <dossier-temporaire>
+   ```
+2. Lire le diff entre le SHA épinglé et le nouveau (`git diff <ancien> <nouveau>`), les hooks d'abord (`hooks/`, champ `hooks` des manifestes), puis les scripts qu'ils lancent, les commandes, les serveurs MCP, les réglages et les skills. Le marketplace `archgate` ne publie qu'un commit sans historique : si l'ancien SHA n'y existe plus, relire tout le contenu.
+3. Un contenu suspect arrête la montée. Sinon, changer `ref` et citer dans la PR les deux SHA et ce que font les hooks.
+4. Un plugin retiré du marketplace se retire de `enabledPlugins`.
+5. `bash scripts/release/test-tool-integrity-anchors.sh` refuse un `ref` absent, mobile ou abrégé, et un plugin sans marketplace déclaré.
 
 ## Vulnérabilités
 
