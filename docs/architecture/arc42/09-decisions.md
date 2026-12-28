@@ -22,7 +22,7 @@ migrations, SHA-256, identité repository, règles d'exclusion du scan.
 
 ### Recherche, ranking et contexte
 
-[BE-0071](../adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md), [BE-0087](../adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md), [BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md), [BE-0072](../adr/BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md), [BE-0090](../adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), [BE-0091](../adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md), [BE-0097](../adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) — recherche de candidats et score composé, voisinage du
+[BE-0071](../adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md), [BE-0087](../adr/BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md), [BE-0098](../adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md), [BE-0072](../adr/BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md), [BE-0090](../adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), [BE-0091](../adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md), [BE-0097](../adr/BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md), [BE-0099](../adr/BE-0099-exclure-les-sources-de-controle-du-corpus-full.md) — recherche de candidats et score composé, voisinage du
 graphe projeté à la demande et étendu aux relations structurelles, ContextBundle sous budget, recherche sémantique optionnelle et sa
 qualification.
 
