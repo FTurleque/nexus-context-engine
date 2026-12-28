@@ -243,3 +243,14 @@ Aucun ADR nouveau n'est nécessaire.
 | `repository-security-settings › Les marketplaces de plugins du dépôt sont épinglés par commit` | Marketplaces épinglés | Sécurité et isolation | 4.2, 4.3 | test non écrit |
 | idem | Référence mobile | Sécurité et isolation | 4.3 | test non écrit |
 | idem | Plugin sans marketplace déclaré | Sécurité et isolation | 4.3 | test non écrit |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- Un conteneur `nexus-context-engine` et une installation Windows réels existent sur le poste de développement : aucun essai n'emploie leur nom, leur port, leur volume ni leur clé de registre.
+- Réseau admis : Inno Setup épinglé, par `ensure-inno-setup.ps1`, et les deux marketplaces.
+- `NEXUS_LOG_LEVEL` n'agit que sur la CLI et MCP (ARCH-0093) : la documentation utilisateur le dit.
+- Vérification d'après fusion : chargement réel des marketplaces épinglés par Claude Code.

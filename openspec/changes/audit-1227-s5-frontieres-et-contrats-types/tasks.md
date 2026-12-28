@@ -2,13 +2,16 @@
 
 `TEST(<classes>)` désigne `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 
-Le groupe 1 est un déplacement mécanique d'environ 48 fichiers. Il se livre dans son propre commit, sans autre modification, après toute évolution en cours de la politique de redaction.
+Le groupe 1 est un déplacement mécanique d'environ 48 fichiers. Il se développe dans son propre commit local, sans autre modification.
 
 ## 1. Package de redaction (AUD-ARC-04)
 
 - [ ] 1.1 Recompter les classes de redaction, puis les déplacer par `git mv` de `core/src/main/java/com/nexus/security/` vers `core/src/main/java/com/nexus/security/redaction/`, avec leurs tests ; n'adapter que les lignes `package` et `import` ; couvre `core-package-boundaries › La redaction des secrets forme un package fermé` ; vérifier : `git diff -M --stat` ne montre que des renommages et des imports, `git diff -M` ne touche aucune ligne `POLICY_VERSION`, `TEST(SensitiveContentRedactorTest,SensitiveContentRedactorIdempotenceTest,SecretRedactionProbeTest,ConfigurationSecretRedactionTest,RedactedTextTest)` vert
 - [ ] 1.2 Dans le même commit, ajouter `security.redaction` à `core/src/test/java/com/nexus/architecture/CoreDependencyMatrix.java` et au tableau d'ARCH-0092, avec les arêtes du design, retirer `search.semantic` → `security` et corriger la ligne sur les fondations ; couvre la même exigence ; vérifier : `TEST(CoreArchitectureTest)` vert
-- [ ] 1.3 Dans le même commit, corriger l'ancien chemin dans `.claude/skills/nexus-redaction-change/SKILL.md`, `SECURITY.md`, `core/src/test/resources/corpus/repository-reference-queries.tsv`, `docs/developer/`, `openspec/specs/performance-benchmark-thresholds/spec.md` et `scripts/release/operational_doc_contracts.py` ; vérifier : `git grep -n -e "security/SensitiveContentRedactor" -e "security.SensitiveContentRedactor" -e "security/RedactedText" -e "security.RedactedText" -e "OversizedSecretException.java" -e "SecretScanner.java"`, sans les chemins qui contiennent `redaction`, ne rend que des documents datés, des archives ou des ADR ; `bash .claude/scripts/contracts.sh` réussit
+- [ ] 1.3 Dans le même commit, corriger l'ancien chemin dans `.claude/skills/nexus-redaction-change/SKILL.md`, `SECURITY.md`, `core/src/test/resources/corpus/repository-reference-queries.tsv`, `docs/developer/` et `scripts/release/operational_doc_contracts.py` ; vérifier : `git grep -n -e "security/SensitiveContentRedactor" -e "security.SensitiveContentRedactor" -e "security/RedactedText" -e "security.RedactedText" -e "OversizedSecretException.java" -e "SecretScanner.java"`, sans les chemins qui contiennent `redaction`, ne rend que des documents datés, des archives ou des ADR ; `bash .claude/scripts/contracts.sh` réussit
+
+- [ ] 1.4 Répartir le plancher JaCoCo de `com.nexus.security` entre les deux packages, dans `core/pom.xml` et `docs/developer/adapter-coverage-gates.md`, sans baisser 93 % et 88 % pour `security.redaction` ; le package restant prend un plancher mesuré selon la règle d'écart de la page ; vérifier : `python scripts/release/coverage_floors.py` après un build de `core`
+- [ ] 1.5 Adapter le motif de `.claude/hooks/post-edit-reminders.ps1` au nouveau chemin du redacteur, avec son test ; vérifier : `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1`
 
 ## 2. Règle unique par catégorie (AUD-ARC-01)
 
@@ -26,7 +29,7 @@ Le groupe 1 est un déplacement mécanique d'environ 48 fichiers. Il se livre da
 ## 4. Lectures non bornées du port (AUD-ARC-06)
 
 - [ ] 4.1 Créer dans `core/src/test/java/com/nexus/persistence/sqlite/` une fixture publique qui lit tous les symboles et toutes les relations d'un projet avec le tri actuel, et y passer `ExternalCodeIntelligenceInvalidationTest`, `ProjectIndexingServiceTest`, `MinosRealIntegrationTest`, `ProviderProvenanceCollisionTest`, `SchemaMigratorSymbolRangeUpgradeTest`, `SqliteIndexWriteSessionTest` et `SqliteWriteContentionIntegrationTest` ; couvre `project-indexing-pipeline › Le port canonique ne lit pas tous les symboles ni toutes les relations d'un projet` ; vérifier : ces tests sont verts sans changement de valeur attendue
-- [ ] 4.2 Retirer `findSymbols(UUID)`, `findTypeOwners`, `findRelations` et `findImportRelations` d'`IndexRepository`, de `SqliteIndexRepository`, de `SqliteFileQueries`, de `SqliteRelationQueries` et du double de `GraphNeighborhoodProjectionTest` ; ajouter le test de surface du port ; couvre la même exigence ; vérifier : la compilation des trois modules réussit et `searchSymbols`, `searchRelations` et `statistics` sont encore déclarés par le port
+- [ ] 4.2 Retirer `findSymbols(UUID)`, `findTypeOwners`, `findRelations` et `findImportRelations` d'`IndexRepository`, de `SqliteIndexRepository`, de `SqliteFileQueries`, de `SqliteRelationQueries` et du double de `GraphNeighborhoodProjectionTest` ; ajouter le test de surface du port ; couvre la même exigence ; vérifier : la compilation des trois modules réussit, `SqliteGraphQueryPlanTest` ne garde plus les plans des requêtes retirées, et `searchSymbols`, `searchRelations` et `statistics` sont encore déclarés par le port
 
 ## 5. Un constructeur public par classe (AUD-ARC-05)
 
@@ -43,7 +46,7 @@ Le groupe 1 est un déplacement mécanique d'environ 48 fichiers. Il se livre da
 - [ ] 6.3 Réécrire `ContextMetadataProjection` en copie directe, sans `java.lang.reflect`, et adapter `PublicContextPolicy` et `PublicOutputProjection` ; couvre la même exigence ; vérifier : le test de la tâche 6.1 est vert sans modifier la référence
 - [ ] 6.4 Créer une fixture de métadonnées neutres et y passer les tests qui construisent un bundle, dans `core`, `adapters/rest-quarkus` et `adapters/mcp-java` ; adapter `ContextMetadataContractTest` et les tests qui lisent la map ; couvre la même exigence ; vérifier : les suites des trois modules sont vertes
 - [ ] 6.5 Tester le filtrage : chaque texte des deux records reçoit la racine du projet, aucun ne la rend, et la requête du client sort inchangée ; couvre le scénario « Valeurs redigées et filtrées » ; vérifier : le test échoue si le filtre oublie un champ, par essai temporaire
-- [ ] 6.6 Retirer les entrées devenues inutiles de `core/src/test/resources/architecture/long-methods.txt` ; vérifier : `TEST(CoreArchitectureTest)` vert, aucune entrée ajoutée
+- [ ] 6.6 Retirer les entrées devenues inutiles de `core/src/test/resources/architecture/long-methods.txt` et baisser `MAX_BASELINE_SIZE` au nombre d'entrées restantes ; vérifier : `TEST(CoreArchitectureTest,CoreMethodLengthTest)` vert, aucune entrée ajoutée
 
 ## 7. Documentation durable
 
@@ -53,11 +56,10 @@ Le groupe 1 est un déplacement mécanique d'environ 48 fichiers. Il se livre da
 
 ## 8. Validation complète
 
-- [ ] 8.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) ; vérifier : `BUILD SUCCESS`, décomptes de tests consignés, sautés compris
-- [ ] 8.2 `scripts/self-smoke.ps1`, sans modifier ses accès à `metadata` ; vérifier : sortie sans erreur sur le même HEAD
+- [ ] 8.1 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 8.2 `scripts/self-smoke.ps1`, sans modifier ses accès à `metadata`, après `./mvnw -B -ntp -pl core -am package -DskipTests` ; vérifier : sortie sans erreur
 - [ ] 8.3 `bash .claude/scripts/contracts.sh` ; vérifier : code 0
 - [ ] 8.4 `archgate check --base HEAD` ; vérifier : aucune violation
-- [ ] 8.5 Mettre à jour le statut d'AUD-ARC-01, AUD-ARC-02, AUD-ARC-04, AUD-ARC-05, AUD-ARC-06 et AUD-ARC-09 dans `docs/project/audits/2026-12-27/findings.json` et `findings.md` ; vérifier : les deux fichiers donnent le même statut
 
 ## Workflow follow-up
 

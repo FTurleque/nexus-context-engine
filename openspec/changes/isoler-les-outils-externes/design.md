@@ -187,3 +187,10 @@ Toutes les lignes dépendent de l'ouverture de la porte.
 ## Questions ouvertes
 
 - [Question] État du projet après la panne d'un outil demandé : voir `proposal.md`, question 1.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- La porte est fermée au 28/12/2026 : l'issue #151 n'a trouvé aucun fournisseur de production en cause, l'issue #51 n'y voit « pas un défaut actif », et aucun constat des audits du 17/10 et du 16/11/2026 ne décrit une tâche bloquée ni une mémoire épuisée.
+- L'archivage emploie `--skip-specs`. La question 1 de la proposition est sans objet tant que la porte est fermée.

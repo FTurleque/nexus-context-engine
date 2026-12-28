@@ -253,3 +253,11 @@ Tous les tests nommés sans mention sont à écrire ou à compléter. `sem` = `s
 | `lex › Le repli à un terme est expliqué` | Résultat du repli | Composants | 3.2 | `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, existant |
 | idem | Résultat sans repli | Composants | 3.2 | `SearchServiceIntegrationTest#doesNotExplainAFallbackWhenADocumentHoldsTwoTerms`, existant |
 | idem | Repli lexical et symbole trouvé dans la même recherche | Domaine | 3.2 | `SearchServiceIntegrationTest`, test non écrit |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- Un test existant qui exige l'égalité exacte de résultats vectoriels entre incrémental et reconstruction peut être reformulé sur le contenu de l'index (chemins, segments, provenance), jamais assoupli sur ces points.

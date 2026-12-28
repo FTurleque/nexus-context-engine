@@ -2,7 +2,7 @@
 
 Commande de test ciblé, notée `TEST(<classes>)` : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`. Un banc ajoute `-Dnexus.scale.benchmark.enabled=true -Dnexus.scale.benchmark.profile=ci`.
 
-Prérequis : `audit-1227-s1-marge-corpus-et-java-livre` et `audit-1227-s2-semantique-incrementale-et-explications` sont fusionnés.
+Prérequis : `audit-1227-s1-marge-corpus-et-java-livre` et `audit-1227-s2-semantique-incrementale-et-explications` sont intégrés à la branche de campagne.
 
 ## 1. Bancs qui voient le code neuf (AUD-PRF-03)
 
@@ -12,8 +12,9 @@ Prérequis : `audit-1227-s1-marge-corpus-et-java-livre` et `audit-1227-s2-semant
 - [ ] 1.4 Contrôler dans `scripts/verify-scale-budgets.py` l'égalité des segments attendus et envoyés, à l'indexation et à la réindexation, et le plafond d'appels ; tests Python à N et N+1. Même exigence. Vérifier : `python3 -m unittest discover -s scripts/tests -p 'test_scale_budgets.py'`.
 - [ ] 1.5 Ajouter à `ProjectScannerCorpusBudgetBenchmarkTest` un corpus mixte YAML, JSON, Markdown et scripts, du même nombre de fichiers que le corpus Java ; écrire le nombre généré et retenu par type ; contrôler l'égalité et le budget de scan dans `scripts/verify-benchmark-thresholds.py`. Couvre `performance-benchmark-thresholds › Les bancs du scanner et de la redaction couvrent les fichiers hors Java`. Vérifier : `TEST(ProjectScannerCorpusBudgetBenchmarkTest)` avec les propriétés de banc, puis `python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'`.
 - [ ] 1.6 Ajouter à `RedactionThroughputBenchmarkTest` un corpus par format (YAML, JSON, Markdown, scripts) avec des valeurs factices évidentes (`FAKE1`) en nombre connu ; écrire le nombre semé et masqué ; contrôler l'égalité et le plancher de débit dans le script. Même exigence. Vérifier : `TEST(RedactionThroughputBenchmarkTest)` avec les propriétés de banc et les tests Python de 1.5.
+- [ ] 1.9 Produire les deux nouveaux rapports aussi en profil `full`, que la release appelle, avec les mêmes contrôles ; tests Python pour un rapport absent en `ci` et en `full`. Vérifier : `python -m unittest discover -s scripts/tests -p 'test_scale_budgets.py'`.
 - [ ] 1.7 Brancher les deux nouveaux bancs dans `.github/workflows/scale-benchmark.yml` (`-Dtest=`, propriétés de sortie, `test -s`, artefact) et ajouter le chemin de `StructuralGraphWorkBenchmarkTest` à `WATCHED_PATHS` et à `main-push-scale-benchmark.yml`. Vérifier : `bash .claude/scripts/contracts.sh`.
-- [ ] 1.8 Relever les compteurs et les débits sur un poste et sur `ubuntu-24.04` (run de PR), puis écrire `docs/project/history/bancs-code-neuf-mesures-<date>.md`. Fixer les plafonds selon la règle de `design.md` (Performance et mesure). Vérifier : chaque constante des deux scripts cite ce relevé et `python3 scripts/verify-scale-budgets.py target` passe sur les rapports du run.
+- [ ] 1.8 Relever les compteurs et les débits sur le poste, deux exécutions, puis écrire `docs/project/history/bancs-code-neuf-mesures-<date>.md`, qui dit que le runner `ubuntu-24.04` n'est pas mesuré. Fixer les plafonds de compteurs à 1,20 fois la mesure ; garder le plancher de débit actuel de 1,0 Mio/s par corpus si la mesure atteint 1,69 Mio/s, sinon ne pas poser de plancher pour ce corpus et le consigner. Vérifier : chaque constante des deux scripts cite ce relevé et `python scripts/verify-scale-budgets.py target` passe.
 
 ## 2. Relations entrantes proportionnelles (AUD-PRF-02)
 
@@ -29,14 +30,13 @@ Prérequis : `audit-1227-s1-marge-corpus-et-java-livre` et `audit-1227-s2-semant
 - [ ] 3.1 Dans `indexing-heap-benchmark.yml`, ajouter les chemins PR de `design.md`, `workflow_call` et `github.workflow` au groupe de concurrence. Garder les actions épinglées par SHA et `contents: read`. Couvre `performance-benchmark-thresholds › Le pic de heap de l'indexation est mesuré par un job planifié et seuillé`. Vérifier : `bash .claude/scripts/contracts.sh`.
 - [ ] 3.2 Faire de même dans `redaction-throughput-benchmark.yml` (`workflow_call`, groupe de concurrence). Couvre `performance-benchmark-thresholds › Le débit de redaction est mesuré quand la redaction change`. Vérifier : même commande.
 - [ ] 3.3 Appeler les deux workflows depuis `release.yml` (`needs: validate-release`, `contents: read`, aucun secret), les ajouter aux `needs` de `publish`, et ajouter en fin de `scripts/release/test-final-audit-contracts.sh` un contrôle qui les exige, avec un auto-test sur une copie amputée. Couvre `release-pipeline › La publication exige les bancs de mémoire et de débit de redaction`. Vérifier : `bash .claude/scripts/contracts.sh`.
-- [ ] 3.4 Constater le banc de mémoire sur la PR de ce change et relever sa durée. Vérifier : `gh run list --workflow indexing-heap-benchmark.yml --event pull_request` montre un run réussi au commit de tête.
-- [ ] 3.5 Constater les deux bancs dans la première release suivante. Vérifier : le run de `release.yml` montre les deux jobs réussis avant `publish`. Sans release d'ici là, la case reste vide et le compte rendu le dit.
+- [ ] 3.4 Lancer `IndexingHeapPeakBenchmarkTest` en local puis `verify-benchmark-thresholds.py heap`, et contrôler par contrat les déclencheurs de PR et les `needs` de la release. Vérifier : banc sous le seuil, contrat vert, durée relevée.
 
 ## 4. Sujets traités tard dans un fichier (AUD-TST-08)
 
 - [ ] 4.1 Ajouter à `RealSemanticBenchmarkCorpus` le jeu `late`, choisi par `nexus.semantic.realBenchmark.queries` : chaque requête nomme son fichier du corpus `pr` et un passage témoin. Contrôler dans `RealSemanticBenchmarkCorpusTest` la présence du fichier, la position du passage à 12 000 et 12 001, le refus d'un jeu inconnu et le jeu par défaut inchangé. Couvre `semantic-search-qualification › Les sujets traités tard dans un fichier se mesurent à la demande`. Vérifier : `TEST(RealSemanticBenchmarkCorpusTest)`.
 - [ ] 4.2 Écrire le nom du jeu dans le rapport de `RealSemanticSearchBenchmarkTest`. Même exigence. Vérifier : `git diff --exit-code origin/main -- .github/workflows/semantic-search-qualification.yml` ne montre rien.
-- [ ] 4.3 Mesurer sur un poste avec Ollama, corpus `pr`, jeu `late`, à 1 puis 32 segments, et écrire `docs/project/history/sujets-tardifs-mesures-<date>.md` (commit, matériel, segments, durée, métriques). Ne poser aucun seuil. Vérifier : le relevé porte les deux séries, même si le découpage n'apporte aucun gain.
+- [ ] 4.3 Mesurer sur le poste avec Ollama et `qwen3-embedding:0.6b`, corpus `pr`, jeu `late`, à 1 puis 32 segments, et écrire `docs/project/history/sujets-tardifs-mesures-<date>.md` (commit, matériel, segments, durée, métriques). Ne poser aucun seuil. Vérifier : le relevé porte les deux séries, même si le découpage n'apporte aucun gain.
 
 ## 5. Coût du masquage hors du build par défaut (AUD-TST-09)
 
@@ -52,11 +52,10 @@ Prérequis : `audit-1227-s1-marge-corpus-et-java-livre` et `audit-1227-s2-semant
 
 ## 7. Validation finale
 
-- [ ] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) : `BUILD SUCCESS`, décomptes consignés.
-- [ ] 7.2 `scripts/self-smoke.ps1` sur le même HEAD.
+- [ ] 7.1 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 7.2 `scripts/self-smoke.ps1` si le change touche le code de production, `AGENTS.md`, une page qu'il importe ou un skill, après `./mvnw -B -ntp -pl core -am package -DskipTests` ; vérifier : sortie sans erreur, ou « sans objet » motivé
 - [ ] 7.3 `bash .claude/scripts/contracts.sh`.
 - [ ] 7.4 `archgate check --base HEAD`.
-- [ ] 7.5 Mettre à jour le statut d'AUD-PRF-03, AUD-PRF-02, AUD-DEP-06, AUD-TST-08 et AUD-TST-09 dans `docs/project/audits/2026-12-27/findings.json` et `docs/project/audits/2026-12-27/findings.md`. Vérifier : les deux fichiers donnent le même statut.
 
 ## Workflow follow-up
 

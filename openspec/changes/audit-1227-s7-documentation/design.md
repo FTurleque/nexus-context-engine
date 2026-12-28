@@ -60,7 +60,7 @@ Le contrat évalue seulement un littéral numérique ou un produit de littéraux
 
 ## Décisions
 
-1. **[Décision] Statuts acceptés au 27/12/2026 pour SEC-0068 et DATA-0088**, sur décision du mainteneur. Seuls la ligne de statut, l'index et les pages qui les disent « proposées » changent. Aucun ADR nouveau.
+1. **[Décision] Statuts acceptés au 28/12/2026 pour SEC-0068 et DATA-0088**, sur décision du mainteneur. Seuls la ligne de statut, l'index et les pages qui les disent « proposées » changent. Aucun ADR nouveau.
 2. **[Décision] Écarts d'ARCH-0085 et de BE-0098 consignés dans « Écarts constatés ».** Écarté : corriger le texte de la décision, ce qui réécrirait un ADR accepté. ARCH-0085 renvoie à `PublicOutputSchema` pour la liste courante.
 3. **[Décision] Retirer l'exigence de baseline et garder le fichier vide.** Écarté : supprimer aussi le mécanisme de test ; il ne gêne rien et son test exige déjà zéro cycle.
 4. **[Décision] Réécrire `index-provenance.md` en français, au même chemin.** Écarté : un simple renvoi, à cause des deux corpus de mesure.
@@ -101,3 +101,12 @@ Le contrat évalue seulement un littéral numérique ou un produit de littéraux
 | `operational-documentation-contracts › Une page de référence décrit chaque variable d'environnement lue par NEXUS` | Page conforme, Variable non documentée, Variable disparue, Valeur par défaut divergente | Contrats d'interface | 7.2, 7.3 | test non écrit |
 | `operational-documentation-contracts › Les valeurs techniques recopiées sont comparées à leur source` | Seuil de couverture divergent, Version OSV divergente, Profil sémantique recopié | Décision 7 | 6.4, 6.5 | test non écrit |
 | `operational-documentation-contracts › Les vues d'architecture suivent la publication des index et le token local` | Ordre inversé, Token présenté comme facultatif | Contexte | 4.1, 4.2, 4.6 | test non écrit |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- ADR modifiés : lien de BE-0096, écarts datés d'ARCH-0085 et de BE-0098, chemin de l'audit dans ARCH-0092. Aucune section « Decision » ne change.
+- Un relevé daté ne change que pour un lien cassé par le déplacement des audits.

@@ -318,3 +318,12 @@ L'oracle a déjà tourné hors dépôt : 300 bases aléatoires, noms avec espace
 ## Questions ouvertes
 
 Aucune.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- Passe avant `audit-1227-s5-frontieres-et-contrats-types`, qui déplace le redacteur cité par `performance-benchmark-thresholds`.
+- Vérifications d'après fusion : compteurs et débits sur `ubuntu-24.04`, run de PR du banc de mémoire, appel des deux bancs par la prochaine release.

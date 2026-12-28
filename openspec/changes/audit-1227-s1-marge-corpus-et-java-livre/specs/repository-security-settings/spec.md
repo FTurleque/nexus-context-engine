@@ -13,7 +13,3 @@
 - **GIVEN** une copie de travail sans cette exclusion
 - **WHEN** le contrat s'exécute
 - **THEN** il échoue en nommant le fichier et la dépendance
-
-#### Scenario: Images reconnues
-- **WHEN** le mainteneur lit le dernier journal Dependabot de l'écosystème `docker` après la fusion
-- **THEN** `eclipse-temurin` et `maven` y figurent comme dépendances analysées

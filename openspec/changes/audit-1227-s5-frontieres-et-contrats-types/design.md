@@ -362,3 +362,13 @@ Aucun effet attendu. La projection perd la réflexion ; ce gain n'est pas un obj
 ## Questions ouvertes
 
 Aucune.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- `security.redaction` peut référencer `paths` : `OversizedSecretException` utilise `RepositoryPath`. ARCH-0092 et `CoreDependencyMatrix` reçoivent cette arête.
+- ARCH-0092 : les lignes de la matrice et la phrase sur les fondations suivent la procédure que cet ADR prévoit pour une dépendance ajoutée ou retirée ; le principe de la décision ne change pas.
+- Le delta de `performance-benchmark-thresholds` reprend l'exigence livrée par `audit-1227-s3-bancs-et-graphe` et n'en change que le chemin du redacteur.

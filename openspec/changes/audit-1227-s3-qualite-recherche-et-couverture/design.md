@@ -233,3 +233,12 @@ Le journal liste, par famille, la valeur de départ, la valeur de tête et la r�
 ## Questions ouvertes
 
 Aucune question bloquante. Un plancher pour `com.nexus.search` et `com.nexus.exposure` reste au choix du propriétaire.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- Les seuils actuels restent attachés aux douze requêtes d'origine, mesurées avec les nouveaux fichiers ; les nouvelles familles ont leur propre seuil. Aucun seuil ne baisse.
+- Vérifications d'après fusion : run de `search-quality.yml`, planchers de couverture sur les jobs Linux et Windows de NEXUS CI.

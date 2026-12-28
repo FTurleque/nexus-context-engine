@@ -1,14 +1,14 @@
 # Tasks
 
-Prérequis : tous les changes `audit-1227-s1-*` à `audit-1227-s6-*` sont fusionnés, et `docs/project/audits/2026-12-27/` est sur `main`.
+Prérequis : tous les changes `audit-1227-s1-*` à `audit-1227-s6-*` de la campagne sont intégrés à sa branche.
 
-Une PR par groupe, de 2 à 8. Chaque PR relit ses faits au HEAD et passe `bash .claude/scripts/contracts.sh`.
+Un commit local par groupe, de 2 à 8. Chaque groupe relit ses faits au HEAD et passe `bash .claude/scripts/contracts.sh`.
 
 `TEST(<classes>)` : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.failIfNoSpecifiedTests=false -Djacoco.skip=true`.
 
 ## 1. Relevé au HEAD
 
-- [ ] 1.1 Revérifier les treize constats sur le HEAD, puis noter pour chacun : encore vrai, changé, ou déjà corrigé par S1 à S6. Relire les pages et le code cités par `findings.json`. Vérifier : la description de la première PR porte le relevé, avec le SHA.
+- [ ] 1.1 Revérifier les treize constats sur le HEAD, à partir du tableau de `proposal.md`, puis noter dans `design.md` pour chacun : encore vrai, changé, ou déjà corrigé par S1 à S6. Relire les pages et le code cités. Vérifier : le relevé porte le SHA.
 - [ ] 1.2 Mesurer le point de départ : volume du corpus `full` et corpus de référence de recherche. Vérifier : `TEST(RealSemanticBenchmarkCorpusTest)` et `TEST(RepositoryReferenceCorpusTest)` avec `-Dnexus.search.quality=true` ; valeurs consignées.
 
 ## 2. Liens (AUD-DOC-10)
@@ -18,8 +18,8 @@ Une PR par groupe, de 2 à 8. Chaque PR relit ses faits au HEAD et passe `bash .
 
 ## 3. ADR (AUD-DOC-09, AUD-DOC-19)
 
-- [ ] 3.1 Passer SEC-0068 et DATA-0088 à `**Statut : acceptée (2026-12-27).**`, et aligner `docs/architecture/adr/README.md`. Vérifier : `git grep -n "Statut : proposée" docs/architecture/adr` ne rend que les gabarits et GEN-0095.
-- [ ] 3.2 Dans `docs/developer/immutable-release-publishing.md`, retirer « cible » et « proposée » du titre et du texte sur SEC-0068, et dire que les réglages sont appliqués après lecture par `gh api`. Corriger les liens vers l'ancienne ancre. Vérifier : `git grep -n -i "proposed\|proposée" docs/developer/immutable-release-publishing.md` sans résultat sur SEC-0068 ; `bash scripts/release/test-final-audit-contracts.sh`.
+- [ ] 3.1 Vérifier que SEC-0068 et DATA-0088 portent le statut accepté par le mainteneur, et que `docs/architecture/adr/README.md` donne le même. Vérifier : `git grep -n "Statut : proposée" -- docs/architecture/adr` ne rend que les gabarits, la règle de GEN-0095 et la convention du `README.md`.
+- [ ] 3.2 Dans `docs/developer/immutable-release-publishing.md`, retirer « cible » et « proposée » du titre et du texte sur SEC-0068, et dire que les réglages sont appliqués, d'après le relevé daté `docs/project/history/releases-immuables-et-tags-reglages-2026-11-11.md`. Garder l'ancienne ancre par une balise `<a id>`, pour ne pas toucher aux relevés datés, et corriger les liens courants. Vérifier : `git grep -n -i "proposed\|proposée" docs/developer/immutable-release-publishing.md` sans résultat sur SEC-0068 ; `bash scripts/release/test-final-audit-contracts.sh`.
 - [ ] 3.3 Ajouter à ARCH-0085, sous « Écarts constatés », le constat daté sur les divergences entre canaux, avec renvoi à `PublicOutputSchema`. Vérifier : la section « Decision » est inchangée dans `git diff`.
 - [ ] 3.4 Créer « Écarts constatés » dans BE-0098 : les relations structurelles se lisent au fil d'un curseur, pas par page de clé. Vérifier : la section « Decision » est inchangée dans `git diff`.
 - [ ] 3.5 Contrôler les règles des ADR. Vérifier : `archgate check --base HEAD`.
@@ -59,7 +59,7 @@ Une PR par groupe, de 2 à 8. Chaque PR relit ses faits au HEAD et passe `bash .
 
 - [x] 8.1 Obtenir du mainteneur la confirmation du déplacement, exigée pour les relevés datés. Preuve : accord donné le 27/12/2026, consigné dans `design.md` (décision 9) ; à citer dans la PR.
 - [ ] 8.2 Déplacer par `git mv` `docs/project/audits/2026-10-17/` et `docs/project/audits/2026-11-16/` sous `docs/project/audits/archive/`. Recalculer les liens relatifs, sans toucher à la prose. Mettre à jour les chemins vivants : `openspec/config.yaml`, la référence d'ARCH-0092, la table de `docs/project/README.md`. Vérifier : contrat de liens vert ; `git grep -n -E "audits/2026-(10-17|11-16)"` ne rend que des documents datés, la table et les jeux de test.
-- [ ] 8.3 `docs/project/audits/README.md` : seul l'audit du 27/12/2026 est « En cours » ; les deux autres sont clos, avec les vrais chemins de leurs changes archivés, sprint 8 compris. Vérifier : chaque chemin cité existe.
+- [ ] 8.3 `docs/project/audits/README.md` : aucun audit en cours ; les deux derniers sont clos, avec les vrais chemins de leurs changes archivés, sprint 8 compris. Vérifier : chaque chemin cité existe.
 - [ ] 8.4 Contrôler les hooks et l'indexation après le déplacement. Vérifier : `pwsh -NoProfile -File .claude/hooks/tests/Test-Hooks.ps1`.
 
 ## 9. Documentation durable
@@ -69,11 +69,10 @@ Une PR par groupe, de 2 à 8. Chaque PR relit ses faits au HEAD et passe `bash .
 
 ## 10. Validation complète et clôture
 
-- [ ] 10.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows). Vérifier : `BUILD SUCCESS`, décomptes consignés.
-- [ ] 10.2 `scripts/self-smoke.ps1`. Vérifier : succès sur le même HEAD, étape 9 comprise.
+- [ ] 10.1 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 10.2 `scripts/self-smoke.ps1`, après `./mvnw -B -ntp -pl core -am package -DskipTests`. Vérifier : succès, étape 9 comprise.
 - [ ] 10.3 `bash .claude/scripts/contracts.sh`. Vérifier : quatre contrats `PASS`.
 - [ ] 10.4 `archgate check --base HEAD`. Vérifier : aucune violation.
-- [ ] 10.5 Mettre à jour le statut des treize constats dans `docs/project/audits/2026-12-27/findings.json` et `docs/project/audits/2026-12-27/findings.md`. Pour AUD-DOC-01 et AUD-DOC-04, citer le change qui les traite. Vérifier : les deux fichiers donnent le même statut et la preuve.
 
 ## Workflow follow-up
 

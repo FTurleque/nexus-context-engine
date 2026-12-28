@@ -43,4 +43,4 @@ Le test d'architecture SHALL mesurer chaque méthode et constructeur du code de 
 
 #### Scenario: Scan sorti de la baseline
 - **WHEN** le test d'architecture s'exécute sur le code de production du cœur
-- **THEN** aucune méthode de `ProjectScanner` n'atteint 80 lignes ni ne figure dans la baseline, qui compte trois entrées
+- **THEN** aucune méthode de `ProjectScanner` n'atteint 80 lignes ni ne figure dans la baseline, qui compte trois entrées au plus

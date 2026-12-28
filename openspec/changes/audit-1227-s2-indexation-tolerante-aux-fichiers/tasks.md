@@ -7,6 +7,8 @@ Commande ciblée : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.fai
 - [ ] 1.1 `core-package-boundaries › Les méthodes du cœur restent sous 80 lignes hors baseline décroissante` — extraire le visiteur de `core/src/main/java/com/nexus/index/scan/ProjectScanner.java` dans `core/src/main/java/com/nexus/index/scan/ProjectScanVisitor.java`, compteurs en champs, sans changer de comportement. Vérifier : `-Dtest=ProjectScannerTest,ProjectScannerFileSizeTest,ProjectScannerCorpusLimitTest`, sans modifier ces tests
 - [ ] 1.2 Même exigence — `core/src/test/java/com/nexus/architecture/CoreMethodLengthTest.java` et `core/src/test/resources/architecture/long-methods.txt` : retirer `ProjectScanner#scanWithDiagnostics`, enregistrer la longueur mesurée des trois autres entrées, comparer les longueurs, `MAX_BASELINE_SIZE = 3`. Fixtures à N, N+1 et N-1. Vérifier : `-Dtest=CoreMethodLengthTest`
 
+- [ ] 1.3 Règle `scanner-does-not-filter-by-extension` de BE-0096 : lire aussi `ProjectScanVisitor.java`, l'ajouter au `files` de l'ADR et à la phrase « Automated Enforcement », sans toucher à la décision ; garder `readContent` dans `ProjectScanner` (DATA-0023). Vérifier : `archgate check --base HEAD` vert, puis rouge sur un filtre par langage ajouté temporairement au visiteur
+
 ## 2. Typer les diagnostics (AUD-ARC-07)
 
 - [ ] 2.1 `public-output-projection › Les diagnostics d'indexation portent un code stable` — créer `core/src/main/java/com/nexus/index/IndexingDiagnostic.java` ; l'utiliser dans `core/src/main/java/com/nexus/index/scan/ProjectScanResult.java`, dans les trois constructeurs de `core/src/main/java/com/nexus/index/IndexingReport.java` et dans `core/src/main/java/com/nexus/index/SemanticIndexing.java`. Vérifier : test unitaire du record (code et message obligatoires, chemin relatif), `-Dtest=IndexingDiagnosticTest`
@@ -20,7 +22,7 @@ Commande ciblée : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.fai
 - [ ] 3.1 `project-indexing-pipeline › Une entrée illisible est écartée sans arrêter l'indexation` et `project-indexing-exclusions › Une entrée ignorée et illisible n'est pas signalée` — `visitFileFailed` dans `ProjectScanVisitor`, `core/src/main/java/com/nexus/index/scan/UnreadableEntryPolicy.java`, protection de la lecture des attributs et du contenu. L'entrée compte dans la borne d'entrées. Vérifier : `-Dtest=UnreadableEntryPolicyTest,ProjectScannerTest`, règle Windows et règle POSIX testées sur les deux systèmes
 - [ ] 3.2 `project-indexing-pipeline › Une défaillance du projet entier reste un échec d'indexation` — chemin relatif dans l'erreur de lecture d'un fichier et dans celle d'un fichier d'ignore (`core/src/main/java/com/nexus/scan/rules/ProjectIgnoreMatcher.java`). Vérifier : `-Dtest=ProjectScannerTest,ProjectIgnoreMatcherBudgetTest`, et message CLI sans `[INTERNAL_PATH]`
 - [ ] 3.3 `project-indexing-pipeline › Un fichier indexé devenu illisible est retiré avec un diagnostic` — `ProjectIndexingService.java`. Vérifier : `-Dtest=ProjectIndexingServiceTest`, avec `data` et `database.txt`, puis retour des droits
-- [ ] 3.4 Les quatre exigences ci-dessus — créer `core/src/test/java/com/nexus/index/UnreadableEntriesIndexingTest.java` : fichier et répertoire, ignorés ou non, ouverture exclusive sous Windows, bornes à N et N+1 entrées, droits changés entre les deux scans, index identique en incrémental et en reconstruction. Vérifier : `-Dtest=UnreadableEntriesIndexingTest` sous Windows et Linux
+- [ ] 3.4 Les quatre exigences ci-dessus — créer `core/src/test/java/com/nexus/index/UnreadableEntriesIndexingTest.java` : fichier et répertoire, ignorés ou non, ouverture exclusive sous Windows, bornes à N et N+1 entrées, droits changés entre les deux scans, index identique en incrémental et en reconstruction. Vérifier : `-Dtest=UnreadableEntriesIndexingTest` sous Windows, puis dans un conteneur Linux JDK 21 avec un utilisateur non root ; le compte rendu montre les tests exécutés, pas sautés
 
 ## 4. Tolérer un refus d'analyse (AUD-QUA-01)
 
@@ -42,9 +44,9 @@ Commande ciblée : `./mvnw -B -ntp -pl core test -Dtest=<classes> -Dsurefire.fai
 
 ## 7. Validation
 
-- [ ] 7.1 `docs/project/audits/2026-12-27/findings.json` et `docs/project/audits/2026-12-27/findings.md` : statut d'AUD-QUA-07, AUD-ARC-07, AUD-QUA-02, AUD-QUA-01 et AUD-QUA-04 et référence de la PR, sans réécrire les preuves datées. Vérifier : `bash .claude/scripts/contracts.sh`
-- [ ] 7.2 `./mvnw clean install`
-- [ ] 7.3 `scripts/self-smoke.ps1`
+- [ ] 7.2 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 7.3 `scripts/self-smoke.ps1` si le change touche le code de production, `AGENTS.md`, une page qu'il importe ou un skill, après `./mvnw -B -ntp -pl core -am package -DskipTests` ; vérifier : sortie sans erreur, ou « sans objet » motivé
+- [ ] 7.6 Mesurer le corpus de référence avant et après : `RepositoryReferenceCorpusTest` avec `-Dnexus.search.quality=true`. Vérifier : aucune famille en baisse, valeurs dans le compte rendu
 - [ ] 7.4 `bash .claude/scripts/contracts.sh`
 - [ ] 7.5 `archgate check --base HEAD`
 

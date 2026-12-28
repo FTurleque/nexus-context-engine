@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Un fichier de test est reconnu par son nom selon son langage
-Hors des répertoires de test, un fichier source SHALL être classé TEST si son nom sans extension finit par `Test`, `Tests` ou `IT` en Java et Kotlin, commence par `test_` ou finit par `_test` en Python, ou finit par `.test` ou `.spec` en JavaScript et TypeScript, pour toutes les extensions du langage. La casse compte en Java et Kotlin seulement. Un autre langage SHALL NOT avoir de règle de nom.
+Hors des répertoires de test, un fichier source SHALL être classé TEST si son nom sans extension finit par `Test`, `Tests` ou `IT` en Java et Kotlin, commence par `test_` ou finit par `_test` dans un fichier Python `.py`, ou finit par `.test` ou `.spec` en JavaScript et TypeScript, pour toutes les extensions de ces deux langages. La casse compte en Java et Kotlin seulement. Un autre langage SHALL NOT avoir de règle de nom.
 
 #### Scenario: Suffixe IT en Kotlin
 - **GIVEN** un projet qui contient `src/main/kotlin/demo/OrderIT.kt`

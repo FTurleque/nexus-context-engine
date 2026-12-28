@@ -175,3 +175,13 @@ Aucun test n'est écrit à ce stade ; la dernière colonne nomme la preuve atten
 | `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au plafond | Marge du corpus | 1.3 | test existant `fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore`, à compléter |
 | `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au-dessus du plafond | Marge du corpus | 1.3 | test existant `fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore`, à compléter |
 | `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Marge visible sur un build vert | Marge du corpus | 1.3 | test non écrit ; sortie du build |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- BE-0099 porte l'exclusion des sources de contrôle du corpus `full`.
+- Vérifications d'après fusion : run sémantique `full` de `main`, bancs sur `ubuntu-24.04`, lancement manuel de `java-upstream`, journal Dependabot de l'écosystème `docker`.
+- Images d'essai : étiquetées avec le préfixe Docker du change, puis retirées.

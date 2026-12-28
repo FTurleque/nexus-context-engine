@@ -1,0 +1,230 @@
+{
+  "campaign": "AUDIT-1227",
+  "approved": true,
+  "delivery": "merge",
+  "parallel": 3,
+  "follow_ups": true,
+  "decisions": [
+    "Accord du mainteneur (28/12/2026), réponse « Approuver et lancer » : modifier les ADR de authorized_files comme décidé ici, développer sur la branche locale fury/audit-1227, chaque change relu par un second agent, un commit par change, tenir à jour docs/project/fury.md, corriger les défauts constatés et la documentation devenue fausse, archiver les changes, puis, une fois tout terminé et vérifié, pousser cette branche, ouvrir une seule pull request, y activer Auto-fix et auto-merge dans main une fois la CI verte, corriger la CI, mettre à jour main en local, supprimer les branches locales et distantes, les worktrees et les ressources Docker d'essai créés par la campagne (conteneurs, volumes, réseaux, images), archiver les sessions liées terminées, et retirer du dossier principal les copies identiques à la version fusionnée. Ni tag, ni release, ni suppression d'une ressource Docker que la campagne n'a pas créée.",
+    "Méthode de fusion : merge.",
+    "ADR acceptés par le mainteneur le 28/12/2026 : SEC-0068 et DATA-0088 (statut, index, pages qui les disent proposés ; aucun code), et BE-0099 (complète BE-0091 : exclusion par suffixe de *.rules.ts et *_contracts.py du corpus full ; plafond et seuils inchangés).",
+    "Retouches d'ADR acceptés autorisées, sans changer le sens des décisions : ARCH-0092 (matrice, ligne Fondations, chemin de l'audit), BE-0096 (liste files, contrôles, lien cassé), BE-0091 (renvoi vers BE-0099), BE-0071, ARCH-0085 et BE-0098 (écarts constatés, datés). Les règles compagnons .rules.ts de BE-0096, ARCH-0092 et ARCH-0080 suivent les fichiers déplacés, sans changer de valeur.",
+    "Périmètre : neuf changes de l'audit du 27/12/2026 et quatre de la feuille de route. isoler-les-outils-externes se clôt sans code, par openspec archive isoler-les-outils-externes --skip-specs --yes. notes-de-version-0-4-0 rédige sans rien publier.",
+    "Hors campagne : structure-multi-langage, relations-autres-langages, version-0-4-0. Les branches et worktrees que la campagne n'a pas créés ne sont ni poussés, ni modifiés, ni supprimés, et leur contenu n'est décrit dans aucun fichier, commit ni pull request.",
+    "Seuils de recherche : les douze requêtes d'origine gardent leurs seuils (0,30 précision, 0,90 rappel, 0,80 MRR, 0,80 nDCG) ; les nouvelles familles ont le leur. Si les douze passent dessous, suspendre audit-1227-s3-qualite-recherche-et-couverture et ce qui en dépend. Aucun seuil ne baisse.",
+    "Mesures : références provisoires admises sur le poste et en conteneur Linux, marquées provisoires, relues sur ubuntu-24.04 après la fusion.",
+    "Planchers de couverture : remesurer après chaque change qui déplace du code ; coverage_floors.py refuse un écart de plus de 3 points.",
+    "Aucun cache de redaction dans audit-1227-s6-classement-et-couts-de-requete.",
+    "Outillage autorisé : Temurin 21.0.13.1 et son image Docker, Inno Setup à sa version épinglée dans target/, paquets npm du contrôle Mermaid en dossier temporaire. Marketplaces archgate et ai-toolkit-registry épinglés à un commit dont l'agent lit d'abord le contenu, commits rapportés au mainteneur ; openspec@ai-toolkit-registry retiré de .claude/settings.json.",
+    "Mesuré le 28/12/2026 : corpus full à 2 899 489 caractères pour un plafond de 2 900 000 ; la suite complète reste rouge sur RealSemanticBenchmarkCorpusTest jusqu'à l'intégration de audit-1227-s1-marge-corpus-et-java-livre, qui doit laisser au moins 5 % de marge.",
+    "Après la fusion : run sémantique full de main, bancs et budgets sur ubuntu-24.04, search-quality.yml, planchers de couverture Linux et Windows, java-upstream lancé à la main, journal Dependabot docker, chargement des marketplaces épinglés. compare-jdt.ps1 avec un JDT LS réel revient au mainteneur."
+  ],
+  "authorized_files": [
+    "docs/architecture/adr/SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md",
+    "docs/architecture/adr/DATA-0088-conserver-le-journal-rollback-sqlite.md",
+    "docs/architecture/adr/BE-0099-exclure-les-sources-de-controle-du-corpus-full.md",
+    "docs/architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md",
+    "docs/architecture/adr/BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md",
+    "docs/architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md",
+    "docs/architecture/adr/ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md",
+    "docs/architecture/adr/BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md",
+    "docs/architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md",
+    "docs/architecture/adr/README.md"
+  ],
+  "sprints": [
+    {
+      "id": "SPR-1227-01",
+      "changes": [
+        {
+          "id": "audit-1227-s1-marge-corpus-et-java-livre",
+          "after": [],
+          "locks": [
+            "corpus-full",
+            "contrats-release",
+            "workflows",
+            "distribution",
+            "docker"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-02",
+      "changes": [
+        {
+          "id": "audit-1227-s2-indexation-tolerante-aux-fichiers",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre"
+          ],
+          "locks": [
+            "pipeline-indexation",
+            "methodes-longues",
+            "frontieres"
+          ]
+        },
+        {
+          "id": "audit-1227-s2-semantique-incrementale-et-explications",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre",
+            "audit-1227-s2-indexation-tolerante-aux-fichiers"
+          ],
+          "locks": [
+            "pipeline-indexation",
+            "fragments-contexte"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-03",
+      "changes": [
+        {
+          "id": "audit-1227-s3-bancs-et-graphe",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre",
+            "audit-1227-s2-indexation-tolerante-aux-fichiers",
+            "audit-1227-s2-semantique-incrementale-et-explications"
+          ],
+          "locks": [
+            "bancs-echelle",
+            "graphe-sqlite",
+            "contrats-release",
+            "workflows",
+            "gpu"
+          ]
+        },
+        {
+          "id": "audit-1227-s3-qualite-recherche-et-couverture",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre",
+            "audit-1227-s2-indexation-tolerante-aux-fichiers",
+            "audit-1227-s2-semantique-incrementale-et-explications"
+          ],
+          "locks": [
+            "contrats-release",
+            "workflows",
+            "couverture",
+            "gpu"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-05",
+      "changes": [
+        {
+          "id": "audit-1227-s5-frontieres-et-contrats-types",
+          "after": [
+            "audit-1227-s2-indexation-tolerante-aux-fichiers",
+            "audit-1227-s2-semantique-incrementale-et-explications",
+            "audit-1227-s3-bancs-et-graphe",
+            "audit-1227-s3-qualite-recherche-et-couverture"
+          ],
+          "locks": [
+            "frontieres",
+            "methodes-longues",
+            "couverture",
+            "graphe-sqlite",
+            "contrat-public"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-06",
+      "changes": [
+        {
+          "id": "audit-1227-s6-distribution",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre"
+          ],
+          "locks": [
+            "distribution",
+            "docker"
+          ]
+        },
+        {
+          "id": "audit-1227-s6-classement-et-couts-de-requete",
+          "after": [
+            "audit-1227-s2-indexation-tolerante-aux-fichiers",
+            "audit-1227-s2-semantique-incrementale-et-explications",
+            "audit-1227-s3-bancs-et-graphe",
+            "audit-1227-s3-qualite-recherche-et-couverture",
+            "audit-1227-s5-frontieres-et-contrats-types"
+          ],
+          "locks": [
+            "bancs-echelle",
+            "contrats-release",
+            "fragments-contexte",
+            "couverture"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-RM",
+      "changes": [
+        {
+          "id": "jdt-ls-decoupage-du-fournisseur",
+          "after": [
+            "audit-1227-s5-frontieres-et-contrats-types"
+          ],
+          "locks": [
+            "methodes-longues",
+            "composition"
+          ]
+        },
+        {
+          "id": "comparer-deux-contextes",
+          "after": [
+            "audit-1227-s5-frontieres-et-contrats-types"
+          ],
+          "locks": [
+            "contrat-public",
+            "composition"
+          ]
+        },
+        {
+          "id": "isoler-les-outils-externes",
+          "after": [],
+          "locks": [
+            "feuille-de-route"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SPR-1227-07",
+      "changes": [
+        {
+          "id": "audit-1227-s7-documentation",
+          "after": [
+            "audit-1227-s1-marge-corpus-et-java-livre",
+            "audit-1227-s2-indexation-tolerante-aux-fichiers",
+            "audit-1227-s2-semantique-incrementale-et-explications",
+            "audit-1227-s3-bancs-et-graphe",
+            "audit-1227-s3-qualite-recherche-et-couverture",
+            "audit-1227-s5-frontieres-et-contrats-types",
+            "audit-1227-s6-distribution",
+            "audit-1227-s6-classement-et-couts-de-requete",
+            "jdt-ls-decoupage-du-fournisseur",
+            "comparer-deux-contextes",
+            "isoler-les-outils-externes"
+          ],
+          "locks": [
+            "documentation"
+          ]
+        },
+        {
+          "id": "notes-de-version-0-4-0",
+          "after": [
+            "audit-1227-s7-documentation"
+          ],
+          "locks": [
+            "documentation"
+          ]
+        }
+      ]
+    }
+  ]
+}

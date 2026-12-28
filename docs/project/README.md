@@ -6,6 +6,7 @@
 | [audits/](audits/README.md) | audit en cours et audits archivés |
 | [history/](history/README.md) | relevés figés d'itération, de benchmark et de qualification, et [ADR archivés](history/adr/README.md) |
 | [sprints/](sprints/README.md) | suivi des campagnes de sprints FURY : manifestes et tableaux générés |
+| [fury.md](fury.md) | fiche des campagnes FURY : contrôles, relecteurs et pièges du dépôt |
 
 `rapport-supervisor/` est le dossier local du superviseur de code (rapports et état de session, ignoré par Git, fixé par `log_subdir` dans `.claude/supervisor.config.json`).
 

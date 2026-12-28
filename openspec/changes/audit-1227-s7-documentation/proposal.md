@@ -12,7 +12,7 @@ L'audit du 27/12/2026 relève treize écarts entre la documentation courante et 
 | AUD-DOC-06 | Confirmé | Réécrire `docs/developer/index-provenance.md` en français d'après le code |
 | AUD-DOC-07 | Confirmé pour les onze citations | Citer `Classe#méthode` ou le nom de l'étape ; adapter la règle de documentation |
 | AUD-DOC-08 | Confirmé : 25 fichiers suivis dans les deux dossiers | Déplacer sous `docs/project/audits/archive/`, confirmé par le mainteneur le 27/12/2026 |
-| AUD-DOC-09 | Confirmé. Le mainteneur a accepté SEC-0068 et DATA-0088 le 27/12/2026 | Passer les statuts, aligner l'index et `docs/developer/immutable-release-publishing.md` |
+| AUD-DOC-09 | Confirmé. Le mainteneur a accepté SEC-0068 et DATA-0088 le 28/12/2026 | Passer les statuts, aligner l'index et `docs/developer/immutable-release-publishing.md` |
 | AUD-DOC-10 | Confirmé : un seul lien de fichier cassé sur 2 228 | Corriger le lien de BE-0096 ; contrôler les liens de `docs/`, `README.md` et `SECURITY.md` |
 | AUD-DOC-12 | Confirmé : 24 pages sur 44 et 13 variables sur 39 | Compléter l'index ; créer la page de référence des variables ; deux contrats |
 | AUD-DOC-13 | Confirmé : `queryRanges` n'existe plus, les deux autres méthodes sont dans `QueryWindowSelector` | Modifier l'exigence pour décrire le comportement |
@@ -29,7 +29,7 @@ AUD-DOC-01 est traité dans `version-0-4-0`. AUD-DOC-04 est corrigé directement
 - [Exigence] Les seuils JaCoCo, la version OSV et le profil sémantique cités par la documentation sont comparés à leur source.
 - [Exigence] La documentation d'architecture donne l'ordre réel de publication et l'exigence du token en loopback.
 - [Exigence] L'exigence de baseline de cycles est retirée ; deux exigences de tests décrivent le comportement au lieu de classes ou méthodes disparues.
-- [Décision] SEC-0068 et DATA-0088 passent au statut accepté, au 27/12/2026.
+- [Décision] SEC-0068 et DATA-0088 passent au statut accepté, au 28/12/2026.
 - [Écart] Les autres erreurs des pages courantes sont corrigées d'après le code.
 
 ## Type de changement

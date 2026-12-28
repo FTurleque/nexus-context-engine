@@ -101,3 +101,11 @@ Aucune exigence OpenSpec : la référence est l'issue #217.
 | Collecte testable isolément | `JdtSymbolCollector` | 3.1 | `JdtSymbolCollectorTest`, test non écrit |
 | Protocole et conversion testables isolément | déjà rempli | aucune | `JdtJsonRpcFrameReaderTest`, `JdtSymbolRangeValidationTest` |
 | Confiance, environnement, plafonds et délais conservés | Sécurité et isolation | 2.1, 2.2 | `JdtProjectTrustPolicyTest`, `JdtProcessEnvironmentTest`, `JdtConfigurationBoundsTest` |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- La règle `jdt-cost-bounds-match-decision` d'ARCH-0080 change de fichier lu, pas de valeurs ; le texte de l'ADR ne change pas.
+- Vérification d'après fusion, par le mainteneur : `scripts/compare-jdt.ps1` avec un JDT LS réel, absent du poste.

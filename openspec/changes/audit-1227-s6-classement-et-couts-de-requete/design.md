@@ -287,3 +287,13 @@ Essais locaux du 27/12/2026, SQLite 3.50.4 par Python, base synthétique de 1 00
 ## Questions ouvertes
 
 Aucune.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- Aucun cache de redaction dans ce change, quel que soit le résultat de la mesure : la branche « cache » de l'organigramme et de la proposition devient une recommandation pour un change séparé, avec son ADR.
+- Python : la règle de nom vaut pour `.py` seulement, comme l'écrit BE-0096.
+- Budgets de `relationShort` et `relationShortMissing` : environ quatre fois la mesure locale, comme `symbolShort` ; relecture sur `ubuntu-24.04` après la fusion.

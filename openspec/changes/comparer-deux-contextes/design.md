@@ -335,3 +335,10 @@ Aucun seuil de durée : aucune source n'en donne. Le travail est borné par la t
 | `› Le contenu des éléments n'est jamais réaffiché` | Contenu modifié ; Contenu retiré par l'appelant | Domaine | 3.2 | test non écrit |
 | `› Tout texte restitué est traité comme non fiable` | Secret dans une raison ; Chemin interne dans une exclusion ; Liste des outils MCP | Sécurité et isolation | 3.5, 4.3 | test non écrit |
 | `› Le résultat de la comparaison est déterministe` | Ordre des clés d'entrée | Activité | 3.5 | test non écrit |
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- ADR applicables : ARCH-0075, ARCH-0085, ARCH-0086, SEC-0082, SEC-0094 et DATA-0049. La relecture se fait avant l'intégration, par les relecteurs de la fiche du dépôt.

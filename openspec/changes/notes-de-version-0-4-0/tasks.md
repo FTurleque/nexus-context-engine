@@ -1,0 +1,7 @@
+# Tasks
+
+- [ ] 1.1 Créer `docs/user/notes-de-version.md` avec les sections 0.4.0 (« non publiée ») et 0.3.1 décrites dans `design.md`, et la lier depuis `docs/user/README.md` et `docs/user/quickstart.md` ; relire les migrations et les commits depuis `v0.3.1` ; couvre `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` ; vérifier : chaque `feat` et `fix` visible par l'utilisateur a sa ligne, ou un motif d'omission dans le compte rendu
+- [ ] 1.2 Ajouter la mention « décrit `main` » à `README.md`, `docs/user/README.md`, `docs/user/quickstart.md` et `docs/developer/cli.md`, et son contrôle à `scripts/release/operational_doc_contracts.py` ; couvre `› Les pages d'entrée signalent qu'elles décrivent la branche main` ; vérifier : contrat vert, puis rouge sur une copie sans la mention
+- [ ] 1.3 Ajouter au même script le contrôle de la section de version, pré-version et version en préparation comprises ; couvre `› Chaque version finale a sa section dans les notes de version` ; vérifier : un cas par scénario
+- [ ] 1.4 Mettre à jour la section `operational-documentation-contracts` de `docs/developer/ci-and-supply-chain.md`, la procédure de `docs/developer/release-and-recovery.md` (notes de version) et `docs/developer/openspec-traceability.md` ; vérifier : `bash .claude/scripts/contracts.sh`
+- [ ] 1.5 `archgate check --base HEAD` et `RealSemanticBenchmarkCorpusTest` ; vérifier : aucune violation, corpus sous son plafond

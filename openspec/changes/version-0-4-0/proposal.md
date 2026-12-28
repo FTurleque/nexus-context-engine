@@ -10,13 +10,11 @@ Ce change réalise l'étape 7 de `docs/project/governance/ROADMAP.md` : publier 
 
 | Constat | Traitement | Tâches |
 |---|---|---|
-| AUD-DOC-01 | Publier la 0.4.0 ; signaler dans quatre pages d'entrée qu'elles décrivent `main` | groupes 1 à 5 |
+| AUD-DOC-01 | Publier la 0.4.0 ; signaler dans quatre pages d'entrée qu'elles décrivent `main` | groupes 2 à 5 ; notes et mention `main` dans `notes-de-version-0-4-0` |
 | AUD-DEP-01 (part utilisateur) | Livrer la version de Java déclarée par le change S1 | groupes 3 et 4 |
 
 - [Existant vérifié] `pom.xml` porte 0.3.1, publiée le 24/12/2026. `README.md`, `docs/developer/cli.md` et `docs/user/README.md` présentent sous ce numéro `freshness`, `project remove`, `symbols` et `usages`, arrivées après elle.
 - [Décision] Numéro 0.4.0, publiée après S1 et S2 : choix du mainteneur, le 27/12/2026.
-- [Exigence] Une page `docs/user/notes-de-version.md` donne les apports, la rupture, la réindexation, la version de Java livrée et les limites.
-- [Exigence] Quatre pages d'entrée disent qu'elles décrivent `main` et renvoient au tag de la version installée.
 - [Proposition] Une pré-version `0.4.0-rc.1` précède la version finale, car S1 change le Java, les images et les contrôles de la chaîne.
 - [Écart] La demande citait les migrations V025 à V027. V025 est déjà dans la 0.3.0 et la 0.3.1. Depuis la 0.3.1, V026 et V027 invalident les index, plus celles que S2 ajouterait.
 
@@ -45,14 +43,14 @@ documentaire et outillage (version, documentation, contrat) : profil court.
 Aucune.
 
 ### Modified Capabilities
-- `operational-documentation-contracts`: les pages d'entrée signalent qu'elles décrivent `main` ; chaque version finale a sa section dans les notes de version.
+
+Aucune : les exigences documentaires sont dans `notes-de-version-0-4-0`.
 
 ## Impact
 
 - `pom.xml` (version et `project.build.outputTimestamp`) et les quatre `pom.xml` de module.
 - Documents qui portent la version : environ 25 fichiers, sur le modèle du commit `3ddccc5b`.
-- Nouvelle page `docs/user/notes-de-version.md` et relevé daté dans `docs/project/history/`.
-- `scripts/release/operational_doc_contracts.py`.
+- Relevé daté dans `docs/project/history/`.
 - Chez l'utilisateur : chaque projet doit être réindexé après la mise à niveau.
 - Effet coûteux à inverser : un tag et une release immuables ne se corrigent pas ; une erreur demande une 0.4.1.
 

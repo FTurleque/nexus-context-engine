@@ -3,10 +3,10 @@
 ## ADDED Requirements
 
 ### Requirement: La redaction des secrets forme un package fermé
-Les classes qui détectent et masquent les secrets SHALL être dans `com.nexus.security.redaction`. Ce package SHALL NOT référencer un autre package `com.nexus`, et SHALL n'exposer publiquement que le redacteur, le texte redigé marqué et l'erreur de secret trop long.
+Les classes qui détectent et masquent les secrets SHALL être dans `com.nexus.security.redaction`. Ce package SHALL NOT référencer un autre package `com.nexus` que `com.nexus.paths`, et SHALL n'exposer publiquement que le redacteur, le texte redigé marqué et l'erreur de secret trop long.
 
 #### Scenario: Dépendance sortante
-- **GIVEN** une classe de `com.nexus.security.redaction` qui référence `com.nexus.paths.RepositoryPath`
+- **GIVEN** une classe de `com.nexus.security.redaction` qui référence `com.nexus.config.NexusConfiguration`
 - **WHEN** le test d'architecture analyse ce code
 - **THEN** il échoue en nommant la règle de `com.nexus.security.redaction`, la classe et le type
 

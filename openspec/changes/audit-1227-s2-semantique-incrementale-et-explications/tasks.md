@@ -23,6 +23,9 @@
 - [ ] 3.4 Journaliser `code=semantic_index_incompatible` une fois par projet et par génération, sans chemin ni requête ; couvre `operational-logging › Un index sémantique incompatible est journalisé une fois par génération` ; vérifier : `TEST(SemanticSearchStrategyTest)`
 - [ ] 3.5 Vérifier les trois surfaces : mêmes champs JSON avant et après, raisons identiques en CLI, REST et MCP ; couvre les exigences du groupe ; vérifier : `./mvnw -B -ntp -pl adapters/rest-quarkus,adapters/mcp-java -am test -Djacoco.skip=true`
 
+- [ ] 3.6 Ajouter à BE-0071 une section datée `### Écarts constatés` : les raisons de score viennent du ranker, celles d'un repli ou d'un signal absent viennent du canal d'explication ; la section « Decision » ne change pas ; vérifier : `archgate check --base HEAD`
+- [ ] 3.7 Mesurer le corpus de référence avant et après (`RepositoryReferenceCorpusTest`, `-Dnexus.search.quality=true`) ; vérifier : aucune famille en baisse
+
 ## 4. Documentation durable
 
 - [ ] 4.1 `docs/developer/semantic-search.md`, section `## OpenSpec semantic-embedding-indexing` : trois exigences, séquence, table des cas, diagnostic de borne limité aux fichiers vectorisés ; vérifier : `node scripts/openspec/check-mermaid.mjs`
@@ -31,8 +34,7 @@
 
 ## 5. Validation finale
 
-- [ ] 5.1 `./mvnw clean install`
-- [ ] 5.2 `scripts/self-smoke.ps1`
+- [ ] 5.1 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 5.2 `scripts/self-smoke.ps1` si le change touche le code de production, `AGENTS.md`, une page qu'il importe ou un skill, après `./mvnw -B -ntp -pl core -am package -DskipTests` ; vérifier : sortie sans erreur, ou « sans objet » motivé
 - [ ] 5.3 `bash .claude/scripts/contracts.sh`
 - [ ] 5.4 `archgate check --base HEAD`
-- [ ] 5.5 Mettre à jour le statut de AUD-PRF-01, AUD-QUA-03 et AUD-ARC-03 dans `docs/project/audits/2026-12-27/findings.json` et `docs/project/audits/2026-12-27/findings.md`, avec le commit et le test qui le prouve ; vérifier : les deux fichiers donnent le même statut

@@ -352,3 +352,12 @@ Les textes de diagnostic changent hors des trois codes existants : à signaler d
 ## Questions ouvertes
 
 Aucune.
+
+## Livraison dans la campagne AUDIT-1227
+
+Cette section prime sur le reste du dossier quand les deux diffèrent.
+
+- Livré en un commit de la campagne, dans une pull request unique. « Fusionné », « PR » et « run de PR » s'entendent « intégré à la branche de campagne », « commit du change » et « commande locale équivalente ».
+- Le statut des constats se tient hors de ce dépôt public, par le mainteneur : aucune tâche ne modifie `docs/project/audits/2026-12-27/`.
+- La baseline des méthodes longues compte trois entrées à la fin de ce change ; les changes suivants peuvent la réduire.
+- Le test d'épuisement de pile provoque l'erreur sans supposer un nombre fixe de parenthèses : la sonde du design vient d'un JDK 24.

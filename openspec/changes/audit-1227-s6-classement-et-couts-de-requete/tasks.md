@@ -5,7 +5,7 @@
 ## 1. Fichiers de test (AUD-QUA-05)
 
 - [ ] 1.1 Créer la table de règles par langage dans `core/src/main/java/com/nexus/index/scan/` et l'appeler depuis `ProjectScanner.isTestFile` à la place des `endsWith` ; tester chaque ligne de la table, les noms proches et un fichier Go ; couvre `universal-text-indexing › Un fichier de test est reconnu par son nom selon son langage` ; vérifier : `TEST(ProjectScannerTest)` vert, cas existants compris
-- [ ] 1.2 Tester un projet dont un fichier inchangé est enregistré en SOURCE : fraîcheur signalée, puis catégorie corrigée par l'indexation incrémentale, autres fichiers non réécrits ; couvre le scénario « Projet indexé avant la règle » ; vérifier : `TEST(ProjectIndexingServiceTest)` vert ; prérequis : AUD-QUA-04 fusionné
+- [ ] 1.2 Tester un projet dont un fichier inchangé est enregistré en SOURCE : fraîcheur signalée, puis catégorie corrigée par l'indexation incrémentale, autres fichiers non réécrits ; couvre le scénario « Projet indexé avant la règle » ; vérifier : `TEST(ProjectIndexingServiceTest)` vert
 
 ## 2. Mot « comment » (AUD-QUA-06)
 
@@ -20,11 +20,15 @@
 - [ ] 3.4 Ajouter à `ScaleRegressionBenchmarkTest` un symbole de deux caractères, cible de relations, et les mesures `relationShort` et `relationShortMissing`, sans modifier les mesures existantes ; relire dans `docs/developer/scale-regression-benchmark.md` si la version du protocole doit changer ; couvre `› La recherche courte d'usages est mesurée sous budget` ; vérifier : rapport `full` complet aux quatre paliers
 - [ ] 3.5 Fixer les budgets sur ces mesures dans `scripts/verify-scale-budgets.py`, avec leur source, et tester l'absence, la borne et le dépassement dans `scripts/tests/test_scale_budgets.py` ; couvre la même exigence ; vérifier : ces tests sont verts et aucun budget existant ne change
 
+- [ ] 3.6 Renommer `twoCharacterQueriesKeepCompatibilityFallback`, dont le nom décrit l'ancien repli ; vérifier : `TEST(SqliteIndexedSubstringSearchTest)` vert
+
 ## 4. Coût de la redaction d'un contexte (AUD-PRF-04)
 
 - [ ] 4.1 Écrire le benchmark dans `core/src/test/java/com/nexus/benchmark/`, activé par propriété comme les autres : corpus et requêtes fixes, processus durable, premier et second passage, part de la redaction ; aucun point de mesure ne reste dans le code de production ; couvre `query-path-performance › Le coût de la redaction d'un contexte est mesuré` ; vérifier : rapport produit, contextes identiques avec et sans mesure
-- [ ] 4.2 Lancer le benchmark sur ce dépôt et appliquer la règle de décision de `design.md` ; vérifier : mesures, dispersion et décision consignées dans `design.md`
-- [ ] 4.3 Si la règle retient le cache : l'essayer, puis compléter les deltas, l'ADR (prochain numéro libre) et ces tâches avant d'écrire le code de production ; sinon noter « sans objet » avec la mesure ; vérifier : `openspec validate audit-1227-s6-classement-et-couts-de-requete --strict`
+- [ ] 4.2 Lancer le benchmark sur ce dépôt ; vérifier : mesures, dispersion et résultat de la règle de décision consignés dans `design.md`
+- [ ] 4.3 Consigner dans `design.md` et la page durable si la règle recommande un cache ; aucun cache n'est écrit dans ce change ; vérifier : `openspec validate audit-1227-s6-classement-et-couts-de-requete --strict`
+
+- [ ] 4.4 Donner au benchmark opt-in son lanceur : workflow, ligne du contrat de `scripts/release/test-final-audit-contracts.sh`, ligne de `docs/developer/ci-and-supply-chain.md` (exigence de `test-suite-reliability`) ; vérifier : `bash .claude/scripts/contracts.sh`
 
 ## 5. Chemins d'échec non testés (AUD-TST-07)
 
@@ -41,11 +45,11 @@
 
 ## 7. Validation complète
 
-- [ ] 7.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) ; vérifier : `BUILD SUCCESS`, décomptes de tests consignés, sautés compris
-- [ ] 7.2 `scripts/self-smoke.ps1` ; vérifier : sortie sans erreur sur le même HEAD
+- [ ] 7.1 `./mvnw -B -ntp clean install` : lancé par le pilote sur la branche de campagne ; ici, tests complets des modules touchés (`-pl core test`, et chaque adaptateur touché avec `-am`) ; vérifier : `BUILD SUCCESS`, décomptes consignés
+- [ ] 7.2 `scripts/self-smoke.ps1` si le change touche le code de production, `AGENTS.md`, une page qu'il importe ou un skill, après `./mvnw -B -ntp -pl core -am package -DskipTests` ; vérifier : sortie sans erreur, ou « sans objet » motivé
+- [ ] 7.6 Mesurer le corpus de référence avant et après (`RepositoryReferenceCorpusTest`, `-Dnexus.search.quality=true`) ; vérifier : aucune famille en baisse
 - [ ] 7.3 `bash .claude/scripts/contracts.sh` ; vérifier : code 0
 - [ ] 7.4 `archgate check --base HEAD` ; vérifier : aucune violation
-- [ ] 7.5 Mettre à jour le statut d'AUD-QUA-05, AUD-QUA-06, AUD-PRF-04, AUD-PRF-05 et AUD-TST-07 dans `docs/project/audits/2026-12-27/findings.json` et `findings.md` ; vérifier : les deux fichiers donnent le même statut
 
 ## Workflow follow-up
 

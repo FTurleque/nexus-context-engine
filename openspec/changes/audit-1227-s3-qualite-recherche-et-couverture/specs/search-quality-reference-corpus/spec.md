@@ -52,7 +52,7 @@ Sur toute PR vers `main` qui modifie la recherche, le classement ou l'indexation
 - **THEN** il échoue en disant que la mesure du départ manque, sans juger la tête
 
 ### Requirement: Le build par défaut mesure la recherche avec des fichiers de configuration et du français
-Le corpus de recherche exécuté à chaque build SHALL contenir des fichiers YAML, properties, JSON et des scripts qui portent les mots de ses requêtes, des requêtes en français et des requêtes dont la réponse est un fichier de configuration. Il SHALL échouer quand une moyenne de l'ensemble ou d'une famille passe sous son seuil versionné. Les seuils de l'ensemble SHALL valoir au moins 0,30 en précision, 0,90 en rappel, 0,80 en MRR et 0,80 en nDCG.
+Le corpus de recherche exécuté à chaque build SHALL contenir des fichiers YAML, properties, JSON et des scripts qui portent les mots de ses requêtes, des requêtes en français et d'autres dont la réponse est une configuration. Il SHALL échouer quand une moyenne des douze requêtes d'origine ou d'une famille passe sous son seuil versionné. Les seuils des douze requêtes SHALL valoir au moins 0,30 (précision), 0,90 (rappel), 0,80 (MRR) et 0,80 (nDCG).
 
 #### Scenario: Configuration courte devant la classe attendue
 - **GIVEN** le corpus du build et un classement qui place un fichier de configuration concurrent devant la classe attendue pour toutes les requêtes en anglais
