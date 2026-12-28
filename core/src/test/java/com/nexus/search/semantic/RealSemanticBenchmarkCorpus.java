@@ -22,8 +22,8 @@ import java.util.stream.Stream;
  * Corpus et requêtes du benchmark sémantique réel (BE-0090).
  *
  * <p>Le corpus {@code full} est le snapshot NEXUS sans les documents datés ou archivés
- * (changements OpenSpec, audits, relevés d'historique, ADR remplacés) ni les sources
- * de test, que les requêtes ne visent pas. Il contient le code de production, la
+ * (changements OpenSpec, audits, relevés d'historique, ADR remplacés), ni les sources
+ * de test, ni les sources de contrôle (BE-0099), que les requêtes ne visent pas. Il contient le code de production, la
  * documentation courante, les ADR en vigueur et les spécifications.
  * Le corpus {@code pr} est un sous-ensemble déclaré plus petit : il contient tous les
  * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
@@ -80,6 +80,12 @@ final class RealSemanticBenchmarkCorpus {
             "scripts/tests/");
 
     /**
+     * Suffixes des sources de contrôle laissées hors du corpus {@code full} : règles exécutables des ADR et
+     * contrats de CI. Comme un test, elles cherchent une violation et échouent. La liste est fermée (BE-0099).
+     */
+    static final List<String> FULL_EXCLUDED_SUFFIXES = List.of(".rules.ts", "_contracts.py");
+
+    /**
      * Extensions des sept langages du corpus (Java, Markdown, Kotlin, TypeScript, JavaScript, Python, SQL).
      * La liste est fermée et indépendante du registre du scanner : un langage que NEXUS apprend à indexer
      * n'allonge pas la qualification réelle (BE-0097).
@@ -96,8 +102,8 @@ final class RealSemanticBenchmarkCorpus {
      * par token ; 2 900 000 caractères font environ 702 000 tokens, soit environ 149 minutes d'embeddings
      * au débit le plus lent observé (78,6 tokens/s, EPYC 9V74, run 50017325261), donc environ 157 minutes
      * de job avec environ 8 minutes de préparation : 23 minutes, soit 13 % de la borne de 180 minutes, de
-     * marge. Le corpus actuel (environ 2,89 M de caractères) en laisse moins de 1 % de croissance. Voir
-     * {@code docs/developer/semantic-search.md}.
+     * marge. {@link #fullEmbeddingBudgetReport} donne à chaque build la croissance qu'il reste sous ce
+     * plafond. Voir {@code docs/developer/semantic-search.md}.
      */
     static final long FULL_EMBEDDING_CHARS_BUDGET = 2_900_000L;
 
@@ -217,7 +223,7 @@ final class RealSemanticBenchmarkCorpus {
 
     /**
      * Chemins relatifs des fichiers du corpus {@code full} sous {@code root} : les sources des sept
-     * langages du corpus hors {@link #FULL_EXCLUDED_PREFIXES} et sources de test, plus les fichiers d'ignore, pour que
+     * langages du corpus hors {@link #FULL_EXCLUDED_PREFIXES}, {@link #FULL_EXCLUDED_SUFFIXES} et sources de test, plus les fichiers d'ignore, pour que
      * le scanner applique à la copie les mêmes exclusions qu'au dépôt.
      */
     static Set<String> fullCorpusFiles(Path root) throws IOException {
@@ -287,11 +293,19 @@ final class RealSemanticBenchmarkCorpus {
         return chars <= FULL_EMBEDDING_CHARS_BUDGET;
     }
 
+    /** Volume, plafond et marge (ou dépassement) du corpus {@code full}, affichés à chaque build. */
+    static String fullEmbeddingBudgetReport(long chars) {
+        long margin = FULL_EMBEDDING_CHARS_BUDGET - chars;
+        long gap = Math.abs(margin);
+        return String.format(Locale.FRANCE, "Corpus full : %d caractères, plafond %d, %s %d %s (%.2f %%)",
+                chars, FULL_EMBEDDING_CHARS_BUDGET, margin < 0 ? "dépassement" : "marge", gap,
+                gap > 1 ? "caractères" : "caractère", 100.0 * gap / FULL_EMBEDDING_CHARS_BUDGET);
+    }
+
     /** Message d'échec du plafond du corpus {@code full}. */
     static String fullEmbeddingBudgetMessage(long chars) {
-        return "Le corpus full embarque " + chars + " caractères pour un plafond de "
-                + FULL_EMBEDDING_CHARS_BUDGET
-                + " : borner le corpus (FULL_EXCLUDED_PREFIXES) avant d'augmenter la borne du workflow."
+        return fullEmbeddingBudgetReport(chars)
+                + ". Borner le corpus (FULL_EXCLUDED_PREFIXES) avant d'augmenter la borne du workflow."
                 + " Voir docs/developer/semantic-search.md, budget de temps de la qualification réelle.";
     }
 
@@ -303,7 +317,8 @@ final class RealSemanticBenchmarkCorpus {
         if (!hasCorpusLanguage(relative)) {
             return false;
         }
-        if (FULL_EXCLUDED_PREFIXES.stream().anyMatch(relative::startsWith)) {
+        if (FULL_EXCLUDED_PREFIXES.stream().anyMatch(relative::startsWith)
+                || FULL_EXCLUDED_SUFFIXES.stream().anyMatch(relative::endsWith)) {
             return false;
         }
         return !("/" + relative).contains(FULL_EXCLUDED_TEST_SEGMENT);

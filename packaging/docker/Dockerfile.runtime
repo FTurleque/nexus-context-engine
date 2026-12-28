@@ -1,7 +1,7 @@
 # Base runtime épinglée par digest. UBI 10 minimal réduit la surface OS tout en
-# conservant Java 21.0.12+8 ; aucun paquet réseau n'est ajouté à l'image finale.
-ARG RUNTIME_IMAGE=eclipse-temurin:21.0.12_8-jre-ubi10-minimal@sha256:c7feea7f2dce5cf29e0ffa94e386b0a12ab44c029ad66bcb59eacc4da572ccf4
-FROM ${RUNTIME_IMAGE}
+# conservant le Java livré (java.runtime.version de config/tool-integrity.properties, même image que
+# Dockerfile) ; aucun paquet réseau n'est ajouté à l'image finale.
+FROM eclipse-temurin:21.0.13.1_2-jre-ubi10-minimal@sha256:2154870d112bfbc361a06abfa59dca0a3b82a7cc397f8998e170aef54be8ce81
 
 # Révision et version : fournies par la CI (docker-distribution.yml) ou par build.args du compose
 # généré par l'installateur Windows. L'image de base porte son propre label revision : sans

@@ -187,3 +187,31 @@ python3 scripts/release/lower_name_index_contracts.py
 # AUD-QUA-09: strict mode in every active PowerShell script, shared functions defined once in
 # scripts/lib/, no embedded Python in this script, contract helpers defined once in contract_checks.py.
 python3 scripts/release/script_hygiene_contracts.py
+
+# AUD-DEP-01, AUD-DEP-03: every Java 21 step and both runtime images are the Java declared in
+# config/tool-integrity.properties. Each negative fixture is rejected with the message of its rule.
+python3 "$HYGIENE" java-runtime .github/workflows .github/actions
+JAVA_FIXTURES="$HYGIENE_FIXTURES/java-runtime"
+python3 "$HYGIENE" java-runtime --root "$JAVA_FIXTURES/valid" "$JAVA_FIXTURES/valid-with-java-24.yml" \
+  | grep -qxF 'workflow-hygiene-java-runtime=PASS (1 Java 21 steps)'
+for case in \
+  "valid|floating.yml|floating.yml:15: java-version '21' differs from java.setup-java.version ('21.0.13+100000002.0.LTS')" \
+  "valid|partial.yml|partial.yml:15: java-version '21.0.12+101.0.LTS' differs from java.setup-java.version ('21.0.13+100000002.0.LTS')" \
+  "valid|expression.yml|expression.yml:15: unsupported form: java-version '\${{ matrix.java }}' is not a literal version" \
+  "valid|version-file.yml|version-file.yml:15: unsupported form: java-version-file" \
+  "valid|version-file.yml|version-file.yml:12: unsupported form: actions/setup-java step without a literal java-version" \
+  "valid|setup-java-case.yml|setup-java-case.yml:12: unsupported form: actions/setup-java step without a literal java-version" \
+  "valid|only-java-24.yml|no Java 21 step found" \
+  "other-tag|valid-with-java-24.yml|packaging/docker/Dockerfile.runtime:1: image tag '21.0.12_8-jre-ubi10-minimal' is not Java 21.0.13.1+2-LTS (expected 21.0.13.1_2-jre-...)" \
+  "one-dockerfile|valid-with-java-24.yml|packaging/docker/Dockerfile and packaging/docker/Dockerfile.runtime start from different runtime images" \
+  "other-digest|valid-with-java-24.yml|packaging/docker/Dockerfile and packaging/docker/Dockerfile.runtime start from different runtime images"; do
+  IFS='|' read -r root fixture message <<< "$case"
+  set +e
+  output="$(python3 "$HYGIENE" java-runtime --root "$JAVA_FIXTURES/$root" "$JAVA_FIXTURES/$fixture" 2>&1)"
+  status=$?
+  set -e
+  if [[ "$status" -ne 1 ]] || ! grep -qF "$message" <<< "$output"; then
+    echo "java-runtime fixture $root/$fixture was not rejected for '$message' (exit $status)" >&2
+    exit 1
+  fi
+done

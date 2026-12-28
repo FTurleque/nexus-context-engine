@@ -50,8 +50,8 @@
         <micrometer.version>1.18.1</micrometer.version>
         <snakeyaml-engine.version>3.2</snakeyaml-engine.version>
         <!-- Fournisseur SLF4J vers java.util.logging (cible par défaut de System.Logger) du JAR CLI et du JAR MCP ;
-             aligné sur le slf4j-api résolu (mvnw dependency:tree). -->
-        <slf4j.version>2.0.18</slf4j.version>
+             la même version gère slf4j-api, et requireUpperBoundDeps refuse une dépendance qui en demande une plus récente. -->
+        <slf4j.version>2.0.20</slf4j.version>
         <jna.version>5.19.1</jna.version>
         <junit.version>6.1.3</junit.version>
         <mcp.sdk.version>2.2.1</mcp.sdk.version>
@@ -97,6 +97,16 @@
                 <groupId>io.projectreactor</groupId>
                 <artifactId>reactor-core</artifactId>
                 <version>${reactor.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-jdk14</artifactId>
+                <version>${slf4j.version}</version>
             </dependency>
             <!-- These project-level BOMs intentionally precede Quarkus so Maven
                  cannot silently downgrade the security baselines selected here. -->
@@ -165,11 +175,6 @@
                 <groupId>org.snakeyaml</groupId>
                 <artifactId>snakeyaml-engine</artifactId>
                 <version>${snakeyaml-engine.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.slf4j</groupId>
-                <artifactId>slf4j-jdk14</artifactId>
-                <version>${slf4j.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.junit.jupiter</groupId>

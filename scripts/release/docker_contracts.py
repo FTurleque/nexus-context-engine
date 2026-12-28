@@ -5,6 +5,78 @@ from pathlib import Path
 from contract_checks import Checker
 
 
+FROM_LINE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)(?:\s+AS\s+(?P<stage>\S+))?", re.IGNORECASE)
+FLAGGED_INSTRUCTION = re.compile(r"^\s*(?:ONBUILD\s+)?(?P<name>COPY|RUN)\s+(?P<flags>(?:--\S+\s+)+)", re.IGNORECASE)
+PINNED_IMAGE = re.compile(r"^[a-z0-9][\w./-]*(?::\d+/[\w./-]+)?:(?P<tag>[\w.-]+)@sha256:[0-9a-f]{64}$")
+DEPENDABOT_JAVA_IGNORE = re.compile(
+    r"^      - dependency-name: \"?eclipse-temurin\"?\n        update-types: \[\"version-update:semver-major\"\]$",
+    re.MULTILINE,
+)
+
+
+def instructions(source: str):
+    """(line number, text) of each instruction: comments dropped, continued lines joined."""
+    start, text = 0, ""
+    for number, line in enumerate(source.splitlines(), 1):
+        if line.lstrip().startswith("#") or not (text or line.strip()):
+            continue
+        start = start if text else number
+        text += line.rstrip()
+        if text.endswith("\\"):
+            text = text[:-1]
+            continue
+        yield start, text
+        text = ""
+    if text:
+        yield start, text
+
+
+def stage_sources(instruction: str) -> list[tuple[str, str]]:
+    """(form, source) of each `COPY --from=` and `RUN --mount=...from=` flag of an instruction."""
+    match = FLAGGED_INSTRUCTION.match(instruction)
+    if not match:
+        return []
+    flags = match.group("flags").replace('"', "").replace("'", "").split()
+    if match.group("name").upper() == "COPY":
+        return [("COPY --from=", flag.split("=", 1)[1]) for flag in flags if flag.lower().startswith("--from=")]
+    mounts = [flag.split("=", 1)[1].split(",") for flag in flags if flag.lower().startswith("--mount=")]
+    return [("RUN --mount from=", option.split("=", 1)[1]) for mount in mounts for option in mount if option.lower().startswith("from=")]
+
+
+def base_images(relative: str, source: str) -> tuple[int, list[str]]:
+    """Number of external images of a Dockerfile, and the errors of those not written in FROM with tag and digest."""
+    stages: set[str] = set()
+    count = 0
+    errors = []
+    for number, line in instructions(source):
+        for form, name in stage_sources(line):
+            if name.lower() not in stages:
+                errors.append(f"{relative}:{number}: {form}{name!r} names no stage declared above, write its image in FROM")
+        match = FROM_LINE.match(line)
+        if not match:
+            continue
+        image = match.group("image")
+        if image.lower() not in stages:
+            count += 1
+            if "$" in image:
+                errors.append(f"{relative}:{number}: base image {image!r} comes from a variable, write it in FROM")
+            elif not PINNED_IMAGE.match(image):
+                errors.append(f"{relative}:{number}: base image {image!r} must carry its tag and its sha256 digest")
+        if match.group("stage"):
+            stages.add(match.group("stage").lower())
+    return count, errors
+
+
+def dependabot_errors(relative: str, source: str) -> list[str]:
+    """Errors of the docker entry: it watches /packaging/docker and stays on the Java 21 line."""
+    entries = [entry for entry in re.split(r"(?m)^  - (?=package-ecosystem:)", source) if entry.startswith("package-ecosystem: docker\n")]
+    if len(entries) != 1 or not re.search(r"(?m)^    directory: /packaging/docker$", entries[0]):
+        return [f"{relative} must declare one docker entry on /packaging/docker"]
+    if not DEPENDABOT_JAVA_IGNORE.search(entries[0]):
+        return [f"{relative}: the docker entry must ignore version-update:semver-major of eclipse-temurin"]
+    return []
+
+
 def main() -> int:
     root = Path.cwd()
 
@@ -97,6 +169,18 @@ def main() -> int:
                    "org.opencontainers.image.revision", "appartiennent à root"):
         if needle not in doc:
             fail(f"docs/user/docker-installation.md must mention {needle!r}")
+
+    # Base images written in FROM (Dependabot follows no variable) and kept on the Java 21 line.
+    images = 0
+    for dockerfile in ("packaging/docker/Dockerfile", "packaging/docker/Dockerfile.runtime"):
+        count, errors = base_images(dockerfile, text(dockerfile))
+        images += count
+        for error in errors:
+            fail(error)
+    if images != 3:
+        fail(f"expected 3 external base images in packaging/docker, found {images}")
+    for error in dependabot_errors(".github/dependabot.yml", text(".github/dependabot.yml")):
+        fail(error)
 
     print("docker-image-hardening-contracts=PASS")
     return 0

@@ -316,4 +316,55 @@ function Get-NexusToolIntegrityValue {
     return $value
 }
 
-Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson, Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion, Remove-NexusBuildOutput, Get-NexusToolIntegrityValue
+function Get-JavaRuntimeVersion {
+    <#
+    .SYNOPSIS
+    Retourne la propriete java.runtime.version d'un executable Java, ou leve une exception si elle est illisible.
+    #>
+    param([Parameter(Mandatory = $true)][string]$JavaExecutable)
+
+    $previousPreference = $ErrorActionPreference
+    try {
+        # Windows PowerShell 5.1 fait de chaque ligne de stderr un enregistrement d'erreur.
+        $ErrorActionPreference = 'Continue'
+        $output = @(& $JavaExecutable '-XshowSettings:properties' '-version' 2>&1 | ForEach-Object { $_.ToString() })
+        $exit = $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $previousPreference }
+    if ($exit -ne 0) {
+        throw "Unable to read java.runtime.version of ${JavaExecutable}: exit code $exit"
+    }
+    foreach ($line in $output) {
+        if ($line -match '^\s*java\.runtime\.version\s*=\s*(.+?)\s*$') {
+            return $Matches[1]
+        }
+    }
+    throw "java.runtime.version not exposed by $JavaExecutable"
+}
+
+function Assert-NexusBundledJava {
+    <#
+    .SYNOPSIS
+    Compare le Java embarque a java.runtime.version de config/tool-integrity.properties.
+    .DESCRIPTION
+    Un ecart leve une exception en CI et un avertissement sur le poste. Seule la version est comparee,
+    pas le fournisseur du JDK.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$JavaExecutable,
+        [string]$IntegrityPath = (Join-Path $script:RepositoryRoot 'config/tool-integrity.properties')
+    )
+
+    $expected = Get-NexusToolIntegrityValue -Key 'java.runtime.version' -Path $IntegrityPath -Pattern '^21\.[0-9.]+\+[0-9]+-LTS$'
+    $actual = Get-JavaRuntimeVersion -JavaExecutable $JavaExecutable
+    if ($actual -ceq $expected) {
+        return
+    }
+    $message = "Bundled Java is $actual, expected $expected (java.runtime.version of config/tool-integrity.properties)"
+    if (Test-NexusContinuousIntegration) {
+        throw $message
+    }
+    Write-Warning $message
+}
+
+Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson, Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion, Remove-NexusBuildOutput, Get-NexusToolIntegrityValue, Get-JavaRuntimeVersion, Assert-NexusBundledJava

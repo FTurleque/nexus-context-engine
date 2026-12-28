@@ -109,7 +109,7 @@ Les workflows versionnés qualifient aussi chaque push sur `main`, ce qui couvre
 - `NEXUS CI`, `CodeQL` et `OSV-Scanner` écoutent directement les pushes `main` ;
 - `Docker Distribution` écoute les pushes `main` sur ses chemins ;
 - Scale Benchmark, Scanner Corpus Benchmark et Windows Installer disposent de callers `Main Push ...` (`main-push-*.yml`) qui réutilisent les workflows qualifiants via `workflow_call` avec les mêmes périmètres de fichiers ;
-- la qualification sémantique réelle exécute le corpus `full` (le dépôt sans documents datés, archives d'ADR ni tests) sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), complété par [BE-0091](../architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md)).
+- la qualification sémantique réelle exécute le corpus `full` (le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle) sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), complété par [BE-0091](../architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) et [BE-0099](../architecture/adr/BE-0099-exclure-les-sources-de-controle-du-corpus-full.md)).
 
 Ces qualifications interviennent **après** l'arrivée du commit sur `main`. Elles ne remplacent pas le ruleset GitHub exigeant une pull request et les checks applicables avant merge.
 
@@ -144,6 +144,8 @@ Le dépôt public est surveillé en continu, indépendamment des PR : les gates 
 
 - **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py:541-548`.
 
+- **[Existant vérifié]** Dependabot suit les images de base : l'entrée `docker` de `.github/dependabot.yml` vise `/packaging/docker` et ignore les montées majeures d'`eclipse-temurin`, car NEXUS livre Java 21 ([GEN-0002](../architecture/adr/GEN-0002-compiler-le-coeur-en-java-21.md)). `scripts/release/docker_contracts.py` échoue si l'une ou l'autre manque. Une PR de cette entrée ne met à jour que l'image : la reprendre avec le skill `nexus-dependency-bump`, section « JDK livré ».
+
 ### Vues (repository-security-settings)
 
 Vue Activité (organigramme) — Que devient un secret poussé, une dépendance vulnérable ou un signalement ? (existant)
@@ -168,11 +170,12 @@ flowchart TD
 
 `SECURITY.md` reste la procédure de référence ; la vue n'en donne que les aiguillages.
 
-Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`.
+Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`, `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21`.
 
 ### Écarts et limites
 
 - **[Limite]** Les réglages sont modifiés à la main par le mainteneur ; aucun contrôle automatique du dépôt ne détecte leur désactivation. La vérification reste la lecture `gh api` ci-dessus.
+- **[Limite]** Que Dependabot reconnaisse les trois images ne se lit que dans son journal GitHub (Insights, Dependency graph, Dependabot) ; le contrôle hebdomadaire `java-upstream` ([Java livré](ci-and-supply-chain.md#java-livré)) n'en dépend pas.
 
 ## OpenSpec repository-governance
 

@@ -37,3 +37,15 @@ Le dépôt SHALL avoir le signalement privé de vulnérabilités activé, et `SE
 #### Scenario: Profil communautaire
 - **WHEN** le profil communautaire du dépôt est lu
 - **THEN** il référence un fichier de politique de sécurité
+
+### Requirement: Dependabot suit les images de base dans la ligne Java 21
+`.github/dependabot.yml` SHALL déclarer l'écosystème `docker` sur `/packaging/docker` et SHALL ignorer les montées majeures de `eclipse-temurin`.
+
+#### Scenario: Configuration du dépôt
+- **WHEN** `bash .claude/scripts/contracts.sh` lit `.github/dependabot.yml`
+- **THEN** l'entrée `docker` vise `/packaging/docker` et porte l'exclusion `version-update:semver-major` pour `eclipse-temurin`
+
+#### Scenario: Exclusion retirée
+- **GIVEN** une copie de travail sans cette exclusion
+- **WHEN** le contrat s'exécute
+- **THEN** il échoue en nommant le fichier et la dépendance

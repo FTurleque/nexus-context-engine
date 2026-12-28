@@ -203,6 +203,27 @@ class RealSemanticBenchmarkCorpusTest {
     }
 
     @Test
+    void fullCorpusDropsControlSourcesAndKeepsTheirNeighbours() throws IOException {
+        Path root = fixtureWithEveryRelevantPath();
+        write(root, "docs/architecture/adr/BE-0072-budget.md");
+        write(root, "docs/architecture/adr/BE-0072-budget.rules.ts");
+        write(root, "scripts/release/docker_contracts.py");
+        write(root, "scripts/release/workflow_hygiene.py");
+        write(root, "client/src/rules.ts");
+        write(root, "client/src/nexus.rules.tsx");
+
+        Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(root);
+
+        assertTrue(files.contains("docs/architecture/adr/BE-0072-budget.md"));
+        assertTrue(files.contains("scripts/release/workflow_hygiene.py"));
+        assertTrue(files.contains("client/src/rules.ts"));
+        assertTrue(files.contains("client/src/nexus.rules.tsx"));
+        assertEquals(List.of(), files.stream()
+                .filter(file -> file.endsWith(".rules.ts") || file.endsWith("_contracts.py"))
+                .toList());
+    }
+
+    @Test
     void materializedFullCorpusCopiesSelectedFilesAndRefusesAMissingRelevantPath() throws IOException {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/project/history/hors-corpus.md");
@@ -262,6 +283,8 @@ class RealSemanticBenchmarkCorpusTest {
         Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(repositoryRoot);
         long chars = RealSemanticBenchmarkCorpus.embeddingChars(repositoryRoot, files);
 
+        // La marge s'affiche aussi sur un build vert : elle s'use sans bruit sinon.
+        System.out.println(RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(chars));
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
         assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(chars),
                 () -> RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(chars));
@@ -291,7 +314,18 @@ class RealSemanticBenchmarkCorpusTest {
         String message = RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(limit + 1);
         assertTrue(message.contains(Long.toString(limit + 1)));
         assertTrue(message.contains(Long.toString(limit)));
+        assertTrue(message.contains("dépassement 1 caractère"), message);
         assertTrue(message.contains("FULL_EXCLUDED_PREFIXES"));
+    }
+
+    @Test
+    void budgetReportGivesVolumeLimitAndMarginInCharactersAndPercent() {
+        assertEquals("Corpus full : 2755000 caractères, plafond 2900000, marge 145000 caractères (5,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_755_000L));
+        assertEquals("Corpus full : 2900000 caractères, plafond 2900000, marge 0 caractère (0,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_900_000L));
+        assertEquals("Corpus full : 2900001 caractères, plafond 2900000, dépassement 1 caractère (0,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_900_001L));
     }
 
     @Test

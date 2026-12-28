@@ -55,8 +55,6 @@ try {
     $ErrorActionPreference = 'Continue'
     $versionOutput = ((& $java -version 2>&1) | Out-String)
     $versionExit = $LASTEXITCODE
-    $propertyOutput = @(& $java '-XshowSettings:properties' '-version' 2>&1 | ForEach-Object { $_.ToString() })
-    $propertyExit = $LASTEXITCODE
 }
 finally { $ErrorActionPreference = $previousPreference }
 if ($versionExit -ne 0 -or $versionOutput -notmatch 'version "(\d+)') {
@@ -64,19 +62,7 @@ if ($versionExit -ne 0 -or $versionOutput -notmatch 'version "(\d+)') {
 }
 $javaMajor = [int]$Matches[1]
 if ($javaMajor -lt 21) { throw "NEXUS Windows packaging requires JDK 21 or newer; found Java $javaMajor." }
-if ($propertyExit -ne 0) {
-    throw 'Unable to inspect the exact JAVA_HOME runtime version.'
-}
-$javaRuntimeVersion = $null
-foreach ($line in $propertyOutput) {
-    if ($line -match '^\s*java\.runtime\.version\s*=\s*(.+?)\s*$') {
-        $javaRuntimeVersion = $Matches[1]
-        break
-    }
-}
-if ([string]::IsNullOrWhiteSpace($javaRuntimeVersion)) {
-    throw 'JAVA_HOME did not expose java.runtime.version.'
-}
+$javaRuntimeVersion = Get-JavaRuntimeVersion -JavaExecutable $java
 $nativeAccessArgument = '--enable-native-access=ALL-UNNAMED'
 
 Push-Location $repo
@@ -244,6 +230,7 @@ $runtimeJava = Join-Path $appImage 'runtime\bin\java.exe'
 foreach ($required in @($launcher, $runtimeJava)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Invalid NEXUS app-image; missing $required" }
 }
+Assert-NexusBundledJava -JavaExecutable $runtimeJava
 
 Move-Item -LiteralPath $appImage -Destination (Join-Path $distribution 'app')
 New-Item -ItemType Directory -Force -Path (Join-Path $distribution 'lib'), (Join-Path $distribution 'rest'), (Join-Path $distribution 'docker') | Out-Null

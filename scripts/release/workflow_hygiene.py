@@ -40,6 +40,15 @@ Checks:
             outside a Git repository); runs `forms` first
   upstream  (network) every external pin is the commit of the upstream tag
             named by its version comment, annotated tags dereferenced
+  java-runtime  [--root <dir>] every Java 21 `java-version` equals
+            `java.setup-java.version` of config/tool-integrity.properties; every
+            `actions/setup-java` step declares a literal `java-version`; the last
+            stage of both Dockerfiles starts from the same `eclipse-temurin`
+            image, digest included, whose tag names `java.runtime.version`;
+            runs `forms` first
+  java-upstream [--root <dir>] [--recorded <file>] (network) the declared Java
+            is the latest Temurin 21 published by Adoptium; exit 2 when the
+            source is unavailable or unreadable
 
 A directory argument covers its `*.yml`/`*.yaml` files and the composite
 actions `action.yml` in its subdirectories, at any depth (`.github/actions`).
@@ -52,10 +61,13 @@ runners check.
 """
 from __future__ import annotations
 
+import http.client
+import json
 import os
 import re
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*['\"]?(?P<ref>[^'\"\s#]+)['\"]?\s*(?:#\s*(?P<comment>.*?))?\s*$")
@@ -768,6 +780,172 @@ def check_upstream(files: list[Path], recorded: Path | None = None) -> list[str]
     return errors
 
 
+# Java 21 shipped by the Docker image and the Windows distribution (AUD-DEP-01, AUD-DEP-02, AUD-DEP-03).
+INTEGRITY_FILE = "config/tool-integrity.properties"
+JAVA_RUNTIME_KEY = "java.runtime.version"
+JAVA_SETUP_KEY = "java.setup-java.version"
+JAVA_RUNTIME = re.compile(r"^21(?:\.\d+)+\+\d+-LTS$")
+JAVA_SETUP = re.compile(r"^21\.\d+\.\d+\+[\w.]+$")
+JAVA_VERSION_LINE = re.compile(r"^\s*(?:-\s+)?java-version:\s*(?P<value>[^#]*?)\s*(?:#.*)?$")
+JAVA_VERSION_FILE_LINE = re.compile(r"^\s*(?:-\s+)?java-version-file:")
+JAVA_VERSION_LITERAL = re.compile(r"^(?P<major>\d+)(?:[.+-][\w.+-]*)?$")
+RUNTIME_DOCKERFILES = ("packaging/docker/Dockerfile", "packaging/docker/Dockerfile.runtime")
+FROM_LINE = re.compile(r"^\s*FROM\s+(?:--\S+\s+)*(?P<image>\S+)", re.IGNORECASE)
+RUNTIME_IMAGE = re.compile(r"^eclipse-temurin:(?P<tag>[\w.-]+)@sha256:[0-9a-f]{64}$")
+ADOPTIUM_RELEASES = (
+    "https://api.adoptium.net/v3/info/release_versions"
+    "?version=%5B21%2C22%29&release_type=ga&vendor=eclipse&sort_order=DESC&page_size=20"
+)
+ADOPTIUM_MAX_BYTES = 1_000_000
+
+
+def declared_java(root: Path) -> tuple[str, str]:
+    """(java.runtime.version, java.setup-java.version) of the integrity file under `root`."""
+    path = root / INTEGRITY_FILE
+    if not path.is_file():
+        raise SystemExit(f"workflow hygiene: {path.as_posix()} does not exist")
+    values = dict(line.split("=", 1) for line in lines_of(path) if "=" in line and not line.startswith("#"))
+    for key, form in ((JAVA_RUNTIME_KEY, JAVA_RUNTIME), (JAVA_SETUP_KEY, JAVA_SETUP)):
+        if not form.match(values.get(key, "")):
+            raise SystemExit(f"workflow hygiene: {path.as_posix()}: {key} is missing or not a Java 21 version")
+    return values[JAVA_RUNTIME_KEY], values[JAVA_SETUP_KEY]
+
+
+def java_step_errors(path: Path, lines: list[str], expected: str) -> tuple[int, list[str]]:
+    """Number of Java 21 steps of one workflow, and the errors of its `java-version` values."""
+    where = path.as_posix()
+    script = block_text_lines(lines)
+    count = 0
+    errors = []
+    for number, line in enumerate(lines, 1):
+        if number in script or line.lstrip().startswith("#"):
+            continue
+        uses = USES.match(line)
+        if uses and uses.group("ref").lower().startswith("actions/setup-java@"):
+            start, end = step_range(lines, number - 1)
+            if not any(JAVA_VERSION_LINE.match(text) for text in lines[start:end]):
+                errors.append(f"{where}:{number}: unsupported form: actions/setup-java step without a literal java-version")
+        if JAVA_VERSION_FILE_LINE.match(line):
+            errors.append(f"{where}:{number}: unsupported form: java-version-file, declare a literal java-version")
+        declared = JAVA_VERSION_LINE.match(line)
+        if not declared:
+            continue
+        value = declared.group("value").strip("'\"")
+        literal = JAVA_VERSION_LITERAL.match(value)
+        if not literal:
+            errors.append(f"{where}:{number}: unsupported form: java-version {value!r} is not a literal version")
+        elif literal.group("major") == "21":
+            count += 1
+            if value != expected:
+                errors.append(f"{where}:{number}: java-version {value!r} differs from {JAVA_SETUP_KEY} ({expected!r})")
+    return count, errors
+
+
+def runtime_image_errors(root: Path, runtime: str) -> list[str]:
+    """Errors of the runtime image (last stage) of both Dockerfiles against the declared Java."""
+    expected = runtime.removesuffix("-LTS").replace("+", "_")
+    errors = []
+    images = {}
+    for name in RUNTIME_DOCKERFILES:
+        path = root / name
+        if not path.is_file():
+            errors.append(f"{name}: missing Dockerfile")
+            continue
+        stages = [(n, match.group("image")) for n, line in enumerate(lines_of(path), 1) if (match := FROM_LINE.match(line))]
+        number, image = stages[-1] if stages else (1, "")
+        pinned = RUNTIME_IMAGE.match(image)
+        if not pinned:
+            errors.append(f"{name}:{number}: runtime image {image!r} is not eclipse-temurin:<tag>@sha256:<digest>")
+            continue
+        images[name] = image
+        tag = pinned.group("tag")
+        if tag.split("-jre-", 1)[0] != expected or "-jre-" not in tag:
+            errors.append(f"{name}:{number}: image tag {tag!r} is not Java {runtime} (expected {expected}-jre-...)")
+    if len(set(images.values())) > 1:
+        errors.append(f"{' and '.join(images)} start from different runtime images: {' / '.join(images.values())}")
+    return errors
+
+
+def check_java_runtime(files: list[Path], root: Path) -> tuple[int, list[str]]:
+    runtime, setup = declared_java(root)
+    errors = check_forms(files)
+    total = 0
+    for path in files:
+        count, found = java_step_errors(path, lines_of(path), setup)
+        total += count
+        errors.extend(found)
+    if not total:
+        errors.append("no Java 21 step found, the check reads nothing")
+    return total, errors + runtime_image_errors(root, runtime)
+
+
+class SourceUnavailable(Exception):
+    """The published Java versions cannot be read: neither up to date nor outdated."""
+
+
+def live_adoptium_releases() -> str:
+    request = urllib.request.Request(ADOPTIUM_RELEASES, headers={"Accept": "application/json", "User-Agent": "java-upstream-check"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read(ADOPTIUM_MAX_BYTES).decode("utf-8")
+    except (OSError, http.client.HTTPException, UnicodeDecodeError) as failure:
+        raise SourceUnavailable(f"Adoptium did not answer: {failure}") from failure
+
+
+def latest_temurin(payload: str) -> tuple[str, str]:
+    """(openjdk version, semver) of the highest Java 21 of an Adoptium `release_versions` answer."""
+    try:
+        releases = [entry for entry in json.loads(payload)["versions"] if entry["major"] == 21]
+        latest = max(
+            releases,
+            key=lambda entry: tuple(int(entry.get(part, 0)) for part in ("minor", "security", "patch", "build")),
+        )
+        runtime, setup = latest["openjdk_version"], latest["semver"]
+        readable = JAVA_RUNTIME.match(runtime) and JAVA_SETUP.match(setup)
+    except (ValueError, KeyError, TypeError, AttributeError) as failure:
+        raise SourceUnavailable(f"unreadable Adoptium answer: {failure!r}") from failure
+    if not readable:
+        raise SourceUnavailable(f"unreadable Adoptium answer: version {runtime!r}, semver {setup!r}")
+    return runtime, setup
+
+
+def check_java_upstream(root: Path, recorded: Path | None) -> list[str]:
+    declared = declared_java(root)
+    published = latest_temurin(recorded.read_text(encoding="utf-8") if recorded else live_adoptium_releases())
+    return [
+        f"{INTEGRITY_FILE}: {key} is {current}, the latest published Temurin 21 is {latest}"
+        for key, current, latest in zip((JAVA_RUNTIME_KEY, JAVA_SETUP_KEY), declared, published)
+        if current != latest
+    ]
+
+
+def java_main(check: str, arguments: list[str]) -> int:
+    """`java-runtime` and `java-upstream`: `--root` and `--recorded` serve the fixtures."""
+    options = {"--root": Path("."), "--recorded": None}
+    while len(arguments) >= 2 and arguments[0] in options:
+        options[arguments[0]] = Path(arguments[1])
+        arguments = arguments[2:]
+    if bool(arguments) != (check == "java-runtime"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    detail = ""
+    if check == "java-runtime":
+        count, errors = check_java_runtime(workflow_files(arguments), options["--root"])
+        detail = f" ({count} Java 21 steps)"
+    else:
+        try:
+            errors = check_java_upstream(options["--root"], options["--recorded"])
+        except SourceUnavailable as failure:
+            print(f"workflow hygiene ({check}): source unavailable, nothing was compared: {failure}", file=sys.stderr)
+            return 2
+    for error in errors:
+        print(f"workflow hygiene ({check}): {error}", file=sys.stderr)
+    if errors:
+        return 1
+    print(f"workflow-hygiene-{check}=PASS{detail}")
+    return 0
+
+
 CHECKS = {
     "pins": check_pins,
     "forms": check_forms,
@@ -782,6 +960,8 @@ CHECKS = {
 
 
 def main(arguments: list[str]) -> int:
+    if arguments and arguments[0] in ("java-runtime", "java-upstream"):
+        return java_main(arguments[0], arguments[1:])
     if len(arguments) >= 2 and arguments[0] == "upstream":
         # upstream [--recorded <dir>] <paths...>: <dir>/<owner>__<repo>.txt holds a
         # recorded `git ls-remote --tags` output, for offline tests.

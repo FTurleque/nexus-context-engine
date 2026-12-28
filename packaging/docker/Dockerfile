@@ -1,9 +1,7 @@
 # Bases épinglées par digest (tag lisible conservé). Le builder et le runtime
 # sont immuables ; aucune installation de paquet réseau n'est exécutée après le FROM runtime.
-ARG MAVEN_IMAGE=maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
-ARG RUNTIME_IMAGE=eclipse-temurin:21.0.12_8-jre-ubi10-minimal@sha256:c7feea7f2dce5cf29e0ffa94e386b0a12ab44c029ad66bcb59eacc4da572ccf4
-
-FROM ${MAVEN_IMAGE} AS build
+# Les images s'écrivent en clair dans FROM : Dependabot n'y suit pas une variable.
+FROM maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS build
 WORKDIR /workspace
 COPY . .
 # La base builder reste épinglée par digest, mais le build lui-même passe par le
@@ -12,7 +10,8 @@ COPY . .
 RUN chmod +x ./mvnw \
     && ./mvnw -B -DskipTests package
 
-FROM ${RUNTIME_IMAGE} AS runtime
+# Java livré : java.runtime.version de config/tool-integrity.properties, même image que Dockerfile.runtime.
+FROM eclipse-temurin:21.0.13.1_2-jre-ubi10-minimal@sha256:2154870d112bfbc361a06abfa59dca0a3b82a7cc397f8998e170aef54be8ce81 AS runtime
 # Valeurs fournies par la CI (docker-distribution.yml) ; sans valeur, le label reste vide.
 ARG NEXUS_IMAGE_REVISION=""
 ARG NEXUS_IMAGE_VERSION=""

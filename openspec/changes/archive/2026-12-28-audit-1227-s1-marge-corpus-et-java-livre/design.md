@@ -35,13 +35,13 @@ Mesure au HEAD `f9262740`, avec les règles de `RealSemanticBenchmarkCorpus`. Ci
 - [Décision] Écarter les règles seules donnerait 6,22 %. Les deux ensemble laissent la place aux changes suivants de l'audit.
 - [Écart] Exclure `openspec/specs/` rendrait davantage. Ce choix a déjà été fait puis annulé le 18/12/2026 (commit `c095b40e`), et le plafond a été relevé pour garder les specs (`b8a03a10`). Le reprendre contredirait une décision récente.
 - [Décision] Relever le plafond est écarté : BE-0091 l'interdit sans mesure de débit.
-- [Décision] Aucun ADR nouveau. L'exclusion reste dans les catégories de BE-0091, et BE-0097 ne fixe que les langages et les segments. Si la mesure `full` passe sous un seuil, l'exclusion est retirée et la question revient à BE-0091.
+- [Décision] BE-0099 porte l'exclusion, dans la ligne des catégories de BE-0091 ; BE-0097 ne fixe que les langages et les segments. Si la mesure `full` passe sous un seuil, l'exclusion est retirée et la question revient à BE-0091.
 
 ### Version de Java
 
 - [Décision] `config/tool-integrity.properties` porte deux clés : `java.runtime.version=21.0.13.1+2-LTS`, la version réelle, et `java.setup-java.version=21.0.13+100000002.0.LTS`, le nom qu'attend `actions/setup-java`. Adoptium publie les deux ; la seconde ne se calcule pas depuis la première.
 - [Décision] Le tag d'image se déduit de la première : `-LTS` retiré, `+` remplacé par `_`. Le contrat compare le tag jusqu'à `-jre-`.
-- [Décision] Le digest reste dans les Dockerfiles. Il est relevé à la source pendant la réalisation ; ce design n'en donne aucun.
+- [Décision] Le digest reste dans les Dockerfiles. Relevé du 28/12/2026 : Adoptium publie `21.0.13.1+2-LTS` (semver `21.0.13+100000002.0.LTS`) comme dernière Temurin 21 ; `docker buildx imagetools inspect eclipse-temurin:21.0.13.1_2-jre-ubi10-minimal` rend `sha256:2154870d112bfbc361a06abfa59dca0a3b82a7cc397f8998e170aef54be8ce81`.
 - [Décision] Nouvelle sous-commande `java-runtime` de `workflow_hygiene.py` pour les workflows et les Dockerfiles, et `java-upstream` pour la comparaison en ligne. `toolchain` ne change pas.
 - [Décision] Une PR Dependabot sur l'image fera donc échouer le contrat tant que les deux clés et les workflows ne suivent pas. C'est voulu : elle signale, et la procédure du skill complète la montée. Une PR qui ne change que le digest d'un même tag doit toucher les deux Dockerfiles.
 
@@ -127,7 +127,7 @@ Le bytecode reste en Java 21 (GEN-0002). Retour arrière : annuler le commit du 
 
 ## Décisions
 
-Les décisions sont dans « Composants et responsabilités ». Aucun ADR nouveau : BE-0091, BE-0097, GEN-0002 et ARCH-0093 gardent leur sens.
+Les décisions sont dans « Composants et responsabilités ». BE-0099 porte l'exclusion du corpus ; BE-0091, BE-0097, GEN-0002 et ARCH-0093 gardent leur sens.
 
 ## Risques / Compromis
 
@@ -143,38 +143,37 @@ Les décisions sont dans « Composants et responsabilités ». Aucun ADR nouveau
 
 ## Traçabilité
 
-Aucun test n'est écrit à ce stade ; la dernière colonne nomme la preuve attendue.
+La dernière colonne nomme la preuve : test automatique, essai local, ou lecture que seule la fusion permet.
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `build-reproducibility › L'API SLF4J et son fournisseur ont la même version` | Versions résolues | SLF4J | 4.1 | preuve manquante : `dependency:tree` |
-| `build-reproducibility › L'API SLF4J et son fournisseur ont la même version` | API plus récente exigée | SLF4J | 4.2 | preuve manquante : essai de l'enforcer |
-| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Version flottante | Organigramme | 2.2 | test non écrit : fixture `workflow-hygiene` |
-| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Montée partielle | Organigramme | 2.2 | test non écrit : fixture `workflow-hygiene` |
-| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Valeur illisible | Organigramme | 2.2 | test non écrit : fixture `workflow-hygiene` |
-| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Autre version majeure | Organigramme | 2.2 | test non écrit : fixture `workflow-hygiene` |
-| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Workflows du dépôt | Organigramme | 2.4 | tâche non réalisée ; code 0 sur le dépôt |
-| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Image Docker | Organigramme | 2.5 | preuve manquante : run `docker-distribution.yml` |
-| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Distribution Windows | Organigramme | 2.6 | preuve manquante : run `windows-installer.yml` |
-| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Java embarqué différent | Organigramme | 2.5 | preuve manquante : essai local avec une autre version attendue |
-| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Version à jour | Organigramme | 3.3 | test non écrit : réponse enregistrée |
-| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Version dépassée | Organigramme | 3.3 | test non écrit : réponse enregistrée |
-| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Source indisponible | Organigramme | 3.3 | test non écrit : réponse enregistrée |
-| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Image passée par un ARG | Version de Java | 2.3, 3.1 | test non écrit : `docker_contracts.py` |
-| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Digest absent | Version de Java | 2.3, 3.1 | test non écrit : `docker_contracts.py` |
-| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Dockerfiles du dépôt | Version de Java | 2.3, 3.1 | test non écrit : `docker_contracts.py` |
-| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Correspondance entre version et tag | Organigramme | 2.2, 2.3 | test non écrit : fixture `workflow-hygiene` |
-| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Tag d'une autre version | Organigramme | 2.2, 2.3 | test non écrit : fixture `workflow-hygiene` |
-| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Un seul Dockerfile monté | Organigramme | 2.2, 2.3 | test non écrit : fixture `workflow-hygiene` |
-| `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21` | Configuration du dépôt | Version de Java | 3.2 | test non écrit : `docker_contracts.py` |
-| `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21` | Exclusion retirée | Version de Java | 3.2 | test non écrit : `docker_contracts.py` |
-| `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21` | Images reconnues | Version de Java | 3.5 | preuve manquante : lecture du mainteneur |
-| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Règle d'un ADR | Marge du corpus | 1.1, 1.2 | test non écrit : `RealSemanticBenchmarkCorpusTest` |
-| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Contrat de CI | Marge du corpus | 1.1, 1.2 | test non écrit : `RealSemanticBenchmarkCorpusTest` |
-| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Chemin pertinent exclu | Marge du corpus | 1.2 | test existant `repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget` |
-| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au plafond | Marge du corpus | 1.3 | test existant `fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore`, à compléter |
-| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au-dessus du plafond | Marge du corpus | 1.3 | test existant `fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore`, à compléter |
-| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Marge visible sur un build vert | Marge du corpus | 1.3 | test non écrit ; sortie du build |
+| `build-reproducibility › L'API SLF4J et son fournisseur ont la même version` | Versions résolues | SLF4J | 4.1 | essai local : `dependency:tree`, 2.0.20 pour les deux artefacts |
+| `build-reproducibility › L'API SLF4J et son fournisseur ont la même version` | API plus récente exigée | SLF4J | 4.2 | essai local : `validate` échoue avec 2.0.18 en nommant `org.slf4j:slf4j-api` |
+| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Version flottante | Organigramme | 2.2 | `scripts/release/fixtures/workflow-hygiene/java-runtime/floating.yml`, lue par `test-operational-doc-contracts.sh` |
+| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Montée partielle | Organigramme | 2.2 | `scripts/release/fixtures/workflow-hygiene/java-runtime/partial.yml`, lue par `test-operational-doc-contracts.sh` |
+| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Valeur illisible | Organigramme | 2.2 | `scripts/release/fixtures/workflow-hygiene/java-runtime/expression.yml`, `version-file.yml`, lue par `test-operational-doc-contracts.sh` |
+| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Autre version majeure | Organigramme | 2.2 | `scripts/release/fixtures/workflow-hygiene/java-runtime/valid-with-java-24.yml`, lue par `test-operational-doc-contracts.sh` |
+| `ci-workflow-tooling › Chaque étape Java 21 des workflows utilise la version Java déclarée` | Workflows du dépôt | Organigramme | 2.4 | `java-runtime` sur le dépôt, dans `test-operational-doc-contracts.sh` |
+| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Image Docker | Organigramme | 2.5 | essai local de `verify-image-java.sh` sur les deux images ; `docker-distribution.yml` à chaque run |
+| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Distribution Windows | Organigramme | 2.6 | `scripts/tests/Test-NexusScript.ps1` ; essai local de `build-windows-distribution.ps1`, variable de CI simulée |
+| `ci-workflow-tooling › Les livrables qualifiés exécutent la version Java déclarée` | Java embarqué différent | Organigramme | 2.5 | `docker` factice dans `test-tool-integrity-anchors.sh` ; `Test-NexusScript.ps1` ; essais locaux image et Windows |
+| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Version à jour | Organigramme | 3.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/upstream/published.json`, lue par `test-tool-integrity-anchors.sh` |
+| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Version dépassée | Organigramme | 3.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/outdated/`, lue par `test-tool-integrity-anchors.sh` |
+| `ci-workflow-tooling › Un contrôle hebdomadaire signale un Java 21 dépassé` | Source indisponible | Organigramme | 3.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/upstream/unreadable.json`, `empty.json` et proxy local fermé, lus par `test-tool-integrity-anchors.sh` |
+| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Image passée par un ARG | Version de Java | 2.3, 3.1 | `scripts/tests/test_contract_modules.py`, `test_image_from_a_variable_is_named_with_its_line` |
+| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Digest absent | Version de Java | 2.3, 3.1 | `scripts/tests/test_contract_modules.py`, `test_image_without_digest_is_named_with_its_line` |
+| `container-image-hardening › Les images de base sont écrites en clair dans FROM` | Dockerfiles du dépôt | Version de Java | 2.3, 3.1 | `docker_contracts.py` ; `scripts/tests/test_contract_modules.py`, `test_repository_files_pass` |
+| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Correspondance entre version et tag | Organigramme | 2.2, 2.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/valid/`, lue par `test-operational-doc-contracts.sh` |
+| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Tag d'une autre version | Organigramme | 2.2, 2.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/other-tag/`, lue par `test-operational-doc-contracts.sh` |
+| `container-image-hardening › Les deux Dockerfiles partent de l'image du Java déclaré` | Un seul Dockerfile monté | Organigramme | 2.2, 2.3 | `scripts/release/fixtures/workflow-hygiene/java-runtime/one-dockerfile/`, `other-digest/`, lue par `test-operational-doc-contracts.sh` |
+| `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21` | Configuration du dépôt | Version de Java | 3.2 | `docker_contracts.py` ; `scripts/tests/test_contract_modules.py`, `test_repository_files_pass` |
+| `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21` | Exclusion retirée | Version de Java | 3.2 | `scripts/tests/test_contract_modules.py`, `test_dependabot_without_the_major_exclusion_is_refused` |
+| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Règle d'un ADR | Marge du corpus | 1.1, 1.2 | `RealSemanticBenchmarkCorpusTest.fullCorpusDropsControlSourcesAndKeepsTheirNeighbours` |
+| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Contrat de CI | Marge du corpus | 1.1, 1.2 | `RealSemanticBenchmarkCorpusTest.fullCorpusDropsControlSourcesAndKeepsTheirNeighbours` |
+| `semantic-search-qualification › Le corpus complet laisse de côté les sources de contrôle` | Chemin pertinent exclu | Marge du corpus | 1.2 | `RealSemanticBenchmarkCorpusTest.repositoryFullCorpusContainsEveryRelevantPathAndStaysWithinEmbeddingBudget` ; `RealSemanticBenchmarkCorpusTest.materializedFullCorpusCopiesSelectedFilesAndRefusesAMissingRelevantPath` |
+| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au plafond | Marge du corpus | 1.3 | `RealSemanticBenchmarkCorpusTest.fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore` ; `RealSemanticBenchmarkCorpusTest.budgetReportGivesVolumeLimitAndMarginInCharactersAndPercent` |
+| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Volume au-dessus du plafond | Marge du corpus | 1.3 | `RealSemanticBenchmarkCorpusTest.fullEmbeddingBudgetAcceptsTheLimitAndRefusesOneCharacterMore` |
+| `semantic-search-qualification › Le volume du corpus complet est borné et sa marge affichée à chaque build` | Marge visible sur un build vert | Marge du corpus | 1.3 | `RealSemanticBenchmarkCorpusTest.budgetReportGivesVolumeLimitAndMarginInCharactersAndPercent` ; ligne `Corpus full` du build |
 
 ## Livraison dans la campagne AUDIT-1227
 

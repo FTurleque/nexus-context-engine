@@ -723,7 +723,7 @@ def main() -> int:
             raise SystemExit(f"powershell maven contract self-test: {label} was rejected")
     require(
         "scripts/lib/NexusScript.psm1",
-        "Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson, Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion, Remove-NexusBuildOutput, Get-NexusToolIntegrityValue",
+        "Export-ModuleMember -Function Invoke-Maven, Resolve-AbsolutePath, Invoke-NexusJson, Measure-Quality, Get-JavaVersionText, Get-JavaMajorVersion, Remove-NexusBuildOutput, Get-NexusToolIntegrityValue, Get-JavaRuntimeVersion, Assert-NexusBundledJava",
     )
     require("scripts/lib/NexusScript.psm1", "exige le Maven Wrapper verifie")
     require(".github/workflows/ci.yml", "scripts/tests/Test-NexusScript.ps1")

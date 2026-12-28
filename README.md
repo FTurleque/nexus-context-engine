@@ -248,7 +248,7 @@ La distribution Windows x64 ajoute le ZIP self-contained et le setup EXE avec le
 
 Les gates comprennent :
 
-- **NEXUS CI** : Windows et Linux (`ubuntu-24.04`) Java 21.0.12 épinglé, tests, distribution, JaCoCo, SBOM/notices, ancres d'intégrité et contrats documentaires ;
+- **NEXUS CI** : Windows et Linux (`ubuntu-24.04`) sur le Java 21 livré, tests, distribution, JaCoCo, SBOM/notices, ancres d'intégrité et contrats documentaires ;
 - **Windows Installer** ;
 - **Docker Distribution** : smokes CLI/MCP/REST, Trivy, SBOM image et gate de vulnérabilités ;
 - **Scale Benchmark** : SQLite, graphe, fédération et découverte native filesystem ;
