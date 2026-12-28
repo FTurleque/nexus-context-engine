@@ -47,7 +47,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [GEN-0031](GEN-0031-packager-la-cli-dans-un-jar-autonome.md) | Packager la CLI dans un JAR autonome | 2026-07-19 | Acceptée |
 | [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md) | Séparer les instructions contextuelles de la configuration opérationnelle des agents | 2026-07-19 | Acceptée |
 | [DATA-0049](DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md) | Identité repository par composants et diagnostics publics | 2026-09-09 | Acceptée |
-| [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | 2026-11-07 | Proposée |
+| [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | 2026-12-28 | Acceptée |
 | [BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md) | Intégrer le contexte Git local, borné, mis en cache en mémoire et confiné au dépôt du projet | 2026-11-08 | Acceptée |
 | [BE-0071](BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md) | Rechercher les candidats dans Lucene, SQLite et le graphe d'imports, puis les classer par un score composé explicable | 2026-11-08 | Acceptée |
 | [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) | Construire le ContextBundle sous budget de tokens : estimateur local, fragments symboliques, sélection gloutonne déterministe | 2026-11-08 | Acceptée |

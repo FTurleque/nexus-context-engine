@@ -48,7 +48,7 @@ Une signature sans coût ou des consommateurs exigeant une preuve indépendante 
 
 ## Decision
 
-**Statut : proposée (2026-11-07).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-28).** Responsable : propriétaire du dépôt.
 
 La release se publie depuis un environnement GitHub protégé, avec des assets tous attestés et des tags de pré-version (option C). C'est l'option gratuite la plus simple dont la protection est hors du code des PR.
 
