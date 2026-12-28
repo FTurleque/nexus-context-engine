@@ -1,0 +1,10 @@
+<!-- FURY AUDIT-1227 -->
+# SPR-1227-RM · AUDIT-1227
+
+Suivi local déclaré par le pilote. CI et fusion non vérifiées.
+
+| Change | Vague | Tâches | État |
+|---|---:|---:|---|
+| jdt-ls-decoupage-du-fournisseur | 7 | 0/14 | En attente |
+| comparer-deux-contextes | 8 | 0/22 | En attente |
+| isoler-les-outils-externes | 1 | 0/2 | Prêt |
