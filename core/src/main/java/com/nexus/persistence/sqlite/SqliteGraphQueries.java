@@ -143,7 +143,8 @@ final class SqliteGraphQueries {
 
     // Same split between equality and prefix lookups as INCOMING_GRAPH_SQL. A call may target a
     // member that no provider defined as a symbol: '.' and '#' prefixes attach it to its type.
-    // The definitions of the reached targets are read once, whatever the number of relations.
+    // The definitions of the reached targets are read once, whatever the number of relations, then sought by
+    // both columns: NOT IN on a row value would read the whole list for each relation.
     static final String STRUCTURAL_INCOMING_SQL = """
             WITH requested(path) AS (
                 SELECT value FROM json_each(?1)
@@ -188,16 +189,20 @@ final class SqliteGraphQueries {
                   AND r.target_ref >= rs.qualified_name || '#'
                   AND r.target_ref < rs.qualified_name || '$'
                   AND r.file_id <> rs.file_id
+            ),
+            own_targets(file_id, qualified_name) AS MATERIALIZED (
+                SELECT own.file_id, own.qualified_name
+                FROM (SELECT DISTINCT target_ref FROM incoming) t
+                CROSS JOIN symbols own INDEXED BY idx_symbols_qualified_name
+                WHERE own.qualified_name = t.target_ref
             )
             SELECT DISTINCT i.seed_path, bearer.relative_path AS neighbor_path
             FROM incoming i
             CROSS JOIN indexed_files bearer
             WHERE bearer.id = i.bearer_id AND bearer.project_id = ?2
-              AND (i.bearer_id, i.target_ref) NOT IN (
-                  SELECT own.file_id, own.qualified_name
-                  FROM (SELECT DISTINCT target_ref FROM incoming) t
-                  CROSS JOIN symbols own INDEXED BY idx_symbols_qualified_name
-                  WHERE own.qualified_name = t.target_ref)
+              AND NOT EXISTS (
+                  SELECT 1 FROM own_targets o
+                  WHERE o.file_id = i.bearer_id AND o.qualified_name = i.target_ref)
             ORDER BY i.seed_path, bearer.relative_path
             LIMIT ?4
             """;

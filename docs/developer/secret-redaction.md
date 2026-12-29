@@ -116,7 +116,10 @@ cas des formats de configuration (20 formes masquées depuis la v14 et 14 témoi
 intacts). Trois formes hors périmètre sont épinglées comme limite connue : la valeur placée
 sur la ligne suivant sa clé, la clé séparée de sa valeur par un blanc (`password hunter2`)
 et l'option courte `sshpass -p`. `ConfigurationSecretRedactionTest` vérifie les rendus exacts
-de ces formes en LF, CRLF et CR, leurs bornes et leur coût sur un contenu hostile.
+de ces formes en LF, CRLF et CR, leurs bornes et leur coût sur un contenu hostile : chaque
+motif répété sur 400 000 caractères rend son résultat, ou son refus, sous un délai préemptif
+de 10 s. La comparaison des durées de deux tailles, qui révèle une lecture quadratique, est
+dans `RedactionThroughputBenchmarkTest` ([seuils](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds)).
 
 La protection s’applique avant indexation lexicale, embeddings, estimation et
 sélection des fragments, puis à nouveau dans la projection publique

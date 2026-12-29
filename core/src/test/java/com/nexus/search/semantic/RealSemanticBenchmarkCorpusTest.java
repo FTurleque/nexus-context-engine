@@ -24,6 +24,7 @@ class RealSemanticBenchmarkCorpusTest {
     void clearCorpusProperty() {
         System.clearProperty(RealSemanticBenchmarkCorpus.CORPUS_PROPERTY);
         System.clearProperty(RealSemanticBenchmarkCorpus.SEGMENTS_PROPERTY);
+        System.clearProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY);
     }
 
     @Test
@@ -50,6 +51,57 @@ class RealSemanticBenchmarkCorpusTest {
                 IllegalArgumentException.class,
                 RealSemanticBenchmarkCorpus.Kind::fromSystemProperties);
         assertTrue(rejected.getMessage().contains("partial"));
+    }
+
+    @Test
+    void querySetDefaultsToTheQualificationQueriesAndAcceptsOnlyDefaultOrLate() {
+        RealSemanticBenchmarkCorpus.QuerySet byDefault = RealSemanticBenchmarkCorpus.QuerySet.fromSystemProperties();
+        assertEquals("default", byDefault.id());
+        assertEquals(RealSemanticBenchmarkCorpus.queries(), byDefault.cases());
+        assertEquals(6, byDefault.cases().size());
+
+        System.setProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY, "late");
+        RealSemanticBenchmarkCorpus.QuerySet late = RealSemanticBenchmarkCorpus.QuerySet.fromSystemProperties();
+        assertEquals("late", late.id());
+        assertEquals(RealSemanticBenchmarkCorpus.lateQueries().size(), late.cases().size());
+        assertTrue(late.cases().stream().noneMatch(byDefault.cases()::contains));
+
+        System.setProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY, "tardif");
+        IllegalArgumentException rejected = assertThrows(
+                IllegalArgumentException.class,
+                RealSemanticBenchmarkCorpus.QuerySet::fromSystemProperties);
+        assertTrue(rejected.getMessage().contains("default ou late : tardif"), rejected.getMessage());
+    }
+
+    // Lit le dépôt NEXUS lui-même : une page raccourcie ferait entrer un passage tardif dans la première fenêtre.
+    @Test
+    void repositoryLateQueriesTargetPassagesBeyondTheFirstWindowOfAPrCorpusFile() throws IOException {
+        Path repositoryRoot = repositoryRoot();
+
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(
+                RealSemanticBenchmarkCorpus.prCorpusFiles(repositoryRoot),
+                RealSemanticBenchmarkCorpus.QuerySet.LATE.cases()));
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.misplacedPassages(
+                repositoryRoot, RealSemanticBenchmarkCorpus.lateQueries()));
+    }
+
+    @Test
+    void latePassageIsRefusedAtTheEndOfTheWindowAndAcceptedOneCharacterLater() throws IOException {
+        Path root = Files.createDirectories(temporaryDirectory.resolve("tardif"));
+        List<RealSemanticBenchmarkCorpus.LateQuery> queries =
+                List.of(new RealSemanticBenchmarkCorpus.LateQuery("sujet", "page.md", "TEMOIN"));
+
+        Files.writeString(root.resolve("page.md"), "é\r\n".repeat(5_999) + "xTEMOIN");
+        List<String> misplaced = RealSemanticBenchmarkCorpus.misplacedPassages(root, queries);
+        assertEquals(1, misplaced.size());
+        assertTrue(misplaced.getFirst().startsWith("page.md : "), misplaced.getFirst());
+        assertTrue(misplaced.getFirst().contains("au caractère 12000,"), misplaced.getFirst());
+
+        Files.writeString(root.resolve("page.md"), "é\r\n".repeat(6_000) + "TEMOIN");
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.misplacedPassages(root, queries));
+
+        Files.writeString(root.resolve("page.md"), "é".repeat(20_000));
+        assertTrue(RealSemanticBenchmarkCorpus.misplacedPassages(root, queries).getFirst().contains("passage absent"));
     }
 
     @Test

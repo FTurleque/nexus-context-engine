@@ -80,7 +80,9 @@ class SqliteGraphQueryPlanTest {
         assertSeeksByIndex(incoming, "r");
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
-        assertTrue(readsOwnSymbolsOnce(incoming, "idx_symbols_qualified_name (qualified_name=?)"), incoming);
+        assertTrue(incoming.contains("SEARCH own USING INDEX idx_symbols_qualified_name (qualified_name=?)"), incoming);
+        assertTrue(incoming.contains("SEARCH o USING AUTOMATIC COVERING INDEX (file_id=? AND qualified_name=?)"), incoming);
+        assertFalse(incoming.matches("(?s).*SCAN (own|s|symbols)\\b.*"), incoming);
 
         String owners = queryPlan(
                 database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");

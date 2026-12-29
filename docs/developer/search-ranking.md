@@ -350,7 +350,8 @@ Cette section décrit les relations d'héritage, d'implémentation et d'appel qu
 | [Existant vérifié] | Une relation dont le porteur définit lui-même la cible ne crée aucune arête, même si un autre fichier définit le même nom. | `SqliteGraphNeighborhoodProjectionTest#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` |
 | [Existant vérifié] | Deux fichiers liés par plusieurs relations comptent pour une seule arête ; une arête déjà fondée par un import ne prend pas la place d'une arête nouvelle. | `SqliteGraphNeighborhoodProjectionTest#severalRelationsBetweenTwoFilesCountAsOneEdge`, `#anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes` |
 | [Existant vérifié] | Ordre de service : sortantes par (chemin, genre, cible), les genres dans l'ordre `EXTENDS`, `IMPLEMENTS`, `CALLS`, puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
-| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Le nombre de définitions homonymes d'une cible ne multiplie pas ce travail. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce` (pas de la machine SQLite comptés) |
+| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Ni le nombre de définitions homonymes d'une cible, ni le nombre de fichiers demandés ne multiplient le travail fait par relation lue. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce`, `#theWorkStaysProportionalWithManyRequestedImplementations` (pas de la machine SQLite comptés) ; plafonds de pas dans [scale-regression-benchmark.md](scale-regression-benchmark.md#travail-du-graphe-et-segments-de-fichiers-longs) |
+| [Existant vérifié] | L'exclusion des relations internes, au sens entrant, cherche le couple (porteur, cible) dans une table commune matérialisée, `own_targets`, par un index automatique sur ses deux colonnes. Un `NOT IN` sur ce couple parcourrait toute la liste à chaque relation : le travail croîtrait comme le carré du nombre de fichiers demandés. | `SqliteGraphQueries.STRUCTURAL_INCOMING_SQL`, `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, `SqliteStructuralIncomingOracleTest#generatedGraphsGiveTheSameOrderedEdges` |
 | [Existant vérifié] | Porteur, cible et voisin sont lus dans le seul projet demandé. | `SqliteGraphNeighborhoodProjectionTest#anotherProjectIsNeverRead` |
 | [Existant vérifié] | Un voisin structurel reçoit les mêmes facteurs de saut et la même raison `explain` qu'un voisin d'import. | `SearchServiceIntegrationTest#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport` |
 
@@ -404,6 +405,7 @@ sequenceDiagram
         end
         opt reste de M
             Queries->>Store: porteurs de relations structurelles entrantes, une lecture
+            Note over Queries,Store: relation écartée si son porteur est dans own_targets avec la même cible
         end
         Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
         Repo-->>Projection: voisinage
@@ -439,7 +441,7 @@ erDiagram
     }
 ```
 
-Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête et non une fois par relation.
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête dans `own_targets`, puis cherchés par index pour chaque relation.
 
 ### Écarts et limites (structural-relation-graph)
 

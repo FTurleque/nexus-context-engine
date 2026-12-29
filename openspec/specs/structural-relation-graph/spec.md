@@ -70,7 +70,7 @@ Le nombre total d'arêtes d'un voisinage, tous genres confondus, SHALL NOT dépa
 - **THEN** les deux résultats sont identiques
 
 ### Requirement: Le voisinage structurel est lu par index, sans parcours complet
-Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations, sans parcours complet de cette table et sans décalage. Une projection SHALL lire au plus une fois chaque relation structurelle sortante des fichiers demandés, et le nombre de définitions homonymes d'une cible SHALL NOT multiplier ce travail.
+Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations, sans parcours complet de cette table et sans décalage. Une projection SHALL lire au plus une fois chaque relation structurelle sortante des fichiers demandés. Le nombre de définitions homonymes d'une cible et le nombre de fichiers demandés SHALL NOT multiplier le travail fait par relation lue.
 
 #### Scenario: Plan de requête
 - **GIVEN** un index peuplé de relations de plusieurs projets
@@ -86,6 +86,17 @@ Les requêtes qui projettent les arêtes structurelles SHALL être servies par u
 - **GIVEN** un fichier dont tous les appels visent un type déjà relié par un import
 - **WHEN** son voisinage est projeté avec `N` appels, puis avec `2N`
 - **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
+
+#### Scenario: Contrat aux nombreuses implémentations
+- **GIVEN** un contrat implémenté par `N` fichiers qui s'appellent entre eux, avec moins d'arêtes sortantes que la borne
+- **WHEN** le voisinage du contrat et de ses `N` implémentations est projeté, puis celui de `2N` implémentations
+- **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
+
+#### Scenario: Relation vers un nom défini aussi dans le fichier porteur
+- **GIVEN** un fichier qui appelle un nom défini à la fois chez lui et dans un fichier demandé
+- **WHEN** le voisinage entrant du fichier demandé est projeté
+- **THEN** cette relation ne donne aucune arête
+- **AND** une relation du même fichier vers un nom défini seulement dans le fichier demandé donne une arête
 
 ### Requirement: L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté
 L'analyseur Java embarqué SHALL enregistrer une relation `EXTENDS` ou `IMPLEMENTS` pour chaque supertype déclaré dont le nom se résout par un import explicite du fichier, par un nom qualifié écrit en toutes lettres, ou par le package du fichier quand celui-ci n'a aucun import à la demande. Dans les autres cas, il SHALL NOT enregistrer de relation.

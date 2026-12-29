@@ -16,17 +16,25 @@ SPEC.loader.exec_module(THRESHOLDS)
 
 MIB = 1024 * 1024
 
+FORMATS = ('yaml', 'json', 'markdown', 'script')
+
 REPORTS = {
     'redaction': {
         'corpora': {
             'ordinaryCode1MiB': {'chars': 1_048_788, 'redactMs': 300.0, 'tokenPassesShareOfRedact': 0.95},
             'indexingHeapSyntheticCorpus': {'chars': 3_643_630, 'redactMs': 800.0, 'tokenPassesShareOfRedact': 0.9},
+            **{name: {'chars': MIB, 'redactMs': 300.0, 'seededValues': 40, 'maskedValues': 40} for name in FORMATS},
         },
+        'hostilePatterns': [{'pattern': f'motif{index}=', 'singleMs': 1_000.0, 'doubleMs': 2_000.0}
+                            for index in range(18)],
     },
     'heap': {'profile': 'ci', 'files': 2000, 'liveProbes': 60, 'peakLiveHeapBytes': 25 * MIB},
     'lucene': {'lexical': {'search': {'p95ImprovementRatio': 0.8}}, 'semantic': {'search': {'p95ImprovementRatio': 0.9}}},
     'git': {'latency': {'warmP95ImprovementRatio': 0.6}},
-    'scanner': {'profile': 'ci', 'files': 2000, 'scanMs': 300},
+    'scanner': {
+        'profile': 'ci', 'files': 2000, 'scanMs': 300,
+        'mixedCorpus': {'scanMs': 300, 'filesByType': {name: {'generated': 500, 'retained': 500} for name in FORMATS}},
+    },
 }
 
 
@@ -105,8 +113,105 @@ class BenchmarkThresholdsTest(unittest.TestCase):
         self.assertIn('5000 ms', err)
 
     def test_scanner_budget_of_the_full_profile_is_looser(self):
-        code, _, _ = self.run_main('scanner', dict(REPORTS['scanner'], profile='full', files=10_000, scanMs=7_000))
+        code, _, _ = self.run_main('scanner', dict(REPORTS['scanner'], profile='full', scanMs=7_000))
         self.assertEqual(0, code)
+
+    def test_scanner_names_the_type_and_both_counts_when_a_mixed_file_is_not_retained(self):
+        for name in FORMATS:
+            for retained in (499, 501):
+                with self.subTest(type=name, retained=retained):
+                    report = copy.deepcopy(REPORTS['scanner'])
+                    report['mixedCorpus']['filesByType'][name]['retained'] = retained
+                    code, _, err = self.run_main('scanner', report)
+                    self.assertEqual(1, code)
+                    self.assertIn(f'type {name} : {retained} fichier(s) retenu(s) pour 500 généré(s)', err)
+
+    def test_scanner_mixed_corpus_has_as_many_files_as_the_java_corpus(self):
+        code, _, err = self.run_main('scanner', dict(REPORTS['scanner'], files=2_001))
+        self.assertEqual(1, code)
+        self.assertIn('2000 fichiers au lieu des 2001', err)
+
+    def test_scanner_mixed_corpus_shares_the_scan_budget(self):
+        for scan_ms, expected in ((5_000, 0), (5_001, 1)):
+            with self.subTest(scanMs=scan_ms):
+                report = copy.deepcopy(REPORTS['scanner'])
+                report['mixedCorpus']['scanMs'] = scan_ms
+                code, _, err = self.run_main('scanner', report)
+                self.assertEqual(expected, code, err)
+
+    def test_redaction_names_the_format_and_both_counts_when_a_fake_value_is_not_masked(self):
+        for name in FORMATS:
+            for masked in (39, 41):
+                with self.subTest(corpus=name, masked=masked):
+                    report = copy.deepcopy(REPORTS['redaction'])
+                    report['corpora'][name]['maskedValues'] = masked
+                    code, _, err = self.run_main('redaction', report)
+                    self.assertEqual(1, code)
+                    self.assertIn(f'corpus {name} : {masked} valeur(s) masquée(s) pour 40 semée(s)', err)
+
+    def test_redaction_throughput_of_a_format_holds_at_its_floor_and_fails_just_under(self):
+        for name, floor in THRESHOLDS.REDACTION_FORMAT_MIN_MIB_PER_SECOND.items():
+            # Une fraction de microseconde absorbe l'arrondi de 1000 / 0,74.
+            for redact_ms, expected in ((1_000.0 / floor - 1e-6, 0), (1_000.0 / floor + 0.001, 1)):
+                with self.subTest(corpus=name, redactMs=redact_ms):
+                    report = copy.deepcopy(REPORTS['redaction'])
+                    report['corpora'][name]['redactMs'] = redact_ms
+                    code, _, err = self.run_main('redaction', report)
+                    self.assertEqual(expected, code, err)
+                    self.assertEqual(expected == 1, name in err)
+
+    def test_script_corpus_has_its_own_floor_of_the_lowest_measure_divided_by_the_margin(self):
+        for throughput, expected in ((0.7400001, 0), (0.7399, 1)):
+            with self.subTest(throughput=throughput):
+                report = copy.deepcopy(REPORTS['redaction'])
+                report['corpora']['script']['redactMs'] = 1_000.0 / throughput
+                code, _, err = self.run_main('redaction', report)
+                self.assertEqual(expected, code, err)
+                if expected:
+                    self.assertIn('corpus script', err)
+                    self.assertIn('seuil 0.74', err)
+
+    def test_redaction_refuses_a_hostile_pattern_measured_twice(self):
+        report = copy.deepcopy(REPORTS['redaction'])
+        report['hostilePatterns'][17]['pattern'] = 'motif3='
+        code, _, err = self.run_main('redaction', report)
+        self.assertEqual(1, code)
+        self.assertIn('motif "motif3=" mesuré deux fois', err)
+
+    def test_scanner_accepts_a_zero_duration_and_refuses_a_negative_one(self):
+        for scan_ms, expected in ((0, 0), (-1, 1)):
+            for mixed in (False, True):
+                with self.subTest(scanMs=scan_ms, mixed=mixed):
+                    report = copy.deepcopy(REPORTS['scanner'])
+                    (report['mixedCorpus'] if mixed else report)['scanMs'] = scan_ms
+                    code, _, err = self.run_main('scanner', report)
+                    self.assertEqual(expected, code, err)
+                    if expected:
+                        self.assertIn('mixedCorpus.scanMs=-1' if mixed else 'durée négative : scanMs=-1', err)
+
+    def test_redaction_double_size_is_refused_from_three_times_the_single_size_plus_the_tolerance(self):
+        for double_ms, expected in ((2_000.0, 0), (3_199.0, 0), (3_200.0, 1), (4_000.0, 1)):
+            with self.subTest(doubleMs=double_ms):
+                report = copy.deepcopy(REPORTS['redaction'])
+                report['hostilePatterns'][7]['doubleMs'] = double_ms
+                code, _, err = self.run_main('redaction', report)
+                self.assertEqual(expected, code, err)
+                if expected:
+                    self.assertIn('motif7=', err)
+                    self.assertIn('1000.0 ms', err)
+                    self.assertIn(f'{double_ms:.1f} ms', err)
+
+    def test_redaction_refuses_a_missing_or_unmeasured_hostile_pattern(self):
+        report = copy.deepcopy(REPORTS['redaction'])
+        report['hostilePatterns'].pop()
+        code, _, err = self.run_main('redaction', report)
+        self.assertEqual(1, code)
+        self.assertIn('17 mesuré(s) pour 18 attendu(s)', err)
+        report = copy.deepcopy(REPORTS['redaction'])
+        report['hostilePatterns'][0]['singleMs'] = 0
+        code, _, err = self.run_main('redaction', report)
+        self.assertEqual(1, code)
+        self.assertIn('non exploitables', err)
 
     def test_missing_report_fails(self):
         code, _, err = self.run_main('scanner', None)
@@ -121,6 +226,11 @@ class BenchmarkThresholdsTest(unittest.TestCase):
             ('lucene', {'lexical': {'search': {}}}, 'lexical.search.p95ImprovementRatio'),
             ('git', {'latency': {}}, 'latency.warmP95ImprovementRatio'),
             ('scanner', {'profile': 'ci', 'files': 2000}, 'scanMs'),
+            ('scanner', {'profile': 'ci', 'files': 2000, 'scanMs': 300}, 'mixedCorpus.filesByType.yaml.generated'),
+            ('redaction', dict(REPORTS['redaction'], hostilePatterns=None), 'hostilePatterns'),
+            ('redaction', {'corpora': {name: REPORTS['redaction']['corpora'][name]
+                                       for name in ('ordinaryCode1MiB', 'indexingHeapSyntheticCorpus')}},
+             'yaml.seededValues'),
         ):
             with self.subTest(bench=bench):
                 code, _, err = self.run_main(bench, report)

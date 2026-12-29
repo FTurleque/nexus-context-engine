@@ -72,7 +72,7 @@ Exécution locale Windows :
 
 ### Graphe riche en appels
 
-Le graphe des profils `ci` et `full` ne porte que des imports. `-Dnexus.scale.benchmark.callPercent=<0 à 100>` remplace cette part des relations par des `CALLS`, pour mesurer à la demande les requêtes structurelles de [search-ranking.md](search-ranking.md#openspec-structural-relation-graph). `-Dnexus.scale.benchmark.callsRepeatImports=true` donne à chaque appel la cible d'un import du même fichier : la projection lit alors tous les appels sans y trouver d'arête nouvelle, son cas le plus coûteux. Aucun budget ne porte sur ces variantes.
+Le graphe de `GraphScaleRegressionBenchmarkTest` ne porte que des imports, dans les profils `ci` et `full`. `-Dnexus.scale.benchmark.callPercent=<0 à 100>` remplace cette part des relations par des `CALLS`, pour mesurer à la demande les requêtes structurelles de [search-ranking.md](search-ranking.md#openspec-structural-relation-graph). `-Dnexus.scale.benchmark.callsRepeatImports=true` donne à chaque appel la cible d'un import du même fichier : la projection lit alors tous les appels sans y trouver d'arête nouvelle, son cas le plus coûteux. Aucun budget ne porte sur ces variantes.
 
 ```bash
 ./mvnw -B -ntp -pl core test -Dtest=GraphScaleRegressionBenchmarkTest -Dnexus.scale.benchmark.enabled=true -Dnexus.scale.benchmark.callPercent=90 -Djacoco.skip=true
@@ -239,6 +239,28 @@ Le harnais porte ses propres requêtes de comptage et de récupération, copies 
 ./mvnw -B -ntp -pl core test -Dtest=ScaleRegressionBenchmarkTest -Dnexus.scale.benchmark.enabled=true -Dnexus.scale.benchmark.profile=full -Dnexus.scale.benchmark.scenarios=singleProjectFuzzy -Dnexus.scale.benchmark.output=target/scale-benchmark.json -Djacoco.skip=true
 ```
 
+## Travail du graphe et segments de fichiers longs
+
+Deux bancs comptent un travail au lieu d'une durée : leurs comptes sont les mêmes d'une exécution à l'autre et ne dépendent pas de la charge du runner. Ils tournent dans les profils `ci` et `full`, avec le même corpus.
+
+| Banc | Corpus | Rapport |
+|---|---|---|
+| `StructuralGraphWorkBenchmarkTest` | un contrat, 800 implémentations, dix appels de chacune vers la suivante | `target/structural-graph-work-benchmark.json` : pas de la machine virtuelle SQLite pour les deux sauts du voisinage |
+| `SemanticSegmentScaleBenchmarkTest` | 20 fichiers de 1 à 20 segments, un fichier à la borne de segments, un fichier un segment au-delà, 128 fichiers courts | `target/semantic-segment-benchmark.json` : segments et appels reçus par un fournisseur d'embeddings factice, à la première indexation puis après la modification d'un seul fichier |
+
+`scripts/verify-scale-budgets.py` contrôle les deux rapports et affiche chaque compte avec sa limite :
+
+| Compte | Règle | Relevé |
+|---|---|---|
+| Pas SQLite du premier saut | au plus 58 560 | 48 800 |
+| Pas SQLite du second saut | au plus 3 090 348 | 2 575 290 |
+| Appels au fournisseur, première indexation | au plus 334 | 279 |
+| Segments envoyés, première indexation | exactement 402 | 402 |
+| Segments envoyés pour le fichier à la borne et pour le fichier au-delà | exactement 32 chacun, et un seul fichier signalé tronqué | 32 et 32 |
+| Segments envoyés après la modification d'un fichier | exactement les siens (19) | 19 |
+
+Un plafond vaut 1,20 fois la plus grande mesure du [relevé du 2026-12-29](../project/history/bancs-code-neuf-mesures-2026-12-29.md). Un compte calculable depuis le corpus se vérifie par égalité, sans marge. Un rapport absent, un champ manquant ou un compte nul fait échouer le contrôle. Un appel regroupe au plus une fenêtre de texte : un segment plein prend un appel à lui seul, les fichiers courts en partagent un.
+
 ## Autres scénarios scale
 
 Le benchmark général conserve les scénarios #23 : recherche/contexte fédérés, comparaison DELETE/WAL, recovery sémantique déterministe et mesure de graphe. Le journal SQLite de production est le journal rollback (`delete`), fixé par [DATA-0088](../architecture/adr/DATA-0088-conserver-le-journal-rollback-sqlite.md) : WAL n'est réévalué que si une contention lecture/écriture réelle est démontrée et que des mesures répétées montrent, à chaque exécution, un gain reader p95 >=25 % sans régression writer/recovery.
@@ -259,10 +281,10 @@ Spec : [`openspec/specs/scale-benchmark-gate/spec.md`](../../openspec/specs/scal
 
 ### Comportement existant vérifié
 
-- **[Existant vérifié]** Le déclencheur `pull_request` de `.github/workflows/scale-benchmark.yml:11-13` ne filtre aucun chemin. L'étape `Detect scale-sensitive changes` (`:49-107`) compare le diff de la PR à `WATCHED_PATHS` (`:59`) et écrit `measure=false` avec la notice « Aucun chemin surveillé n'est touché » (`:104-107`) ; les étapes de mesure sont conditionnées par `measure == 'true'` (`:111` à `:225`).
+- **[Existant vérifié]** Le déclencheur `pull_request` de `.github/workflows/scale-benchmark.yml:11-13` ne filtre aucun chemin. L'étape `Detect scale-sensitive changes` (`:49-109`) compare le diff de la PR à `WATCHED_PATHS` (`:59`) et écrit `measure=false` avec la notice « Aucun chemin surveillé n'est touché » (`:106-109`) ; les étapes de mesure sont conditionnées par `measure == 'true'` (`:112` à `:228`).
 - **[Existant vérifié]** `scripts/release/operational_doc_contracts.py:454-473` fait échouer les contrats si le filtre push de `main-push-scale-benchmark.yml` diverge de `WATCHED_PATHS` ou si le déclencheur `pull_request` retrouve un filtre `paths` ; l'auto-test `:429-450` vérifie que les trois dérives sont détectées, dont un chemin ajouté à `WATCHED_PATHS` seul.
 - **[Existant vérifié]** Le ruleset `Protect main` (20503835) liste `Hermetic scale benchmark` dans sa règle `required_status_checks` (lecture `gh api repos/FTurleque/nexus-context-engine/rulesets/20503835` du 2026-11-12).
-- **[Existant vérifié]** `scripts/verify-scale-budgets.py:69-71` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:119-125` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
+- **[Existant vérifié]** `scripts/verify-scale-budgets.py:127-129` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:177-183` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
 - **[Existant vérifié]** `scripts/tests/test_scale_budgets.py` refuse le ralentissement uniforme 20 000 / 52 000 ms sur le rapport général (`test_uniform_slowdown_fails_on_million_symbol_hard_ceiling`) et sur la courbe dédiée répétée (`test_uniform_slowdown_on_repeated_curve_fails_on_million_symbol_hard_ceiling`), vérifie la borne incluse (`test_million_symbol_hard_ceiling_is_inclusive`) et son application avec une base comparable (`test_million_symbol_hard_ceiling_also_bounds_comparable_base_runs`) ; il admet le run de release v0.2.0 (`test_slow_runner_million_symbol_population_follows_same_report_scaling`, 16 810 / 40 755 ms) et refuse la croissance plus que proportionnelle (`test_super_linear_million_symbol_slowdown_still_fails`, plafond 43 706 ms).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh` (fonction `check_population_hard_ceiling`) relit la valeur de `population_hard_ceiling` dans le script, exige que cette page l'énonce une seule fois comme plafond absolu de 1M et la reprenne dans la formule, et refuse toute affirmation que les plafonds de population sont inchangés ; son auto-test vérifie la détection d'une valeur changée dans la page, d'une valeur changée dans le script et de l'affirmation rétablie.
 
@@ -287,11 +309,27 @@ flowchart TD
     R -- oui --> OK(["Succès"])
 ```
 
-Les valeurs des plafonds ne figurent pas dans la vue : la page les énonce déjà, et un contrat exige qu'elle ne le fasse qu'une fois. Le run post-merge reprend la même liste de chemins ; les contrats échouent si elles divergent.
+Vue Activité (organigramme) — Comment fixer la limite d'un compte de travail ? (existant)
 
-Exigences : `scale-benchmark-gate › Le check est produit sur toute PR`, `scale-benchmark-gate › Une seule liste de chemins surveillés`, `scale-benchmark-gate › Le check est requis sur main`, `scale-benchmark-gate › Le peuplement 1M est borné par un plafond absolu`.
+```mermaid
+flowchart TD
+    A["Compte relevé, deux exécutions"] --> B{"valeur calculable depuis le corpus ?"}
+    B -- "oui : segments, fichiers, valeurs masquées" --> C["Égalité avec la valeur calculée"]
+    B -- "non : pas SQLite, appels" --> D["Plafond : 1,20 fois la plus grande mesure"]
+    C --> E["Relevé daté dans docs/project/history/"]
+    D --> E
+    E --> F{"un rapport une unité au-delà est-il refusé ?"}
+    F -- non --> G["Corriger le contrôle"]
+    G --> F
+    F -- oui --> H(["Limite versionnée et documentée"])
+```
+
+Les valeurs des plafonds ne figurent pas dans les vues : la page les énonce déjà, et un contrat exige qu'elle ne le fasse qu'une fois. Le run post-merge reprend la même liste de chemins ; les contrats échouent si elles divergent.
+
+Exigences : `scale-benchmark-gate › Le check est produit sur toute PR`, `scale-benchmark-gate › Une seule liste de chemins surveillés`, `scale-benchmark-gate › Le check est requis sur main`, `scale-benchmark-gate › Le peuplement 1M est borné par un plafond absolu`, `scale-benchmark-gate › Le profil ci plafonne le travail d'un graphe riche en appels`, `scale-benchmark-gate › Le profil ci compte les segments vectorisés de fichiers longs`.
 
 ### Écarts et limites
 
 - **[Limite]** Le comportement du check sur une PR (succès sans mesure ou mesure) ne se prouve que par un run GitHub Actions ; aucun test local ne l'exécute.
+- **[Limite]** Les comptes de pas SQLite et d'appels sont relevés sur un poste, sous Windows et dans un conteneur Linux ; aucun run `ubuntu-24.04` ne les a encore confirmés. Une montée de SQLite peut les déplacer : au-delà de la marge, elle demande un nouveau relevé daté.
 - **[Limite]** La présence du check dans le ruleset n'est contrôlée par aucun script du dépôt.

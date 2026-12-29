@@ -14,6 +14,9 @@ SPEC = importlib.util.spec_from_file_location(
 GATES = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(GATES)
 
+STRUCTURAL = 'structural-graph-work-benchmark'
+SEGMENTS = 'semantic-segment-benchmark'
+
 
 class ScaleBudgetsTest(unittest.TestCase):
     def setUp(self):
@@ -55,6 +58,15 @@ class ScaleBudgetsTest(unittest.TestCase):
             'skills': 1_000, 'visitedEntries': 2_001, 'candidateResources': 1_000,
             'cumulativeBytes': 1, 'deterministic': True, 'durationMs': 1, 'maxDurationMs': 10_000,
         })
+        self.structural = {
+            'profile': 'full', 'implementations': 800, 'calls': 8_000, **GATES.STRUCTURAL_GRAPH_MAX_STEPS,
+        }
+        self.segments = {
+            'profile': 'full', 'maxSegmentsPerFile': 32, 'expectedSegments': 402, 'sentSegments': 402,
+            'limitFileSegments': 32, 'beyondLimitFileSegments': 32, 'truncatedFiles': ['au-dela.txt'],
+            'providerCalls': GATES.SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS,
+            'expectedReindexedSegments': 19, 'reindexedSegments': 19, 'reindexedModifiedFileSegments': 19,
+        }
 
     def write(self, name, report):
         (self.directory / (name + '.json')).write_text(json.dumps(report), encoding='utf-8')
@@ -65,6 +77,9 @@ class ScaleBudgetsTest(unittest.TestCase):
 
     def verify(self, require_base=False):
         self.write('scale-benchmark', self.report)
+        for name, report in ((STRUCTURAL, self.structural), (SEGMENTS, self.segments)):
+            if report is not None:
+                self.write(name, report)
         with contextlib.redirect_stdout(io.StringIO()):
             GATES.verify_reports(self.directory, require_base)
 
@@ -263,6 +278,109 @@ class ScaleBudgetsTest(unittest.TestCase):
         self.repeated_curve()
         self.report['sqliteTiers'][-1]['populationSamplesMs'] = [289]
         with self.assertRaisesRegex(AssertionError, 'population-samples'):
+            self.verify()
+
+    def ci_profile(self):
+        self.report['profile'] = 'ci'
+        self.report['sqliteTiers'] = self.report['sqliteTiers'][:2]
+        self.report['portfolio']['tiers'] = self.report['portfolio']['tiers'][:2]
+        self.write('graph-scale-benchmark', {
+            'profile': 'ci', 'symbols': 100_000, 'relations': 100_000, 'graphCandidates': 1,
+            'p95Ms': 1, 'heapDeltaBytes': 1, 'databaseBytes': 1,
+        })
+        for report in (self.structural, self.segments):
+            report['profile'] = 'ci'
+
+    def test_ci_profile_accepts_the_same_work_counters(self):
+        self.ci_profile()
+        self.verify()
+
+    def test_graph_work_is_accepted_at_its_ceiling_and_refused_one_step_above(self):
+        self.verify()
+        for hop, ceiling in GATES.STRUCTURAL_GRAPH_MAX_STEPS.items():
+            with self.subTest(hop=hop):
+                self.structural[hop] = ceiling + 1
+                with self.assertRaisesRegex(AssertionError, f'{hop}.*{ceiling + 1}.*{ceiling}'):
+                    self.verify()
+                self.structural[hop] = ceiling
+
+    def test_quadratic_incoming_query_fails_on_the_second_hop(self):
+        # Compte du même graphe avec l'exclusion NOT IN, relevé du 29/12/2026.
+        self.structural['secondHopSteps'] = 386_791_290
+        with self.assertRaisesRegex(AssertionError, 'secondHopSteps.*386791290'):
+            self.verify()
+
+    def test_missing_work_report_fails_and_is_named_in_both_profiles(self):
+        for profile in ('full', 'ci'):
+            if profile == 'ci':
+                self.ci_profile()
+            for name, attribute in ((STRUCTURAL, 'structural'), (SEGMENTS, 'segments')):
+                with self.subTest(profile=profile, report=name):
+                    kept = getattr(self, attribute)
+                    (self.directory / (name + '.json')).unlink(missing_ok=True)
+                    setattr(self, attribute, None)
+                    with self.assertRaisesRegex(AssertionError, f'missing report: {name}'):
+                        self.verify()
+                    setattr(self, attribute, kept)
+
+    def test_missing_or_empty_work_counter_fails_and_is_named(self):
+        for attribute, fields in (
+                ('structural', ('implementations', 'calls', 'firstHopSteps', 'secondHopSteps')),
+                ('segments', ('expectedSegments', 'sentSegments', 'maxSegmentsPerFile', 'limitFileSegments',
+                              'beyondLimitFileSegments', 'providerCalls', 'expectedReindexedSegments',
+                              'reindexedSegments', 'reindexedModifiedFileSegments'))):
+            complete = getattr(self, attribute)
+            for field in fields:
+                for value in (None, 0):
+                    with self.subTest(field=field, value=value):
+                        setattr(self, attribute, dict(complete, **{field: value}))
+                        with self.assertRaisesRegex(AssertionError, f'missing or empty counter.*{field}'):
+                            self.verify()
+            setattr(self, attribute, complete)
+
+    def test_work_report_of_another_profile_fails(self):
+        self.structural['profile'] = 'ci'
+        with self.assertRaisesRegex(AssertionError, f'{STRUCTURAL}.*profile.*ci.*full'):
+            self.verify()
+
+    def test_segment_counts_must_match_the_corpus_exactly(self):
+        for field in ('sentSegments', 'limitFileSegments', 'beyondLimitFileSegments', 'reindexedSegments',
+                      'reindexedModifiedFileSegments'):
+            exact = self.segments[field]
+            for value in (exact - 1, exact + 1):
+                with self.subTest(field=field, value=value):
+                    self.segments[field] = value
+                    with self.assertRaisesRegex(AssertionError, f'{field}.*{value}.*{exact}'):
+                        self.verify()
+            self.segments[field] = exact
+        self.verify()
+
+    def test_segment_corpus_shape_is_fixed_even_when_the_report_is_consistent(self):
+        for expected_field, sent_fields in (
+                ('expectedSegments', ('sentSegments',)),
+                ('maxSegmentsPerFile', ('limitFileSegments', 'beyondLimitFileSegments')),
+                ('expectedReindexedSegments', ('reindexedSegments', 'reindexedModifiedFileSegments'))):
+            exact = self.segments[expected_field]
+            for value in (exact - 1, exact + 1):
+                with self.subTest(field=expected_field, value=value):
+                    self.segments.update({field: value for field in (expected_field, *sent_fields)})
+                    with self.assertRaisesRegex(AssertionError, f'{expected_field}.*{value}.*{exact}'):
+                        self.verify()
+            self.segments.update({field: exact for field in (expected_field, *sent_fields)})
+        self.verify()
+
+    def test_only_the_file_beyond_the_segment_limit_is_reported_truncated(self):
+        for truncated in ([], ['borne.txt'], ['au-dela.txt', 'borne.txt'], 'au-dela.txt', None):
+            with self.subTest(truncated=truncated):
+                self.segments['truncatedFiles'] = truncated
+                with self.assertRaisesRegex(AssertionError, 'truncatedFiles'):
+                    self.verify()
+
+    def test_provider_calls_are_accepted_at_their_ceiling_and_refused_one_above(self):
+        ceiling = GATES.SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS
+        self.verify()
+        self.segments['providerCalls'] = ceiling + 1
+        with self.assertRaisesRegex(AssertionError, f'providerCalls.*{ceiling + 1}.*{ceiling}'):
             self.verify()
 
 

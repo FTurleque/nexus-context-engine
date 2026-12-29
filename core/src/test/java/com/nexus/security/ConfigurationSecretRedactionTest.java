@@ -463,9 +463,15 @@ class ConfigurationSecretRedactionTest {
         "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "\"${", "\"${a\" ", "'\"", "# ", "/* ", "<<", "<<A\n",
         "<a ", "{", "{\"name\":1,", "a: |\n", "a: (\n", "- name: a\n", "variable \"password\" {\n/* ", "default = f(", "curl '\n", "curl 'a\n' ", "'| ConvertTo-SecureString ",
         "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ", "curl -u ${", "curl -u a${", "# name: a\n", " /*\n*/a", "{ name = \"a\"; ",
-        "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n", "{{value: |\n# a\n{{}},name: token}}\n", " \\\n\\\n# curl "})
+        "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n", "{{value: |\n# a\n{{}},name: token}}\n", " \\\n\\\n# curl ",
+        "{\\\"name\\\": \\\"a\\\", ", " \\\n# curl "})
     void hostileRepetitionHasBoundedCost(String unit) {
-        String content = unit.repeat(400_000 / unit.length());
+        String repeated = unit.repeat(400_000 / unit.length());
+        assertBoundedCost(unit, repeated);
+        assertBoundedCost(unit, repeated + "\"");
+    }
+
+    private static void assertBoundedCost(String unit, String content) {
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
             try {
                 assertEquals(separators(content), separators(SensitiveContentRedactor.redact(content)));
@@ -474,41 +480,6 @@ class ConfigurationSecretRedactionTest {
                 assertFalse(refused.getMessage().contains(unit));
             }
         });
-    }
-
-    /** Le coût d'une taille double reste loin du quadruple qu'aurait une lecture quadratique, quote finale comprise. */
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ", "{\\\"name\\\": \\\"a\\\", ", "\"${a\" ",
-        "curl '\n", "{\"name\":1,", "curl a' \\\nb' \\\n", "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ",
-        " \\\n# curl ",
-        "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n", "{{value: |\n# a\n{{}},name: token}}\n", " \\\n\\\n# curl "})
-    void costGrowsLinearlyWithTheContent(String unit) {
-        long small = bestDuration(hostile(unit, 1 << 19));
-        long large = bestDuration(hostile(unit, 1 << 20));
-
-        assertTrue(large < 3 * small + 200_000_000L, () -> small + " ns puis " + large + " ns");
-    }
-
-    private static String hostile(String unit, int size) {
-        return unit.repeat(size / unit.length()) + "\"";
-    }
-
-    private static long bestDuration(String content) {
-        long best = Long.MAX_VALUE;
-        for (int round = 0; round < 2; round++) {
-            long start = System.nanoTime();
-            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
-                try {
-                    SensitiveContentRedactor.redact(content);
-                } catch (OversizedSecretException refused) {
-                    // Le refus d'un contenu hostile est aussi un résultat borné.
-                    assertFalse(refused.getMessage().isEmpty());
-                }
-            });
-            best = Math.min(best, System.nanoTime() - start);
-        }
-        return best;
     }
 
     private static final String[] FRAGMENTS = {

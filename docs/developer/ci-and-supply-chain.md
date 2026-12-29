@@ -140,11 +140,12 @@ Un check externe n'apparaît pas nécessairement dans la liste des workflows Git
 - SQLite ;
 - graphe ;
 - fédération ;
-- découverte native filesystem sous `ContextDiscoveryLimits`.
+- découverte native filesystem sous `ContextDiscoveryLimits` ;
+- travail d'un graphe riche en appels et segments vectorisés de fichiers longs, par des compteurs ([scale-regression-benchmark.md](scale-regression-benchmark.md#travail-du-graphe-et-segments-de-fichiers-longs)).
 
 Le benchmark natif crée un corpus hermétique de 1 000 skills et vérifie frontière exacte, compteurs, déterminisme et durée. Voir [`native-context-discovery-limits.md`](native-context-discovery-limits.md).
 
-`redaction-throughput-benchmark.yml` (PR qui modifie `core/src/main/java/com/nexus/security/**`, à la demande) et `indexing-heap-benchmark.yml` (chaque lundi, à la demande) lancent `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` sur `ubuntu-24.04`, avec un seuil qui fait échouer le job ; les bancs Lucene, Git et scanner ont eux aussi un seuil. Voir « OpenSpec performance-benchmark-thresholds » ci-dessous.
+`redaction-throughput-benchmark.yml` (PR qui modifie `core/src/main/java/com/nexus/security/**`, à la demande, release) et `indexing-heap-benchmark.yml` (PR qui modifie `index/**`, `search/**`, `security/**` ou `persistence/sqlite/**` de `com.nexus`, chaque lundi, à la demande, release) lancent `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` sur `ubuntu-24.04`, avec un seuil qui fait échouer le job ; les bancs Lucene, Git et scanner ont eux aussi un seuil. Le job `publish` de `release.yml` les exige tous les deux. Voir « OpenSpec performance-benchmark-thresholds » ci-dessous.
 
 `scanner-corpus-benchmark.yml` qualifie séparément le comportement/performance du scanner sur son corpus dédié. Les tests du reactor couvrent en plus l'explosion de répertoires vides et le batching mémoire des index dérivés ; voir [`indexing-corpus-limits.md`](indexing-corpus-limits.md).
 
@@ -190,8 +191,8 @@ Un test de `src/test` désactivé par défaut par une propriété système a un 
 | `SmallDeltaIndexingBaselineTest` | job `index-baselines` de `measurement-tools.yml` | idem | snapshot `git archive` du commit testé |
 | `SemanticSearchBenchmarkTest` | job `semantic-diagnostics` de `semantic-search-qualification.yml` | `workflow_dispatch` avec `diagnostics` | runtime Ollama de la qualification réelle |
 | `RealSemanticRetrievalDiagnosticTest` | job `semantic-diagnostics` de `semantic-search-qualification.yml` | `workflow_dispatch` avec `diagnostics` | runtime Ollama de la qualification réelle |
-| `RedactionThroughputBenchmarkTest` | job `benchmark` de `redaction-throughput-benchmark.yml` (`-Dtest=RedactionThroughputBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`) | PR vers `main` qui touche `core/src/main/java/com/nexus/security/**`, le banc, le script de seuils ou le workflow ; `workflow_dispatch` | JDK déclaré, `ubuntu-24.04` |
-| `IndexingHeapPeakBenchmarkTest` | job `benchmark` de `indexing-heap-benchmark.yml` (`-Dtest=IndexingHeapPeakBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`, profil `ci`) | chaque lundi 04:23 UTC ; `workflow_dispatch` ; PR qui touche le workflow | JDK déclaré, `ubuntu-24.04` |
+| `RedactionThroughputBenchmarkTest` | job `benchmark` de `redaction-throughput-benchmark.yml` (`-Dtest=RedactionThroughputBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`) | PR vers `main` qui touche `core/src/main/java/com/nexus/security/**`, le banc, son corpus synthétique (`IndexingHeapPeakBenchmarkTest`), le script de seuils, son test ou le workflow ; `workflow_dispatch` ; release | JDK déclaré, `ubuntu-24.04` |
+| `IndexingHeapPeakBenchmarkTest` | job `benchmark` de `indexing-heap-benchmark.yml` (`-Dtest=IndexingHeapPeakBenchmarkTest`, `-Dnexus.scale.benchmark.enabled=true`, profil `ci`) | PR vers `main` qui touche `index/**`, `search/**`, `security/**` ou `persistence/sqlite/**` de `core/src/main/java/com/nexus/`, le banc, le script de seuils, son test ou le workflow ; chaque lundi 04:23 UTC ; `workflow_dispatch` ; release | JDK déclaré, `ubuntu-24.04` |
 | `RepositoryReferenceCorpusTest` | job `search-quality` de `measurement-tools.yml` (`-Dtest=RepositoryReferenceCorpusTest`, `-Dnexus.search.quality=true`) | `workflow_dispatch` seulement | aucun ; compare la mesure à la référence versionnée ([search-ranking.md](search-ranking.md#openspec-search-quality-reference-corpus)) |
 
 En CI, les baselines mesurent le snapshot NEXUS lui-même : elles vérifient que l'outil de mesure fonctionne et produisent un rapport de référence, sans seuil. Les deux bancs de redaction et de heap, eux, font échouer leur job sous un seuil versionné. La mesure sur un portefeuille de dépôts externes reste locale, par les scripts `scripts/measure-iteration-16-*.ps1` et `scripts/measure-iteration-17-*.ps1` (voir [`large-scale-baseline-runbook.md`](large-scale-baseline-runbook.md)). Ces scripts restent actifs et importent `scripts/lib/NexusScript.psm1` ; seuls les runners `validate-iteration-*.ps1` sont archivés.
@@ -480,7 +481,7 @@ Cette section relie les exigences d'hygiène des workflows aux contrôles qui le
 
 **[Existant vérifié]** État des workflows pour les scénarios :
 
-- profil de benchmark : `REQUESTED: ${{ inputs.profile }}` en `env:` dans `scale-benchmark.yml:125`, `lucene-lifecycle-benchmark.yml:98`, `scanner-corpus-benchmark.yml:76`, puis refus si la valeur n'est ni `ci` ni `full` (`scale-benchmark.yml:130-133`, `lucene-lifecycle-benchmark.yml:103-106`, `scanner-corpus-benchmark.yml:81-84`) avant l'écriture de `value=` dans `GITHUB_OUTPUT` (`scale-benchmark.yml:134`, `lucene-lifecycle-benchmark.yml:107`, `scanner-corpus-benchmark.yml:85`) ; tous sous `.github/workflows/` ;
+- profil de benchmark : `REQUESTED: ${{ inputs.profile }}` en `env:` dans `scale-benchmark.yml:127`, `lucene-lifecycle-benchmark.yml:98`, `scanner-corpus-benchmark.yml:77`, puis refus si la valeur n'est ni `ci` ni `full` (`scale-benchmark.yml:132-135`, `lucene-lifecycle-benchmark.yml:103-106`, `scanner-corpus-benchmark.yml:82-85`) avant l'écriture de `value=` dans `GITHUB_OUTPUT` (`scale-benchmark.yml:136`, `lucene-lifecycle-benchmark.yml:107`, `scanner-corpus-benchmark.yml:86`) ; tous sous `.github/workflows/` ;
 - épinglage : `actions/checkout` n'a qu'une version (`# v7.0.1`) dans `.github/workflows/` ; les deux workflows réutilisables OSV sont épinglés sur `b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0` (`osv-scanner.yml:28`, `osv-scanner.yml:84`). Relevé du 2026-11-04 par `git ls-remote https://github.com/google/osv-scanner-action 'refs/tags/v2.7.0*'` : le tag annoté `v2.7.0` pointe l'objet `6ad84ce1ef2d4124ba333b221894c133c4a970ea`, et `v2.7.0^{}` (le commit) est `b1d267aea5211fa648d9d442fa64b90dbdcbdd36` ; l'épinglage est donc sur le SHA de commit, pas sur l'objet tag. La commande `upstream` refait cette comparaison pour chaque action externe ;
 - bornes de durée des quatre gates : `windows-gate` et `linux-reactor` à 45 minutes (`.github/workflows/ci.yml:24`, `:88`), `analyze` à 30 (`.github/workflows/codeql.yml:28`), `validate-release` à 10 (`.github/workflows/release.yml:19`) ; les jobs `uses:` de `release.yml` (par exemple `nexus-ci`, `.github/workflows/release.yml:50-53`) n'en déclarent pas et passent le contrôle (`check_timeouts`, test `"uses" in keys`) ;
 - images de runner : `scale-benchmark.yml:38` (`ubuntu-24.04`), `lucene-lifecycle-benchmark.yml:66` et `:69`, `git-context-cache-qualification.yml:60` et `:63` (`ubuntu-24.04`, `windows-2025`).
@@ -624,19 +625,22 @@ Cette section porte l'existant vérifié et les seuils des bancs de performance 
 ### Comportement existant vérifié (performance-benchmark-thresholds)
 
 - **[Existant vérifié]** Les cinq bancs sont vérifiés par `scripts/verify-benchmark-thresholds.py <banc> <rapport>` (code 0 dans le seuil, 1 hors seuil, rapport absent ou champ manquant, 2 banc ou usage inconnu), testé par `scripts/tests/test_benchmark_thresholds.py` (`python3 -m unittest discover -s scripts/tests -p 'test_benchmark_thresholds.py'`), qui les workflows dédiés lancent avant le banc et que le contrat `scripts/release/test-operational-doc-contracts.sh` (fin du script, donc `bash .claude/scripts/contracts.sh` et NEXUS CI sur toute PR) lance aussi.
-- **[Existant vérifié]** Lanceurs : `redaction-throughput-benchmark.yml` (étape « Verify redaction throughput thresholds »), `indexing-heap-benchmark.yml` (« Verify indexing heap thresholds »), `lucene-lifecycle-benchmark.yml` (fin des étapes de vérification Linux `:193` et Windows `:248`), `git-context-cache-qualification.yml` (`:175` et `:230`), `scanner-corpus-benchmark.yml` (`:118`). Chaque rapport est conservé en artefact (`if: always()`).
-- **[Existant vérifié]** Seuils, tous des constantes en tête du script ; les mesures qui les fondent sont dans [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) :
+- **[Existant vérifié]** Lanceurs : `redaction-throughput-benchmark.yml` (étape « Verify redaction throughput thresholds »), `indexing-heap-benchmark.yml` (« Verify indexing heap thresholds »), `lucene-lifecycle-benchmark.yml` (fin des étapes de vérification Linux `:193` et Windows `:248`), `git-context-cache-qualification.yml` (`:175` et `:230`), `scanner-corpus-benchmark.yml` (`:121`). Chaque rapport est conservé en artefact (`if: always()`).
+- **[Existant vérifié]** Seuils, tous des constantes en tête du script ; les mesures qui les fondent sont dans [le relevé du 2026-12-17](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) et, pour les formats hors Java et le coût de deux tailles, dans [celui du 2026-12-29](../project/history/bancs-code-neuf-mesures-2026-12-29.md) :
 
 | Banc | Mesure retenue | Seuil | Marge |
 |---|---|---|---|
-| Redaction | débit de `redact` par corpus (`chars / redactMs`) | au moins 1,0 Mio/s | pire relevé local 1,69 Mio/s (1,69 fois le seuil) ; runner du 2026-12-17 : 4,85 et 7,33 Mio/s |
-| Redaction | `tokenPassesShareOfRedact` par corpus | au moins 0,60 | mesure la présence du pré-filtre, pas un débit : sépare 0,82 à 1,17 mesurés de 0,43 à 0,49 sans pré-filtre |
+| Redaction | débit de `redact` par corpus (`chars / redactMs`) | au moins 1,0 Mio/s (`ordinaryCode1MiB`, `indexingHeapSyntheticCorpus`, `yaml`, `json`, `markdown`), au moins 0,74 Mio/s (`script`) | pire relevé local du code Java : 1,69 Mio/s le 2026-12-17, 1,55 Mio/s le 2026-12-29 ; runner du 2026-12-17 : 4,85 et 7,33 Mio/s ; YAML, JSON et Markdown : pire relevé 1,74, 2,15 et 2,00 Mio/s ; scripts : pire relevé 1,25 Mio/s, divisé par 1,69 pour donner le plancher |
+| Redaction | `tokenPassesShareOfRedact` par corpus | au moins 0,60 | mesure la présence du pré-filtre, pas un débit : sépare 0,82 à 1,17 mesurés (0,66 au plus bas le 2026-12-29) de 0,43 à 0,49 sans pré-filtre |
+| Redaction par format | valeurs factices masquées, par format (YAML, JSON, Markdown, scripts) | autant que de valeurs semées | égalité, sans marge |
+| Redaction hostile | durée de chaque motif hostile (18) à la taille double | moins de 3 fois la taille simple, plus 200 ms | une lecture quadratique la quadruple ; meilleure de trois exécutions |
 | Heap | `peakLiveHeapBytes` | au plus 48 Mio (`ci`), 256 Mio (`full`) | 2,4 fois le relevé local du profil `ci` (20,2 Mio), 2,7 fois le run du runner (17,7 Mio) ; au moins une sonde de heap vivant (`liveProbes`) exigée |
 | Lucene | `p95ImprovementRatio` de la recherche, par domaine | au moins 0,50 | minimum observé 0,78 |
 | Git | `latency.warmP95ImprovementRatio` | au moins 0,20 | minimum observé 0,34 |
-| Scanner | `scanMs` | au plus 5 000 ms (`ci`), 30 000 ms (`full`) | pire scan `ci` relevé 452 ms |
+| Scanner | `scanMs` | au plus 5 000 ms (`ci`), 30 000 ms (`full`) | pire scan `ci` relevé 452 ms ; le corpus mixte a le même nombre de fichiers et le même budget |
+| Scanner mixte | fichiers retenus, par type (YAML, JSON, Markdown, scripts) | autant que de fichiers générés | égalité, sans marge |
 
-- **[Existant vérifié]** Le contrat `scripts/release/test-operational-doc-contracts.sh` (dernier bloc, « Performance benchmark thresholds ») exige que chaque seuil du tableau ci-dessus (redaction, heap, Lucene, Git, scanner) soit celui que `scripts/verify-benchmark-thresholds.py` applique, que chaque workflow appelle le script pour son banc, que `docs/developer/indexing-corpus-limits.md` énonce le budget du scanner, cite un relevé daté existant, et rejette une copie dont un seuil diverge (six auto-tests). Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` exige que les deux bancs soient nommés dans un `-Dtest=` de leur workflow et documentés dans le tableau « Tests de mesure opt-in ».
+- **[Existant vérifié]** Le contrat `scripts/release/test-operational-doc-contracts.sh` (dernier bloc, « Performance benchmark thresholds ») exige que chaque seuil du tableau ci-dessus (redaction, heap, Lucene, Git, scanner) soit celui que `scripts/verify-benchmark-thresholds.py` applique, que chaque workflow appelle le script pour son banc, que `docs/developer/indexing-corpus-limits.md` énonce le budget du scanner, cite un relevé daté existant, et rejette une copie dont un seuil diverge. Il compare les planchers de débit corpus par corpus, le nombre de motifs hostiles, leur facteur et leur tolérance, et rapproche de `scripts/verify-scale-budgets.py` les limites des compteurs de [scale-regression-benchmark.md](scale-regression-benchmark.md#travail-du-graphe-et-segments-de-fichiers-longs), dont chaque plafond vaut 1,20 fois le relevé affiché. Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` exige que les deux bancs soient nommés dans un `-Dtest=` de leur workflow et documentés dans le tableau « Tests de mesure opt-in ».
 
 ### Vues (performance-benchmark-thresholds)
 
@@ -644,7 +648,7 @@ Cette section porte l'existant vérifié et les seuils des bancs de performance 
 
 ```mermaid
 flowchart TD
-    T["Déclencheur : PR sur security/, schedule ou workflow_dispatch"] --> M["./mvnw -pl core test -Dtest=&lt;banc&gt; -Dnexus.scale.benchmark.enabled=true"]
+    T["Déclencheur : PR sur le code mesuré, schedule, workflow_dispatch ou release"] --> M["./mvnw -pl core test -Dtest=&lt;banc&gt; -Dnexus.scale.benchmark.enabled=true"]
     M --> R{"rapport JSON présent et complet ?"}
     R -- non --> F1["échec : rapport ou champ manquant"]
     R -- oui --> V["verify-benchmark-thresholds.py &lt;banc&gt; &lt;rapport&gt;"]
@@ -656,7 +660,79 @@ flowchart TD
     OK --> A
 ```
 
-L'étape d'upload s'exécute même en échec pour garder la mesure qui a fait rougir le job. Le test JUnit ne porte pas le seuil : il mesure et écrit le rapport, ce qui permet de le relancer à la main sans échec. Exigences : `performance-benchmark-thresholds › Le banc de débit de redaction échoue sous son seuil`, `› Le pic de heap de l'indexation est mesuré par un job planifié et seuillé`, `› Les bancs Lucene et Git échouent sous un plancher de gain`, `› Le budget du banc du scanner suit un relevé retenu`.
+L'étape d'upload s'exécute même en échec pour garder la mesure qui a fait rougir le job. Le test JUnit ne porte pas le seuil : il mesure et écrit le rapport, ce qui permet de le relancer à la main sans échec. Exigences : `performance-benchmark-thresholds › Le banc de débit de redaction échoue sous son seuil`, `› Le pic de heap de l'indexation est mesuré par un job planifié et seuillé`, `› Les bancs Lucene et Git échouent sous un plancher de gain`, `› Le budget du banc du scanner suit un relevé retenu`, `› Les bancs du scanner et de la redaction couvrent les fichiers hors Java`, `› Le banc de redaction compare le coût de deux tailles`.
+
+#### Vue de composants (organigramme à sous-graphes) — Qui mesure, qui juge et qui lance ? (existant)
+
+```mermaid
+flowchart LR
+    subgraph production["Code mesuré (core/src/main)"]
+        requetes["SqliteGraphQueries"]
+        semantique["SemanticIndexingService"]
+        scanner["ProjectScanner"]
+        masque["SensitiveContentRedactor"]
+        indexation["ProjectIndexingService"]
+    end
+    subgraph bancs["Bancs (core/src/test)"]
+        graphe["StructuralGraphWorkBenchmarkTest"]
+        segments["SemanticSegmentScaleBenchmarkTest"]
+        scan["ProjectScannerCorpusBudgetBenchmarkTest"]
+        debit["RedactionThroughputBenchmarkTest"]
+        tas["IndexingHeapPeakBenchmarkTest"]
+    end
+    subgraph juges["Scripts de seuils"]
+        echelle["verify-scale-budgets.py"]
+        seuils["verify-benchmark-thresholds.py"]
+    end
+    subgraph ci["Workflows"]
+        wscale["scale-benchmark.yml"]
+        wscan["scanner-corpus-benchmark.yml"]
+        wtas["indexing-heap-benchmark.yml"]
+        wdebit["redaction-throughput-benchmark.yml"]
+        release["release.yml"]
+    end
+    graphe --> requetes
+    segments --> semantique
+    scan --> scanner
+    debit --> masque
+    tas --> indexation
+    graphe & segments -->|rapport JSON| echelle
+    scan & debit & tas -->|rapport JSON| seuils
+    wscale --> echelle
+    wscan & wtas & wdebit --> seuils
+    release -->|workflow_call| wscale & wscan & wtas & wdebit
+```
+
+#### Vue de séquence — Comment un banc bloque-t-il une release ? (existant)
+
+```mermaid
+sequenceDiagram
+    actor M as Mainteneur
+    participant R as release.yml
+    participant H as indexing-heap-benchmark.yml
+    participant D as redaction-throughput-benchmark.yml
+    participant V as verify-benchmark-thresholds.py
+    participant P as job publish
+    M->>R: tag de version sur un commit de main
+    R->>R: validate-release
+    par en parallèle des autres contrôles
+        R->>H: workflow_call, contents read
+        H->>V: rapport de mémoire, profil ci
+    and
+        R->>D: workflow_call, contents read
+        D->>V: rapport de débit
+    end
+    alt une mesure hors seuil ou un rapport absent
+        V-->>R: code 1
+        R-->>M: publish non démarré, rapport en artefact
+    else mesures dans les seuils
+        V-->>R: code 0
+        R->>P: needs satisfaits
+        P-->>M: release publiée
+    end
+```
+
+La release appelle le banc de mémoire en profil `ci`, dont le seuil repose sur un relevé de runner. Le contrat `scripts/release/test-final-audit-contracts.sh` (bloc « Bancs de mémoire et de débit exigés par la release ») exige les deux appels, leurs `needs`, leurs permissions et les chemins de PR ; il refuse une condition sur `publish`, sur les deux jobs appelants et sur les étapes de banc et de vérification, ainsi que `continue-on-error`. Il se vérifie sur des copies modifiées. Exigence : `release-pipeline › La publication exige les bancs de mémoire et de débit de redaction`.
 
 ### Écarts et limites (performance-benchmark-thresholds)
 
@@ -665,6 +741,9 @@ L'étape d'upload s'exécute même en échec pour garder la mesure qui a fait ro
 - **[Limite]** Un rapport de heap sans sonde de heap vivant (`liveProbes` à 0, `peakLiveHeapBytes` à 0 : rebuild trop court pour la sonde périodique) échoue au lieu de passer.
 - **[Limite]** Le gain Lucene mesure le prototype de readers persistants face au cycle de vie operation-scoped, pas directement le cache de readers de production : le plancher garde le harnais de qualification.
 - **[Limite]** Le budget `full` du scanner (30 000 ms) et le seuil `full` du heap n'ont pas de relevé sur le runner.
+- **[Limite]** Les corpus par format et le corpus mixte du scanner sont relevés sur un poste chargé, sous Windows et dans un conteneur Linux ([relevé du 2026-12-29](../project/history/bancs-code-neuf-mesures-2026-12-29.md)) ; aucun run `ubuntu-24.04` ne les a encore mesurés.
+- **[Limite]** La comparaison de deux tailles tolère 200 ms : un motif au coût quadratique passe tant que sa taille simple prend moins de 200 ms, car quatre fois cette durée reste sous trois fois elle plus 200 ms. Plus le runner est rapide, plus un tel motif échappe au contrôle. Le délai préemptif de `ConfigurationSecretRedactionTest` ne le voit pas non plus.
+- **[Limite]** L'appel des deux bancs par `release.yml` ne se constate qu'au prochain tag de version.
 - **[Limite]** Aucun de ces jobs n'est un check requis de `main`.
 
 ## OpenSpec license-compliance
@@ -796,7 +875,7 @@ Cette section décrit ce que `scripts/release/test-operational-doc-contracts.sh`
 | [Existant vérifié] | Les documents courants (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md` et `docs/**/*.md` hors `docs/architecture/adr/`, `docs/project/audits/`, `docs/project/history/`, `docs/project/rapport-supervisor/`) n'écrivent `mvn` ni `mvn.cmd` en position de commande dans un bloc de code non Mermaid ou un code en ligne. Le périmètre est parcouru par motif : une nouvelle page est couverte sans édition du contrat. Une violation échoue avec `<document>:<ligne>: calls Maven directly instead of ./mvnw or .\mvnw.cmd`. | `scripts/release/maven_doc_contracts.py:7-133` (périmètre `:10-16` et `:44-50`, grammaire `:33-41` et `:53-82`, parcours `:117-131`) |
 | [Existant vérifié] | Position de commande : début du texte, après une invite facultative `PS…>`, `$ ` ou `> `, ou après `&&`, `\|\|`, `;`, `\|`, `&`, `(`, `{`. Une invite est suivie d'un blanc : `$mvn` (une variable) n'est pas une commande. Dans un bloc, le jeton est suivi d'un blanc ou de la fin de ligne ; dans un code en ligne, d'un blanc, si bien que `` `mvn` `` ou `` `mvn.cmd` `` seuls désignent l'outil sans être signalés. `mvnw`, `.mvn/`, `./mvnw` et `.\mvnw.cmd` ne correspondent pas au jeton. | `scripts/release/maven_doc_contracts.py:33-38` |
 | [Existant vérifié] | Une commande Maven du wrapper (`./mvnw`, `.\mvnw.cmd`, `mvnw`, `mvnw.cmd`) qui lance `exec:java` sélectionne `core` par `-pl core` ou `--projects core` ; sinon le contrat échoue avec `<document>:<ligne>: exec:java must select the core module (-pl core)`. Le POM racine est un agrégateur (`pom.xml:10`) et seul `core/pom.xml:333-339` configure `exec-maven-plugin` avec `com.nexus.cli.NexusCli`. | `scripts/release/maven_doc_contracts.py:39`, `:78-80` |
-| [Existant vérifié] | `MAVEN_DOC_EXCEPTIONS` liste, par document et texte exact de ligne, les trois lignes de `docs/developer/ci-and-supply-chain.md:707-709` qui citent les fixtures de `DIRECT_MAVEN_CALL`. Une exception dont la ligne a disparu ou changé échoue avec `obsolete Maven exception <document>: <ligne>`. | `scripts/release/maven_doc_contracts.py:17-31`, `:128-129` |
+| [Existant vérifié] | `MAVEN_DOC_EXCEPTIONS` liste, par document et texte exact de ligne, les trois lignes de `docs/developer/ci-and-supply-chain.md:786-788` qui citent les fixtures de `DIRECT_MAVEN_CALL`. Une exception dont la ligne a disparu ou changé échoue avec `obsolete Maven exception <document>: <ligne>`. | `scripts/release/maven_doc_contracts.py:17-31`, `:128-129` |
 | [Existant vérifié] | L'auto-test en mémoire exige que chacune de douze formes soit détectée une fois, avec le bon type (dont `mvn.cmd` avec arguments, un appel Maven après `cd core &&` ou après `{`, une invite `PS>`, un code en ligne à trois accents graves en début de ligne, qui n'ouvre pas de bloc, un bloc indenté dans une liste, un bloc `~~~`, un `exec:java` du wrapper sans `-pl core`) et l'absence de signalement de dix autres (wrapper, `` `mvn` `` seul, bloc Mermaid, prose hors code, `.mvn/wrapper/…`, une variable `$mvn`, `-pl core` et `--projects core`, `cmd /c mvnw.cmd`). | `scripts/release/maven_doc_contracts.py:84-115` |
 | [Existant vérifié] | L'étape 9 du self-smoke vérifie que le contexte construit sur le dépôt retient le `AGENTS.md` natif. | `scripts/self-smoke.ps1:166` |
 | [Existant vérifié] | La documentation courante nomme `quarkus.platform.version` et `mcp.sdk.version` du `pom.xml` ; le contrat lit ces propriétés, refuse leur valeur et tout littéral `Quarkus x.y.z` ou `SDK MCP x.y.z` dans les documents contrôlés. | `scripts/release/operational_doc_contracts.py:17-37`, `scripts/release/operational_doc_contracts.py:125-162` |
@@ -838,7 +917,7 @@ Lecture : la prose hors code n'est jamais examinée ; une exception listée dont
 - Aucun contrôle permanent ne vérifie l'absence d'un type `ProjectGraph` dans le code : la recherche `git grep` a été exécutée à la livraison du sprint 11.
 - **Limite** Le contrat du wrapper ne lit que le code (blocs et code en ligne) : une commande Maven écrite en prose hors code passe.
 - **Limite** Une affectation (`$output = mvn …`) n'est pas en position de commande pour la grammaire documentaire ; cette forme propre aux scripts relève de `DIRECT_MAVEN_CALL`.
-- **Limite** Les exceptions de `docs/developer/ci-and-supply-chain.md:707-709` portent sur le texte exact de ligne : toute réécriture de ces lignes fait échouer le contrat en nommant l'exception, qu'il faut alors mettre à jour.
+- **Limite** Les exceptions de `docs/developer/ci-and-supply-chain.md:786-788` portent sur le texte exact de ligne : toute réécriture de ces lignes fait échouer le contrat en nommant l'exception, qu'il faut alors mettre à jour.
 - **Limite** Le contrôle `exec:java` ne voit que les commandes en position de commande : un appel par `cmd /c` ou une commande coupée sur plusieurs lignes n'est pas vérifié.
 - **Limite** Seul le jeton nu `mvn` ou `mvn.cmd` en position de commande est reconnu : un chemin vers Maven, un préfixe (`VAR=…`, `sudo`, `cmd /c`), un appel cité (`& 'mvn'`), un bloc de code indenté sans délimiteur ou un bloc HTML ne sont pas lus comme des commandes.
 

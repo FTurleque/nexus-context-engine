@@ -574,4 +574,140 @@ for needle in '/q/health/live' '/api/v1/projects' 'jvm_gc_' '/search' '-Dquarkus
 done
 # --- Fin Runtime jlinké et REST Windows ---
 
+# --- Bancs de mémoire et de débit exigés par la release (AUD-DEP-06) ---
+# Both benchmarks run on the pull requests that touch what they measure, and publish needs them.
+# The check proves itself on copies that lack one requirement at a time.
+python3 - <<'PY' || fail 'memory and redaction benchmarks must gate pull requests and publish'
+import re
+import sys
+from pathlib import Path
+
+WORKFLOWS = Path(".github/workflows")
+SOURCES = "core/src/main/java/com/nexus/"
+WATCHED = {
+    "indexing-heap-benchmark": [SOURCES + "index/**", SOURCES + "search/**", SOURCES + "security/**",
+                                SOURCES + "persistence/sqlite/**"],
+    "redaction-throughput-benchmark": [SOURCES + "security/**"],
+}
+
+
+VERIFIED = {
+    "indexing-heap-benchmark": ("heap", "indexing-heap-benchmark"),
+    "redaction-throughput-benchmark": ("redaction", "redaction-throughput-benchmark"),
+}
+
+
+def block(text, key, indent):
+    match = re.search(rf"^{indent}{key}:\n((?:{indent} .*\n|[ ]*\n)*)", text, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+def steps(text):
+    return re.split(r"^(?=      - )", text, flags=re.MULTILINE)[1:]
+
+
+def problems(release, benchmarks):
+    found = []
+    if re.search(r"^    if:", block(release, "publish", "  "), re.MULTILINE):
+        found.append("publish must have no condition")
+    needs = re.findall(r"^      - (\S+)$", block(block(release, "publish", "  "), "needs", "    "), re.MULTILINE)
+    for name, paths in WATCHED.items():
+        job = block(release, name, "  ")
+        if f"    uses: ./.github/workflows/{name}.yml\n" not in job:
+            found.append(f"release.yml must call {name}.yml")
+        if "    needs: validate-release\n" not in job:
+            found.append(f"{name} must wait for validate-release")
+        if "    permissions:\n      contents: read\n" not in job or "secrets" in job or ": write" in job:
+            found.append(f"{name} must run with contents: read and no secret")
+        if re.search(r"^    if:", job, re.MULTILINE):
+            found.append(f"{name} must have no condition in release.yml")
+        if re.search(r"^    if:", block(benchmarks[name], "benchmark", "  "), re.MULTILINE):
+            found.append(f"{name}.yml benchmark job must have no condition")
+        if "continue-on-error" in benchmarks[name]:
+            found.append(f"{name}.yml must not use continue-on-error")
+        for role, command in (("benchmark", "./mvnw "), ("verification", "python3 scripts/verify-benchmark-thresholds.py ")):
+            matching = [step for step in steps(benchmarks[name]) if command in step]
+            if len(matching) != 1:
+                found.append(f"{name}.yml must have one {role} step")
+            elif re.search(r"^(?:      - |        )if:", matching[0], re.MULTILINE):
+                found.append(f"{name}.yml {role} step must have no condition")
+        kind, report = VERIFIED[name]
+        if f"        run: python3 scripts/verify-benchmark-thresholds.py {kind} target/{report}.json\n" not in benchmarks[name]:
+            found.append(f"{name}.yml must run the threshold script alone on target/{report}.json")
+        if name not in needs:
+            found.append(f"publish must need {name}")
+        triggers = block(benchmarks[name], "on", "")
+        if "  workflow_call:\n" not in triggers:
+            found.append(f"{name}.yml must be callable (workflow_call)")
+        pull_request = block(triggers, "pull_request", "  ")
+        for path in paths:
+            if f"      - '{path}'\n" not in pull_request:
+                found.append(f"{name}.yml must watch {path} on pull requests")
+        if "${{ github.workflow }}" not in block(benchmarks[name], "concurrency", ""):
+            found.append(f"{name}.yml concurrency group must contain github.workflow")
+    return found
+
+
+release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+benchmarks = {name: (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8") for name in WATCHED}
+found = problems(release, benchmarks)
+if found:
+    sys.exit("release-benchmarks: " + "; ".join(found))
+
+def must_refuse(changed_release, changed_benchmarks, expected):
+    if (changed_release, changed_benchmarks) == (release, benchmarks):
+        sys.exit(f"release-benchmarks self-test: nothing changed for '{expected}'")
+    refused = problems(changed_release, changed_benchmarks)
+    if refused != [expected]:
+        sys.exit(f"release-benchmarks self-test: expected '{expected}', got {refused}")
+
+
+must_refuse(release.replace("  publish:\n", "  publish:\n    if: always()\n"), benchmarks, "publish must have no condition")
+for name in WATCHED:
+    text = benchmarks[name]
+    must_refuse(release.replace(f"  {name}:\n", f"  {name}:\n    if: false\n"), benchmarks,
+                f"{name} must have no condition in release.yml")
+    must_refuse(release, dict(benchmarks, **{name: text.replace("    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:")}),
+                f"{name}.yml must not use continue-on-error")
+    must_refuse(release, dict(benchmarks, **{name: text.replace("  benchmark:\n", "  benchmark:\n    if: false\n")}),
+                f"{name}.yml benchmark job must have no condition")
+    kind, report = VERIFIED[name]
+    must_refuse(release, dict(benchmarks, **{name: text.replace(f"{kind} target/{report}.json\n", f"{kind} target/{report}.json || true\n")}),
+                f"{name}.yml must run the threshold script alone on target/{report}.json")
+    for role, title in (("benchmark", "      - name: Run "), ("verification", "      - name: Verify ")):
+        conditional = re.sub(rf"^({title}.*\n)", r"\1        if: github.event_name == 'schedule'\n", text, flags=re.MULTILINE)
+        must_refuse(release, dict(benchmarks, **{name: conditional}), f"{name}.yml {role} step must have no condition")
+
+for name, paths in WATCHED.items():
+    without_need = problems(release.replace(f"      - {name}\n", ""), benchmarks)
+    if without_need != [f"publish must need {name}"]:
+        sys.exit(f"release-benchmarks self-test: a publish job without {name} gives {without_need}")
+    without_job = problems(release.replace(f"  {name}:\n", "  other:\n"), benchmarks)
+    if f"release.yml must call {name}.yml" not in without_job:
+        sys.exit(f"release-benchmarks self-test: a release without the {name} job gives {without_job}")
+    for path in paths:
+        amputated = dict(benchmarks, **{name: benchmarks[name].replace(f"      - '{path}'\n", "")})
+        if problems(release, amputated) != [f"{name}.yml must watch {path} on pull requests"]:
+            sys.exit(f"release-benchmarks self-test: {name}.yml without {path} is not refused")
+PY
+# --- Fin Bancs de mémoire et de débit exigés par la release ---
+
+# --- Jeu de requêtes tardives hors CI (semantic-search-qualification) ---
+# The late query set is measured on demand only: no workflow selects a query set.
+# grep exits with 1 when nothing matches; 2 means that it could not read the directory.
+selects_late_queries() {
+  local status=0
+  grep -rnF 'nexus.semantic.realBenchmark.queries' "$1" || status=$?
+  [[ "$status" -le 1 ]] || fail "cannot search $1 for the late query set"
+  return "$status"
+}
+late_probe="$(mktemp -d)"
+printf '%s\n' '-Dnexus.semantic.realBenchmark.queries=late' > "$late_probe/workflow.yml"
+selects_late_queries "$late_probe" > /dev/null || fail 'self-test: a workflow that selects the late queries must be found'
+rm -r -- "$late_probe"
+if selects_late_queries .github; then
+  fail 'no workflow may set nexus.semantic.realBenchmark.queries (late queries stay out of CI)'
+fi
+# --- Fin Jeu de requêtes tardives hors CI ---
+
 echo 'final-audit-contracts=PASS'

@@ -251,7 +251,7 @@ Ces durées situent le problème ; elles ne prouvent pas un gain. Le gain se pro
 
 **Règle des plafonds.** [Existant vérifié] Le dépôt pose déjà un plafond à 1,20 fois la plus grande mesure admise d'un relevé daté (`scripts/verify-scale-budgets.py:63-71`, `docs/project/history/population-1m-runners-2026-11-11.md`). [Décision] Les pas SQLite et le nombre d'appels au fournisseur suivent cette règle. Un compte calculable (segments, fichiers, valeurs masquées) se vérifie par égalité, sans marge.
 
-**Débit des nouveaux corpus de masquage.** [Décision] Le plancher en place, 1,0 Mio/s par corpus, s'applique si la plus basse mesure du runner le dépasse d'au moins la marge actuelle (1,69 fois). Sinon, le plancher de ce corpus est sa mesure divisée par 1,69, consignée au relevé. La part minimale des passes de jetons ne s'applique pas à ces corpus : d'autres passes y dominent.
+**Débit des nouveaux corpus de masquage.** [Décision] Le plancher en place, 1,0 Mio/s par corpus, s'applique si la plus basse mesure relevée le dépasse d'au moins la marge actuelle (1,69 fois). Sinon, le plancher de ce corpus est sa mesure divisée par 1,69, consignée au relevé. La part minimale des passes de jetons ne s'applique pas à ces corpus : d'autres passes y dominent.
 
 **Durée du scan mixte.** [Décision] Le corpus mixte a le même nombre de fichiers que le corpus Java et le même budget (5 000 ms en `ci`, 30 000 ms en `full`).
 
@@ -301,18 +301,18 @@ L'oracle a déjà tourné hors dépôt : 300 bases aléatoires, noms avec espace
 
 | Exigence | Scénario | Conception | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête | Lecture des relations entrantes | 2.4 | `SqliteGraphQueryPlanTest` (à adapter) |
+| `structural-relation-graph › Le voisinage structurel est lu par index, sans parcours complet` | Plan de requête | Lecture des relations entrantes | 2.4 | `SqliteGraphQueryPlanTest` |
 | idem | Cible aux nombreuses définitions homonymes ; Appels qui doublonnent un import | idem | 2.5 | `SqliteGraphNeighborhoodProjectionTest` (existants) |
-| idem | Contrat aux nombreuses implémentations | idem | 2.1 | test non écrit |
-| idem | Relation vers un nom défini aussi dans le fichier porteur | idem | 2.2 | `#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` (existant) et oracle non écrit |
-| `scale-benchmark-gate › Le profil ci plafonne le travail d'un graphe riche en appels` | les trois | Fixer un plafond | 1.1, 1.2, 2.6 | `test_scale_budgets.py`, cas non écrits |
-| `scale-benchmark-gate › Le profil ci compte les segments vectorisés de fichiers longs` | les trois | Fixer un plafond | 1.3, 1.4 | banc et cas Python non écrits |
-| `performance-benchmark-thresholds › Les bancs du scanner et de la redaction couvrent les fichiers hors Java` | les trois | Performance et mesure | 1.5, 1.6 | `test_benchmark_thresholds.py`, cas non écrits |
-| `performance-benchmark-thresholds › Le banc de redaction compare le coût de deux tailles` | les trois | Décisions | 5.1 | `test_benchmark_thresholds.py`, cas non écrits |
+| idem | Contrat aux nombreuses implémentations | idem | 2.1 | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyRequestedImplementations` |
+| idem | Relation vers un nom défini aussi dans le fichier porteur | idem | 2.2 | `#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` (existant) et `SqliteStructuralIncomingOracleTest` |
+| `scale-benchmark-gate › Le profil ci plafonne le travail d'un graphe riche en appels` | les trois | Fixer un plafond | 1.1, 1.2, 2.6 | `StructuralGraphWorkBenchmarkTest`, `test_scale_budgets.py` |
+| `scale-benchmark-gate › Le profil ci compte les segments vectorisés de fichiers longs` | les trois | Fixer un plafond | 1.3, 1.4 | `SemanticSegmentScaleBenchmarkTest`, `test_scale_budgets.py` |
+| `performance-benchmark-thresholds › Les bancs du scanner et de la redaction couvrent les fichiers hors Java` | les trois | Performance et mesure | 1.5, 1.6 | `ProjectScannerCorpusBudgetBenchmarkTest`, `RedactionThroughputBenchmarkTest`, `test_benchmark_thresholds.py` |
+| `performance-benchmark-thresholds › Le banc de redaction compare le coût de deux tailles` | les trois | Décisions | 5.1 | `RedactionThroughputBenchmarkTest`, `test_benchmark_thresholds.py` |
 | `performance-benchmark-thresholds › Le pic de heap de l'indexation est mesuré par un job planifié et seuillé` | les quatre | Banc exigé par la release | 3.1, 3.4 | run de PR et liste des runs |
 | `performance-benchmark-thresholds › Le débit de redaction est mesuré quand la redaction change` | les trois | Banc exigé par la release | 3.2, 3.4 | run de PR et liste des runs |
-| `release-pipeline › La publication exige les bancs de mémoire et de débit de redaction` | les trois | Banc exigé par la release | 3.3 | contrat non écrit |
-| `semantic-search-qualification › Les sujets traités tard dans un fichier se mesurent à la demande` | les quatre | Contrats d'interface | 4.1, 4.2 | `RealSemanticBenchmarkCorpusTest`, cas non écrits |
+| `release-pipeline › La publication exige les bancs de mémoire et de débit de redaction` | les trois | Banc exigé par la release | 3.3 | `test-final-audit-contracts.sh`, bloc des bancs exigés par la release |
+| `semantic-search-qualification › Les sujets traités tard dans un fichier se mesurent à la demande` | les quatre | Contrats d'interface | 4.1, 4.2 | `RealSemanticBenchmarkCorpusTest` |
 | `test-suite-reliability › La suite par défaut n'impose pas de durée murale serrée` | les trois | Décisions | 5.2 | `ConfigurationSecretRedactionTest` |
 
 ## Questions ouvertes

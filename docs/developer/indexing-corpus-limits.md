@@ -43,6 +43,7 @@ Les documents partent vers Lucene et les embeddings par lots, vidés avant 128 d
 - profil PR `ci` : 2 000 petits fichiers ;
 - profil manuel `full` : 10 000 ;
 - le rapport `target/scanner-corpus-benchmark.json` vérifie le nombre de fichiers et le volume exact ; `scripts/verify-benchmark-thresholds.py scanner` y applique le budget de scan de `ci` : 5 000 ms, `full` : 30 000 ms. Le budget `ci` vaut plus de dix fois le pire scan relevé sur `ubuntu-24.04` (452 ms), le budget `full` reste celui d'avant faute de relevé du profil sur ce runner ; voir [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) ;
+- un corpus mixte du même nombre de fichiers, à parts égales de YAML, JSON, Markdown et scripts, suit le même budget de durée ; le contrôle échoue si un fichier généré n'est pas retenu, en nommant le type et les deux nombres ;
 - il rapporte aussi, sans budget, la part du hachage dans le scan initial et dans le scan final (`hashingSmallFiles`, `hashingMediumFiles`) ; voir [indexing-pipeline.md](indexing-pipeline.md#double-hachage).
 
 `ProjectScannerCorpusLimitTest` et `ProjectScannerTest` couvrent chaque borne à N et N+1.

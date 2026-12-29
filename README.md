@@ -251,8 +251,9 @@ Les gates comprennent :
 - **NEXUS CI** : Windows et Linux (`ubuntu-24.04`) sur le Java 21 livré, tests, distribution, JaCoCo, SBOM/notices, ancres d'intégrité et contrats documentaires ;
 - **Windows Installer** ;
 - **Docker Distribution** : smokes CLI/MCP/REST, Trivy, SBOM image et gate de vulnérabilités ;
-- **Scale Benchmark** : SQLite, graphe, fédération et découverte native filesystem ;
+- **Scale Benchmark** : SQLite, graphe, fédération, découverte native filesystem et segments vectorisés ;
 - **Scanner Corpus Benchmark** ;
+- **Indexing Heap Benchmark** et **Redaction Throughput Benchmark** : mémoire d'une indexation et débit de masquage des secrets ;
 - **CodeQL** exact-head ;
 - **OSV-Scanner** : delta PR + SBOM agrégé ;
 - **SonarCloud** : Quality Gate sur les changements de PR ;

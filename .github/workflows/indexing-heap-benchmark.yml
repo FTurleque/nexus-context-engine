@@ -1,12 +1,20 @@
 name: Indexing Heap Benchmark
 
 on:
+  workflow_call:
   schedule:
     - cron: '23 4 * * 1'
   pull_request:
     branches:
       - main
     paths:
+      - 'core/src/main/java/com/nexus/index/**'
+      - 'core/src/main/java/com/nexus/search/**'
+      - 'core/src/main/java/com/nexus/security/**'
+      - 'core/src/main/java/com/nexus/persistence/sqlite/**'
+      - 'core/src/test/java/com/nexus/benchmark/IndexingHeapPeakBenchmarkTest.java'
+      - 'scripts/verify-benchmark-thresholds.py'
+      - 'scripts/tests/test_benchmark_thresholds.py'
       - '.github/workflows/indexing-heap-benchmark.yml'
   workflow_dispatch:
 
@@ -14,7 +22,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: indexing-heap-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  # github.workflow désigne le workflow appelant en workflow_call : un appel de release.yml n'a jamais le
+  # groupe d'un run direct et n'annule aucun run de PR.
+  group: indexing-heap-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

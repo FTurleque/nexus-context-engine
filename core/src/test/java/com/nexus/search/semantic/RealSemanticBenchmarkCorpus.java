@@ -46,6 +46,12 @@ final class RealSemanticBenchmarkCorpus {
      */
     static final String SEGMENTS_PROPERTY = "nexus.semantic.realBenchmark.segments";
 
+    /**
+     * Jeu de requêtes : {@code default}, celui de la qualification et de ses seuils, ou {@code late}, une mesure
+     * sur le poste des sujets que la première fenêtre de texte ne contient pas.
+     */
+    static final String QUERIES_PROPERTY = "nexus.semantic.realBenchmark.queries";
+
     /** Tranches du corpus {@code pr} : répertoire relatif à la racine, motif glob relatif à ce répertoire. */
     static final List<Slice> PR_SLICES = List.of(
             new Slice("docs/developer", "**"),
@@ -135,6 +141,29 @@ final class RealSemanticBenchmarkCorpus {
         }
     }
 
+    enum QuerySet {
+        DEFAULT,
+        LATE;
+
+        static QuerySet fromSystemProperties() {
+            String configured = System.getProperty(QUERIES_PROPERTY, "default").trim().toLowerCase(Locale.ROOT);
+            return switch (configured) {
+                case "default" -> DEFAULT;
+                case "late" -> LATE;
+                default -> throw new IllegalArgumentException(
+                        QUERIES_PROPERTY + " doit valoir default ou late : " + configured);
+            };
+        }
+
+        String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        List<QueryCase> cases() {
+            return this == DEFAULT ? queries() : lateQueries().stream().map(LateQuery::queryCase).toList();
+        }
+    }
+
     /** Configuration sémantique de la qualification : poids RRF demandé, segments de {@link #SEGMENTS_PROPERTY}. */
     static SemanticSearchConfiguration semanticConfiguration(EmbeddingProvider provider, double semanticWeight) {
         return SemanticSearchConfiguration.enabled(provider, semanticWeight, segmentsPerFile());
@@ -154,6 +183,61 @@ final class RealSemanticBenchmarkCorpus {
         QueryCase {
             relevantPaths = Set.copyOf(relevantPaths);
         }
+    }
+
+    /** Requête dont la réponse commence, dans {@code file}, au passage témoin {@code passage}. */
+    record LateQuery(String query, String file, String passage) {
+        QueryCase queryCase() {
+            return new QueryCase(query, Set.of(file));
+        }
+    }
+
+    /** Sujets traités après la première fenêtre de texte de leur fichier, tous du corpus {@code pr}. */
+    static List<LateQuery> lateQueries() {
+        return List.of(
+                new LateQuery(
+                        "find the full stack trace behind an opaque identifier returned to a caller after a crash",
+                        "docs/developer/reproduce-and-debug.md",
+                        "### Retrouver une erreur dans le journal"),
+                new LateQuery(
+                        "how long a build keeps retrying when the public artifact repository throttles its downloads",
+                        "docs/developer/ci-and-supply-chain.md",
+                        "### Reprises sur un refus HTTP 429"),
+                new LateQuery(
+                        "why unchanged files are still digested twice instead of trusting their size and timestamp",
+                        "docs/developer/indexing-pipeline.md",
+                        "### Double hachage"),
+                new LateQuery(
+                        "steps to refresh the expected relevance figures after a change that moves the results",
+                        "docs/developer/search-ranking.md",
+                        "### Mettre à jour la référence"),
+                new LateQuery(
+                        "upgrade that lets the publishing transaction page through pending files without a temporary sort",
+                        "docs/developer/release-and-recovery.md",
+                        "## Mise à niveau V016"),
+                new LateQuery(
+                        "guarantee every codebase a minimum portion of the answer before the remaining allowance is shared",
+                        "core/src/main/java/com/nexus/context/FederatedContextService.java",
+                        "private static List<FederatedContextItem> selectFairFloor("));
+    }
+
+    /**
+     * Requêtes tardives dont le passage témoin n'est pas après la première fenêtre de son fichier, avec sa
+     * position. Un saut de ligne CRLF compte pour un caractère, comme dans un checkout Linux.
+     */
+    static List<String> misplacedPassages(Path root, List<LateQuery> queries) throws IOException {
+        List<String> misplaced = new ArrayList<>();
+        for (LateQuery query : queries) {
+            String content = Files.readString(root.resolve(query.file())).replace("\r\n", "\n");
+            int position = content.indexOf(query.passage()) + 1;
+            if (position == 0) {
+                misplaced.add(query.file() + " : passage absent « " + query.passage() + " »");
+            } else if (position <= SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS) {
+                misplaced.add(query.file() + " : passage « " + query.passage() + " » au caractère " + position
+                        + ", attendu après le " + SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS + "e");
+            }
+        }
+        return misplaced;
     }
 
     static List<QueryCase> queries() {
@@ -332,7 +416,11 @@ final class RealSemanticBenchmarkCorpus {
 
     /** Chemins pertinents des requêtes absents du corpus. */
     static List<String> missingRelevantPaths(Set<String> corpusFiles) {
-        return queries().stream()
+        return missingRelevantPaths(corpusFiles, queries());
+    }
+
+    static List<String> missingRelevantPaths(Set<String> corpusFiles, List<QueryCase> queries) {
+        return queries.stream()
                 .flatMap(queryCase -> queryCase.relevantPaths().stream())
                 .filter(path -> !corpusFiles.contains(path))
                 .distinct()
@@ -342,8 +430,12 @@ final class RealSemanticBenchmarkCorpus {
 
     /** Copie le corpus {@code kind} de {@code root} dans {@code target} et retourne {@code target}. */
     static Path materialize(Kind kind, Path root, Path target) throws IOException {
+        return materialize(kind, queries(), root, target);
+    }
+
+    static Path materialize(Kind kind, List<QueryCase> queries, Path root, Path target) throws IOException {
         Set<String> files = kind == Kind.PR ? prCorpusFiles(root) : fullCorpusFiles(root);
-        List<String> missing = missingRelevantPaths(files);
+        List<String> missing = missingRelevantPaths(files, queries);
         if (!missing.isEmpty()) {
             throw new IllegalStateException(
                     "Le corpus " + kind.id() + " doit contenir chaque chemin pertinent : " + missing);

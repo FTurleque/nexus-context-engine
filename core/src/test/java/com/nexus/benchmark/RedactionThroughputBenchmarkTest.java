@@ -2,6 +2,7 @@ package com.nexus.benchmark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.nexus.security.OversizedSecretException;
 import com.nexus.security.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,6 +21,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Mesure le coût des passes de jetons à préfixe de {@link SensitiveContentRedactor} ({@code AUD-PRF-30}).
@@ -28,17 +32,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * sans filtre, puis les mêmes passes précédées, comme dans {@code redact}, d'un {@code contains} de
  * leurs préfixes {@code STRUCTURED_TOKEN_PREFIXES}, et vérifie que les deux variantes rendent le même
  * texte. {@code prefilterGainRatio} est le temps que le pré-filtre retire des passes, rapporté au
- * temps de {@code redact}. Le rapport
- * est écrit dans {@code target/redaction-throughput-benchmark.json}
+ * temps de {@code redact}.</p>
+ *
+ * <p>Deux autres volets : {@code redact} sur un corpus par format de {@link NonJavaCorpus}, avec les valeurs
+ * factices semées et masquées, puis chaque motif hostile de {@link #HOSTILE_PATTERNS} à une taille et au double.
+ * {@code scripts/verify-benchmark-thresholds.py} porte les planchers, l'égalité et le rapport admis des deux
+ * durées.</p>
+ *
+ * <p>Le rapport est écrit dans {@code target/redaction-throughput-benchmark.json}
  * ({@code nexus.redaction.benchmark.output}).</p>
  */
 @EnabledIfSystemProperty(named = "nexus.scale.benchmark.enabled", matches = "true")
 class RedactionThroughputBenchmarkTest {
 
+    private static final String REDACTED = "[REDACTED]";
     private static final int ONE_MEGABYTE = 1 << 20;
     private static final int SYNTHETIC_FILES = 2_000;
     private static final int WARMUP_ROUNDS = 3;
     private static final int MEASURED_ROUNDS = 7;
+    private static final int FORMAT_DOCUMENT_CHARS = 8 * 1024;
+    private static final int HOSTILE_CHARS = 1 << 19;
+    private static final int HOSTILE_ROUNDS = 3;
+    private static final Duration HOSTILE_LIMIT = Duration.ofSeconds(20);
+
+    /** Répétitions dont une lecture quadratique quadruplerait le coût à la taille double. */
+    private static final List<String> HOSTILE_PATTERNS = List.of(
+            "name=", "value=", "name=a&value=b&", "value=y \\\" ", "name=x \\\" value=y ", "value:y \\' ",
+            "{\\\"name\\\": \\\"a\\\", ", "\"${a\" ", "curl '\n", "{\"name\":1,", "curl a' \\\nb' \\\n",
+            "curl a\" \\\nb\" \\\n", "`\"\" | ConvertTo-SecureString ", " \\\n# curl ", " \\\n\\\n# curl ",
+            "{{value: |\n{{}},name: token}}\n", "{{value: |\n\n{{}},name: token}}\n",
+            "{{value: |\n# a\n{{}},name: token}}\n");
 
     @Test
     void measuresStructuredTokenPassesAgainstAPrefixFilter() throws Exception {
@@ -63,7 +86,13 @@ class RedactionThroughputBenchmarkTest {
         for (var corpus : corpora.entrySet()) {
             results.put(corpus.getKey(), measureCorpus(tokens, prefixes, corpus.getValue()));
         }
+        for (NonJavaCorpus format : NonJavaCorpus.values()) {
+            results.put(format.id(), measureFormat(format));
+        }
         report.put("corpora", results);
+        report.put("hostilePatterns", HOSTILE_PATTERNS.stream()
+                .map(RedactionThroughputBenchmarkTest::measureHostilePattern)
+                .toList());
         report.put("availableProcessors", Runtime.getRuntime().availableProcessors());
         report.put("javaVersion", System.getProperty("java.version"));
         report.put("osName", System.getProperty("os.name"));
@@ -108,6 +137,52 @@ class RedactionThroughputBenchmarkTest {
         return result;
     }
 
+    private static Map<String, Object> measureFormat(NonJavaCorpus format) {
+        NonJavaCorpus.Documents documents = format.documents(ONE_MEGABYTE, FORMAT_DOCUMENT_CHARS);
+        long masked = 0L;
+        for (String document : documents.contents()) {
+            String redacted = SensitiveContentRedactor.redact(document);
+            assertFalse(redacted.contains(NonJavaCorpus.FAKE_VALUE),
+                    "valeur factice restée dans un document " + format.id());
+            masked += redacted.split(Pattern.quote(REDACTED), -1).length - 1L;
+        }
+        long redactNanos = median(() -> documents.contents().forEach(SensitiveContentRedactor::redact));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("documents", documents.contents().size());
+        result.put("chars", documents.contents().stream().mapToLong(String::length).sum());
+        result.put("redactMs", millis(redactNanos));
+        result.put("seededValues", documents.seededValues());
+        result.put("maskedValues", masked);
+        return result;
+    }
+
+    private static Map<String, Object> measureHostilePattern(String pattern) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("pattern", pattern);
+        result.put("singleMs", millis(bestHostileDuration(pattern, HOSTILE_CHARS)));
+        result.put("doubleMs", millis(bestHostileDuration(pattern, 2 * HOSTILE_CHARS)));
+        return result;
+    }
+
+    /** Meilleure de {@value #HOSTILE_ROUNDS} exécutions sur le motif répété, terminé par une quote ouverte. */
+    private static long bestHostileDuration(String pattern, int chars) {
+        String content = pattern.repeat(chars / pattern.length()) + "\"";
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < HOSTILE_ROUNDS; round++) {
+            long started = System.nanoTime();
+            assertTimeoutPreemptively(HOSTILE_LIMIT, () -> {
+                try {
+                    SensitiveContentRedactor.redact(content);
+                } catch (OversizedSecretException refused) {
+                    // Le refus d'un contenu hostile est aussi un résultat borné.
+                    assertFalse(refused.getMessage().isEmpty());
+                }
+            }, pattern);
+            best = Math.min(best, System.nanoTime() - started);
+        }
+        return best;
+    }
+
     private static List<?> redactorList(String name) throws ReflectiveOperationException {
         Field field = SensitiveContentRedactor.class.getDeclaredField(name);
         field.setAccessible(true);
@@ -121,7 +196,7 @@ class RedactionThroughputBenchmarkTest {
             if (prefilter && !containsAny(redacted, prefixes.get(index))) {
                 continue;
             }
-            redacted = tokens.get(index).matcher(redacted).replaceAll("[REDACTED]");
+            redacted = tokens.get(index).matcher(redacted).replaceAll(REDACTED);
         }
         return redacted;
     }

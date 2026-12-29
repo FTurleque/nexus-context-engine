@@ -1,12 +1,15 @@
 name: Redaction Throughput Benchmark
 
 on:
+  workflow_call:
   pull_request:
     branches:
       - main
     paths:
       - 'core/src/main/java/com/nexus/security/**'
       - 'core/src/test/java/com/nexus/benchmark/RedactionThroughputBenchmarkTest.java'
+      - 'core/src/test/java/com/nexus/benchmark/NonJavaCorpus.java'
+      - 'core/src/test/java/com/nexus/benchmark/IndexingHeapPeakBenchmarkTest.java'
       - 'scripts/verify-benchmark-thresholds.py'
       - 'scripts/tests/test_benchmark_thresholds.py'
       - '.github/workflows/redaction-throughput-benchmark.yml'
@@ -16,7 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: redaction-throughput-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  # github.workflow désigne le workflow appelant en workflow_call : un appel de release.yml n'a jamais le
+  # groupe d'un run direct et n'annule aucun run de PR.
+  group: redaction-throughput-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
