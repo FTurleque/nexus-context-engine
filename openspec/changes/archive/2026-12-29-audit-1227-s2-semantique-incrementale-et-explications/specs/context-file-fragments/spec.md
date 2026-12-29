@@ -28,4 +28,6 @@ Le délai de matérialisation du contexte SHALL mesurer seulement la lecture, la
 #### Scenario: Matérialisation cumulée en contexte fédéré
 - **GIVEN** deux projets, un délai de 30 000 ms et 30 000 ms de matérialisation sur le premier
 - **WHEN** le contexte fédéré est construit
-- **THEN** aucun fichier du second projet n'est ouvert et un diagnostic le dit
+- **THEN** aucun fichier du second projet n'est ouvert
+- **AND** avec `explain=true`, `excluded` porte le diagnostic de lecture, précédé du nom de ce projet
+- **AND** sans `explain`, aucun diagnostic n'est rendu : un projet sans aucun élément retenu figure dans `starvedProjects`

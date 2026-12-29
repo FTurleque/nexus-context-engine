@@ -1,15 +1,28 @@
 package com.nexus.context;
 
 import com.nexus.context.model.ContextItem;
+import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.FederationDeadlinePolicy;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectRepository;
 import com.nexus.project.ProjectSourceType;
+import com.nexus.ranking.DeterministicContextRanker;
+import com.nexus.search.SearchService;
+import com.nexus.search.SearchStrategy;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchSignals;
+import com.nexus.token.HeuristicTokenEstimator;
+import com.nexus.token.TokenEstimator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,7 +31,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -268,6 +284,139 @@ class FederatedContextServiceTest {
 
         assertEquals(Map.of("hits", 2), explained.metadata().get("gitContextCache"));
         assertTrue(!plain.metadata().containsKey("gitContextCache"));
+    }
+
+    @Test
+    void theSearchesOfEveryProjectDoNotConsumeTheSharedMaterializationDeadline() throws Exception {
+        TimedFederation federation = new TimedFederation(20_000L, 0L);
+
+        FederatedContextBundle bundle = federation.build(true);
+
+        assertEquals(40_000L, federation.elapsedMillis());
+        assertEquals(List.of("first", "second"), bundle.items().stream().map(item -> item.project().name()).toList());
+        ContextMaterializationBudget.Snapshot work = work(bundle);
+        assertEquals(2, work.openedFiles());
+        assertEquals(0L, work.elapsedMillis());
+        assertEquals(List.of(), bundle.excluded());
+    }
+
+    @Test
+    void theMaterializationOfOneProjectClosesTheReadingOfTheNext() throws Exception {
+        TimedFederation federation = new TimedFederation(20_000L, 30_000L);
+
+        FederatedContextBundle bundle = federation.build(true);
+
+        assertEquals(List.of("first"), bundle.items().stream().map(item -> item.project().name()).toList());
+        ContextMaterializationBudget.Snapshot work = work(bundle);
+        assertEquals(1, work.openedFiles(), "aucun fichier du second projet n'est ouvert");
+        assertEquals(30_000L, work.elapsedMillis());
+        assertEquals(1, bundle.excluded().size(), bundle.excluded().toString());
+        String diagnostic = bundle.excluded().getFirst();
+        assertTrue(diagnostic.startsWith("second: CONTEXT_READ_REFUSED: "), diagnostic);
+        assertTrue(diagnostic.contains("1 candidat(s) non lu(s)"), diagnostic);
+        assertTrue(diagnostic.contains("maximum 30000 millisecondes"), diagnostic);
+        assertTrue(diagnostic.contains(" : A.txt "), diagnostic);
+    }
+
+    @Test
+    void withoutExplainAProjectLeftUnreadIsOnlySeenAsStarved() throws Exception {
+        FederatedContextBundle bundle = new TimedFederation(0L, 30_000L).build(false);
+
+        assertEquals(List.of(), bundle.excluded());
+        assertEquals(List.of("second"), bundle.metadata().get("starvedProjects"));
+        assertEquals(30_000L, work(bundle).elapsedMillis());
+        assertTrue(!bundle.metadata().containsKey("taskMaterializationDiagnostics"));
+    }
+
+    @Test
+    void theReadDiagnosticsOfAProjectAreBoundedAndKeepTheLastOnes() {
+        List<ProjectDescriptor> scope = fiveProjects().subList(0, 2);
+        int limit = IndexingDiagnostic.MAX_DETAILED_PER_CODE / scope.size();
+        ContextBuilder builder = request -> {
+            int count = request.projectId().equals(scope.getFirst().id()) ? limit : limit + 1;
+            List<String> diagnostics = IntStream.rangeClosed(1, count).mapToObj(number -> "D" + number).toList();
+            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(),
+                    Map.of("taskMaterializationDiagnostics", diagnostics));
+        };
+
+        List<String> excluded = new FederatedContextService(builder)
+                .build(scope, "task", 200, Set.of(), Map.of(), true).excluded();
+
+        assertEquals(2 * limit + 1, excluded.size());
+        assertEquals("a: D1", excluded.getFirst());
+        assertEquals("a: D" + limit, excluded.get(limit - 1));
+        assertEquals("b: 1 diagnostic(s) de lecture précédent(s), non détaillé(s)", excluded.get(limit));
+        assertEquals("b: D2", excluded.get(limit + 1));
+        assertEquals("b: D" + (limit + 1), excluded.getLast());
+    }
+
+    private static ContextMaterializationBudget.Snapshot work(FederatedContextBundle bundle) {
+        return assertInstanceOf(
+                ContextMaterializationBudget.Snapshot.class, bundle.metadata().get("taskMaterializationWork"));
+    }
+
+    /**
+     * Deux projets d'un fichier et le constructeur de contexte réel, sur une horloge que seules avancent
+     * chaque recherche et la première matérialisation.
+     */
+    private final class TimedFederation {
+        private final AtomicLong nanos = new AtomicLong();
+        private final List<ProjectDescriptor> scope =
+                List.of(project("first", root.resolve("first")), project("second", root.resolve("second")));
+        private final FederatedContextService service;
+
+        private TimedFederation(long searchMillis, long firstMaterializationMillis) throws IOException {
+            for (ProjectDescriptor project : scope) {
+                Files.createDirectories(project.rootPath());
+                Files.writeString(project.rootPath().resolve("A.txt"), "contenu de " + project.name() + "\n");
+            }
+            SearchStrategy search = (project, query, limit) -> {
+                advance(searchMillis);
+                return List.of(new SearchCandidate("file:A.txt", CandidateType.FILE,
+                        project.rootPath().resolve("A.txt"), null, "", Map.of(SearchSignals.LEXICAL, 1.0d)));
+            };
+            AtomicBoolean materialized = new AtomicBoolean();
+            TokenEstimator estimator = text -> {
+                if (materialized.compareAndSet(false, true)) {
+                    advance(firstMaterializationMillis);
+                }
+                return new HeuristicTokenEstimator().estimate(text);
+            };
+            ContextBuilder local = new DefaultContextBuilder(
+                    projects(),
+                    new SearchService(List.of(search), List.of(), new DeterministicContextRanker()),
+                    new ContextFragmentFactory(estimator),
+                    new FragmentMerger(),
+                    new BudgetedContextSelector(estimator),
+                    estimator);
+            service = new FederatedContextService(
+                    local, FederationDeadlinePolicy.defaults(), ContextMaterializationLimits.defaults(),
+                    ContextDiscoveryLimits.defaults(), nanos::get);
+        }
+
+        private FederatedContextBundle build(boolean explain) {
+            return service.build(scope, "contenu", 400, Set.of(), Map.of(), explain);
+        }
+
+        private void advance(long millis) {
+            nanos.addAndGet(millis * 1_000_000L);
+        }
+
+        private long elapsedMillis() {
+            return nanos.get() / 1_000_000L;
+        }
+
+        private ProjectRepository projects() {
+            return (ProjectRepository) Proxy.newProxyInstance(
+                    FederatedContextServiceTest.class.getClassLoader(),
+                    new Class<?>[] {ProjectRepository.class},
+                    (proxy, method, arguments) -> {
+                        if (!method.getName().equals("findById")) {
+                            throw new UnsupportedOperationException(method.getName());
+                        }
+                        return scope.stream().filter(project -> project.id().equals(arguments[0])).findFirst();
+                    });
+        }
     }
 
     private List<ProjectDescriptor> fiveProjects() {

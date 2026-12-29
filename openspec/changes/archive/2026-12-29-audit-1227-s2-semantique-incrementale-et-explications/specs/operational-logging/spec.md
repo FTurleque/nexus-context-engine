@@ -11,7 +11,7 @@ Quand une recherche ignore l'index sémantique d'un projet parce qu'il est absen
 - **THEN** le journal contient un seul avertissement pour ce projet
 
 #### Scenario: Nouvelle génération toujours incompatible
-- **GIVEN** le même projet, réindexé sans la recherche sémantique par un autre processus
+- **GIVEN** le même projet, modifié puis réindexé sans la recherche sémantique par un autre processus
 - **WHEN** une nouvelle recherche est exécutée
 - **THEN** le journal contient un second avertissement
 

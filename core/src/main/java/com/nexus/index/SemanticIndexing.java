@@ -22,11 +22,16 @@ public interface SemanticIndexing {
     /** {@code true} lorsqu'un provider d'embeddings et un index sémantique sont composés. */
     boolean enabled();
 
-    /** Indique si l'index sémantique du projet correspond à l'empreinte canonique et au profil courants. */
+    /**
+     * Indique si l'index sémantique du projet décrit {@code canonicalFingerprint} avec le fournisseur, le modèle et
+     * le profil courants. Avant une indexation, cette empreinte est celle des fichiers déjà enregistrés, pas du nouveau
+     * scan : un index compatible se met à jour par les seuls fichiers modifiés, un autre se reconstruit.
+     */
     boolean isCompatible(UUID projectId, String canonicalFingerprint) throws IOException;
 
     /**
-     * Ouvre les écritures d'une indexation : rien n'est visible avant {@link Session#commit()}.
+     * Ouvre les écritures d'une indexation : rien n'est visible avant {@link Session#commit()}, qui publie
+     * {@code canonicalFingerprint}, l'empreinte des fichiers que cette indexation enregistre.
      */
     Session openSession(UUID projectId, String canonicalFingerprint, boolean rebuild) throws IOException;
 

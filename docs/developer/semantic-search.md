@@ -51,7 +51,7 @@ En runtime Docker, une URL de bouclage configurée est adaptée vers `host.docke
 
 Avant chaque embedding, `SemanticIndexingService` applique une redaction conservatrice des secrets à forte confiance : clés privées, tokens structurés connus, JWT, affectations évidentes de mots de passe/secrets et credentials d'URI. La redaction est également appliquée aux excerpts sémantiques.
 
-Le profil d'index sémantique est `content-v14` ; il porte la version de politique `secret-redaction-v14`, la fenêtre d'embedding et la borne de segments par fichier. Un index créé avec un autre profil n'est pas compatible : la prochaine indexation reconstruit les vecteurs. Chaque document est redigé une seule fois, en entier, avant son découpage en segments et son envoi au provider : par le pipeline d'indexation, qui marque son contenu comme redigé à la version de politique courante (redaction bornée à trois passes, voir `secret-redaction.md`) et que `SemanticIndexingService` réutilise tel quel, ou par `SemanticIndexingService` lui-même pour un contenu non marqué ou marqué sous une autre version ; un document qu'il est impossible de rediger (valeur sensible de plus de 4 096 caractères) n'est pas envoyé.
+Le profil d'index sémantique est `content-v14` ; il porte la version de politique `secret-redaction-v14`, la fenêtre d'embedding et la borne de segments par fichier. Un index créé avec un autre profil n'est pas compatible : la prochaine indexation reconstruit les vecteurs. Tout changement du texte vectorisé, y compris le décodage des fichiers, les symboles extraits et le découpage, impose d'incrémenter `CONTENT_PROFILE_VERSION` : une indexation incrémentale garde les vecteurs des fichiers inchangés. Chaque document est redigé une seule fois, en entier, avant son découpage en segments et son envoi au provider : par le pipeline d'indexation, qui marque son contenu comme redigé à la version de politique courante (redaction bornée à trois passes, voir `secret-redaction.md`) et que `SemanticIndexingService` réutilise tel quel, ou par `SemanticIndexingService` lui-même pour un contenu non marqué ou marqué sous une autre version ; un document qu'il est impossible de rediger (valeur sensible de plus de 4 096 caractères) n'est pas envoyé.
 
 Cette protection complète, sans la remplacer, la politique d'exclusion des chemins sensibles du scanner.
 
@@ -101,7 +101,9 @@ En recherche :
 
 - timeout, connexion impossible, HTTP 429 ou HTTP 5xx Ollama → `EmbeddingProviderUnavailableException`, zéro candidat sémantique pour cette requête et poursuite avec les autres stratégies ;
 - erreur I/O de lecture/compatibilité du Lucene sémantique → même fallback ;
-- un diagnostic stable est journalisé avec `code=embedding_provider_unavailable` ou `code=semantic_index_unavailable` ;
+- chacune de ces recherches journalise un diagnostic stable, `code=embedding_provider_unavailable` ou `code=semantic_index_unavailable` ;
+- index sémantique absent ou incompatible (autre modèle, autre profil, autre état canonique) → zéro candidat sémantique, `code=semantic_index_incompatible`, écrit une fois par projet et par génération d'index dans un même processus ;
+- dans ces trois cas, `explain=true` ajoute à chaque résultat une raison `signal sémantique absent : …` qui dit pourquoi ; une recherche sans résultat ne le dit que dans le journal ;
 - une erreur de protocole ou de contrat, par exemple JSON invalide, dimension incorrecte ou valeur non finie, reste une `IOException` bloquante : elle ne doit pas être masquée comme indisponibilité transitoire.
 
 Le retry Ollama est automatique à la requête suivante : aucun circuit ouvert persistant n'est conservé. Une instance de provider qui reçoit temporairement HTTP 503 ou dépasse son timeout peut donc reprendre sans redémarrer NEXUS dès que le service répond à nouveau.
@@ -420,6 +422,27 @@ Le temps d'embedding et la taille de l'index vectoriel suivent le nombre de segm
 
 Un fichier long et générique a autant de chances que de segments d'être proche d'une requête. Pour qu'il pèse moins, réduire `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE` ou l'exclure par `.nexusignore`.
 
+### Indexation incrémentale et signal absent
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Avant d'écrire, `ProjectIndexingService` compare la provenance du commit sémantique à l'empreinte des fichiers enregistrés par l'indexation précédente. Égale : seuls les segments des fichiers modifiés ou ajoutés vont au fournisseur, et ceux des fichiers supprimés ou devenus illisibles sont retirés. Un `AGENTS.md`, non éligible, ne coûte aucun embedding. | `SemanticIncrementalIndexingTest#aModifiedFileIsTheOnlyOneSent`, `#anAddedFileIsTheOnlyOneSent`, `#aDeletedFileSendsNothing`, `#aChangeOfInstructionsOnlySendsNothing`, `#anUnchangedProjectSendsNothing`, `#aFileThatBecomesUnreadableIsRemovedAndLaterSentAlone` |
+| [Existant vérifié] | Le commit sémantique porte l'empreinte des fichiers que cette indexation enregistre, fichiers illisibles écartés et fichiers refusés par leur analyseur compris : la recherche suivante l'accepte. | `SemanticIncrementalIndexingTest` (contrôle après chaque indexation), `#aFileRefusedByItsAnalyzerIsSentOnlyWhenItChanges` |
+| [Existant vérifié] | Provenance absente ou différente : tous les fichiers éligibles sont vectorisés, sans `--rebuild`. | `SemanticIndexProvenanceIntegrationTest#everyIncompatibilityRevectorizesEveryEligibleFileEvenUnchanged` ; `ProjectIndexingPublicationTest#anInterruptedPublicationRevectorizesEveryFileEvenWhenOneChanged` ; `SemanticIncrementalIndexingTest#aDeletedSemanticIndexIsRebuiltWhenOneFileChanges` |
+| [Existant vérifié] | Une recherche activée mais privée du signal donne sa cause par le [canal d'explication](search-ranking.md#openspec-lexical-text-analysis) : index absent ou incompatible, index illisible, fournisseur indisponible. La raison ne change ni les résultats ni leur ordre. | `SearchServiceIntegrationTest#everyResultExplainsWhyTheSemanticSignalIsMissing` ; `SemanticSearchStrategyTest#anIncompatibleIndexIsExplainedAndReportedOncePerGenerationWithoutPathNorQuery`, `#anUnreadableCommitIsExplainedAsAnUnreadableIndex`, `#anAvailableSignalGivesNeitherReasonNorReport` |
+
+| Cas | Ce qui le détecte | Effet |
+|---|---|---|
+| Recherche sémantique désactivée entre-temps, avec modifications | empreinte du commit différente de l'état canonique précédent | tout vectoriser |
+| Recherche sémantique désactivée, puis contenu revenu à l'identique | empreintes égales, vecteurs exacts | incrémental |
+| Fournisseur, nom du modèle, dimension, borne de segments ou version de profil changés | provenance différente | tout vectoriser |
+| Autre modèle servi sous le même nom et la même dimension | rien | incrémental : lancer `--rebuild` (« Écarts et limites ») |
+| Arrêt ou échec entre le commit sémantique et la publication SQLite | projet resté `INDEXING` ou `FAILED` | tout vectoriser |
+| Index sémantique absent | `isCompatible` rend faux | tout vectoriser |
+| Index sémantique illisible sur un projet `READY` | `isCompatible` lève une erreur | projet `FAILED`, puis reconstruction dans une génération de secours |
+
+`INDEX_SEMANTIC_SEGMENT_LIMIT` ne porte que sur les fichiers vectorisés : une indexation incrémentale ne le répète pas pour un fichier inchangé.
+
 ### Vues
 
 Vue composants (organigramme) — Où le découpage s'insère-t-il entre le document et l'index vectoriel ?
@@ -542,6 +565,50 @@ sequenceDiagram
 
 Exigences : `semantic-embedding-indexing › Un document plus long que la fenêtre d'embedding est découpé en segments`, `› Les frontières des segments suivent la structure du document`, `› Un fichier figure au plus une fois dans les résultats sémantiques`, `› Le nombre de segments d'un fichier est borné`.
 
+Vue séquence — Dans quel ordre l'index sémantique est-il comparé, écrit et publié ?
+
+```mermaid
+sequenceDiagram
+    participant Index as ProjectIndexingService
+    participant Store as SQLite
+    participant Sem as SemanticIndexingService
+    participant Lucene as LuceneSemanticSearchIndex
+    participant Embed as EmbeddingProvider
+    Index->>Store: findFiles (état canonique précédent)
+    Index->>Sem: isCompatible(empreinte des fichiers précédents)
+    Sem->>Lucene: provenance du commit
+    alt provenance égale
+        Index->>Sem: openSession(empreinte des fichiers à enregistrer, sans reconstruction)
+        Index->>Sem: fichiers modifiés ou ajoutés, chemins supprimés
+        Sem->>Embed: segments de ces seuls fichiers
+    else absente ou différente
+        Index->>Sem: openSession(empreinte des fichiers à enregistrer, reconstruction)
+        Sem->>Embed: segments de tous les fichiers éligibles
+    end
+    Sem->>Lucene: commit avec la nouvelle empreinte
+    alt publication réussie
+        Index->>Store: fichiers et génération canoniques
+    else arrêt ou échec avant SQLite
+        Index->>Store: projet non READY
+        Note over Index,Lucene: indexation suivante reconstruite en entier
+    end
+```
+
+Vue activité (organigramme) — Dans quels cas l'index sémantique est-il reconstruit ?
+
+```mermaid
+flowchart TD
+    debut([Indexation demandée]) --> active{"Sémantique activée ?"}
+    active -- non --> rien["Index sémantique laissé en place"]
+    active -- oui --> complet{"Reconstruction demandée, projet non READY ou index lexical absent ?"}
+    complet -- oui --> tout["Tout vectoriser"]
+    complet -- non --> prov{"Commit sémantique = état canonique précédent et configuration courante ?"}
+    prov -- non --> tout
+    prov -- oui --> delta["Vectoriser modifiés et ajoutés, retirer les supprimés"]
+```
+
+Exigences : `semantic-embedding-indexing › Une indexation incrémentale ne vectorise que les fichiers modifiés ou ajoutés`, `› Un index sémantique qui ne décrit pas l'état canonique précédent est reconstruit`, `› Une recherche privée du signal sémantique le dit dans son explication`.
+
 Vue séquence — Comment l'indexation reprend-elle une indisponibilité transitoire du fournisseur d'embeddings ? (AUD-PRF-02)
 
 ```mermaid
@@ -564,6 +631,8 @@ Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise 
 ### Écarts et limites
 
 - Limite : la recherche de voisins de Lucene est approchée. Quand plusieurs segments de même note se disputent la dernière place d'une requête, l'ordre des documents de l'index décide lequel est rendu ; il est stable pour un même index.
+- Limite : la recherche de voisins étant approchée, un index mis à jour fichier par fichier peut classer deux segments proches autrement qu'un index reconstruit. `nexus index <projet> --rebuild` repart d'un index neuf.
+- Limite : la provenance compare le nom du modèle, pas son contenu. Un modèle remplacé sous le même tag, ou un autre serveur qui sert une autre version du même nom, laisse l'index compatible : une indexation incrémentale y mêle alors deux espaces vectoriels, sans signal. Après un tel changement, lancer `nexus index <projet> --rebuild` pour chaque projet.
 - Limite : une recherche arrêtée à ses 16 requêtes rend moins de fichiers que demandé. Seul le journal le signale (niveau WARNING) : la sortie de recherche CLI, REST et MCP n'a pas de champ de diagnostic, et en ajouter un changerait le contrat public.
 - Limite : un segment a un seul vecteur, qui ne dit pas où est le sujet dans le segment. Le contexte sert le segment depuis sa première ligne. Un fragment reçoit au plus la moitié du budget de tâche, c'est-à-dire du budget demandé moins les instructions, skills et contexte Git retenus. Un segment de 12 000 caractères vaut 3 429 tokens estimés : il est servi entier à partir d'un budget de tâche de 6 858 tokens, un peu plus sous Windows, où chaque fin de ligne compte deux caractères. Le budget par défaut de la CLI, de REST et de MCP, 2 000 tokens, n'en sert que les 1 000 premiers, environ 3 500 caractères ; le fragment porte alors `truncated`. Pour lire un sujet placé plus loin : augmenter le budget (`--budget`, `tokenBudget`) ou lire le fichier à partir des lignes rendues. En contexte fédéré, le budget est d'abord réparti entre les projets : il en faut davantage.
 - [Écart] Le délai par défaut de 120 s est celui du fournisseur : il vaut pour l'indexation et pour le vecteur de requête. Aucun paramètre propre à l'indexation ou à la requête n'a été ajouté (voir la limite sur le vecteur de requête ci-dessous).
@@ -572,7 +641,7 @@ Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise 
 - [Écart] `ProjectIndexingSemanticRetryTest` est dans le paquet `com.nexus.search.semantic` et non `com.nexus.index` : le constructeur de reprise du service est de package.
 - Limite : les trois tentatives, l'attente initiale de 2 s, le facteur 2 et le plafond de 10 s n'ont pas de source mesurée ; ce sont les valeurs de l'exemple de l'audit, retenues par défaut. L'attente ajoutée à un lot est de 6 s au plus, hors durée des appels. Un délai dépassé coûte un seul délai ; seules des réponses 429 ou 5xx lentes portent le pire cas à 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`), contre 60 s avant ce changement.
 - Limite : pendant ce temps, `acquireRead` (`ProjectIndexLockManager.java:126`, `processGate.acquireUninterruptibly()`) bloque sans délai toute lecture du projet (recherche, contexte) et le permis de `IndexingCapacityGate` reste tenu. Aucun plafond cumulé n'existe pour une indexation entière : chaque lot peut recommencer son cycle. C'est une limite de disponibilité (déni de service local par un fournisseur lent), non corrigée par ce changement.
-- Limite : le vecteur de requête (`SemanticSearchStrategy.java:206`) garde le délai de 120 s du fournisseur quand la requête n'a pas d'échéance globale (projet unique). Un délai propre de 60 s, remplaçable par `NEXUS_OLLAMA_TIMEOUT_SECONDS` explicite, aurait exigé un second délai dans le fournisseur, la fabrique et le contrat de configuration : écarté comme non petit. La recherche fédérée reste plafonnée par son échéance (`BE-0081`).
+- Limite : le vecteur de requête (`SemanticSearchStrategy.java:219`) garde le délai de 120 s du fournisseur quand la requête n'a pas d'échéance globale (projet unique). Un délai propre de 60 s, remplaçable par `NEXUS_OLLAMA_TIMEOUT_SECONDS` explicite, aurait exigé un second délai dans le fournisseur, la fabrique et le contrat de configuration : écarté comme non petit. La recherche fédérée reste plafonnée par son échéance (`BE-0081`).
 - Limite : la reprise est par lot, sans état conservé d'un lot à l'autre ; un fournisseur dont la connexion est refusée ou qui répond 429 ou 5xx pendant plus de 6 s fait passer le projet `FAILED`, de même qu'un seul délai dépassé, et le passage suivant reconstruit tout.
 
 ### Propositions et questions ouvertes

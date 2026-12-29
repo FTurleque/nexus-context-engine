@@ -15,7 +15,7 @@ Each indexed file contributes stable metadata to a deterministic SHA-256 canonic
 
 The fingerprint deliberately uses canonical metadata already produced by the scanner/indexer. A derived index can therefore prove that it corresponds to the same canonical file state without trusting workspace timestamps.
 
-`IndexRepository.generation(projectId)` remains the monotone cache-invalidation generation. The semantic search guard uses it only to cache the canonical fingerprint; the fingerprint itself is the compatibility proof.
+`IndexRepository.generation(projectId)` remains the monotone cache-invalidation generation. The semantic search guard uses it to cache the canonical fingerprint and to report an incompatible index once per generation; the fingerprint itself is the compatibility proof.
 
 ## External code-intelligence snapshots
 
@@ -49,7 +49,7 @@ The content-preparation profile includes the algorithm version and the parameter
 
 ### Reuse rule
 
-A persisted semantic index is reusable only when all provenance fields exactly match the expected values for the current runtime and canonical project state.
+A persisted semantic index is reusable only when all provenance fields exactly match the expected values for the current runtime and canonical project state. A search compares it with the published canonical state. An indexing run compares it with the canonical state published by the previous run, then commits the fingerprint of the files it records: only modified and added files are embedded again.
 
 A missing manifest is treated as incompatible. This intentionally makes semantic indexes created by older NEXUS versions self-healing: the next semantic indexing cycle rebuilds them.
 

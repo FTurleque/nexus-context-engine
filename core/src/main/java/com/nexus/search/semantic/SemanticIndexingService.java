@@ -27,6 +27,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
     public static final int DEFAULT_MAX_EMBEDDING_CHARS = 12_000;
     public static final int DEFAULT_EXCERPT_CHARS = 320;
     public static final int DEFAULT_BATCH_SIZE = 32;
+    /**
+     * Version du texte vectorisé. Tout changement de ce texte l'incrémente : décodage du fichier, redaction, symboles
+     * extraits, en-tête, découpage. Une indexation incrémentale garde les vecteurs des fichiers inchangés : sans
+     * incrément, l'index mêlerait deux préparations.
+     */
     private static final int CONTENT_PROFILE_VERSION = 14;
 
     private final EmbeddingProvider embeddingProvider;

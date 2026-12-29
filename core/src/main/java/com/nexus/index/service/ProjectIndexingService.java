@@ -242,8 +242,11 @@ public final class ProjectIndexingService {
             List<IndexingDiagnostic> diagnostics = new ArrayList<>(scanResult.diagnostics());
             ScanDiff diff = diffAgainstIndex(projectId, scanResult);
             reportUnreadableRemovals(scanResult.unreadablePaths(), diff.removedPaths(), diagnostics);
+            // L'index sémantique décrit encore l'état canonique précédent : le comparer au nouveau scan le
+            // reconstruirait à chaque changement. La nouvelle empreinte est publiée à son commit.
             boolean semanticFullRebuild = semanticIndexingService.enabled()
-                    && (fullRebuild || !semanticIndexingService.isCompatible(projectId, diff.canonicalFingerprint()));
+                    && (fullRebuild || !semanticIndexingService.isCompatible(projectId,
+                            CanonicalIndexFingerprint.fromIndexedFiles(diff.existingFiles())));
 
             PublicationOutcome publication = publishDocuments(
                     projectId, project, diff, fullRebuild, semanticFullRebuild, diagnostics);

@@ -150,11 +150,15 @@ NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS  30000 par défaut    300000 maximum
 
 Le plafond de fichiers est consommé avant chaque ouverture physique, y compris pour un fichier vide. La deadline est contrôlée avant l'ouverture, pendant la lecture par blocs et à chaque ligne notée pour le choix des fenêtres ; elle borne donc le travail cumulé et empêche qu'un grand nombre de petits fichiers échappe au seul budget d'octets.
 
+Ce délai compte la lecture, la notation, la redaction et la sélection des fragments. `ContextMaterializationBudget.pause()` le suspend pendant la recherche et la découverte des instructions, skills et personnalisations, qui ont leurs propres bornes. `taskMaterializationWork.elapsedMillis` donne ce seul temps.
+
 Un candidat plus gros que le reste du budget d'octets est passé sans être ouvert, et le suivant est essayé. Le délai ou le nombre d'ouvertures épuisé arrête la lecture. Dans les deux cas, `taskMaterializationDiagnostics` donne le nombre de candidats non lus.
 
 La sélection contrôle le même délai avant chaque redaction, dans l'ordre du score. Écoulé, il laisse le fragment le mieux classé de chaque catégorie et ceux déjà traités ; `CONTEXT_SELECTION_TIME_LIMIT` donne le nombre des autres.
 
 En contexte fédéré, une seule instance de `ContextMaterializationBudget` est partagée par tous les projets : augmenter le nombre de projets ne multiplie ni le volume maximal lu, ni le nombre maximal d'ouvertures, ni la durée de matérialisation autorisée.
+
+Quand la matérialisation d'un projet épuise ce budget, les fichiers des projets suivants ne sont pas ouverts. Avec `explain=true`, `excluded` reprend les diagnostics de lecture de chaque projet, précédés de son nom et dans l'ordre de la portée ; 1 000 diagnostics détaillés au plus, à parts égales entre les projets, les derniers de chacun étant gardés et les autres comptés. Sans `explain`, la réponse ne dit pas pourquoi : un projet sans aucun élément retenu figure dans `starvedProjects`, et `taskMaterializationWork` donne le travail consommé.
 
 ## OpenSpec context-file-fragments
 
@@ -172,6 +176,7 @@ Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand
 - **[Existant vérifié]** `QueryWindowSelector.queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus. Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL.
 - **[Existant vérifié]** `windowReasons` ajoute aux fragments issus d'une fenêtre le nombre de lignes retenues et le nombre de lignes correspondantes, sans terme de la requête ni extrait ; `BudgetedContextSelector` ne sert les raisons qu'avec `explain=true`.
 - **[Existant vérifié]** `QueryWindowSelector.mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1`.
+- **[Existant vérifié]** Une recherche ou une découverte plus longue que le délai de matérialisation n'empêche pas de lire les candidats ; 29 999 ms de matérialisation passent, 30 000 ms arrêtent la lecture (`DefaultContextBuilderIntegrationTest#aSearchAndADiscoveryLongerThanTheMaterializationDeadlineDoNotConsumeIt`, `ContextMaterializationBudgetTest#theSuspendedTimeDoesNotCountUpToTheExactDeadline`). En contexte fédéré, le délai cumule la matérialisation de tous les projets (`FederatedContextServiceTest#theSearchesOfEveryProjectDoNotConsumeTheSharedMaterializationDeadline`, `#theMaterializationOfOneProjectClosesTheReadingOfTheNext`, `#withoutExplainAProjectLeftUnreadIsOnlySeenAsStarved`, `#theReadDiagnosticsOfAProjectAreBoundedAndKeepTheLastOnes`).
 - **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (36 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment`. `QueryStopWordsTest` couvre la liste de mots vides.
 
 ### Vues

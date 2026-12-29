@@ -72,6 +72,33 @@ class ContextMaterializationBudgetTest {
     }
 
     @Test
+    void theSuspendedTimeDoesNotCountUpToTheExactDeadline() throws Exception {
+        Path file = temporaryDirectory.resolve("suspended.txt");
+        Files.writeString(file, "content");
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        ContextMaterializationBudget budget = new ContextMaterializationBudget(
+                new ContextMaterializationLimits(1024L, 10, 30_000L), clock::get);
+        try (var search = budget.pause()) {
+            clock.addAndGet(31_000_000_000L);
+            try (var nested = budget.pause()) {
+                clock.addAndGet(1_000_000_000L);
+            }
+            clock.addAndGet(1_000_000_000L);
+            assertEquals(0L, budget.elapsedMillis(), "la suspension imbriquée ne relance pas l'horloge");
+        }
+        assertEquals(0L, budget.snapshot().elapsedMillis());
+
+        clock.addAndGet(29_999_000_000L);
+        assertEquals("content", budget.readTextNoFollow(file));
+        assertEquals(1L, budget.snapshot().remainingDurationMillis());
+
+        clock.addAndGet(1_000_000L);
+        assertThrows(ContextMaterializationLimitExceededException.class, () -> budget.readTextNoFollow(file));
+        assertEquals(1, budget.snapshot().openedFiles());
+        assertEquals(30_000L, budget.snapshot().elapsedMillis());
+    }
+
+    @Test
     void rejectsConfiguredLimitsAboveTheSecurityCeiling() {
         ContextMaterializationLimits configured = ContextMaterializationLimits.from(Map.of(
                 ContextMaterializationLimits.MAX_CUMULATIVE_BYTES_ENVIRONMENT_VARIABLE, "64",

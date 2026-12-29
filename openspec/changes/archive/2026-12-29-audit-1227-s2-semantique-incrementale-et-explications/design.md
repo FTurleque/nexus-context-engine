@@ -8,10 +8,10 @@ Les chemins courts sont relatifs à `core/src/main/java/com/nexus/`.
 
 - [Existant vérifié] La provenance d'un index sémantique est l'empreinte canonique, le fournisseur, le modèle, la dimension, le profil de contenu et la version de schéma, écrits dans le commit Lucene. `SemanticSearchIndex.isCompatible` exige l'égalité de tous ces champs.
 - [Existant vérifié] `ProjectIndexingService.diffAgainstIndex` lit déjà les fichiers canoniques précédents (`diff.existingFiles()`). `CanonicalIndexFingerprint.fromIndexedFiles` calcule leur empreinte avec le même algorithme que `fromScannedFiles`.
-- [Existant vérifié] Ordre de publication (`index/service/ProjectIndexingService.java:289-316`) : commit lexical, commit sémantique, puis publication SQLite. Un échec met le projet en `FAILED`, et un projet non `READY` est toujours reconstruit (`:227`).
+- [Existant vérifié] Ordre de publication (`index/service/ProjectIndexingService.java:310-343`) : commit lexical, commit sémantique, puis publication SQLite. Un échec met le projet en `FAILED`, et un projet non `READY` est toujours reconstruit (`:229`).
 - [Existant vérifié] Toute évolution de l'empreinte écrit dans l'index sémantique : un fichier éligible a au moins un segment, même vide (`DocumentSegmenter.segment`), et un fichier retiré, refusé par la redaction ou non éligible est supprimé par son chemin. La nouvelle provenance est donc toujours publiée au commit.
-- [Existant vérifié] `ContextDiscoveryBudget.pause()` suspend déjà l'horloge de découverte pendant la recherche et la matérialisation (`context/DefaultContextBuilder.java:200-219`). La fédération parcourt les projets sans parallélisme (`context/FederatedContextService.java`, Javadoc de `collectPerProject`).
-- [Existant vérifié] `PublicOutputProjection.rankedResult` expose `components` et `reasons`, jamais `signals` (`exposure/PublicOutputProjection.java:80-92`). Le classement parcourt une liste fixe de sept signaux, sans `LEXICAL_FALLBACK` : retirer ce signal ne change ni score, ni composante, ni champ JSON.
+- [Existant vérifié] `ContextDiscoveryBudget.pause()` suspend déjà l'horloge de découverte pendant la recherche et la matérialisation (`context/DefaultContextBuilder.java:210-215`, `:254-270`). La fédération parcourt les projets sans parallélisme (`context/FederatedContextService.java`, Javadoc de `collectPerProject`).
+- [Existant vérifié] `PublicOutputProjection.rankedResult` expose `components` et `reasons`, jamais `signals` (`exposure/PublicOutputProjection.java:82-94`). Le classement parcourt une liste fixe de sept signaux, sans `LEXICAL_FALLBACK` : retirer ce signal ne change ni score, ni composante, ni champ JSON.
 
 ## Objectifs / Hors objectifs
 
@@ -36,7 +36,7 @@ Les chemins courts sont relatifs à `core/src/main/java/com/nexus/`.
 | Composants | organigramme à sous-graphes | Qui écrit une raison et qui la lit ? | Recherche et classement, Contexte | `semantic-embedding-indexing › Une recherche privée du signal sémantique le dit dans son explication`, `lexical-text-analysis › Le repli à un terme est expliqué` | `docs/developer/search-ranking.md#openspec-lexical-text-analysis` |
 | Séquence nominale et erreurs | UML | Dans quel ordre l'index sémantique est-il comparé, écrit et publié ? | Projets et indexation, Recherche et classement | les deux exigences d'indexation de `semantic-embedding-indexing` | `docs/developer/semantic-search.md#openspec-semantic-embedding-indexing` |
 | Domaine | UML | Quelle est la forme du canal d'explication et de la pause ? | Recherche et classement, Contexte | `lexical-text-analysis › Le repli à un terme est expliqué`, `context-file-fragments › Le délai de matérialisation ne compte pas la recherche` | `docs/developer/search-ranking.md#openspec-lexical-text-analysis` |
-| États | UML | Non applicable : les états d'un projet et leurs transitions ne changent pas (`ProjectIndexingService.java:227-259`). | | | |
+| États | UML | Non applicable : les états d'un projet et leurs transitions ne changent pas (`ProjectIndexingService.java:229-262`). | | | |
 | Persistance | entité-relation | Non applicable : aucune table ni migration ; le format du commit Lucene est conservé. | | | |
 | Packages | organigramme | Non applicable : `search`, `search.lucene`, `search.semantic` et `context.source.git` dépendent déjà de `search.candidate` ; aucune arête nouvelle dans ARCH-0092. | | | |
 | Activité | organigramme | Dans quels cas l'index sémantique est-il reconstruit ? | Projets et indexation | `semantic-embedding-indexing › Un index sémantique qui ne décrit pas l'état canonique précédent est reconstruit` | `docs/developer/semantic-search.md#openspec-semantic-embedding-indexing` |
@@ -166,21 +166,22 @@ Non applicable : aucun état ni transition ne change.
 - JSON public : aucun champ ajouté ni retiré. `reasons` peut contenir trois nouveaux textes et le texte du repli reste le même.
 - [Écart] Après fusion sémantique, la raison de repli perd le préfixe `baseline:` et se place après les raisons de composantes, car elle n'est plus produite par le classement de base.
 - `taskMaterializationWork.elapsedMillis` garde son nom et exclut désormais la recherche et la découverte. Sa description dans `docs/developer/context-building.md` est mise à jour.
+- [Écart] En contexte fédéré avec `explain=true`, `excluded` reprend les diagnostics de lecture de chaque projet, précédés de son nom et bornés : la réponse ne les portait pas. Aucun champ n'est ajouté.
 - Port `SemanticIndexing.isCompatible` : signature inchangée. Sa Javadoc précise que l'empreinte est celle de l'état canonique précédent.
 
 ## Persistance et intégrité
 
-Aucun format ne change. Un index 0.3.1 existant porte l'empreinte de son état canonique : il est réutilisé dès la première indexation incrémentale.
+Aucun format ne change. Un index au profil courant, `content-v14`, porte l'empreinte de son état canonique : il est réutilisé dès la première indexation incrémentale. Un index de la version 0.3.1, au profil `content-v12`, est incompatible et reconstruit en entier une fois.
 
 ## Transactions, concurrence et idempotence
 
 - L'ordre des commits (DATA-0074) et le verrou d'indexation par projet sont inchangés.
-- La mémoire « déjà journalisé » associe un projet à la dernière génération signalée, comme le cache d'empreintes voisin (`search/semantic/SemanticSearchStrategy.java:234-245`). L'opération est atomique : deux recherches simultanées écrivent un seul avertissement.
+- La mémoire « déjà journalisé » associe un projet à la dernière génération signalée, comme le cache d'empreintes voisin (`search/semantic/SemanticSearchStrategy.java:264-276`). L'opération est atomique : deux recherches simultanées écrivent un seul avertissement.
 - `pause()` est synchronisée, comme les autres méthodes du budget.
 
 ## Sécurité et isolation
 
-Une raison et un avertissement portent un code, un identifiant de projet et une action. Ils ne contiennent ni chemin, ni requête, ni message du fournisseur. La redaction avant embedding est inchangée.
+Le nouvel avertissement porte un code, un identifiant de projet et une action ; une raison porte la cause et, pour un index, l'action. Ils ne contiennent ni chemin, ni requête, ni message du fournisseur. Les deux avertissements existants gardent leur contenu, qui comprend le nom du modèle et l'exception. La redaction avant embedding est inchangée.
 
 ## Erreurs et reprise
 
@@ -199,7 +200,7 @@ La reprise reste la réindexation. Pour un index incompatible, `nexus index <pro
 
 ## Compatibilité, migration et retour arrière
 
-Aucune migration. Un retour à la version précédente relit le même index et revectorise tout au premier changement.
+Aucune migration. Un retour au code précédent, au même profil, relit le même index et revectorise tout au premier changement ; un retour à la version 0.3.1 le reconstruit, son profil étant différent.
 
 ## Décisions
 
@@ -225,34 +226,34 @@ Aucune migration. Un retour à la version précédente relit le même index et r
 
 ## Traçabilité
 
-Tous les tests nommés sans mention sont à écrire ou à compléter. `sem` = `semantic-embedding-indexing`, `ctx` = `context-file-fragments`, `log` = `operational-logging`, `lex` = `lexical-text-analysis`.
+Le relevé complet, avec les chemins, est dans `docs/developer/openspec-traceability.md`. `sem` = `semantic-embedding-indexing`, `ctx` = `context-file-fragments`, `log` = `operational-logging`, `lex` = `lexical-text-analysis`.
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `sem › Une indexation incrémentale ne vectorise que les fichiers modifiés ou ajoutés` | Un fichier modifié parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest`, test non écrit |
-| idem | Un fichier ajouté parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest`, test non écrit |
-| idem | Un fichier supprimé parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest`, test non écrit |
-| idem | Seul un fichier d'instructions change | Activité | 1.1, 1.2 | `SemanticIncrementalIndexingTest`, test non écrit |
-| idem | Aucun changement | Activité | 1.1, 1.2 | `SemanticIncrementalIndexingTest`, test non écrit |
-| `sem › Un index sémantique qui ne décrit pas l'état canonique précédent est reconstruit` | Sémantique désactivée entre deux indexations | Activité | 1.3 | `SemanticIndexProvenanceIntegrationTest`, à compléter d'un compteur |
-| idem | Modèle ou profil changé | Activité | 1.3 | `SemanticIndexProvenanceIntegrationTest`, à compléter d'un compteur |
-| idem | Publication interrompue entre les deux index | Séquence | 1.3 | `ProjectIndexingPublicationTest`, à compléter d'un compteur |
-| idem | Index sémantique supprimé | Activité | 1.3 | `SemanticIncrementalIndexingTest`, test non écrit |
-| `sem › Une recherche privée du signal sémantique le dit dans son explication` | Index sémantique incompatible | Composants | 3.3 | `SemanticSearchStrategyTest`, `SearchServiceIntegrationTest`, tests non écrits |
-| idem | Fournisseur indisponible | Composants | 3.3 | `SemanticSearchStrategyTest`, test non écrit |
-| idem | Signal disponible | Composants | 3.3 | `SemanticSearchStrategyTest`, test non écrit |
-| idem | Sans explication | Composants | 3.3 | `SearchServiceIntegrationTest`, test non écrit |
-| `ctx › Le délai de matérialisation ne compte pas la recherche` | Recherche plus longue que le délai | Domaine | 2.1, 2.2 | `DefaultContextBuilderIntegrationTest`, test non écrit |
-| idem | Matérialisation juste sous le délai | Domaine | 2.1 | `ContextMaterializationBudgetTest`, test non écrit |
-| idem | Matérialisation au délai | Domaine | 2.1 | `ContextMaterializationBudgetTest`, test non écrit |
-| idem | Recherches longues en contexte fédéré | Domaine | 2.3 | `FederatedContextServiceTest`, test non écrit |
-| idem | Matérialisation cumulée en contexte fédéré | Domaine | 2.3 | `FederatedContextServiceTest`, test non écrit |
-| `log › Un index sémantique incompatible est journalisé une fois par génération` | Recherches répétées | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest`, test non écrit |
-| idem | Nouvelle génération toujours incompatible | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest`, test non écrit |
-| idem | Deux projets | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest`, test non écrit |
-| `lex › Le repli à un terme est expliqué` | Résultat du repli | Composants | 3.2 | `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, existant |
-| idem | Résultat sans repli | Composants | 3.2 | `SearchServiceIntegrationTest#doesNotExplainAFallbackWhenADocumentHoldsTwoTerms`, existant |
-| idem | Repli lexical et symbole trouvé dans la même recherche | Domaine | 3.2 | `SearchServiceIntegrationTest`, test non écrit |
+| `sem › Une indexation incrémentale ne vectorise que les fichiers modifiés ou ajoutés` | Un fichier modifié parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest#aModifiedFileIsTheOnlyOneSent` |
+| idem | Un fichier ajouté parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest#anAddedFileIsTheOnlyOneSent` |
+| idem | Un fichier supprimé parmi N | Séquence | 1.1, 1.2 | `SemanticIncrementalIndexingTest#aDeletedFileSendsNothing` |
+| idem | Seul un fichier d'instructions change | Activité | 1.1, 1.2 | `SemanticIncrementalIndexingTest#aChangeOfInstructionsOnlySendsNothing` |
+| idem | Aucun changement | Activité | 1.1, 1.2 | `SemanticIncrementalIndexingTest#anUnchangedProjectSendsNothing` |
+| `sem › Un index sémantique qui ne décrit pas l'état canonique précédent est reconstruit` | Sémantique désactivée entre deux indexations | Activité | 1.3 | `SemanticIndexProvenanceIntegrationTest#everyIncompatibilityRevectorizesEveryEligibleFileEvenUnchanged` |
+| idem | Modèle ou profil changé | Activité | 1.3 | `SemanticIndexProvenanceIntegrationTest#everyIncompatibilityRevectorizesEveryEligibleFileEvenUnchanged` |
+| idem | Publication interrompue entre les deux index | Séquence | 1.3 | `ProjectIndexingPublicationTest#anInterruptedPublicationRevectorizesEveryFileEvenWhenOneChanged` |
+| idem | Index sémantique supprimé | Activité | 1.3 | `SemanticIncrementalIndexingTest#aDeletedSemanticIndexIsRebuiltWhenOneFileChanges` |
+| `sem › Une recherche privée du signal sémantique le dit dans son explication` | Index sémantique incompatible | Composants | 3.3 | `SearchServiceIntegrationTest#everyResultExplainsWhyTheSemanticSignalIsMissing`, `SemanticSearchStrategyTest#anIncompatibleIndexIsExplainedAndReportedOncePerGenerationWithoutPathNorQuery` |
+| idem | Fournisseur indisponible | Composants | 3.3 | `SearchServiceIntegrationTest#everyResultExplainsWhyTheSemanticSignalIsMissing` |
+| idem | Signal disponible | Composants | 3.3 | `SearchServiceIntegrationTest#theFallbackStaysExplainedAfterTheSemanticFusion`, `SemanticSearchStrategyTest#anAvailableSignalGivesNeitherReasonNorReport` |
+| idem | Sans explication | Composants | 3.3 | `SearchServiceIntegrationTest#everyResultExplainsWhyTheSemanticSignalIsMissing` |
+| `ctx › Le délai de matérialisation ne compte pas la recherche` | Recherche plus longue que le délai | Domaine | 2.1, 2.2 | `DefaultContextBuilderIntegrationTest#aSearchAndADiscoveryLongerThanTheMaterializationDeadlineDoNotConsumeIt` |
+| idem | Matérialisation juste sous le délai | Domaine | 2.1 | `ContextMaterializationBudgetTest#theSuspendedTimeDoesNotCountUpToTheExactDeadline` |
+| idem | Matérialisation au délai | Domaine | 2.1 | `ContextMaterializationBudgetTest#theSuspendedTimeDoesNotCountUpToTheExactDeadline`, `FederatedContextServiceTest#theMaterializationOfOneProjectClosesTheReadingOfTheNext` |
+| idem | Recherches longues en contexte fédéré | Domaine | 2.3 | `FederatedContextServiceTest#theSearchesOfEveryProjectDoNotConsumeTheSharedMaterializationDeadline` |
+| idem | Matérialisation cumulée en contexte fédéré | Domaine | 2.3 | `FederatedContextServiceTest#theMaterializationOfOneProjectClosesTheReadingOfTheNext`, `#withoutExplainAProjectLeftUnreadIsOnlySeenAsStarved` |
+| `log › Un index sémantique incompatible est journalisé une fois par génération` | Recherches répétées | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest#anIncompatibleIndexIsExplainedAndReportedOncePerGenerationWithoutPathNorQuery` |
+| idem | Nouvelle génération toujours incompatible | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest#anIncompatibleIndexIsExplainedAndReportedOncePerGenerationWithoutPathNorQuery` |
+| idem | Deux projets | Transactions, concurrence et idempotence | 3.4 | `SemanticSearchStrategyTest#aFederatedSearchReportsEachProjectWithAnIncompatibleIndex` |
+| `lex › Le repli à un terme est expliqué` | Résultat du repli | Composants | 3.2 | `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm` |
+| idem | Résultat sans repli | Composants | 3.2 | `SearchServiceIntegrationTest#doesNotExplainAFallbackWhenADocumentHoldsTwoTerms` |
+| idem | Repli lexical et symbole trouvé dans la même recherche | Domaine | 3.2 | `SearchServiceIntegrationTest#aSymbolFoundBesideASingleTermFallbackDoesNotCarryItsReason` |
 
 ## Livraison dans la campagne AUDIT-1227
 

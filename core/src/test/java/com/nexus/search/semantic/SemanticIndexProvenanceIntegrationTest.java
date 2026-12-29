@@ -215,6 +215,50 @@ class SemanticIndexProvenanceIntegrationTest {
                 SemanticIndexProvenance.current(changedFingerprint, modelC)));
     }
 
+    @Test
+    void everyIncompatibilityRevectorizesEveryEligibleFileEvenUnchanged() throws Exception {
+        int eligible = 4;
+        Path root = Files.createDirectory(temporaryDirectory.resolve("counted-project"));
+        for (int index = 0; index < eligible; index++) {
+            Files.writeString(root.resolve("doc-" + index + ".md"), "document " + index + "\n");
+        }
+        Files.writeString(root.resolve("AGENTS.md"), "# Consignes\n");
+        var paths = new NexusPaths(temporaryDirectory.resolve("counted-home"));
+        var database = new SqliteDatabase(paths);
+        var projects = new SqliteProjectRepository(database);
+        var files = new SqliteIndexRepository(database);
+        var project = new ProjectRegistry(projects).register(root, "counted");
+        var modelA = new TestEmbeddingProvider("model-a", 3);
+        var semantic = new LuceneSemanticSearchIndex(paths, 3);
+        service(paths, projects, files, new SemanticIndexingService(modelA, semantic)).index(project.id());
+        assertEquals(eligible, modelA.embeddings);
+
+        // Un seul fichier change pendant que la recherche sémantique est désactivée.
+        Files.writeString(root.resolve("doc-0.md"), "document modifié\n");
+        service(paths, projects, files, SemanticIndexing.disabled()).index(project.id());
+        service(paths, projects, files, new SemanticIndexingService(modelA, semantic)).index(project.id());
+        assertEquals(2 * eligible, modelA.embeddings, "recherche sémantique réactivée");
+
+        var modelB = new TestEmbeddingProvider("model-b", 3);
+        service(paths, projects, files, new SemanticIndexingService(modelB, semantic)).index(project.id());
+        assertEquals(eligible, modelB.embeddings, "autre modèle");
+
+        int segments = SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE - 1;
+        service(paths, projects, files, limited(modelB, semantic, segments)).index(project.id());
+        assertEquals(2 * eligible, modelB.embeddings, "autre borne de segments");
+
+        var wider = new TestEmbeddingProvider("model-b", 4);
+        service(paths, projects, files, limited(wider, new LuceneSemanticSearchIndex(paths, 4), segments))
+                .index(project.id());
+        assertEquals(eligible, wider.embeddings, "autre dimension");
+    }
+
+    private static SemanticIndexingService limited(
+            TestEmbeddingProvider provider, LuceneSemanticSearchIndex index, int maxSegmentsPerFile) {
+        return new SemanticIndexingService(provider, index, SemanticIndexingService.DEFAULT_MAX_EMBEDDING_CHARS,
+                SemanticIndexingService.DEFAULT_BATCH_SIZE, maxSegmentsPerFile);
+    }
+
     private static ProjectIndexingService service(
             NexusPaths paths,
             ProjectRepository projectRepository,

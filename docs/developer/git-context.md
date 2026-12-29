@@ -127,12 +127,12 @@ Cette section décrit le signal de récence Git des candidats de recherche (`Git
 
 | Étiquette | Fait | Source |
 |---|---|---|
-| [Existant vérifié] | Le signal est fail-open : toute exception autre que `RepositoryNotFoundException` renvoie les candidats inchangés, émet un enregistrement `System.Logger` de niveau `WARNING` `Récence Git indisponible, signal ignoré : {0}` où `{0}` est `exception.getClass().getName()`, et ajoute la raison d'explication `récence Git indisponible`. Aucune exception n'est attachée à l'enregistrement. | `core/src/main/java/com/nexus/context/source/git/GitRecencyCandidateEnricher.java:45`, `:91-99` |
-| [Existant vérifié] | Un projet hors Git (`RepositoryNotFoundException`, y compris l'absence de répertoire `.git` trouvé) renvoie les candidats inchangés avec un enregistrement `DEBUG` seulement, sans raison d'explication. | `GitRecencyCandidateEnricher.java:87-90`, `:180-186` |
-| [Existant vérifié] | Au-delà de 512 chemins candidats, ou quand les modifications des chemins candidats sur les 50 derniers commits dépassent 1 024 entrées dans un commit ou 4 096 cumulées, les candidats sont renvoyés inchangés avec la raison `récence Git ignorée : budget de chemins dépassé`, sans `WARNING`. Un historique qui dépasse ces bornes tous chemins confondus n'est pas mémorisé : la récence est relue sur les seuls chemins candidats, sans raison de budget. | `GitRecencyCandidateEnricher.java:46`, `:50-53`, `:79-82`, `:100-103`, `:140-143` |
-| [Existant vérifié] | `SearchService` fournit à chaque enrichisseur un collecteur de raisons ; il ne les ajoute aux `reasons` des candidats classés que lorsque `explain` est vrai, une seule fois par raison. | `core/src/main/java/com/nexus/search/SearchService.java:58-68`, `:71-75` |
-| [Existant vérifié] | Les `reasons` d'un candidat classé alimentent celles des fragments de contexte. | `core/src/main/java/com/nexus/context/ContextFragmentFactory.java:219`, `:244`, `:260` |
-| [Existant vérifié] | Le message journalisé ne contient que le nom de classe de l'exception : le chemin du dépôt et le contenu des fichiers n'y figurent donc pas, même si le message de l'exception les cite. | `GitRecencyCandidateEnricher.java:92-96` |
+| [Existant vérifié] | Le signal est fail-open : toute exception, sauf `RepositoryNotFoundException` et le refus d'un dépôt parent d'un autre compte, renvoie les candidats inchangés, émet un enregistrement `System.Logger` de niveau `WARNING` `Récence Git indisponible, signal ignoré : {0}` où `{0}` est `exception.getClass().getName()`, et ajoute la raison d'explication `récence Git indisponible`. Aucune exception n'est attachée à l'enregistrement. | `core/src/main/java/com/nexus/context/source/git/GitRecencyCandidateEnricher.java:53`, `:157-165` |
+| [Existant vérifié] | Un projet hors Git (`RepositoryNotFoundException`, y compris l'absence de répertoire `.git` trouvé) renvoie les candidats inchangés avec un enregistrement `DEBUG` seulement, sans raison d'explication. | `GitRecencyCandidateEnricher.java:148-151`, `:179` |
+| [Existant vérifié] | Au-delà de 512 chemins candidats, ou quand les modifications des chemins candidats sur les 50 derniers commits dépassent 1 024 entrées dans un commit ou 4 096 cumulées, les candidats sont renvoyés inchangés avec la raison `récence Git ignorée : budget de chemins dépassé`, sans `WARNING`. Un historique qui dépasse ces bornes tous chemins confondus n'est pas mémorisé : la récence est relue sur les seuls chemins candidats, sans raison de budget. | `GitRecencyCandidateEnricher.java:54`, `:60-63`, `:140-143`, `:166-169`, `:194-195`, `:251-254`, `:287-290` |
+| [Existant vérifié] | `SearchService` fournit à chaque enrichisseur le canal `SearchExplanations` ; il n'en ajoute les raisons aux `reasons` des candidats classés que lorsque `explain` est vrai, une seule fois par raison. | `core/src/main/java/com/nexus/search/SearchService.java:79-82`, `:83-89` |
+| [Existant vérifié] | Les `reasons` d'un candidat classé alimentent celles des fragments de contexte. | `core/src/main/java/com/nexus/context/ContextFragmentFactory.java:283`, `:310`, `:314` |
+| [Existant vérifié] | Le message journalisé ne contient que le nom de classe de l'exception : le chemin du dépôt et le contenu des fichiers n'y figurent donc pas, même si le message de l'exception les cite. | `GitRecencyCandidateEnricher.java:157-162` |
 
 ### Vues
 
@@ -146,7 +146,7 @@ sequenceDiagram
     participant LG as System.Logger
     participant RC as raisons d'explication
 
-    SS->>GE: enrich(project, candidats, resultReasons::add)
+    SS->>GE: enrich(project, candidats, explanations)
     alt plus de 512 chemins candidats
         GE->>RC: récence Git ignorée : budget de chemins dépassé
         GE-->>SS: candidats inchangés
@@ -175,7 +175,7 @@ Exigences : `git-recency-diagnostics › Un incident de récence Git est journal
 
 ### Écarts et limites
 
-- [Écart] 1 — Le texte de l'exigence « La trace ne divulgue ni chemin ni contenu » est tenu par construction (seul le nom de classe est journalisé, `GitRecencyCandidateEnricher.java:95-96`). Le test `GitRecencyCandidateEnricherTest#jgitIncidentKeepsCandidatesLogsOneWarningWithoutPathAndExplainsTheMissingSignal` vérifie l'absence de chemin dans le message, mais l'exception JGit qu'il provoque (référence de branche vers un commit absent) n'est pas prouvée citer le chemin du dépôt : le scénario « Message d'exception avec chemin » est donc partiellement couvert.
+- [Écart] 1 — Le texte de l'exigence « La trace ne divulgue ni chemin ni contenu » est tenu par construction (seul le nom de classe est journalisé, `GitRecencyCandidateEnricher.java:161-162`). Le test `GitRecencyCandidateEnricherTest#jgitIncidentKeepsCandidatesLogsOneWarningWithoutPathAndExplainsTheMissingSignal` vérifie l'absence de chemin dans le message, mais l'exception JGit qu'il provoque (référence de branche vers un commit absent) n'est pas prouvée citer le chemin du dépôt : le scénario « Message d'exception avec chemin » est donc partiellement couvert.
 - [Écart] 2 — Le scénario « Explication après incident » n'est pas testé de bout en bout : `GitRecencyCandidateEnricherTest` vérifie l'émission de la raison par l'enrichisseur réel et `SearchServiceExplanationReasonTest` vérifie le transfert avec un enrichisseur factice ; aucun test ne chaîne l'enrichisseur réel, `SearchService` et l'explication de contexte.
 - [Écart] 3 — La spec ne mentionne pas le niveau `DEBUG` du cas hors Git, fait existant non exigé.
 - Limite : la borne de 1 024 entrées par commit du parcours filtré ne peut être atteinte qu'avec un chemin candidat qui désigne un répertoire ; aucun test ne couvre ce cas.

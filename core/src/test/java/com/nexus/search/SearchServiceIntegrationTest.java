@@ -14,10 +14,16 @@ import com.nexus.project.ProjectRegistry;
 import com.nexus.project.ProjectRepository;
 import com.nexus.ranking.DeterministicContextRanker;
 import com.nexus.ranking.RankedCandidate;
+import com.nexus.ranking.SemanticHybridContextRanker;
 import com.nexus.ranking.graph.GraphCandidateEnricher;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.lucene.LuceneFileSearchStrategy;
 import com.nexus.search.lucene.LuceneSearchIndex;
+import com.nexus.search.semantic.EmbeddingProvider;
+import com.nexus.search.semantic.EmbeddingProviderUnavailableException;
+import com.nexus.search.semantic.SemanticIndexingService;
+import com.nexus.search.semantic.SemanticSearchStrategy;
+import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,6 +31,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -150,6 +157,78 @@ class SearchServiceIntegrationTest {
     }
 
     @Test
+    void aSymbolFoundBesideASingleTermFallbackDoesNotCarryItsReason() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("fallback-symbol"));
+        write(projectRoot, "docs/delays.md", "Le timeout est de 30 secondes.\n");
+        write(projectRoot, "src/OrderService.java", "class OrderService {}\n");
+
+        List<RankedCandidate> results = indexed(projectRoot).search("OrderServise timeout", true);
+
+        assertEquals(List.of("delays.md", "OrderService.java"),
+                results.stream().map(result -> result.candidate().path().getFileName().toString()).toList());
+        RankedCandidate lexical = results.getFirst();
+        RankedCandidate symbol = results.getLast();
+        assertEquals("repli lexical : un seul terme de la requête trouvé", lexical.reasons().getLast());
+        assertEquals(Map.of(SearchSignals.LEXICAL, 0.40d), lexical.components());
+        assertEquals(0.40d, lexical.score());
+        assertNotNull(symbol.candidate().symbol());
+        assertEquals(List.of(), fallbackReasons(List.of(symbol)));
+    }
+
+    @Test
+    void theFallbackStaysExplainedAfterTheSemanticFusion() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("fallback-fusion"));
+        write(projectRoot, "docs/orders.md", "Le service OrderService traite les commandes.\n");
+        write(projectRoot, "docs/other.md", "Page sans rapport.\n");
+        SemanticProject semantic = semantic(projectRoot);
+
+        List<RankedCandidate> results = semantic.search(new FixedProvider("model-a", false),
+                "OrderService timeout", true);
+
+        assertEquals(2, results.size());
+        assertTrue(results.stream().allMatch(result ->
+                result.components().containsKey(SemanticHybridContextRanker.SEMANTIC_RRF_COMPONENT)));
+        for (RankedCandidate result : results) {
+            boolean lexical = result.candidate().path().endsWith("orders.md");
+            assertEquals(lexical ? List.of("repli lexical : un seul terme de la requête trouvé") : List.of(),
+                    fallbackReasons(List.of(result)));
+        }
+        assertEquals(List.of(), semanticAbsences(results), "le signal est disponible");
+    }
+
+    @Test
+    void everyResultExplainsWhyTheSemanticSignalIsMissing() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("semantic-absent"));
+        write(projectRoot, "docs/first.md", "order timeout\n");
+        write(projectRoot, "docs/second.md", "order timeout plus long\n");
+        SemanticProject semantic = semantic(projectRoot);
+        FixedProvider otherModel = new FixedProvider("model-b", false);
+
+        List<RankedCandidate> incompatible = semantic.search(otherModel, "order timeout", true);
+        List<RankedCandidate> unavailable = semantic.search(
+                new FixedProvider("model-a", true), "order timeout", true);
+        List<RankedCandidate> plain = semantic.search(otherModel, "order timeout", false);
+
+        String reindex = "signal sémantique absent : index sémantique absent ou incompatible, réindexez le projet";
+        String provider = "signal sémantique absent : fournisseur d'embeddings indisponible";
+        assertEquals(List.of(reindex, reindex), semanticAbsences(incompatible));
+        assertEquals(List.of(provider, provider), semanticAbsences(unavailable));
+        assertEquals(2, plain.size());
+        assertTrue(plain.stream().allMatch(result -> result.reasons().isEmpty()));
+        assertEquals(incompatible.stream().map(RankedCandidate::candidate).toList(),
+                plain.stream().map(RankedCandidate::candidate).toList());
+        assertEquals(incompatible.stream().map(RankedCandidate::score).toList(),
+                plain.stream().map(RankedCandidate::score).toList());
+    }
+
+    private static List<String> semanticAbsences(List<RankedCandidate> results) {
+        return results.stream()
+                .flatMap(result -> result.reasons().stream())
+                .filter(reason -> reason.contains("signal sémantique absent"))
+                .toList();
+    }
+
+    @Test
     void anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport() throws Exception {
         Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("structural"));
         write(projectRoot, "src/PaymentGateway.java", """
@@ -205,6 +284,50 @@ class SearchServiceIntegrationTest {
     private record IndexedProject(SearchService service, ProjectDescriptor project) {
         private List<RankedCandidate> search(String query, boolean explain) throws IOException {
             return service.search(project, query, 10, explain);
+        }
+    }
+
+    /** Projet indexé avec le modèle {@code model-a}, cherché avec le fournisseur choisi par le test. */
+    private SemanticProject semantic(Path projectRoot) throws Exception {
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository indexRepository = new SqliteIndexRepository(database);
+        ProjectRegistry registry = new ProjectRegistry(projectRepository);
+        ProjectDescriptor project = registry.register(projectRoot, "semantic");
+        LuceneSearchIndex searchIndex = new LuceneSearchIndex(paths);
+        LuceneSemanticSearchIndex semanticIndex = new LuceneSemanticSearchIndex(paths, 2);
+        ProjectIndexingServices.withSemantic(projectRepository, indexRepository, new ProjectScanner(),
+                List.of(new MarkdownLanguageAnalyzer()), searchIndex, List.of(), List.of(),
+                new SemanticIndexingService(new FixedProvider("model-a", false), semanticIndex))
+                .index(project.id());
+        return new SemanticProject(registry.get(project.id()), indexRepository, searchIndex, semanticIndex);
+    }
+
+    private record SemanticProject(ProjectDescriptor project, IndexRepository indexRepository,
+            LuceneSearchIndex searchIndex, LuceneSemanticSearchIndex semanticIndex) {
+        private List<RankedCandidate> search(EmbeddingProvider provider, String query, boolean explain)
+                throws IOException {
+            return new SearchService(
+                    List.of(new LuceneFileSearchStrategy(searchIndex),
+                            new SemanticSearchStrategy(provider, semanticIndex, indexRepository)),
+                    List.of(),
+                    new SemanticHybridContextRanker()).search(project, query, 10, explain);
+        }
+    }
+
+    private record FixedProvider(String modelId, boolean unavailable) implements EmbeddingProvider {
+        @Override
+        public int dimensions() {
+            return 2;
+        }
+
+        @Override
+        public float[] embed(String text) throws IOException {
+            if (unavailable) {
+                throw new EmbeddingProviderUnavailableException("fournisseur de test arrêté");
+            }
+            return new float[] {1.0f, 0.0f};
         }
     }
 

@@ -192,7 +192,7 @@ flowchart TD
     lock["index.lock (verrou de projet, jauge de capacité)"]
     rules["scan.rules (ProjectIgnoreMatcher, SensitiveFiles)"]
     srch["search"]
-    cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger)"]
+    cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger, SearchExplanations)"]
     rank["ranking"]
     rankg["ranking.graph"]
     sem["search.semantic (port EmbeddingProvider)"]

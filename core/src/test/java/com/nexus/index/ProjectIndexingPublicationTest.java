@@ -270,6 +270,39 @@ class ProjectIndexingPublicationTest {
     }
 
     @Test
+    void anInterruptedPublicationRevectorizesEveryFileEvenWhenOneChanged() throws Exception {
+        Path projectRoot = writeDocuments("project", 20, "marker");
+        Env env = env();
+        ProjectDescriptor project = env.registry().register(projectRoot, "semantic-interrupted");
+        AtomicBoolean failPublish = new AtomicBoolean(false);
+        IndexRepository repository = recording(env.indexRepository(), new ArrayList<>(),
+                Collections.synchronizedList(new ArrayList<>()), failPublish::get);
+        CountingEmbeddingProvider embeddings = new CountingEmbeddingProvider();
+        SemanticIndexingService semantic = new SemanticIndexingService(
+                embeddings, new LuceneSemanticSearchIndex(env.paths(), 3));
+        ProjectIndexingService service = service(env, repository, new FlakyAnalyzer(file -> { }), semantic);
+        service.index(project.id());
+        assertEquals(20, embeddings.calls);
+
+        Files.writeString(projectRoot.resolve("doc-07.md"), "# modifié\n");
+        failPublish.set(true);
+        embeddings.calls = 0;
+        assertThrows(IllegalStateException.class, () -> service.index(project.id()));
+        assertEquals(1, embeddings.calls, "l'indexation interrompue était incrémentale");
+        assertFalse(semantic.isCompatible(project.id(), CanonicalIndexFingerprint.fromIndexedFiles(
+                env.indexRepository().findFiles(project.id()))), "l'index sémantique devance l'état canonique");
+
+        failPublish.set(false);
+        embeddings.calls = 0;
+        service.index(project.id());
+
+        assertEquals(20, embeddings.calls);
+        assertEquals(IndexStatus.READY, env.registry().get(project.id()).indexStatus());
+        assertTrue(semantic.isCompatible(project.id(), CanonicalIndexFingerprint.fromIndexedFiles(
+                env.indexRepository().findFiles(project.id()))));
+    }
+
+    @Test
     void anotherProjectCanWriteWhileAnIndexingIsInProgressBetweenBatches() throws Exception {
         Path projectRoot = writeDocuments("project", 20, "marker");
         Path otherRoot = writeDocuments("other", 1, "other");

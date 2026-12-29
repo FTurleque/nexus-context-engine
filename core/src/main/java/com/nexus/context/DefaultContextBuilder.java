@@ -1,6 +1,7 @@
 package com.nexus.context;
 
 
+import com.nexus.context.ContextPipelineState.NativeSources;
 import com.nexus.context.ContextPipelineState.Selections;
 import com.nexus.context.ContextPipelineState.TaskFragments;
 import com.nexus.context.source.ContextDiscoveryBudget;
@@ -195,20 +196,15 @@ public final class DefaultContextBuilder implements ContextBuilder {
             throw new ContextBuildingException("Le projet doit être indexé avant de construire un contexte", unavailable);
         }
         try {
-            int retrievalLimit = retrievalLimit(request.tokenBudget());
-            List<RankedCandidate> ranked;
-            try (var ignored = discoveryBudget.pause()) {
-                ranked = searchService.search(
-                        project,
-                        request.query(),
-                        retrievalLimit,
-                        request.explain(),
-                        queryContext);
-            }
+            List<RankedCandidate> ranked = search(
+                    request, project, queryContext, materializationBudget, discoveryBudget);
             List<RankedCandidate> filtered = filterRequestedSources(request, ranked);
             List<Path> targetPaths = targetPaths(project, filtered);
 
-            var nativeSources = nativePipeline.discover(request, project, targetPaths, discoveryBudget);
+            NativeSources nativeSources;
+            try (var ignored = materializationBudget.pause()) {
+                nativeSources = nativePipeline.discover(request, project, targetPaths, discoveryBudget);
+            }
             TaskFragments task;
             Selections selections;
             try (var ignored = discoveryBudget.pause()) {
@@ -218,7 +214,10 @@ public final class DefaultContextBuilder implements ContextBuilder {
                         request, nativeSources, task.merged(), materializationBudget);
             }
             var combined = selections.combined();
-            var nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
+            Map<String, List<String>> nativeCustomizations;
+            try (var ignored = materializationBudget.pause()) {
+                nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
+            }
             var metadata = buildMetadata.metadata(request, ranked, filtered, nativeSources, task,
                     selections, nativeCustomizations);
             Map<String, Object> boundedMetadata = new LinkedHashMap<>(metadata);
@@ -249,6 +248,24 @@ public final class DefaultContextBuilder implements ContextBuilder {
             throw new ContextBuildingException(
                     "Impossible de matérialiser le contexte du projet " + project.name(),
                     exception);
+        }
+    }
+
+    /** La recherche a ses propres bornes : elle ne consomme ni le délai de matérialisation, ni celui de découverte. */
+    private List<RankedCandidate> search(
+            ContextRequest request,
+            ProjectDescriptor project,
+            SearchQueryContext queryContext,
+            ContextMaterializationBudget materializationBudget,
+            ContextDiscoveryBudget discoveryBudget) throws IOException {
+        try (var ignoredDiscovery = discoveryBudget.pause();
+             var ignoredMaterialization = materializationBudget.pause()) {
+            return searchService.search(
+                    project,
+                    request.query(),
+                    retrievalLimit(request.tokenBudget()),
+                    request.explain(),
+                    queryContext);
         }
     }
 

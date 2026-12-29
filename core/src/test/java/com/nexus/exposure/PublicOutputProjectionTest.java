@@ -281,6 +281,28 @@ class PublicOutputProjectionTest {
         assertEquals(2, PublicOutputSchema.divergences(PublicOutput.Context.class, json, List.of()).size());
     }
 
+    /** CLI, REST et MCP rendent une recherche par ces deux projections : mêmes raisons, mêmes textes, même ordre. */
+    @Test
+    void explanationReasonsAreExposedUnchangedAndInOrderByBothSearchProjections() {
+        ProjectDescriptor project = project("demo");
+        List<String> reasons = List.of(
+                "correspondance lexicale: 1.0000 -> +0.4000",
+                "repli lexical : un seul terme de la requête trouvé",
+                "signal sémantique absent : index sémantique absent ou incompatible, réindexez le projet",
+                "signal sémantique absent : index sémantique illisible, reconstruisez l'index du projet",
+                "signal sémantique absent : fournisseur d'embeddings indisponible",
+                "récence Git indisponible");
+        RankedCandidate base = ranked(project, components("lexical"));
+        RankedCandidate ranked = new RankedCandidate(base.candidate(), base.score(), base.components(), reasons);
+
+        PublicOutput.Search search = PublicOutputProjection.search(project, "needle", 5, true, 1, List.of(ranked));
+        PublicOutput.FederatedSearch federated = PublicOutputProjection.federatedSearch(
+                List.of(project), "needle", 5, true, 1, List.of(new FederatedSearchHit(project, ranked)));
+
+        assertEquals(reasons, search.results().getFirst().reasons());
+        assertEquals(search.results().getFirst(), federated.results().getFirst().result());
+    }
+
     @Test
     void federatedResultsKeepProjectProvenanceAndContract() throws Exception {
         ProjectDescriptor first = project("first");

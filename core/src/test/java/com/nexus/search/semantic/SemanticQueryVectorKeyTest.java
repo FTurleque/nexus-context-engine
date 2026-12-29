@@ -6,6 +6,7 @@ import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchExplanations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,8 +33,8 @@ class SemanticQueryVectorKeyTest {
         ProjectDescriptor project = project(0);
         SearchQueryContext context = SearchQueryContext.create();
 
-        List<SearchCandidate> parseConfig = strategy.search(project, "parseConfig", 5, context);
-        List<SearchCandidate> renderError = strategy.search(project, "renderError", 5, context);
+        List<SearchCandidate> parseConfig = strategy.search(project, "parseConfig", 5, context, SearchExplanations.none());
+        List<SearchCandidate> renderError = strategy.search(project, "renderError", 5, context, SearchExplanations.none());
 
         assertEquals(List.of("parseConfig", "renderError"), provider.texts);
         assertEquals(List.of("file:parse-config.java"), ids(parseConfig));
@@ -49,7 +50,7 @@ class SemanticQueryVectorKeyTest {
 
         for (int index = 0; index < 3; index++) {
             assertEquals(List.of("file:parse-config.java"),
-                    ids(strategy.search(project(index), "parseConfig", 5, context)));
+                    ids(strategy.search(project(index), "parseConfig", 5, context, SearchExplanations.none())));
         }
 
         assertEquals(List.of("parseConfig"), provider.texts);

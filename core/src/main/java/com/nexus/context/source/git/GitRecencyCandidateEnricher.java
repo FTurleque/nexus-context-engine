@@ -6,6 +6,7 @@ import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.candidate.CandidateEnricher;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchExplanations;
 import com.nexus.search.candidate.SearchSignals;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -33,7 +34,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 
 /**
  * Ajoute un faible signal de récence Git aux candidats déjà découverts.
@@ -115,14 +115,14 @@ public final class GitRecencyCandidateEnricher implements CandidateEnricher {
 
     @Override
     public List<SearchCandidate> enrich(ProjectDescriptor project, List<SearchCandidate> candidates) throws IOException {
-        return enrich(project, candidates, reason -> { });
+        return enrich(project, candidates, SearchExplanations.none());
     }
 
     @Override
     public List<SearchCandidate> enrich(
             ProjectDescriptor project,
             List<SearchCandidate> candidates,
-            Consumer<String> explanationReasons) throws IOException {
+            SearchExplanations explanations) throws IOException {
         if (candidates.isEmpty()) {
             return candidates;
         }
@@ -138,7 +138,7 @@ public final class GitRecencyCandidateEnricher implements CandidateEnricher {
             return candidates;
         }
         if (candidatesByProjectPath.size() > MAX_CANDIDATE_PATHS) {
-            explanationReasons.accept(BUDGET_REASON);
+            explanations.result(BUDGET_REASON);
             return candidates;
         }
 
@@ -152,7 +152,7 @@ public final class GitRecencyCandidateEnricher implements CandidateEnricher {
         } catch (GitRepositoryLocator.RejectedParentRepositoryException exception) {
             // Dépôt parent d'un autre compte : ni historique ni configuration ne sont lus.
             LOGGER.log(System.Logger.Level.DEBUG, "Dépôt Git parent écarté : récence Git non calculée");
-            explanationReasons.accept(REJECTED_REPOSITORY_REASON);
+            explanations.result(REJECTED_REPOSITORY_REASON);
             return candidates;
         } catch (Exception exception) {
             // La récence Git est un signal optionnel : tout incident reste fail-open pour ne jamais
@@ -160,11 +160,11 @@ public final class GitRecencyCandidateEnricher implements CandidateEnricher {
             // chemin du dépôt : seul son type est journalisé.
             LOGGER.log(System.Logger.Level.WARNING,
                     "Récence Git indisponible, signal ignoré : {0}", exception.getClass().getName());
-            explanationReasons.accept(UNAVAILABLE_REASON);
+            explanations.result(UNAVAILABLE_REASON);
             return candidates;
         }
         if (recency.isEmpty()) {
-            explanationReasons.accept(BUDGET_REASON);
+            explanations.result(BUDGET_REASON);
             return candidates;
         }
         return recency.get().isEmpty() ? candidates : withRecency(project, candidates, recency.get());

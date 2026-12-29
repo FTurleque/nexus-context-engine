@@ -114,7 +114,7 @@ Poids historiques principaux :
 
 Chaque signal est borné dans `[0,1]` avant pondération ; un candidat de score nul est écarté. Les signaux optionnels s'ajoutent par la même formule : `semanticScore` (poids par défaut 0.15, entre 0 et 1) et `gitRecencyScore` (poids par défaut 0.05, au plus 0.20).
 
-À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution` ; un résultat du repli lexical porte en plus `repli lexical : un seul terme de la requête trouvé`, sans effet sur le score.
+À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution`. Les raisons qui ne viennent pas d'un score (repli lexical, signal sémantique ou récence Git absents) passent par `SearchExplanations` ; `SearchService` les ajoute à la suite, sans effet sur le score.
 
 Décision : [BE-0071](../architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
 
@@ -189,7 +189,8 @@ Cette section décrit l'analyse du texte de l'index lexical et de la requête, l
 | [Existant vérifié] | Le pliage reçoit un contenu déjà redigé. | `SearchDocument.safeContent()` |
 | [Existant vérifié] | Une requête garde au plus 128 termes analysés uniques, comptés après pliage, pour la requête coordonnée comme pour le repli. | `LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS` ; `LuceneSearchIndexTest#theFallbackKeepsTheBoundOnQueryTerms` |
 | [Existant vérifié] | La seconde requête n'est exécutée que si la première ne rend rien et que la requête a plusieurs termes. Le lecteur en cache des serveurs passe par le même code. | `LuceneSearchIndex.search` ; `LuceneSearchIndexTest#theCachedReaderAppliesTheSameAnalysisAndFallback` |
-| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'au signal de candidat `SearchSignals.LEXICAL_FALLBACK`, qui n'a pas de poids. Avec `explain=true`, le ranker en fait une raison sans citer la requête ; la fusion sémantique la conserve, préfixée par `baseline:`. | `LuceneFileSearchStrategy`, `DeterministicContextRanker` ; `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `SemanticHybridContextRankerTest#theLexicalFallbackStaysExplainedAfterTheFusion` |
+| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'à `LuceneFileSearchStrategy`, qui en donne la raison, `repli lexical : un seul terme de la requête trouvé`, au canal `SearchExplanations`. Aucun signal de candidat ne marque le repli : ni score, ni composante n'en dépend. | `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `#theFallbackStaysExplainedAfterTheSemanticFusion` |
+| [Existant vérifié] | `SearchExplanations` reçoit une raison pour un candidat (`candidate`) ou pour chaque résultat (`result`). `SearchService` les ajoute après le classement, celles du candidat d'abord, sans doublon, et seulement avec `explain=true`. Un symbole trouvé à côté d'un repli ne porte pas sa raison. | `SearchServiceExplanationReasonTest#appendsACandidateReasonToThatCandidateOnlyBeforeTheResultReasons`, `#leavesReasonsEmptyWithoutExplanation` ; `SearchServiceIntegrationTest#aSymbolFoundBesideASingleTermFallbackDoesNotCarryItsReason` |
 | [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin, dans Lucene même (`path_order`) : quand la limite coupe une égalité, elle garde les premiers chemins, quel que soit l'ordre d'indexation. | `LuceneSearchIndexTest#theLimitCutsATieByPathWhateverTheIndexingOrder`, `#tiedFallbackHitsAreOrderedByPath` |
 | [Existant vérifié] | Le commit Lucene porte la version d'analyse (`nexus.lexical.analysis`) à côté de la politique de redaction. `isPresent` exige les deux : une version absente ou différente impose une reconstruction complète à l'indexation suivante. | `LuceneSearchIndex.hasCurrentVersions` ; `ProjectIndexingPublicationTest#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing` |
 | [Existant vérifié] | Chaque recherche lexicale lit ces deux versions dans le lecteur déjà ouvert. Si l'une diffère, elle lève `ProjectNotReadyException`, même pour un projet `READY` : recherche, contexte et fédération sont refusés jusqu'à la réindexation. | `LuceneSearchIndex.search` ; `NexusApplicationLexicalVersionTest` |
@@ -273,6 +274,57 @@ flowchart TD
     G -- non --> I["requête de repli : 1 terme au moins"]
     I --> J["résultats marqués repli, ou liste vide"]
 ```
+
+Vue de composants (organigramme à sous-graphes) — qui donne une raison d'explication, et qui l'ajoute au résultat ?
+
+```mermaid
+flowchart LR
+    subgraph recherche["Recherche et classement"]
+        service["SearchService"]
+        lexical["LuceneFileSearchStrategy"]
+        semantic["SemanticSearchStrategy"]
+        canal["SearchExplanations"]
+        ranker["ContextRanker"]
+    end
+    subgraph contexte["Contexte"]
+        git["GitRecencyCandidateEnricher"]
+    end
+    journal["System.Logger"]
+    service --> lexical
+    service --> semantic
+    service --> git
+    service --> ranker
+    lexical -->|"raison d'un candidat"| canal
+    semantic -->|"raison du résultat"| canal
+    git -->|"raison du résultat"| canal
+    service -->|"ajoute les raisons après classement"| canal
+    semantic -->|"code et projet"| journal
+```
+
+Vue domaine (UML) — quelle est la forme du canal d'explication ?
+
+```mermaid
+classDiagram
+    class SearchExplanations {
+        <<interface>>
+        +result(String reason)
+        +candidate(String candidateId, String reason)
+    }
+    class SearchStrategy {
+        <<interface>>
+        +search(project, query, limit) candidats
+        +search(project, query, limit, queryContext, explanations) candidats
+    }
+    class CandidateEnricher {
+        <<interface>>
+        +enrich(project, candidates) candidats
+        +enrich(project, candidates, explanations) candidats
+    }
+    SearchStrategy ..> SearchExplanations
+    CandidateEnricher ..> SearchExplanations
+```
+
+Exigences : `lexical-text-analysis › Le repli à un terme est expliqué`, `semantic-embedding-indexing › Une recherche privée du signal sémantique le dit dans son explication`.
 
 ### Écarts et limites (lexical-text-analysis)
 

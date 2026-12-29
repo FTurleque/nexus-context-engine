@@ -3,6 +3,7 @@ package com.nexus.context;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimits;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.FederationDeadline;
 import com.nexus.project.FederationDeadlinePolicy;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -47,6 +49,7 @@ public final class FederatedContextService {
     private final FederationDeadlinePolicy deadlinePolicy;
     private final ContextMaterializationLimits materializationLimits;
     private final ContextDiscoveryLimits discoveryLimits;
+    private final LongSupplier materializationClock;
 
     public FederatedContextService(ContextBuilder contextBuilder) {
         this(contextBuilder, FederationDeadlinePolicy.defaults());
@@ -62,10 +65,21 @@ public final class FederatedContextService {
             FederationDeadlinePolicy deadlinePolicy,
             ContextMaterializationLimits materializationLimits,
             ContextDiscoveryLimits discoveryLimits) {
+        this(contextBuilder, deadlinePolicy, materializationLimits, discoveryLimits, System::nanoTime);
+    }
+
+    /** Variante pour les tests : horloge du délai de matérialisation injectée. */
+    FederatedContextService(
+            ContextBuilder contextBuilder,
+            FederationDeadlinePolicy deadlinePolicy,
+            ContextMaterializationLimits materializationLimits,
+            ContextDiscoveryLimits discoveryLimits,
+            LongSupplier materializationClock) {
         this.contextBuilder = Objects.requireNonNull(contextBuilder, "contextBuilder");
         this.deadlinePolicy = Objects.requireNonNull(deadlinePolicy, "deadlinePolicy");
         this.materializationLimits = Objects.requireNonNull(materializationLimits, "materializationLimits");
         this.discoveryLimits = Objects.requireNonNull(discoveryLimits, "discoveryLimits");
+        this.materializationClock = Objects.requireNonNull(materializationClock, "materializationClock");
     }
 
     public FederatedContextBundle build(
@@ -77,7 +91,7 @@ public final class FederatedContextService {
             boolean explain) {
         List<ProjectDescriptor> scope = validate(projects, query, tokenBudget, requestedSources, constraints);
         ContextMaterializationBudget materializationBudget =
-                materializationLimits.newBudget();
+                new ContextMaterializationBudget(materializationLimits, materializationClock);
         ContextDiscoveryBudget discoveryBudget =
                 discoveryLimits.newBudget();
 
@@ -188,6 +202,7 @@ public final class FederatedContextService {
             localItemsByProject.put(project.id().toString(), local.items().size());
             if (explain) {
                 local.excluded().forEach(reason -> excluded.add(project.name() + ": " + reason));
+                addReadDiagnostics(project, local, IndexingDiagnostic.MAX_DETAILED_PER_CODE / scope.size(), excluded);
                 Object projectGitCache = local.metadata().get("gitContextCache");
                 if (projectGitCache != null) {
                     gitContextCache = projectGitCache;
@@ -202,6 +217,24 @@ public final class FederatedContextService {
                 localItemsByProject,
                 unservedProjects,
                 gitContextCache);
+    }
+
+    /**
+     * Reprend les diagnostics de lecture d'un contexte local, que la réponse fédérée ne porte pas ailleurs. Au-delà de
+     * {@code limit}, les derniers sont gardés : ils donnent le nombre de candidats non lus.
+     */
+    private static void addReadDiagnostics(
+            ProjectDescriptor project, ContextBundle local, int limit, List<String> excluded) {
+        if (!(local.metadata().get("taskMaterializationDiagnostics") instanceof List<?> diagnostics)) {
+            return;
+        }
+        int omitted = Math.max(0, diagnostics.size() - limit);
+        if (omitted > 0) {
+            excluded.add(project.name() + ": " + omitted
+                    + " diagnostic(s) de lecture précédent(s), non détaillé(s)");
+        }
+        diagnostics.subList(omitted, diagnostics.size())
+                .forEach(diagnostic -> excluded.add(project.name() + ": " + diagnostic));
     }
 
     /** Étape 3 : sélection sous budget (fair floor, déduplication, redistribution globale). */

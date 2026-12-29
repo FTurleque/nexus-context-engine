@@ -7,6 +7,7 @@ import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
 import com.nexus.search.candidate.SearchSignals;
+import com.nexus.testsupport.RecordedExplanations;
 import com.nexus.testsupport.SymbolicLinks;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.CommitBuilder;
@@ -157,13 +158,13 @@ class GitRecencyCandidateEnricherTest {
     void outsideAGitRepositoryNoWarningAndNoExplanationReasonAreEmitted() throws Exception {
         Path file = write(temporaryDirectory, "src/Service.java", "class Service {}\n");
         List<SearchCandidate> candidates = List.of(candidate("service", file));
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
 
         List<LogRecord> records = captureWarnings(() -> new GitRecencyCandidateEnricher().enrich(
-                project(temporaryDirectory), candidates, reasons::add));
+                project(temporaryDirectory), candidates, reasons));
 
         assertEquals(List.of(), records);
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(), reasons.results());
     }
 
     @Test
@@ -176,18 +177,18 @@ class GitRecencyCandidateEnricherTest {
             commitAll(git, "change service");
         }
         List<SearchCandidate> candidates = List.of(candidate("service", file));
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher(
                 GitRecencyCandidateEnricher.DEFAULT_RECENCY_CACHE_CAPACITY,
                 new GitRepositoryLocator(entry -> GitRepositoryLocator.Ownership.OTHER_ACCOUNT));
 
         List<LogRecord> records = captureWarnings(() -> results.add(
-                enricher.enrich(project(projectRoot), candidates, reasons::add)));
+                enricher.enrich(project(projectRoot), candidates, reasons)));
 
         assertEquals(candidates, results.getFirst());
         assertEquals(List.of(), records);
-        assertEquals(List.of(GitRecencyCandidateEnricher.REJECTED_REPOSITORY_REASON), reasons);
+        assertEquals(List.of(GitRecencyCandidateEnricher.REJECTED_REPOSITORY_REASON), reasons.results());
         assertEquals(0, enricher.logScans());
     }
 
@@ -205,11 +206,11 @@ class GitRecencyCandidateEnricherTest {
         Files.writeString(temporaryDirectory.resolve(".git").resolve(branch),
                 "0123456789abcdef0123456789abcdef01234567\n");
         List<SearchCandidate> candidates = List.of(candidate("service", file));
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
 
         List<LogRecord> records = captureWarnings(() -> results.add(new GitRecencyCandidateEnricher().enrich(
-                project(temporaryDirectory), candidates, reasons::add)));
+                project(temporaryDirectory), candidates, reasons)));
 
         assertEquals(candidates, results.getFirst());
         assertEquals(1, records.size());
@@ -226,7 +227,7 @@ class GitRecencyCandidateEnricherTest {
             assertFalse(message.contains(forbidden), message);
         }
         assertNull(warning.getThrown());
-        assertEquals(List.of(GitRecencyCandidateEnricher.UNAVAILABLE_REASON), reasons);
+        assertEquals(List.of(GitRecencyCandidateEnricher.UNAVAILABLE_REASON), reasons.results());
         assertEquals("récence Git indisponible", GitRecencyCandidateEnricher.UNAVAILABLE_REASON);
     }
 
@@ -245,17 +246,17 @@ class GitRecencyCandidateEnricherTest {
                     "candidate-" + index,
                     temporaryDirectory.resolve("generated/Candidate" + index + ".java")));
         }
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
 
         List<LogRecord> records = captureWarnings(() -> results.add(new GitRecencyCandidateEnricher().enrich(
                 project(temporaryDirectory),
                 candidates,
-                reasons::add)));
+                reasons)));
 
         List<SearchCandidate> enriched = results.getFirst();
         assertEquals(GitRecencyCandidateEnricher.MAX_CANDIDATE_PATHS, enriched.size());
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(), reasons.results());
         assertEquals(List.of(), records);
         assertEquals(1.0d, enriched.getFirst().signals().get(SearchSignals.GIT_RECENCY), 0.000001d);
     }
@@ -274,18 +275,18 @@ class GitRecencyCandidateEnricherTest {
                     temporaryDirectory.resolve("generated/Candidate" + index + ".java")));
         }
 
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher();
 
         List<LogRecord> records = captureWarnings(() -> results.add(enricher.enrich(
                 project(temporaryDirectory),
                 candidates,
-                reasons::add)));
+                reasons)));
 
         List<SearchCandidate> enriched = results.getFirst();
         assertEquals(candidates, enriched);
-        assertEquals(List.of(GitRecencyCandidateEnricher.BUDGET_REASON), reasons);
+        assertEquals(List.of(GitRecencyCandidateEnricher.BUDGET_REASON), reasons.results());
         assertEquals(List.of(), records);
         assertTrue(enriched.stream().noneMatch(candidate ->
                 candidate.signals().containsKey(SearchSignals.GIT_RECENCY)));
@@ -299,15 +300,15 @@ class GitRecencyCandidateEnricherTest {
         // Target modifié + 1 023 ajouts = exactement 1 024 chemins modifiés par ce commit.
         bulkHistory(GitRecencyCandidateEnricher.MAX_CHANGED_PATHS_PER_COMMIT - 1);
         List<SearchCandidate> candidates = List.of(candidate("target", target));
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher();
 
         List<LogRecord> records = captureWarnings(() -> results.add(enricher.enrich(
-                project(temporaryDirectory), candidates, reasons::add)));
+                project(temporaryDirectory), candidates, reasons)));
 
         assertEquals(1.0d, results.getFirst().getFirst().signals().get(SearchSignals.GIT_RECENCY), 0.000001d);
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(), reasons.results());
         assertEquals(List.of(), records);
         // Historique dans les bornes : un seul parcours, celui qui alimente le cache.
         assertEquals(1, enricher.logScans());
@@ -326,15 +327,15 @@ class GitRecencyCandidateEnricherTest {
         // Target modifié + 1 024 ajouts = 1 025 chemins modifiés par ce commit.
         bulkHistory(GitRecencyCandidateEnricher.MAX_CHANGED_PATHS_PER_COMMIT);
         List<SearchCandidate> candidates = List.of(candidate("target", target));
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher();
 
         List<LogRecord> records = captureWarnings(() -> results.add(enricher.enrich(
-                project(temporaryDirectory), candidates, reasons::add)));
+                project(temporaryDirectory), candidates, reasons)));
 
         assertEquals(1.0d, results.getFirst().getFirst().signals().get(SearchSignals.GIT_RECENCY), 0.000001d);
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(), reasons.results());
         assertEquals(List.of(), records);
         // Parcours non filtré interrompu à la borne, puis parcours filtré.
         assertEquals(2, enricher.logScans());
@@ -345,18 +346,18 @@ class GitRecencyCandidateEnricherTest {
         int fullRewrites = GitRecencyCandidateEnricher.MAX_CUMULATIVE_CHANGED_PATHS
                 / GitRecencyCandidateEnricher.MAX_CANDIDATE_PATHS;
         List<SearchCandidate> candidates = candidateHistory(fullRewrites, false);
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher();
 
         List<LogRecord> records = captureWarnings(() -> results.add(enricher.enrich(
-                project(temporaryDirectory), candidates, reasons::add)));
+                project(temporaryDirectory), candidates, reasons)));
 
         List<SearchCandidate> enriched = results.getFirst();
         assertEquals(candidates.size(), enriched.size());
         assertTrue(enriched.stream().allMatch(candidate ->
                 candidate.signals().get(SearchSignals.GIT_RECENCY) == 1.0d));
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(), reasons.results());
         assertEquals(List.of(), records);
         assertEquals(1, enricher.logScans());
     }
@@ -367,18 +368,18 @@ class GitRecencyCandidateEnricherTest {
                 / GitRecencyCandidateEnricher.MAX_CANDIDATE_PATHS;
         // Chaque commit reste sous la borne par commit ; le dernier porte le cumul à 4 097.
         List<SearchCandidate> candidates = candidateHistory(fullRewrites, true);
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations reasons = new RecordedExplanations();
         List<List<SearchCandidate>> results = new ArrayList<>();
         GitRecencyCandidateEnricher enricher = new GitRecencyCandidateEnricher();
 
         List<LogRecord> records = captureWarnings(() -> results.add(enricher.enrich(
-                project(temporaryDirectory), candidates, reasons::add)));
+                project(temporaryDirectory), candidates, reasons)));
 
         List<SearchCandidate> enriched = results.getFirst();
         assertEquals(candidates, enriched);
         assertTrue(enriched.stream().noneMatch(candidate ->
                 candidate.signals().containsKey(SearchSignals.GIT_RECENCY)));
-        assertEquals(List.of(GitRecencyCandidateEnricher.BUDGET_REASON), reasons);
+        assertEquals(List.of(GitRecencyCandidateEnricher.BUDGET_REASON), reasons.results());
         assertEquals("récence Git ignorée : budget de chemins dépassé", GitRecencyCandidateEnricher.BUDGET_REASON);
         assertEquals(List.of(), records);
         // Parcours non filtré puis parcours filtré, tous deux interrompus par la borne cumulée.

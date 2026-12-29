@@ -24,6 +24,7 @@ import com.nexus.ranking.graph.GraphCandidateEnricher;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchService;
+import com.nexus.search.SearchStrategy;
 import com.nexus.search.SymbolSearchStrategy;
 import com.nexus.search.lucene.LuceneFileSearchStrategy;
 import com.nexus.search.lucene.LuceneSearchIndex;
@@ -249,6 +250,42 @@ class DefaultContextBuilderIntegrationTest {
         assertFalse(diagnostics.toString().contains(temporaryDirectory.toString()), diagnostics.toString());
     }
 
+    @Test
+    void aSearchAndADiscoveryLongerThanTheMaterializationDeadlineDoNotConsumeIt() throws Exception {
+        AtomicLong nanos = new AtomicLong();
+        long longerThanTheDeadline = 31_000_000_000L;
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("long-search"));
+        writeJava(projectRoot, "demo/OrderService.java", "package demo;\nclass OrderService {}\n");
+        GitContextSourceProvider slowDiscovery = new GitContextSourceProvider() {
+            @Override
+            public String id() {
+                return "slow-git";
+            }
+
+            @Override
+            public GitContextResult discover(GitContextQuery query) {
+                nanos.addAndGet(longerThanTheDeadline);
+                return new GitContextResult(List.of(), true, true, 0, 0, 0, List.of());
+            }
+        };
+        Fixture fixture = fixture(projectRoot, "long-search", slowDiscovery,
+                () -> nanos.addAndGet(longerThanTheDeadline));
+        fixture.indexingService().index(fixture.project().id());
+        ContextMaterializationBudget budget = new ContextMaterializationBudget(
+                ContextMaterializationLimits.defaults(), nanos::get);
+
+        ContextBundle bundle = fixture.contextBuilder().build(
+                new ContextRequest(fixture.project().id(), "OrderService", 600, Set.of(), Map.of(), true),
+                budget,
+                DiscoveryBudgets.withClock(ContextDiscoveryLimits.defaults(), () -> 0L));
+
+        assertEquals(2 * longerThanTheDeadline, nanos.get(), "recherche et découverte ont eu lieu");
+        assertTrue(bundle.items().stream().anyMatch(item -> item.path().endsWith("OrderService.java")));
+        assertEquals(List.of(), bundle.metadata().get("taskMaterializationDiagnostics"));
+        assertEquals(1, budget.snapshot().openedFiles());
+        assertEquals(0L, budget.snapshot().elapsedMillis());
+    }
+
     private Fixture largeJsonFixture(String name) throws Exception {
         Path projectRoot = Files.createDirectories(temporaryDirectory.resolve(name));
         Files.writeString(projectRoot.resolve("README.md"), "# Lisez-moi\n");
@@ -281,6 +318,15 @@ class DefaultContextBuilderIntegrationTest {
             Path projectRoot,
             String name,
             GitContextSourceProvider gitContextProvider) throws Exception {
+        return fixture(projectRoot, name, gitContextProvider, () -> { });
+    }
+
+    /** {@code duringSearch} s'exécute au milieu de chaque recherche. */
+    private Fixture fixture(
+            Path projectRoot,
+            String name,
+            GitContextSourceProvider gitContextProvider,
+            Runnable duringSearch) throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home-" + name));
         SqliteDatabase database = new SqliteDatabase(paths);
         ProjectRepository projectRepository = new SqliteProjectRepository(database);
@@ -293,8 +339,13 @@ class DefaultContextBuilderIntegrationTest {
                 new ProjectScanner(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 searchIndex);
+        SearchStrategy hook = (searched, query, limit) -> {
+            duringSearch.run();
+            return List.of();
+        };
         SearchService searchService = new SearchService(
                 List.of(
+                        hook,
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
                 new GraphCandidateEnricher(indexRepository),

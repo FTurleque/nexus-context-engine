@@ -10,11 +10,14 @@ import com.nexus.ranking.graph.GraphCandidateEnricher;
 import com.nexus.search.candidate.CandidateEnricher;
 import com.nexus.search.candidate.CandidateMerger;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchExplanations;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -67,28 +70,50 @@ public final class SearchService {
         ProjectReadiness.requireReady(project);
 
         int retrievalLimit = Math.clamp((long) limit * 3, 20, ResultLimitPolicy.MAX_RESULT_LIMIT);
+        ExplanationCollector explanations = new ExplanationCollector();
         List<SearchCandidate> rawCandidates = new ArrayList<>();
         for (SearchStrategy strategy : strategies) {
-            rawCandidates.addAll(strategy.search(project, normalizedQuery, retrievalLimit, queryContext));
+            rawCandidates.addAll(strategy.search(project, normalizedQuery, retrievalLimit, queryContext, explanations));
         }
 
         List<SearchCandidate> enriched = candidateMerger.merge(rawCandidates);
-        Set<String> resultReasons = new LinkedHashSet<>();
         for (CandidateEnricher enricher : enrichers) {
-            enriched = enricher.enrich(project, enriched, resultReasons::add);
+            enriched = enricher.enrich(project, enriched, explanations);
         }
         List<RankedCandidate> ranked = ranker.rank(new RankingRequest(normalizedQuery, limit, explain), enriched);
-        if (!explain || resultReasons.isEmpty()) {
+        if (!explain) {
             return ranked;
         }
         return ranked.stream()
-                .map(candidate -> withReasons(candidate, resultReasons))
+                .map(explanations::explain)
                 .toList();
     }
 
-    private static RankedCandidate withReasons(RankedCandidate candidate, Set<String> resultReasons) {
-        List<String> reasons = new ArrayList<>(candidate.reasons());
-        reasons.addAll(resultReasons);
-        return new RankedCandidate(candidate.candidate(), candidate.score(), candidate.components(), reasons);
+    /** Raisons d'une recherche : ajoutées après celles du classement, dans l'ordre d'arrivée et sans doublon. */
+    private static final class ExplanationCollector implements SearchExplanations {
+        private final Map<String, Set<String>> byCandidate = new LinkedHashMap<>();
+        private final Set<String> forEveryResult = new LinkedHashSet<>();
+
+        @Override
+        public void result(String reason) {
+            forEveryResult.add(Objects.requireNonNull(reason, "reason"));
+        }
+
+        @Override
+        public void candidate(String candidateId, String reason) {
+            byCandidate.computeIfAbsent(Objects.requireNonNull(candidateId, "candidateId"), id -> new LinkedHashSet<>())
+                    .add(Objects.requireNonNull(reason, "reason"));
+        }
+
+        private RankedCandidate explain(RankedCandidate ranked) {
+            Set<String> added = new LinkedHashSet<>(byCandidate.getOrDefault(ranked.candidate().id(), Set.of()));
+            added.addAll(forEveryResult);
+            if (added.isEmpty()) {
+                return ranked;
+            }
+            List<String> reasons = new ArrayList<>(ranked.reasons());
+            reasons.addAll(added);
+            return new RankedCandidate(ranked.candidate(), ranked.score(), ranked.components(), reasons);
+        }
     }
 }

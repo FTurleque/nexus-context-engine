@@ -8,23 +8,25 @@ import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.CandidateEnricher;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchExplanations;
 import com.nexus.search.candidate.SearchSignals;
+import com.nexus.testsupport.RecordedExplanations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class SearchServiceExplanationReasonTest {
 
     private static final String REASON = "signal indisponible";
+    private static final String STRATEGY_REASON = "stratégie indisponible";
+    private static final String CANDIDATE_REASON = "repli";
 
     @TempDir
     Path temporaryDirectory;
@@ -41,6 +43,17 @@ class SearchServiceExplanationReasonTest {
     }
 
     @Test
+    void appendsACandidateReasonToThatCandidateOnlyBeforeTheResultReasons() throws Exception {
+        List<RankedCandidate> ranked = service().search(project(), "needle", 10, true);
+
+        List<String> first = ranked.getFirst().reasons();
+        List<String> second = ranked.getLast().reasons();
+        assertEquals("a", ranked.getFirst().candidate().id());
+        assertEquals(List.of(CANDIDATE_REASON, STRATEGY_REASON, REASON), first.subList(1, first.size()));
+        assertEquals(List.of(STRATEGY_REASON, REASON), second.subList(1, second.size()));
+    }
+
+    @Test
     void leavesReasonsEmptyWithoutExplanation() throws Exception {
         List<RankedCandidate> ranked = service().search(project(), "needle", 10, false);
 
@@ -49,16 +62,35 @@ class SearchServiceExplanationReasonTest {
     }
 
     @Test
-    void twoArgumentEnricherIsCalledThroughTheDefaultMethod() throws Exception {
+    void aStrategyOrAnEnricherWithoutExplanationIsCalledThroughTheDefaultMethod() throws Exception {
+        SearchStrategy strategy = (project, query, limit) -> List.of(candidate("a"));
         CandidateEnricher plain = (project, candidates) -> List.of();
-        List<String> reasons = new ArrayList<>();
+        RecordedExplanations explanations = new RecordedExplanations();
 
-        assertEquals(List.of(), plain.enrich(project(), List.of(candidate("a")), reasons::add));
-        assertEquals(List.of(), reasons);
+        assertEquals(List.of(candidate("a")),
+                strategy.search(project(), "needle", 10, SearchQueryContext.create(), explanations));
+        assertEquals(List.of(), plain.enrich(project(), List.of(candidate("a")), explanations));
+        assertEquals(List.of(), explanations.results());
+        assertEquals(Map.of(), explanations.candidates());
     }
 
     private SearchService service() {
-        SearchStrategy strategy = (project, query, limit) -> List.of(candidate("a"), candidate("b"));
+        SearchStrategy strategy = new SearchStrategy() {
+            @Override
+            public List<SearchCandidate> search(ProjectDescriptor project, String query, int limit) {
+                return List.of(candidate("a"), candidate("b"));
+            }
+
+            @Override
+            public List<SearchCandidate> search(ProjectDescriptor project, String query, int limit,
+                                                SearchQueryContext queryContext, SearchExplanations explanations) {
+                explanations.result(STRATEGY_REASON);
+                explanations.candidate("a", CANDIDATE_REASON);
+                explanations.candidate("a", CANDIDATE_REASON);
+                explanations.candidate("absent", CANDIDATE_REASON);
+                return search(project, query, limit);
+            }
+        };
         CandidateEnricher failing = new CandidateEnricher() {
             @Override
             public List<SearchCandidate> enrich(ProjectDescriptor project, List<SearchCandidate> candidates) {
@@ -67,9 +99,9 @@ class SearchServiceExplanationReasonTest {
 
             @Override
             public List<SearchCandidate> enrich(ProjectDescriptor project, List<SearchCandidate> candidates,
-                                                Consumer<String> explanationReasons) {
-                explanationReasons.accept(REASON);
-                explanationReasons.accept(REASON);
+                                                SearchExplanations explanations) {
+                explanations.result(REASON);
+                explanations.result(REASON);
                 return candidates;
             }
         };
