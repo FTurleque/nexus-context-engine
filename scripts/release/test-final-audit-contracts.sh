@@ -236,7 +236,7 @@ MEASUREMENT_WORKFLOW=".github/workflows/measurement-tools.yml"
 for launcher in \
   "$MEASUREMENT_WORKFLOW:MinosRealIntegrationTest:validate-minos-integration.ps1" \
   "$MEASUREMENT_WORKFLOW:LargeScaleSearchBaselineTest:LargeScaleSearchBaselineTest" \
-  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" "$MEASUREMENT_WORKFLOW:RepositoryReferenceCorpusTest:-Dtest=RepositoryReferenceCorpusTest" \
+  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" ".github/workflows/search-quality.yml:RepositoryReferenceCorpusTest:bash scripts/compare-search-quality.sh" \
   "$SEMANTIC_WORKFLOW:SemanticSearchBenchmarkTest:SemanticSearchBenchmarkTest" \
   "$SEMANTIC_WORKFLOW:RealSemanticRetrievalDiagnosticTest:RealSemanticRetrievalDiagnosticTest" \
   ".github/workflows/redaction-throughput-benchmark.yml:RedactionThroughputBenchmarkTest:-Dtest=RedactionThroughputBenchmarkTest" \
@@ -709,5 +709,147 @@ if selects_late_queries .github; then
   fail 'no workflow may set nexus.semantic.realBenchmark.queries (late queries stay out of CI)'
 fi
 # --- Fin Jeu de requêtes tardives hors CI ---
+
+# --- Comparaison de la recherche à son point de départ (search-quality-reference-corpus) ---
+# The workflow measures on pull requests that touch what it measures, without secret nor extra right,
+# and nothing hides a failure. The check proves itself on copies that lack one requirement at a time.
+SEARCH_QUALITY_SCRIPT="scripts/compare-search-quality.sh"
+grep -qF -- '-Dtest=RepositoryReferenceCorpusTest' "$SEARCH_QUALITY_SCRIPT" \
+  || fail "$SEARCH_QUALITY_SCRIPT must run RepositoryReferenceCorpusTest"
+python3 - <<'PY' || fail 'search-quality.yml must compare the head with its starting point'
+import re
+import sys
+from pathlib import Path
+
+SOURCES = "core/src/main/java/com/nexus/"
+WATCHED = [SOURCES + f"{name}/**" for name in (
+    "search", "ranking", "index", "scan", "persistence/sqlite", "security", "paths", "config")] + [
+    "core/src/main/resources/db/migration/**",
+    "core/src/test/java/com/nexus/search/RepositoryReference*.java",
+    "core/src/test/java/com/nexus/search/evaluation/**",
+    "core/src/test/resources/corpus/repository-reference-*.tsv",
+    "scripts/compare-search-quality.sh",
+    ".github/workflows/search-quality.yml",
+]
+COMMAND = '        run: bash scripts/compare-search-quality.sh "$START"\n'
+
+
+def problems(text):
+    found = [f"must watch {path}" for path in WATCHED if f"      - '{path}'\n" not in text]
+    if text.count("permissions:") != 1 or "\npermissions:\n  contents: read\n\n" not in text:
+        found.append("must run with contents: read only")
+    if re.search(r"\bsecrets\b|github\.token|pull_request_target", text):
+        found.append("must use no secret nor pull_request_target")
+    if "continue-on-error" in text or re.search(r"^    if:", text, re.MULTILINE):
+        found.append("must hide no failure nor skip its job")
+    steps = [step for step in re.split(r"^(?=      - name:)", text, flags=re.MULTILINE) if COMMAND in step]
+    if len(steps) != 1 or re.search(r"^        if:", steps[0], re.MULTILINE):
+        found.append("must run the comparison script alone, without condition")
+    return found
+
+
+text = Path(".github/workflows/search-quality.yml").read_text(encoding="utf-8")
+if problems(text):
+    sys.exit("search-quality: " + "; ".join(problems(text)))
+refusals = [(f"      - '{path}'\n", "", f"must watch {path}") for path in WATCHED] + [
+    ("  contents: read\n", "  contents: write\n", "must run with contents: read only"),
+    ("          START: ", "          TOKEN: ${{ secrets.TOKEN }}\n          START: ", "must use no secret nor pull_request_target"),
+    ("    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:", "must hide no failure nor skip its job"),
+    ("    timeout-minutes:", "    if: false\n    timeout-minutes:", "must hide no failure nor skip its job"),
+    (COMMAND, COMMAND.replace('"$START"\n', '"$START" || true\n'), "must run the comparison script alone, without condition"),
+    (COMMAND, "        if: always()\n" + COMMAND, "must run the comparison script alone, without condition"),
+]
+for old, new, expected in refusals:
+    changed = text.replace(old, new)
+    if changed == text or problems(changed) != [expected]:
+        sys.exit(f"search-quality self-test: expected '{expected}', got {problems(changed)}")
+PY
+
+# The script itself, in a throwaway repository whose wrapper only records its calls: START_OUTCOME and
+# HEAD_OUTCOME choose what each side does. A Git hook exports the variables unset here: they would send every
+# command of the throwaway repository to the real one.
+(
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+quality_probe="$(mktemp -d)"
+quality_commit() {
+  git -c user.name=probe -c user.email=probe@example.test commit -q --allow-empty -m "$1"
+}
+quality_run() {
+  : > "$quality_probe/calls"
+  (cd "$quality_probe/repo" \
+    && PROBE="$quality_probe" START_OUTCOME="$1" HEAD_OUTCOME="$2" bash "$SEARCH_QUALITY_SCRIPT" "$3") \
+    > "$quality_probe/log" 2>&1
+}
+quality_expect() {
+  local label="$1" text="$2" calls="$3"
+  grep -qF -- "$text" "$quality_probe/log" && [[ "$(tr '\n' ' ' < "$quality_probe/calls")" == "$calls" ]] \
+    && [[ ! -e "$quality_probe/repo/target/quality-start" ]] \
+    || { cat "$quality_probe/log" "$quality_probe/calls" >&2; fail "search quality script, $label: unexpected outcome"; }
+}
+mkdir -p "$quality_probe/repo/scripts"
+cp "$SEARCH_QUALITY_SCRIPT" "$quality_probe/repo/scripts/"
+cat > "$quality_probe/repo/mvnw" <<'SH'
+#!/bin/sh
+case "$*" in
+  *-Dnexus.search.quality.start=target/quality-start*) side=head; outcome=$HEAD_OUTCOME ;;
+  *) side=start; outcome=$START_OUTCOME ;;
+esac
+echo "$side" >> "$PROBE/calls"
+case "$outcome" in skipped) exit 0 ;; unmeasured) exit 1 ;; esac
+mkdir -p core/target/search-quality
+echo measured > core/target/search-quality/baseline.tsv
+if [ "$side" = head ]; then echo compared > core/target/search-quality/comparison.tsv; fi
+[ "$outcome" = pass ]
+SH
+(cd "$quality_probe/repo" && printf 'target/\n' > .gitignore && printf '* -text\n' > .gitattributes \
+  && git init -q && git add . && quality_commit start && quality_commit head)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: equal sides must pass'
+quality_expect 'equal sides' 'aucune valeur sous le point de départ' 'start head '
+quality_run below pass 'HEAD^1' || fail 'search quality script: a measured start under the versioned baseline must pass'
+quality_expect 'start under the baseline' 'aucune valeur sous le point de départ' 'start head '
+if quality_run pass below 'HEAD^1'; then fail 'search quality script: a lower head must fail'; fi
+quality_expect 'lower head' 'La tête échoue face au point de départ' 'start head '
+if quality_run unmeasured pass 'HEAD^1'; then fail 'search quality script: an unmeasured start must fail'; fi
+quality_expect 'unmeasured start' 'aucun verdict sur la tête' 'start '
+if quality_run skipped pass 'HEAD^1'; then fail 'search quality script: a skipped start must fail'; fi
+quality_expect 'skipped start' 'aucun verdict sur la tête' 'start '
+[[ -s "$quality_probe/repo/core/target/search-quality/comparison.tsv" ]] || fail 'search quality script: no earlier report left'
+if quality_run pass skipped 'HEAD^1'; then fail 'search quality script: a skipped head must fail despite an earlier report'; fi
+quality_expect 'skipped head' 'La mesure de la tête manque' 'start head '
+# A start tree deleted by hand leaves its Git entry: the script drops that entry and no other one.
+(cd "$quality_probe/repo" && git worktree add -q --detach target/quality-start && git worktree add -q --detach target/other \
+  && rm -rf -- target/quality-start target/other)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: a start tree deleted by hand must not block it'
+quality_expect 'deleted start tree' 'aucune valeur sous le point de départ' 'start head '
+quality_trees="$(cd "$quality_probe/repo" && git worktree list --porcelain)"
+grep -q '/target/other$' <<< "$quality_trees" || fail 'search quality script: the entry of another tree must stay'
+if grep -q '/target/quality-start$' <<< "$quality_trees"; then fail 'search quality script: its own entry must go'; fi
+# Another worktree measures at the same time: its own start tree, untracked file included, must survive.
+quality_other="$quality_probe/other/target/quality-start"
+(cd "$quality_probe/repo" && git worktree add -q --detach ../other && cd ../other \
+  && git worktree add -q --detach target/quality-start && echo kept > target/quality-start/untracked)
+mkdir "$quality_probe/repo/target/quality-start"
+if quality_run pass pass 'HEAD^1'; then fail 'search quality script: an unregistered start directory must fail'; fi
+[[ -s "$quality_other/untracked" ]] || fail 'search quality script, unregistered directory: the start tree of another worktree must stay'
+rmdir "$quality_probe/repo/target/quality-start"
+quality_expect 'unregistered directory' "Un arbre du départ existe déjà" ''
+# `mvnw clean` deletes the whole target directory, not only the start tree.
+(cd "$quality_probe/repo" && git worktree add -q --detach target/quality-start && rm -rf -- target)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: the start tree of another worktree must not block a stale entry'
+quality_expect 'stale entry beside another start tree' 'aucune valeur sous le point de départ' 'start head '
+[[ -s "$quality_other/untracked" ]] || fail 'search quality script, stale entry: the start tree of another worktree must stay'
+for unknown in absent --all; do
+  if quality_run pass pass "$unknown"; then fail "search quality script: $unknown is not a commit"; fi
+  quality_expect "start $unknown" "Point de départ introuvable : $unknown" ''
+done
+(cd "$quality_probe/repo" && git update-ref refs/remotes/origin/main HEAD)
+quality_run pass pass '' || fail 'search quality script: main itself must be compared with its first parent'
+quality_expect 'first parent' "Point de départ : $(cd "$quality_probe/repo" && git rev-parse 'HEAD^1')" 'start head '
+(cd "$quality_probe/repo" && quality_commit branch)
+quality_run pass pass '' || fail 'search quality script: a branch must be compared with its merge base'
+quality_expect 'merge base' "Point de départ : $(cd "$quality_probe/repo" && git rev-parse 'HEAD^1')" 'start head '
+rm -rf -- "$quality_probe"
+)
+# --- Fin Comparaison de la recherche à son point de départ ---
 
 echo 'final-audit-contracts=PASS'

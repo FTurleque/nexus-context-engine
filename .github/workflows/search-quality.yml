@@ -1,0 +1,79 @@
+name: Search Quality
+
+# La tête et son point de départ sont mesurés dans le même job, sur les fichiers et les requêtes du départ :
+# seul le code du moteur diffère. Check non obligatoire. Détail : docs/developer/search-ranking.md.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'core/src/main/java/com/nexus/search/**'
+      - 'core/src/main/java/com/nexus/ranking/**'
+      - 'core/src/main/java/com/nexus/index/**'
+      - 'core/src/main/java/com/nexus/scan/**'
+      - 'core/src/main/java/com/nexus/persistence/sqlite/**'
+      - 'core/src/main/java/com/nexus/security/**'
+      - 'core/src/main/java/com/nexus/paths/**'
+      - 'core/src/main/java/com/nexus/config/**'
+      - 'core/src/main/resources/db/migration/**'
+      - 'core/src/test/java/com/nexus/search/RepositoryReference*.java'
+      - 'core/src/test/java/com/nexus/search/evaluation/**'
+      - 'core/src/test/resources/corpus/repository-reference-*.tsv'
+      - 'scripts/compare-search-quality.sh'
+      - '.github/workflows/search-quality.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Commit de départ ; vide pour la base commune avec main
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  search-quality:
+    name: Search quality against the starting point
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.13+100000002.0.LTS'
+
+      - name: Restore verified Maven Wrapper
+        uses: ./.github/actions/maven-wrapper-cache
+
+      - name: Restore Maven dependencies
+        uses: ./.github/actions/maven-dependency-cache
+        with:
+          scope: core
+
+      - name: Compare the head with its starting point
+        shell: bash
+        env:
+          START: ${{ inputs.base }}
+        run: bash scripts/compare-search-quality.sh "$START"
+
+      - name: Retain search quality reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: search-quality-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: core/target/search-quality/**/*.tsv

@@ -574,7 +574,7 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 **Port `IndexRepository`** (exigence `Le port IndexRepository ne porte pas de comportement non exécuté`)
 
 - **[Existant vérifié]** `core/src/main/java/com/nexus/index/IndexRepository.java` (66 lignes) ne contient aucune méthode `default` : la recherche du mot-clé `default` y est vide. Le commit `239af54c` (« make every IndexRepository projection abstract ») a rendu abstraites les neuf méthodes `default` jadis en repli mémoire, `SqliteIndexRepository` les implémentant toutes, et a adapté le fake du test de projection du voisinage, `core/src/test/java/com/nexus/ranking/graph/GraphNeighborhoodProjectionTest.java` (`delegatesOnlyToBoundedNeighborhoodProjection`, `:23`).
-- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, lu par `.github/workflows/ci.yml:222`). Les règles de `jacoco:check` de `core` (`core/pom.xml:78-332`) sont au niveau `BUNDLE`, `PACKAGE` et, pour trois classes, `CLASS` (`JdtStdioSession`, `MinosPayloadReader`, `SemanticSearchConfiguration`, `core/pom.xml:272-327`) ; aucune ne nomme `IndexRepository`.
+- **[Existant vérifié]** Le rapport JaCoCo de `core` est produit par le reactor (`core/target/site/jacoco/jacoco.xml`, lu par `.github/workflows/ci.yml:222`). Les règles de `jacoco:check` de `core` (`core/pom.xml:78-423`) sont au niveau `BUNDLE`, `PACKAGE` et, pour trois classes, `CLASS` (`JdtStdioSession`, `MinosPayloadReader`, `SemanticSearchConfiguration`, `core/pom.xml:363-418`) ; aucune ne nomme `IndexRepository`.
 
 **Tests opt-in** (exigence `Chaque test opt-in a un lanceur automatisé`)
 
@@ -595,10 +595,10 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 | `GitContextCacheQualificationBenchmarkTest` | `nexus.git.cache.benchmark.enabled` | `git-context-cache-qualification.yml` (`:100-102`) |
 | `RedactionThroughputBenchmarkTest` | `nexus.scale.benchmark.enabled` | `redaction-throughput-benchmark.yml`, job `benchmark` ([déclencheurs](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds)) ; seuil par `scripts/verify-benchmark-thresholds.py redaction` |
 | `IndexingHeapPeakBenchmarkTest` | `nexus.scale.benchmark.enabled` | `indexing-heap-benchmark.yml`, job `benchmark` ([déclencheurs](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds)) ; seuil par `scripts/verify-benchmark-thresholds.py heap` |
-| `RepositoryReferenceCorpusTest` | `nexus.search.quality` | `measurement-tools.yml`, job `search-quality`, à la demande seulement (`if: github.event_name == 'workflow_dispatch'`) ; comparaison à la référence versionnée |
+| `RepositoryReferenceCorpusTest` | `nexus.search.quality` | `search-quality.yml`, job `search-quality`, sur PR de recherche et à la demande → `scripts/compare-search-quality.sh` ; comparaison au [point de départ](search-ranking.md#comparer-à-un-point-de-départ) |
 
 - **[Existant vérifié]** `IndexingHeapPeakBenchmarkTest` et `RedactionThroughputBenchmarkTest` ont un lanceur seuillé depuis le sprint S1 de l'audit du 2026-11-16 (`.github/workflows/indexing-heap-benchmark.yml`, `.github/workflows/redaction-throughput-benchmark.yml`) ; leurs seuils et le relevé qui les fonde sont décrits dans [ci-and-supply-chain.md](ci-and-supply-chain.md#openspec-performance-benchmark-thresholds). Avant, la page présentait l'absence de lanceur du premier comme volontaire.
-- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 237-241) et les deux bancs `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` (lignes 242-243, aiguille `-Dtest=<classe>` dans leur workflow), ainsi que `RepositoryReferenceCorpusTest` (ligne 239, même aiguille), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:250-251`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
+- **[Existant vérifié]** Le contrat `scripts/release/test-final-audit-contracts.sh:233-251` épingle les cinq tests nommés par la spec (`MinosRealIntegrationTest`, `LargeScaleSearchBaselineTest`, `SmallDeltaIndexingBaselineTest`, `SemanticSearchBenchmarkTest`, `RealSemanticRetrievalDiagnosticTest`, lignes 237-241) et les deux bancs `RedactionThroughputBenchmarkTest` et `IndexingHeapPeakBenchmarkTest` (lignes 242-243, aiguille `-Dtest=<classe>` dans leur workflow), ainsi que `RepositoryReferenceCorpusTest` (ligne 239, aiguille `bash scripts/compare-search-quality.sh`), exige qu'ils soient documentés dans `docs/developer/ci-and-supply-chain.md` et vérifie la ligne `-Dtest=MinosRealIntegrationTest` du script (`:250-251`). `RealSemanticSearchBenchmarkTest` est contrôlé à part (`:149` et `:165`). Le contrat ne parcourt pas `src/test` : un nouveau test opt-in ne serait pas détecté.
 
 **Découpage d'un fichier en fenêtres de contexte** (exigence `Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut`)
 
@@ -606,7 +606,7 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 
 ### Vues
 
-Vue organigramme (non UML) — quel lanceur exécute les cinq tests opt-in nommés par la spec, et sous quelle condition (existant) :
+Vue organigramme (non UML) — quel lanceur exécute les cinq tests opt-in nommés par la spec et la mesure de recherche, et sous quelle condition (existant) :
 
 ```mermaid
 flowchart LR
@@ -617,7 +617,13 @@ flowchart LR
     subgraph SS["semantic-search-qualification.yml"]
         SD["job semantic-diagnostics"]
     end
+    subgraph SQ["search-quality.yml"]
+        QJ["job search-quality"]
+    end
     PS["scripts/validate-minos-integration.ps1"]
+    CS["scripts/compare-search-quality.sh"]
+    QJ -->|"appelle"| CS
+    CS -->|"nexus.search.quality, départ puis tête"| T6["RepositoryReferenceCorpusTest"]
     MR -->|"appelle"| PS
     PS -->|"Dtest=MinosRealIntegrationTest + replay=true"| T1["MinosRealIntegrationTest"]
     IB -->|"nexus.baseline.projects"| T2["LargeScaleSearchBaselineTest"]
@@ -626,9 +632,10 @@ flowchart LR
     SD -->|"nexus.semantic.realDiagnostic.enabled"| T5["RealSemanticRetrievalDiagnosticTest"]
     TR1["PR sur chemins surveillés, workflow_dispatch, lundi 04:23 UTC"] --> MT
     TR2["workflow_dispatch avec diagnostics"] --> SD
+    TR3["PR de recherche, workflow_dispatch"] --> SQ
 ```
 
-Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les deux workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-20 du workflow), sauf son job `search-quality`, à la demande seulement ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
+Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les trois workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-20 du workflow) ; `search-quality.yml` sur PR touchant la recherche ou l'indexation et à la demande ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
 
 ### Écarts et limites
 

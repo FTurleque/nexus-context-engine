@@ -120,7 +120,7 @@ sequenceDiagram
 - [Décision] Chaque côté utilise son propre test, compilé avec son propre code. Écarté : copier le test de la tête sur la base, comme le benchmark d'échelle ; il ne compilerait plus dès qu'un constructeur change.
 - [Décision] Une seule propriété, `nexus.search.quality.start`, donne à la tête le chemin de l'arbre du départ. Elle fixe les fichiers indexés, les requêtes lues et les valeurs de départ. La tête écrit toujours ses rapports dans son propre `core/target/search-quality/`.
 - [Décision] Le job quitte `measurement-tools.yml` pour son propre workflow : un filtre de chemins ajouté là-bas lancerait aussi le rejeu MINOS et les baselines.
-- [Décision] Chemins surveillés en PR : `search/**`, `ranking/**`, `index/**`, `scan/**` et `persistence/sqlite/**` de `core/src/main/java/com/nexus/`, la mesure et ses ressources, le workflow.
+- [Décision] Chemins surveillés en PR : `search/**`, `ranking/**`, `index/**`, `scan/**`, `persistence/sqlite/**`, `security/**` (la redaction change le texte indexé), `paths/**` et `config/**` (bornes des candidats et des arêtes) de `core/src/main/java/com/nexus/`, `db/migration/**`, la mesure et ses ressources, le workflow.
 
 ### Fixer un seuil ou un plancher (organigramme, adaptation UML)
 
@@ -182,7 +182,7 @@ Le journal liste, par famille, la valeur de départ, la valeur de tête et la r�
 ## Performance et mesure
 
 - Build par défaut : quelques fichiers et requêtes de plus dans un test existant. La durée de `GoldenSearchCorpusTest` est relevée avant et après.
-- Job de comparaison : deux constructions et deux indexations du dépôt. Durée non mesurée à ce jour, relevée au premier run ; délai maximal de 30 min, celui du job actuel.
+- Job de comparaison : deux constructions et deux indexations du dépôt. Durée relevée sur le poste : 5 min 36 s ; délai maximal de 20 min, trois fois cette durée arrondies. À relire au premier run sur `ubuntu-24.04`.
 - [Décision] Les seuils du corpus du build se posent à la mesure tronquée à deux décimales, sans autre marge : la mesure est déterministe, donc sans bruit.
 
 ## Compatibilité, migration et retour arrière

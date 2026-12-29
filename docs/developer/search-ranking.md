@@ -169,7 +169,7 @@ MRR@K
 p50 / p95
 ```
 
-La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des planchers globaux sur un projet de démonstration, à chaque build ; le corpus de référence mesure le dépôt NEXUS famille par famille, à la demande ([ci-dessous](#openspec-search-quality-reference-corpus)).
+La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des seuils par famille sur un projet de démonstration, à chaque build ; le corpus de référence mesure le dépôt NEXUS famille par famille, sur toute PR de recherche et à la demande ([ci-dessous](#openspec-search-quality-reference-corpus)).
 
 La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisations locales sont appliquées d'abord et doivent être re-mesurées avant toute décision d'infrastructure.
 
@@ -452,9 +452,23 @@ Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_prov
 
 ## OpenSpec search-quality-reference-corpus
 
-Cette section décrit le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille et la règle de mise à jour de sa référence. Le corpus exerce `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
+Cette section décrit le corpus de recherche du build, le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille, sa comparaison à un point de départ et la règle de mise à jour de sa référence. Les deux corpus exercent `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
 
-### Corpus
+### Corpus du build
+
+`GoldenSearchCorpusTest` indexe un projet de démonstration écrit par le test : classes Java, pages Markdown, et des fichiers YAML, properties, JSON et des scripts shell courts qui portent les mots des requêtes et concurrencent donc les sources. `core/src/test/resources/corpus/search-golden-queries.tsv` porte une requête par ligne : requête, chemins pertinents, famille.
+
+| Famille | Ce qu'elle garde |
+|---|---|
+| `anglais` | les douze requêtes d'origine : la réponse attendue reste dans les trois premiers résultats malgré les configurations, et le classement moyen ne recule pas |
+| `francais` | une requête accentuée trouve un contenu écrit sans accents ; l'une des requêtes n'a que des mots utiles accentués et perd sa réponse sans le pliage des accents |
+| `configuration` | une requête qui vise une configuration ou un script le trouve parmi les sources |
+
+Chaque famille a ses seuils de rappel à 3 et de MRR ; `anglais` garde aussi ses seuils de précision et de nDCG. Ils sont dans l'énumération `Family` du test. Une moyenne sous son seuil échoue en nommant la famille, la métrique, la valeur et le seuil ; une famille inconnue ou à court de requêtes fait échouer le chargement.
+
+Fichiers et requêtes s'écrivent avant la mesure et ne s'ajustent pas à elle. Un seuil est la mesure tronquée à deux décimales, sans autre marge : le classement est déterministe. Il ne s'abaisse pas.
+
+### Corpus de référence
 
 `core/src/test/resources/corpus/repository-reference-queries.tsv` porte une requête par ligne, en trois colonnes séparées par une tabulation : requête, famille, chemins pertinents séparés par `;`. Les chemins sont relatifs à la racine du dépôt, avec le séparateur `/`. Un commentaire nomme l'issue ou la pull request dont chaque requête reprend la demande ; l'en-tête du fichier donne les règles de jugement.
 
@@ -482,12 +496,107 @@ La liste est fermée (`RepositoryReferenceCorpus.Family`). `RepositoryReferenceC
 
 Il compare ensuite chaque valeur, arrondie à six décimales, à `core/src/test/resources/corpus/repository-reference-baseline.tsv`, sans tolérance. Une valeur inférieure échoue en nommant la famille, la métrique, la valeur mesurée et la valeur de référence. Les ex æquo et les valeurs supérieures passent.
 
+### Comparer à un point de départ
+
+```bash
+bash scripts/compare-search-quality.sh [commit]
+```
+
+Le script mesure le point de départ puis la tête, chacun avec son propre code, sur les fichiers et les requêtes du départ. Sans argument, le départ est la base commune avec `origin/main`, ou le premier parent quand `HEAD` est déjà dans `main`. Il pose l'arbre du départ sous `target/quality-start`, le retire à la fin, et donne son chemin à la tête par `-Dnexus.search.quality.start`.
+
+- Une valeur de la tête sous celle du départ échoue, sans tolérance, en nommant la famille, la métrique et les deux valeurs. Les écarts à la référence versionnée s'affichent sans échec.
+- Un départ sous sa référence est admis : son test échoue après avoir écrit `baseline.tsv`. Sans ce fichier, le script échoue sans juger la tête.
+- La tête doit écrire `comparison.tsv` pendant ce lancement : un test ignoré, que Maven compte comme un succès, fait échouer le script.
+- Un arbre du départ effacé à la main garde une entrée Git ; le script retire cette seule entrée.
+- `comparison.tsv` donne, pour chaque famille et chaque métrique, le départ, la tête et la référence ; les rapports du départ sont sous `core/target/search-quality/start/`.
+
+`.github/workflows/search-quality.yml` lance ce script sur toute PR vers `main` qui touche la recherche, le classement, l'indexation, les exclusions, la persistance SQLite et ses migrations, la redaction des secrets, l'encodage des chemins, les politiques de limites ou la mesure, et à la demande avec un commit facultatif. Le check n'est pas obligatoire : une baisse voulue le laisse rouge et se justifie dans la PR.
+
+### Vues (search-quality-reference-corpus)
+
+Vue de composants (organigramme à sous-graphes) — quel contrôle garde quoi, et où tourne-t-il ?
+
+```mermaid
+flowchart LR
+    subgraph build["Build par défaut"]
+        golden["GoldenSearchCorpusTest"]
+        requetes["search-golden-queries.tsv"]
+    end
+    subgraph demande["PR de recherche ou lancement manuel"]
+        workflow["search-quality.yml"]
+        script["compare-search-quality.sh"]
+        depart["arbre du point de départ"]
+        mesure["RepositoryReferenceCorpusTest<br/>RepositoryReferenceMeasurement"]
+        rapport["RepositoryReferenceReport"]
+        cible["repository-reference-baseline.tsv"]
+    end
+    subgraph moteur["Moteur mesuré"]
+        recherche["SearchService"]
+        classement["DeterministicContextRanker"]
+    end
+    requetes --> golden
+    golden --> recherche
+    workflow --> script
+    script --> depart
+    script --> mesure
+    depart -->|fichiers, requêtes et valeurs| mesure
+    mesure --> recherche
+    mesure --> rapport
+    cible --> rapport
+    recherche --> classement
+```
+
+Vue de séquence (UML) — comment la tête est-elle comparée à son point de départ ?
+
+```mermaid
+sequenceDiagram
+    actor Dev as Contributeur
+    participant S as compare-search-quality.sh
+    participant D as Arbre du départ
+    participant TD as Mesure, code du départ
+    participant TH as Mesure, code de la tête
+    Dev->>S: PR de recherche, ou lancement manuel
+    S->>D: git worktree add --detach
+    S->>TD: mvnw test dans l'arbre du départ
+    TD->>D: indexe les fichiers, exécute les requêtes
+    TD-->>S: baseline.tsv, écart à la référence toléré
+    alt baseline.tsv absent
+        S-->>Dev: échec : mesure du départ manquante
+    else départ mesuré
+        S->>TH: mvnw test dans la tête, départ = D
+        TH->>D: indexe les mêmes fichiers, mêmes requêtes
+        alt une valeur de tête sous celle du départ
+            TH-->>S: famille, métrique, deux valeurs
+            S-->>Dev: échec
+        else toutes égales ou supérieures
+            TH-->>S: comparison.tsv, écarts à la référence affichés
+            S-->>Dev: succès
+        else comparison.tsv absent
+            S-->>Dev: échec : mesure de la tête manquante
+        end
+    end
+```
+
+Vue d'activité (organigramme) — comment un seuil du corpus du build se fixe-t-il ?
+
+```mermaid
+flowchart TD
+    B["écrire fichiers et requêtes"] --> C["mesurer deux fois : valeurs identiques"]
+    C --> D{"requêtes d'origine sous un seuil actuel ?"}
+    D -- oui --> E["garder le seuil et consigner la décision à prendre"]
+    D -- non --> F["seuil = mesure tronquée, jamais sous l'actuel"]
+    F --> I{"une régression simulée échoue ?"}
+    I -- non --> J["corriger le contrôle"]
+    J --> I
+    I -- oui --> K["versionner le seuil"]
+```
+
 ### Mettre à jour la référence
 
 La mesure s'exécute dans chaque changement qui touche le classement, l'analyse, l'indexation ou `.nexusignore`.
 
-1. Mesurer sur le point de départ, avant tout code. Tout commit déplace légèrement le classement du dépôt vivant : un écart déjà présent ici vient du contenu du dépôt et se consigne à part.
-2. Mesurer après le changement ; son effet est l'écart entre ces deux relevés.
+1. Comparer la tête à son point de départ par le script : l'écart est l'effet du code, à contenu égal.
+2. Mesurer seule la tête : tout commit déplace légèrement le classement du dépôt vivant, et cette mesure porte aussi l'effet du contenu.
 3. Quand des valeurs montent, ou quand une correction du corpus les déplace, copier `core/target/search-quality/baseline.tsv` sur la référence, dans le même changement, et justifier le diff dans la pull request.
 
 Une valeur de référence ne s'abaisse pas pour faire passer une régression, et un jugement de pertinence ne se modifie pas pour améliorer une mesure.
@@ -497,7 +606,10 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 - Les fichiers de configuration et les scripts sont dans l'index : ils répondent à la famille `fichier-hors-java-et-markdown`, et passent devant une page ou une classe quand ils portent les mots d'une requête d'une autre famille.
 - `.nexusignore` écarte `core/src/test/resources/corpus/` : indexé, le fichier des requêtes répondrait à ses propres requêtes.
 - Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
-- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la comparaison échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
+- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la mesure seule échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
-- Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.
+- La comparaison à un départ emploie les fichiers, les requêtes et le `.nexusignore` du départ : l'effet d'une PR qui change l'un d'eux ne s'y voit pas. La mesure seule le montre.
+- Une montée de dépendance comme Lucene ne déclenche pas le workflow : le lancer à la demande.
+- Dans le corpus du build, une configuration courte précède la classe attendue pour deux des douze requêtes d'origine : `config/profile.json` devant `UserProfileController.java`, `config/cache.yml` devant `CacheEvictionJob.java`. La classe reste dans les trois premiers ; le seuil de MRR de `anglais` admet ces deux cas et aucun de plus.
+- Le corpus du build est petit : il voit une réponse évincée, pas un déplacement fin du classement.

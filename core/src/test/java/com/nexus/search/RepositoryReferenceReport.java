@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Moyennes par famille de la mesure de référence et comparaison à la référence versionnée.
+ * Moyennes par famille de la mesure de référence, comparées à la référence versionnée ou à un point de départ.
  *
  * <p>Les valeurs sont arrondies à {@link #SCALE} décimales avant écriture et comparaison : au-delà, le
  * logarithme du nDCG peut différer d'une plateforme à l'autre. La comparaison n'a aucune tolérance.</p>
@@ -139,23 +139,56 @@ final class RepositoryReferenceReport {
 
     /** Échoue si une valeur est sous la référence ou si la référence ne décrit pas exactement ce rapport. */
     void requireAtLeast(String baselineTsv) {
+        requireNone("Qualité de recherche sous la référence versionnée :", gaps(baselineTsv, "référence"));
+    }
+
+    /** Même exigence envers les valeurs du point de départ, mesurées sur les mêmes fichiers et requêtes. */
+    void requireAtLeastStart(String startTsv) {
+        requireNone("Qualité de recherche sous le point de départ :", gaps(startTsv, "départ"));
+    }
+
+    /** Écarts à la référence versionnée, pour les afficher sans échouer. */
+    List<String> gapsToBaseline(String baselineTsv) {
+        return gaps(baselineTsv, "référence");
+    }
+
+    /** Une ligne par valeur : départ, tête, référence ; « - » quand un côté ne porte pas la valeur. */
+    String toComparisonTsv(String startTsv, String baselineTsv) {
+        Map<Key, BigDecimal> start = parseBaseline(startTsv, new ArrayList<>());
+        Map<Key, BigDecimal> baseline = parseBaseline(baselineTsv, new ArrayList<>());
+        StringBuilder output = new StringBuilder("famille\tmetrique\tdepart\ttete\treference\n");
+        values.forEach((key, measured) -> output.append(key.family()).append('\t').append(key.label())
+                .append('\t').append(printable(start.get(key)))
+                .append('\t').append(printable(measured))
+                .append('\t').append(printable(baseline.get(key))).append('\n'));
+        return output.toString();
+    }
+
+    private static String printable(BigDecimal value) {
+        return value == null ? "-" : value.toPlainString();
+    }
+
+    private static void requireNone(String title, List<String> failures) {
+        if (!failures.isEmpty()) {
+            throw new AssertionError(title + "\n" + String.join("\n", failures));
+        }
+    }
+
+    private List<String> gaps(String baselineTsv, String side) {
         List<String> failures = new ArrayList<>();
         Map<Key, BigDecimal> baseline = parseBaseline(baselineTsv, failures);
         values.forEach((key, measured) -> {
             BigDecimal reference = baseline.remove(key);
             if (reference == null) {
-                failures.add(key.family() + " " + key.label() + " : sans valeur de référence, mesuré " + measured);
+                failures.add(key.family() + " " + key.label() + " : sans valeur de " + side + ", mesuré " + measured);
             } else if (measured.compareTo(reference) < 0) {
                 failures.add(key.family() + " " + key.label() + " : mesuré " + measured.toPlainString()
-                        + " < référence " + reference.toPlainString());
+                        + " < " + side + " " + reference.toPlainString());
             }
         });
         baseline.keySet().forEach(key -> failures.add(
-                key.family() + " " + key.label() + " : valeur de référence sans mesure correspondante"));
-        if (!failures.isEmpty()) {
-            throw new AssertionError("Qualité de recherche sous la référence versionnée :\n"
-                    + String.join("\n", failures));
-        }
+                key.family() + " " + key.label() + " : valeur de " + side + " sans mesure correspondante"));
+        return List.copyOf(failures);
     }
 
     private static Map<Key, BigDecimal> parseBaseline(String baselineTsv, List<String> failures) {

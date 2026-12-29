@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -144,6 +145,54 @@ class RepositoryReferenceCorpusLoaderTest {
         }
     }
 
+    @Test
+    void readsQueriesAndValuesInTheTreeOfTheStart() throws Exception {
+        load(completeCorpus());
+        write("core/src/test/resources/corpus/repository-reference-queries.tsv", completeCorpus());
+        write("core/target/search-quality/baseline.tsv", "ensemble\t3\tmrr\t0.500000\n");
+
+        assertEquals(load(completeCorpus()), RepositoryReferenceCorpus.loadStartCorpus(root));
+        assertEquals("ensemble\t3\tmrr\t0.500000\n", RepositoryReferenceCorpus.startValues(root));
+    }
+
+    @Test
+    void rejectsAStartWithoutMeasure() {
+        String message = assertThrows(IllegalStateException.class,
+                () -> RepositoryReferenceCorpus.startValues(root)).getMessage();
+
+        assertTrue(message.contains("Mesure du point de départ absente"), message);
+        assertTrue(message.contains("baseline.tsv"), message);
+    }
+
+    @Test
+    void resolvesTheStartAgainstTheRepositoryRoot() {
+        Path absolute = root.resolve("elsewhere").toAbsolutePath().normalize();
+
+        assertEquals(Optional.empty(), startRoot(null));
+        assertEquals(Optional.empty(), startRoot(" "));
+        assertEquals(Optional.of(root.resolve("target/quality-start")), startRoot("target/quality-start"));
+        assertEquals(Optional.of(root.resolve("start")), startRoot("target/../start"));
+        assertEquals(Optional.of(absolute), startRoot(absolute.toString()));
+    }
+
+    private Optional<Path> startRoot(String configured) {
+        String previous = System.getProperty(RepositoryReferenceCorpus.START_PROPERTY);
+        try {
+            setStart(configured);
+            return RepositoryReferenceCorpus.startRoot(root);
+        } finally {
+            setStart(previous);
+        }
+    }
+
+    private static void setStart(String value) {
+        if (value == null) {
+            System.clearProperty(RepositoryReferenceCorpus.START_PROPERTY);
+        } else {
+            System.setProperty(RepositoryReferenceCorpus.START_PROPERTY, value);
+        }
+    }
+
     private static String completeCorpus() {
         return Arrays.stream(Family.values())
                 .map(family -> "requête " + family.id() + "\t" + family.id() + "\t" + EXISTING_PATH + "\n")
@@ -151,10 +200,14 @@ class RepositoryReferenceCorpusLoaderTest {
     }
 
     private List<Entry> load(String corpus) throws IOException {
-        Path existing = root.resolve(EXISTING_PATH);
-        Files.createDirectories(existing.getParent());
-        Files.writeString(existing, "class Existing {}");
+        write(EXISTING_PATH, "class Existing {}");
         return RepositoryReferenceCorpus.parse(corpus, root);
+    }
+
+    private void write(String path, String content) throws IOException {
+        Path file = root.resolve(path);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
     }
 
     private String failure(String corpus) {

@@ -1,13 +1,28 @@
-# query	relevant relative paths
-upload PDF	src/main/java/demo/pdf/PdfUploadService.java;src/main/java/demo/storage/DocumentRepository.java
-DocumentRepository	src/main/java/demo/storage/DocumentRepository.java
-health controller	src/main/java/demo/web/UnrelatedController.java
-validate bearer token expiration	src/main/java/demo/security/JwtTokenValidator.java
-JwtTokenValidator	src/main/java/demo/security/JwtTokenValidator.java
-checkout order payment	src/main/java/demo/order/OrderCheckoutService.java;src/main/java/demo/payment/PaymentGatewayClient.java
-reserve stock warehouse	src/main/java/demo/inventory/InventoryReservationService.java
-capture payment retry timeout	src/main/java/demo/payment/PaymentGatewayClient.java
-update profile avatar	src/main/java/demo/profile/UserProfileController.java
-persist audit security event	src/main/java/demo/audit/AuditEventRepository.java
-evict expired cache entries	src/main/java/demo/cache/CacheEvictionJob.java
-remote bearer token rotation TLS	docs/security.md
+# Corpus de recherche du build : requête, chemins pertinents séparés par « ; », famille.
+# Colonnes séparées par une tabulation. Fichiers et requêtes sont écrits avant toute mesure et ne s'ajustent pas à elle.
+upload PDF	src/main/java/demo/pdf/PdfUploadService.java;src/main/java/demo/storage/DocumentRepository.java	anglais
+DocumentRepository	src/main/java/demo/storage/DocumentRepository.java	anglais
+health controller	src/main/java/demo/web/UnrelatedController.java	anglais
+validate bearer token expiration	src/main/java/demo/security/JwtTokenValidator.java	anglais
+JwtTokenValidator	src/main/java/demo/security/JwtTokenValidator.java	anglais
+checkout order payment	src/main/java/demo/order/OrderCheckoutService.java;src/main/java/demo/payment/PaymentGatewayClient.java	anglais
+reserve stock warehouse	src/main/java/demo/inventory/InventoryReservationService.java	anglais
+capture payment retry timeout	src/main/java/demo/payment/PaymentGatewayClient.java	anglais
+update profile avatar	src/main/java/demo/profile/UserProfileController.java	anglais
+persist audit security event	src/main/java/demo/audit/AuditEventRepository.java	anglais
+evict expired cache entries	src/main/java/demo/cache/CacheEvictionJob.java	anglais
+remote bearer token rotation TLS	docs/security.md	anglais
+procédure de restauration après une panne	docs/restauration.md	francais
+où sont conservés les journaux d'accès	docs/journaux.md	francais
+règle d'arrondi des montants facturés	src/main/java/demo/invoice/InvoiceRounding.java	francais
+relancer le client d'une facture impayée	src/main/java/demo/invoice/UnpaidInvoiceReminder.java	francais
+désactiver un compte inactif	src/main/java/demo/account/InactiveAccountJob.java	francais
+vérifier la sauvegarde quotidienne	scripts/verifier-sauvegarde.sh	francais
+pénalité de résiliation anticipée	src/main/java/demo/contract/EarlyTerminationFee.java	francais
+server port	config/application.yml	configuration
+payment gateway url	config/payment.properties	configuration
+maximum cache entries	config/cache.yml	configuration
+jwt clock skew	config/security.yml	configuration
+audit retention days	config/audit.json	configuration
+reload TLS certificate	scripts/reload-tls.sh	configuration
+délai de relance d'une facture en jours	config/facturation.properties	configuration

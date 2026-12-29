@@ -52,23 +52,28 @@ Chaque module exécute deux `jacoco:check` : `jacoco-check`, hérité du `pom.xm
 
 | Module | Exécution | Minimum lignes | Minimum branches |
 |---|---|---:|---:|
-| core | `jacoco-check-core` | 88 % | 79 % |
+| core | `jacoco-check-core` | 88 % | 80 % |
 | REST | `jacoco-check-rest` | 91 % | 78 % |
 | MCP | `jacoco-check-mcp` | 90 % | 80 % |
 | assistant-clients | `jacoco-check-assistant-clients` | 92 % | 84 % |
 
 ### Niveau paquet et classe
 
-Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement, sur un importeur de code intelligence ou sur l'un des cinq paquets du cœur métier ci-dessous ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
+Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement, sur un importeur de code intelligence ou sur l'un des dix paquets critiques du cœur (persistance, recherche lexicale et sémantique, contexte, CLI, façade, indexation, exclusions, analyse Java) ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
 | core | `PACKAGE` | `com.nexus.security` | 93 % | 88 % |
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 81 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 85 % | 70 % |
-| core | `PACKAGE` | `com.nexus.context` | 92 % | 80 % |
-| core | `PACKAGE` | `com.nexus.cli` | 81 % | 65 % |
+| core | `PACKAGE` | `com.nexus.context` | 92 % | 81 % |
+| core | `PACKAGE` | `com.nexus.cli` | 82 % | 66 % |
 | core | `PACKAGE` | `com.nexus.application` | 90 % | 74 % |
+| core | `PACKAGE` | `com.nexus.index.scan` | 89 % | 77 % |
+| core | `PACKAGE` | `com.nexus.scan.rules` | 86 % | 80 % |
+| core | `PACKAGE` | `com.nexus.index.java` | 95 % | 93 % |
+| core | `PACKAGE` | `com.nexus.search.semantic` | 92 % | 85 % |
+| core | `PACKAGE` | `com.nexus.search.semantic.lucene` | 88 % | 76 % |
 | core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 61 % |
@@ -99,17 +104,22 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures du reactor complet au commit `b3c077fe` (PR 486, run NEXUS CI 51966476517) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-b3c077fe…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-b3c077fe…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un autre commit. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un autre commit. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
-| `core` | `BUNDLE` | — | 13 373 / 14 715 (90,88 %) | 6 760 / 8 242 (82,02 %) | 13 357 / 14 715 (90,77 %) | 6 745 / 8 242 (81,84 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 2 587 / 2 690 (96,17 %) | 2 868 / 3 167 (90,56 %) | 2 575 / 2 690 (95,72 %) | 2 858 / 3 167 (90,24 %) |
+| `core` | `BUNDLE` | — | 13 642 / 14 987 (91,03 %) | 6 890 / 8 372 (82,30 %) | 13 631 / 14 987 (90,95 %) | 6 888 / 8 372 (82,27 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 2 607 / 2 710 (96,20 %) | 2 879 / 3 177 (90,62 %) | 2 594 / 2 710 (95,72 %) | 2 869 / 3 177 (90,31 %) |
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) |
-| `core` | `PACKAGE` | `com.nexus.search.lucene` | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) |
-| `core` | `PACKAGE` | `com.nexus.context` | 1 030 / 1 095 (94,06 %) | 272 / 328 (82,93 %) | 1 030 / 1 095 (94,06 %) | 272 / 328 (82,93 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) |
+| `core` | `PACKAGE` | `com.nexus.search.lucene` | 444 / 508 (87,40 %) | 120 / 165 (72,73 %) | 443 / 508 (87,20 %) | 120 / 165 (72,73 %) |
+| `core` | `PACKAGE` | `com.nexus.context` | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 382 / 453 (84,33 %) | 133 / 195 (68,21 %) | 382 / 453 (84,33 %) | 133 / 195 (68,21 %) |
 | `core` | `PACKAGE` | `com.nexus.application` | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) |
+| `core` | `PACKAGE` | `com.nexus.index.scan` | 281 / 297 (94,61 %) | 156 / 192 (81,25 %) | 273 / 297 (91,92 %) | 153 / 192 (79,69 %) |
+| `core` | `PACKAGE` | `com.nexus.scan.rules` | 214 / 242 (88,43 %) | 160 / 194 (82,47 %) | 229 / 242 (94,63 %) | 178 / 194 (91,75 %) |
+| `core` | `PACKAGE` | `com.nexus.index.java` | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) |
+| `core` | `PACKAGE` | `com.nexus.search.semantic` | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) |
+| `core` | `PACKAGE` | `com.nexus.search.semantic.lucene` | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) |
 | `core` | `PACKAGE` | `com.nexus.index.jdt` | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) |
@@ -123,7 +133,7 @@ Mesures du reactor complet au commit `b3c077fe` (PR 486, run NEXUS CI 5196647651
 | `mcp-java` | `BUNDLE` | — | 334 / 362 (92,27 %) | 93 / 113 (82,30 %) | 334 / 362 (92,27 %) | 93 / 113 (82,30 %) |
 | `assistant-clients` | `BUNDLE` | — | 121 / 128 (94,53 %) | 77 / 89 (86,52 %) | 121 / 128 (94,53 %) | 79 / 89 (88,76 %) |
 
-`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) ; le plancher de ce paquet suit la mesure Windows, la plus basse des deux.
+`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) ; le plancher de ce paquet suit la mesure Windows, la plus basse des deux. `com.nexus.scan.rules` est mieux couvert sous Windows, seul système où `JunctionIndexingTest` s'exécute ; `com.nexus.index.scan` l'est mieux sous Linux, où tournent les cas POSIX de `UnreadableEntriesIndexingTest`.
 
 Un `./mvnw -B clean install` échoue si l'un des planchers n'est plus respecté.
 
@@ -196,10 +206,10 @@ Cette section décrit les planchers JaCoCo bloquants par classe et par paquet cr
 
 ### Comportement existant vérifié
 
-- **[Existant vérifié]** L'exécution `jacoco-check-core` de `core/pom.xml` porte une règle `PACKAGE` lignes et branches pour `com.nexus.security`, `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, `com.nexus.index.jdt`, `com.nexus.index.minos` et `com.nexus.index.scip` (un paquet exact par règle, sans joker, que `coverage_floors.py` refuse), et une règle `CLASS` lignes et branches pour `JdtStdioSession`, `MinosPayloadReader` et `SemanticSearchConfiguration` ; l'exécution `jacoco-check-rest` de `adapters/rest-quarkus/pom.xml` en porte une pour `NexusApiApplicationService` et une pour `NexusRestTransportPolicy`. Seuils : section « Niveau paquet et classe » ; mesures : section « Mesure de référence ».
+- **[Existant vérifié]** L'exécution `jacoco-check-core` de `core/pom.xml` porte une règle `PACKAGE` lignes et branches pour les dix paquets critiques (`com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, `com.nexus.index.scan`, `com.nexus.scan.rules`, `com.nexus.index.java`, `com.nexus.search.semantic`, `com.nexus.search.semantic.lucene`) et pour `com.nexus.security`, `com.nexus.index.jdt`, `com.nexus.index.minos` et `com.nexus.index.scip` (un paquet exact par règle, sans joker, que `coverage_floors.py` refuse), et une règle `CLASS` lignes et branches pour `JdtStdioSession`, `MinosPayloadReader` et `SemanticSearchConfiguration` ; l'exécution `jacoco-check-rest` de `adapters/rest-quarkus/pom.xml` en porte une pour `NexusApiApplicationService` et une pour `NexusRestTransportPolicy`. Seuils : section « Niveau paquet et classe » ; mesures : section « Mesure de référence ».
 - **[Existant vérifié]** Une règle `CLASS` non respectée fait échouer `jacoco:check` avec un message qui nomme la classe. `scripts/release/prove-class-floor-regression.sh` le rejoue : il construit le module REST avec `./mvnw -B -ntp -pl adapters/rest-quarkus -am clean verify "-Dtest=!NexusRestExposureGuardTest#rejectsReverseProxyHttps*"`, c'est-à-dire sans les trois tests `rejectsReverseProxyHttps*`, et réussit seulement si le build échoue en nommant la classe. Exécution locale Windows au commit `fa0913ef` : « Rule violated for class com.nexus.api.NexusRestTransportPolicy: lines covered ratio is 0.75, but expected minimum is 0.77 » et « branches covered ratio is 0.48, but expected minimum is 0.49 », alors que `com.nexus.api` reste au-dessus de son plancher de paquet. Le job `class-floor-proof` de `.github/workflows/test-order-and-floor-proof.yml` l'exécute chaque lundi, à la demande et sur toute PR qui touche le workflow, le script, `pom.xml` ou `adapters/rest-quarkus/pom.xml` ([ci-and-supply-chain.md](ci-and-supply-chain.md#ordre-aléatoire-et-preuve-de-règle-de-classe)).
 - **[Existant vérifié]** Preuve négative du script : dans une copie de travail où la règle `CLASS` de `NexusRestTransportPolicy` est retirée de `adapters/rest-quarkus/pom.xml`, le build réussit et le script échoue avec « Régression attendue non détectée » (sortie de code 1) ; voir la section « Preuves » de `openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/tasks.md`.
-- **[Existant vérifié]** Une règle `PACKAGE` mord de la même façon : `./mvnw -B -ntp -pl core clean verify '-Dtest=!com/nexus/persistence/sqlite/**'` (923 tests, sans ceux du paquet) laisse le `BUNDLE` du core vert et échoue sur `jacoco-check-core` avec « Rule violated for package com.nexus.persistence.sqlite: lines covered ratio is 0.78, but expected minimum is 0.87 » et « branches covered ratio is 0.66, but expected minimum is 0.78 » (Windows, `fa0913ef`).
+- **[Existant vérifié]** Une règle `PACKAGE` mord de la même façon : `./mvnw -B -ntp -pl core clean verify '-Dtest=!com/nexus/persistence/sqlite/**'` (923 tests, sans ceux du paquet) laisse le `BUNDLE` du core vert et échoue sur `jacoco-check-core` avec « Rule violated for package com.nexus.persistence.sqlite: lines covered ratio is 0.78, but expected minimum is 0.87 » et « branches covered ratio is 0.66, but expected minimum is 0.78 » (Windows, `fa0913ef`). Sans les tests de `com.nexus.index.scan` (3 198 tests, Windows, sur la base de `48552bb1`), seul ce paquet échoue : 0.83 pour 0.89 en lignes, 0.66 pour 0.77 en branches.
 - **[Existant vérifié]** `scripts/release/coverage_floors.py` refuse une règle `CLASS` ou `PACKAGE` dont l'inclusion ne correspond à aucune classe ni aucun paquet du `jacoco.csv` du module, en nommant la règle : la fixture `scripts/release/fixtures/coverage-floors/rule-typo` (inclusion `com.nexus.api.NexusRestTransportPolicyTypo`) est rejetée par `scripts/release/test-operational-doc-contracts.sh`, et NEXUS CI exécute le contrôle sur les rapports des builds Linux et Windows.
 - **[Existant vérifié]** Le même script vérifie l'écart de chaque plancher à la mesure de référence publiée et la présence d'une ligne de mesure pour chaque plancher (section « Règle d'écart ») ; ses fixtures `floor-too-low` et `floor-without-measure` sont rejetées par le même contrat.
 - **[Existant vérifié]** Le module REST ajoute ses données d'exécution à `target/jacoco.exec` (`append`) : un `verify` sans `clean` relit les données d'une exécution précédente et peut masquer la perte d'un test. La mesure et la preuve d'une règle se font après `clean`.
@@ -225,15 +235,27 @@ flowchart TD
     Q -- non --> F5(["Job en échec : règle inopérante"])
 ```
 
-Le script cumule ses erreurs : l'ordre des losanges aide à la lecture, il n'interrompt pas les contrôles suivants. La preuve planifiée est un parcours séparé, hors des checks obligatoires.
+Vue Activité (organigramme) — Comment fixe-t-on le plancher d'un paquet sans l'abaisser ? (existant)
+
+```mermaid
+flowchart TD
+    G["mesures Linux et Windows au même commit"] --> H["valeur = partie entière de la plus basse, moins 2 points"]
+    H --> I{"plancher en place plus haut, et à 3 points au plus ?"}
+    I -- oui --> J["garder le plancher"]
+    I -- non --> K["poser la valeur : elle est plus haute, ou la règle est nouvelle"]
+    J --> L["publier les deux mesures et leur commit"]
+    K --> L
+```
+
+Dans la première vue, le script cumule ses erreurs : l'ordre des losanges aide à la lecture, il n'interrompt pas les contrôles suivants. La preuve planifiée est un parcours séparé, hors des checks obligatoires.
 
 Exigences : `coverage-gates › Les classes de bornes ont un plancher de couverture par classe`, `coverage-gates › Les paquets critiques du core ont un plancher par paquet`, `coverage-gates › Un plancher de couverture suit la mesure de référence`, `coverage-gates › La page de couverture publie la mesure de référence des planchers`, `coverage-gates › La preuve qu'une règle de classe fait échouer le build est rejouée automatiquement`.
 
 ### Écarts et limites
 
-- **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : la preuve ci-dessus est une exécution locale unique, consignée dans la section « Preuves » de la tâche 6.2.
-- **[Existant vérifié]** Au commit `b3c077fe`, la table « Mesure de référence » porte des mesures réelles pour les deux plates-formes (artefacts `nexus-ci-evidence` et `nexus-windows-coverage` du run NEXUS CI 51966476517). Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
-- **[Limite]** Sous Linux, `com.nexus.index.minos` dépasse de plus de 3 points sa mesure de référence, prise sous Windows : le plancher commun aux deux builds y laisse une marge plus large, que seul le contrôle de la mesure du build contre la colonne Linux borne.
+- **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : les deux preuves ci-dessus sont des exécutions locales uniques.
+- **[Limite]** La table « Mesure de référence » porte des mesures locales au commit `48552bb1`, à remplacer par celles de NEXUS CI. Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
+- **[Limite]** Un plancher commun aux deux builds suit la plus basse des deux mesures. Il laisse une marge de plus de 3 points sous Linux à `com.nexus.index.minos` et `com.nexus.index.scan` (lignes et branches), à `com.nexus.security` et au `BUNDLE` du core (lignes) ; sous Windows à `com.nexus.scan.rules` (lignes et branches) et au `BUNDLE` d'`assistant-clients` (branches). Seul le contrôle de la mesure du build contre la colonne de sa plateforme borne ces marges.
 
 ## OpenSpec adapter-contract-tests
 
