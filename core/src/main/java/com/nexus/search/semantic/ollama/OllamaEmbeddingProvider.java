@@ -1,5 +1,6 @@
 package com.nexus.search.semantic.ollama;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.search.semantic.EmbeddingProvider;
@@ -194,7 +195,8 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
 
     /**
      * Empreinte du manifeste servi sous le nom configuré, lue dans {@code /api/tags}. Vide quand le serveur ne
-     * publie pas cette liste, n'y porte pas le modèle ou n'en donne pas l'empreinte.
+     * publie pas cette liste (404, 405, 501), n'y porte pas le modèle ou n'en donne pas l'empreinte. Tout autre
+     * statut hors 2xx est une indisponibilité : il ne prouve rien sur le modèle.
      */
     @Override
     public Optional<String> modelDigest() throws IOException {
@@ -204,22 +206,31 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     @Override
     public Optional<String> modelDigest(Duration maxWait) throws IOException {
         Objects.requireNonNull(maxWait, "maxWait");
-        Duration callTimeout = cappedTimeout(
-                maxWait.compareTo(MODEL_LOOKUP_TIMEOUT) < 0 ? maxWait : MODEL_LOOKUP_TIMEOUT);
+        Duration callTimeout = lookupTimeout(maxWait);
         HttpRequest request = HttpRequest.newBuilder(tagsEndpoint).timeout(callTimeout).GET().build();
         HttpResponse<byte[]> response = send(request, callTimeout, TAGS_OPERATION);
         int status = response.statusCode();
-        if (status == 429 || status >= 500) {
-            throw new EmbeddingProviderUnavailableException("Ollama /api/tags a répondu HTTP " + status);
+        if (status == 404 || status == 405 || status == 501) {
+            return Optional.empty();
         }
         if (status < 200 || status >= 300) {
-            return Optional.empty();
+            throw new EmbeddingProviderUnavailableException("Ollama /api/tags a répondu HTTP " + status);
         }
         return parseDigest(new String(response.body(), StandardCharsets.UTF_8));
     }
 
+    /** Le plus court du plafond des métadonnées, du délai configuré et du temps accordé par l'appelant. */
+    Duration lookupTimeout(Duration maxWait) {
+        return cappedTimeout(maxWait.compareTo(MODEL_LOOKUP_TIMEOUT) < 0 ? maxWait : MODEL_LOOKUP_TIMEOUT);
+    }
+
     private Optional<String> parseDigest(String responseBody) throws IOException {
-        JsonNode root = objectMapper.readTree(responseBody);
+        final JsonNode root;
+        try {
+            root = objectMapper.readTree(responseBody);
+        } catch (JsonProcessingException exception) {
+            throw new IOException("Réponse Ollama invalide : JSON illisible pour /api/tags", exception);
+        }
         JsonNode models = root == null ? null : root.path("models");
         if (models == null || !models.isArray()) {
             throw new IOException("Réponse Ollama invalide : liste de modèles absente pour /api/tags");

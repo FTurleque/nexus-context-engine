@@ -19,6 +19,7 @@ import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
@@ -27,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Service de l'adaptateur REST. Il est créé au démarrage, après {@link NexusRestExposureGuard} : un réglage
@@ -39,6 +42,9 @@ public class NexusApiApplicationService {
 
     /** Après le garde d'exposition, qui garde la priorité par défaut. */
     static final int STARTUP_PRIORITY = ObserverMethod.DEFAULT_PRIORITY + 1;
+
+    private static final Pattern LOCATION = Pattern.compile(
+            "\\\\|://|/[^\\s/]*/|(?<![\\p{L}\\p{N}.])[/~](?=[^\\s])|(?<!\\p{L})\\p{L}:/");
 
     private final MeterRegistry meterRegistry;
     private final NexusApplication application;
@@ -244,8 +250,9 @@ public class NexusApiApplicationService {
                 return "une URL configurée n'est pas une URI valide. Vérifiez NEXUS_OLLAMA_BASE_URL.";
             }
         }
-        boolean configurationFailure = failure instanceof IllegalArgumentException
-                || failure instanceof IllegalStateException;
+        // Le message d'un chemin illisible reprend ce chemin : il suit la forme générique.
+        boolean configurationFailure = !(failure instanceof InvalidPathException)
+                && (failure instanceof IllegalArgumentException || failure instanceof IllegalStateException);
         if (configurationFailure && failure.getMessage() != null) {
             return LogText.sanitize(withoutLocations(failure.getMessage()), LogText.MAX_MESSAGE_CODE_POINTS);
         }
@@ -253,15 +260,20 @@ public class NexusApiApplicationService {
                 + "). Vérifiez NEXUS_HOME, ses droits et les variables NEXUS_*.";
     }
 
-    /** Coupe le message au premier mot qui contient un séparateur de chemin ou d'URL. */
+    /**
+     * Coupe le message au premier mot qui désigne un emplacement : URL, chemin absolu, personnel, Windows ou à
+     * plusieurs niveaux. Une barre isolée ({@code HTTP/HTTPS}) reste lisible.
+     */
     private static String withoutLocations(String message) {
-        for (int index = 0; index < message.length(); index++) {
-            char current = message.charAt(index);
-            if (current == '/' || current == '\\') {
-                return message.substring(0, message.lastIndexOf(' ', index) + 1) + "<masqué>";
-            }
+        Matcher location = LOCATION.matcher(message);
+        if (!location.find()) {
+            return message;
         }
-        return message;
+        int start = location.start();
+        while (start > 0 && !Character.isWhitespace(message.charAt(start - 1))) {
+            start--;
+        }
+        return message.substring(0, start) + "<masqué>";
     }
 
     private static Throwable withoutMessages(Throwable failure, int depth) {

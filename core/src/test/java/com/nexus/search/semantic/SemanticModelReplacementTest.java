@@ -136,6 +136,83 @@ class SemanticModelReplacementTest {
         assertEquals(IndexStatus.FAILED, status());
     }
 
+    /** La comparaison échoue à lire l'empreinte, l'écriture la lit : le nouveau modèle ne rejoint pas l'ancien. */
+    @Test
+    void aReplacedModelIsRefusedWhenTheComparisonCouldNotReadIt() throws Exception {
+        segmentsSent();
+        Files.writeString(root.resolve("doc-0.txt"), "texte modifié");
+        embeddings.digest = SECOND;
+        embeddings.lookupFailures = 1;
+        embeddings.received = 0;
+
+        assertThrows(IOException.class, () -> service.index(project.id()));
+
+        assertEquals(0, embeddings.received);
+        assertEquals(IndexStatus.FAILED, status());
+        assertEquals(FIRST, semanticIndex.storedModelDigest(project.id()));
+        assertEquals(FILES, segmentsSent());
+    }
+
+    @Test
+    void aDeletionAloneKeepsTheStoredModelWhenTheComparisonCouldNotReadIt() throws Exception {
+        segmentsSent();
+        Files.delete(root.resolve("doc-0.txt"));
+        embeddings.digest = SECOND;
+        embeddings.lookupFailures = 1;
+
+        assertEquals(0, segmentsSent());
+
+        assertEquals(FIRST, semanticIndex.storedModelDigest(project.id()));
+        assertEquals(List.of(SemanticSearchStrategy.INDEX_INCOMPATIBLE_REASON), search());
+    }
+
+    @Test
+    void anIndexWithoutDigestReceivesNoVectorFromAModelTheComparisonCouldNotRead() throws Exception {
+        embeddings.digest = "";
+        segmentsSent();
+        Files.writeString(root.resolve("doc-0.txt"), "texte modifié");
+        embeddings.digest = FIRST;
+        embeddings.lookupFailures = 1;
+        embeddings.received = 0;
+
+        assertThrows(IOException.class, () -> service.index(project.id()));
+
+        assertEquals(0, embeddings.received);
+        assertEquals("", semanticIndex.storedModelDigest(project.id()));
+    }
+
+    @Test
+    void anUnusableModelListDegradesTheSearchOnly() throws Exception {
+        segmentsSent();
+        embeddings.unusable = true;
+
+        assertEquals(List.of(SemanticSearchStrategy.MODEL_LIST_INVALID_REASON), search());
+    }
+
+    @Test
+    void anUnusableModelListKeepsAnUnchangedProjectAndBlocksAnyVector() throws Exception {
+        segmentsSent();
+        embeddings.unusable = true;
+
+        assertEquals(0, segmentsSent());
+
+        Files.writeString(root.resolve("doc-0.txt"), "texte modifié");
+        embeddings.received = 0;
+        assertThrows(IOException.class, () -> service.index(project.id()));
+        assertEquals(0, embeddings.received);
+    }
+
+    @Test
+    void theProviderIsNotAskedWithoutAUsableIndex() throws Exception {
+        segmentsSent();
+        semanticIndex.delete(project.id());
+        embeddings.lookupFailures = Integer.MAX_VALUE;
+        embeddings.lookups = 0;
+
+        assertEquals(List.of(SemanticSearchStrategy.INDEX_INCOMPATIBLE_REASON), search());
+        assertEquals(0, embeddings.lookups);
+    }
+
     @Test
     void aModelReplacedDuringTheIndexingIsNeverPublished() throws Exception {
         embeddings.replaceAfter = 1;
@@ -195,6 +272,7 @@ class SemanticModelReplacementTest {
         private int lookups;
         private int received;
         private int replaceAfter;
+        private boolean unusable;
 
         @Override
         public String modelId() {
@@ -209,6 +287,9 @@ class SemanticModelReplacementTest {
         @Override
         public Optional<String> modelDigest() throws IOException {
             lookups++;
+            if (unusable) {
+                throw new IOException("réponse inexploitable");
+            }
             if (lookupFailures > 0) {
                 lookupFailures--;
                 throw new EmbeddingProviderUnavailableException("indisponible");

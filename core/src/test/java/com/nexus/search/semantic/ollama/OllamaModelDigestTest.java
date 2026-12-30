@@ -1,5 +1,6 @@
 package com.nexus.search.semantic.ollama;
 
+import com.nexus.search.semantic.EmbeddingProviderTimeoutException;
 import com.nexus.search.semantic.EmbeddingProviderUnavailableException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -12,6 +13,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,14 +57,17 @@ class OllamaModelDigestTest {
 
     @Test
     void aServerWithoutModelListGivesNothing() throws Exception {
-        serve(404, "not found");
+        for (int status : new int[] {404, 405, 501}) {
+            serve(status, "not found");
 
-        assertEquals(Optional.empty(), provider("modele").modelDigest());
+            assertEquals(Optional.empty(), provider("modele").modelDigest(), "HTTP " + status);
+            server.stop(0);
+        }
     }
 
     @Test
     void aBusyOrFailingServerIsUnavailable() throws Exception {
-        for (int status : new int[] {429, 503}) {
+        for (int status : new int[] {301, 400, 401, 403, 408, 425, 429, 500, 503}) {
             serve(status, "indisponible");
 
             assertThrows(EmbeddingProviderUnavailableException.class, () -> provider("modele").modelDigest());
@@ -77,6 +83,49 @@ class OllamaModelDigestTest {
 
         assertThrows(EmbeddingProviderUnavailableException.class,
                 () -> provider.modelDigest(Duration.ofSeconds(2)));
+    }
+
+    @Test
+    void theLookupWaitsAtMostTenSecondsAndLessWhenAsked() throws Exception {
+        serve(200, "{}");
+        OllamaEmbeddingProvider patient = provider("modele", Duration.ofSeconds(120));
+
+        assertEquals(Duration.ofSeconds(10), patient.lookupTimeout(Duration.ofSeconds(10)));
+        assertEquals(Duration.ofSeconds(10), patient.lookupTimeout(Duration.ofSeconds(11)));
+        assertEquals(Duration.ofSeconds(9), patient.lookupTimeout(Duration.ofSeconds(9)));
+        assertEquals(Duration.ofSeconds(3), provider("modele", Duration.ofSeconds(3))
+                .lookupTimeout(Duration.ofHours(1)));
+        assertEquals(Duration.ofMillis(1), patient.lookupTimeout(Duration.ZERO));
+    }
+
+    @Test
+    void aStalledModelListStopsAtTheShortenedWait() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/api/tags", exchange -> {
+            try (exchange) {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        try {
+            EmbeddingProviderTimeoutException failure = assertThrows(EmbeddingProviderTimeoutException.class,
+                    () -> provider("modele").modelDigest(Duration.ofMillis(200)));
+
+            assertTrue(failure.getMessage().contains("après 200 ms"), failure.getMessage());
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void anUnreadableJsonIsAContractError() throws Exception {
+        serve(200, "<html>");
+
+        IOException failure = assertThrows(IOException.class, () -> provider("modele").modelDigest());
+        assertTrue(failure.getMessage().contains("/api/tags"), failure.getMessage());
     }
 
     @Test
@@ -118,6 +167,10 @@ class OllamaModelDigestTest {
 
     private OllamaEmbeddingProvider provider(String model) {
         return provider(model, OllamaEmbeddingProvider.DEFAULT_MAX_RESPONSE_BYTES);
+    }
+
+    private OllamaEmbeddingProvider provider(String model, Duration timeout) {
+        return new OllamaEmbeddingProvider(URI.create("http://127.0.0.1:1"), model, 1, timeout);
     }
 
     private OllamaEmbeddingProvider provider(String model, int maxResponseBytes) {

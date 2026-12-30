@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.InvalidPathException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,6 +57,30 @@ class NexusApiApplicationServiceStartupTest {
         assertEquals(PREFIX + "Commande introuvable : <masqué>", windows.getMessage());
         assertNoTrace(unix, "FAKE");
         assertNoTrace(windows, "FAKE");
+    }
+
+    @Test
+    void everyFormOfLocationIsCut() {
+        for (String location : new String[] {
+                "http://FAKE@host", "~/FAKE", "(/FAKE)", "\\\\FAKE\\share", "D:/FAKE", "relatif/FAKE/nexus"}) {
+            assertEquals(PREFIX + "Refus de <masqué>",
+                    failureOf(new IllegalArgumentException("Refus de " + location)).getMessage(), location);
+        }
+    }
+
+    @Test
+    void anOrdinarySlashKeepsTheConfigurationMessageWhole() {
+        String message = "NEXUS_FAKE_URL doit être une URL HTTP/HTTPS et/ou locale, voir /";
+
+        assertEquals(PREFIX + message, failureOf(new IllegalArgumentException(message)).getMessage());
+    }
+
+    @Test
+    void anInvalidPathIsNeverEchoed() {
+        IllegalStateException error = failureOf(new InvalidPathException("FAKE nexus", "Illegal char"));
+
+        assertTrue(error.getMessage().contains("InvalidPathException"));
+        assertNoTrace(error, "FAKE");
     }
 
     @Test

@@ -112,36 +112,39 @@ public final class SemanticIndexingService implements SemanticIndexing {
     @Override
     public boolean isCompatible(UUID projectId, String canonicalFingerprint) throws IOException {
         return semanticSearchIndex.isCompatible(
-                projectId, provenance(canonicalFingerprint, knownModel(projectId).digest()));
+                projectId, provenance(canonicalFingerprint, comparedModelDigest(projectId)));
     }
 
     /**
      * Ouvre les écritures d'une indexation : les lots sont vectorisés puis accumulés sans commit,
-     * la provenance n'est publiée qu'au {@link IndexingSession#commit()}. Une reconstruction exige
-     * l'empreinte du modèle ; une mise à jour sans réponse du fournisseur garde celle de l'index.
+     * la provenance n'est publiée qu'au {@link IndexingSession#commit()}. Une reconstruction publie
+     * l'empreinte servie ; une mise à jour garde celle de l'index, et le modèle servi doit l'égaler avant
+     * le premier vecteur, quel qu'ait été le résultat de {@link #isCompatible}.
      */
     @Override
     public IndexingSession openSession(UUID projectId, String canonicalFingerprint, boolean rebuild)
             throws IOException {
-        ModelIdentity model = rebuild ? new ModelIdentity(servedModelDigest(), true) : knownModel(projectId);
+        String modelDigest = rebuild ? servedModelDigest() : semanticSearchIndex.storedModelDigest(projectId);
         return new IndexingSession(semanticSearchIndex.openSession(
-                projectId, provenance(canonicalFingerprint, model.digest()), rebuild), model);
+                projectId, provenance(canonicalFingerprint, modelDigest), rebuild), modelDigest, rebuild);
     }
 
-    /** Empreinte du modèle : celle que le fournisseur sert, ou à défaut de réponse celle de l'index. */
-    private ModelIdentity knownModel(UUID projectId) throws IOException {
+    /**
+     * Empreinte à comparer : celle que le fournisseur sert, ou à défaut de réponse exploitable celle de l'index.
+     * Une mise à jour qui ne vectorise rien garde ainsi l'index ; toute vectorisation revérifie le modèle.
+     */
+    private String comparedModelDigest(UUID projectId) throws IOException {
         try {
-            return new ModelIdentity(embeddingProvider.modelDigest().orElse(""), true);
-        } catch (EmbeddingProviderUnavailableException unavailable) {
-            return new ModelIdentity(semanticSearchIndex.storedModelDigest(projectId), false);
+            return embeddingProvider.modelDigest().orElse("");
+        } catch (IOException unusable) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "code=embedding_model_unverified : empreinte du modèle illisible, vérifiée avant tout vecteur");
+            return semanticSearchIndex.storedModelDigest(projectId);
         }
     }
 
     private String servedModelDigest() throws IOException {
         return retrying(() -> embeddingProvider.modelDigest().orElse(""));
-    }
-
-    private record ModelIdentity(String digest, boolean served) {
     }
 
     /** Appel au fournisseur que {@link #retrying} peut reprendre. */
@@ -158,10 +161,10 @@ public final class SemanticIndexingService implements SemanticIndexing {
         private boolean modelServed;
         private boolean vectorized;
 
-        private IndexingSession(SemanticIndexSession delegate, ModelIdentity model) {
+        private IndexingSession(SemanticIndexSession delegate, String modelDigest, boolean modelServed) {
             this.delegate = delegate;
-            this.modelDigest = model.digest();
-            this.modelServed = model.served();
+            this.modelDigest = modelDigest;
+            this.modelServed = modelServed;
         }
 
         @Override

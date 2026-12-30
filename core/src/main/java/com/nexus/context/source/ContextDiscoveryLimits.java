@@ -76,7 +76,7 @@ public record ContextDiscoveryLimits(
         try {
             return Long.parseLong(raw.trim());
         } catch (NumberFormatException invalid) {
-            throw new IllegalArgumentException(key + " doit être un entier strictement positif: " + raw, invalid);
+            throw new IllegalArgumentException(key + " doit être un entier strictement positif", invalid);
         }
     }
 
