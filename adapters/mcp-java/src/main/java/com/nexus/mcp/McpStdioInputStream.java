@@ -67,11 +67,15 @@ final class McpStdioInputStream extends FilterInputStream {
 
     /** Garantit une trame acceptée à lire ; {@code false} à la fin de l'entrée. Tout échec signale la fin. */
     private boolean loadFrame() throws IOException {
+        boolean completed = false;
         try {
-            return loadAcceptedFrame();
-        } catch (IOException | RuntimeException | Error failure) {
-            signalTerminal();
-            throw failure;
+            boolean loaded = loadAcceptedFrame();
+            completed = true;
+            return loaded;
+        } finally {
+            if (!completed) {
+                signalTerminal();
+            }
         }
     }
 

@@ -288,7 +288,8 @@ class ProjectIndexingPublicationTest {
         Files.writeString(projectRoot.resolve("doc-07.md"), "# modifié\n");
         failPublish.set(true);
         embeddings.calls = 0;
-        assertThrows(IllegalStateException.class, () -> service.index(project.id()));
+        var projectId = project.id();
+        assertThrows(IllegalStateException.class, () -> service.index(projectId));
         assertEquals(1, embeddings.calls, "l'indexation interrompue était incrémentale");
         assertFalse(semantic.isCompatible(project.id(), CanonicalIndexFingerprint.fromIndexedFiles(
                 env.indexRepository().findFiles(project.id()))), "l'index sémantique devance l'état canonique");

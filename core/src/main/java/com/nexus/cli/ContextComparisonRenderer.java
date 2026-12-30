@@ -20,6 +20,7 @@ final class ContextComparisonRenderer {
             "[\\n\\t\\u061C\\u200E\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]");
     /** Le document rendu ne porte que des valeurs masquées : deux valeurs différentes peuvent y être égales. */
     private static final String MASKED_DIFFERENCE = "valeurs différentes, masquées";
+    private static final String METADATA_LABEL = "Métadonnée ";
 
     private final PrintStream out;
     private int lines;
@@ -49,10 +50,10 @@ final class ContextComparisonRenderer {
         list("- exclusion ", comparison.removedExclusions());
         comparison.metadata().forEach(change -> {
             if (change.added().isEmpty() && change.removed().isEmpty()) {
-                transition("Métadonnée " + change.key(), change.before(), change.after());
+                transition(METADATA_LABEL + change.key(), change.before(), change.after());
             }
-            list("Métadonnée " + change.key() + " : + ", change.added());
-            list("Métadonnée " + change.key() + " : - ", change.removed());
+            list(METADATA_LABEL + change.key() + " : + ", change.added());
+            list(METADATA_LABEL + change.key() + " : - ", change.removed());
         });
         if (comparison.changed() && lines == summary) {
             line("Requête ou projets non servis : " + MASKED_DIFFERENCE);
@@ -123,7 +124,11 @@ final class ContextComparisonRenderer {
     /** Différence établie par la comparaison : deux valeurs rendues égales ont donc été masquées. */
     private void transition(String label, Object before, Object after) {
         line(label + " : " + (Objects.equals(before, after) ? MASKED_DIFFERENCE
-                : (before == null ? "absent" : before) + " -> " + (after == null ? "absent" : after)));
+                : shown(before) + " -> " + shown(after)));
+    }
+
+    private static Object shown(Object value) {
+        return value == null ? "absent" : value;
     }
 
     private void list(String prefix, List<String> values) {

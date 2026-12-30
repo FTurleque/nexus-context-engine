@@ -70,8 +70,10 @@ class ContextComparatorTest {
 
     @Test
     void aSimpleAndAFederatedContextAreNotComparedTogether() {
+        var simple = context();
+        var federated = federated();
         assertEquals("before et after doivent être deux contextes simples ou deux contextes fédérés",
-                assertThrows(IllegalArgumentException.class, () -> compare(context(), federated())).getMessage());
+                assertThrows(IllegalArgumentException.class, () -> compare(simple, federated)).getMessage());
         assertEquals("context", compare(context(), context()).kind());
         assertEquals("context-federated", compare(federated(), federated()).kind());
     }

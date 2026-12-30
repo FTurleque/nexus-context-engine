@@ -21,9 +21,13 @@ import java.util.function.Function;
  */
 final class ContextItemPairing {
 
+    private static final String START_LINE = "startLine";
+    private static final String END_LINE = "endLine";
+    private static final String SYMBOL = "symbol";
+
     private static final Comparator<Item> LINE_ORDER = Comparator
-            .comparing((Item item) -> item.fields().integer("startLine"), Comparator.nullsLast(Integer::compare))
-            .thenComparing(item -> item.fields().integer("endLine"), Comparator.nullsLast(Integer::compare))
+            .comparing((Item item) -> item.fields().integer(START_LINE), Comparator.nullsLast(Integer::compare))
+            .thenComparing(item -> item.fields().integer(END_LINE), Comparator.nullsLast(Integer::compare))
             .thenComparingInt(Item::rank);
 
     private final List<Item> before;
@@ -41,9 +45,9 @@ final class ContextItemPairing {
     /** Élément de {@code before} apparié à chaque élément de {@code after}, dans l'ordre de celui-ci ; {@code null} sinon. */
     static Item[] match(List<Item> before, List<Item> after) {
         ContextItemPairing pairing = new ContextItemPairing(before, after);
-        pairing.pairEqual(item -> key(item, "type", "symbol", "startLine", "endLine"));
-        pairing.pairEqual(item -> item.fields().get("symbol") instanceof String symbol && !symbol.isEmpty()
-                ? key(item, "symbol") : null);
+        pairing.pairEqual(item -> key(item, "type", SYMBOL, START_LINE, END_LINE));
+        pairing.pairEqual(item -> item.fields().get(SYMBOL) instanceof String symbol && !symbol.isEmpty()
+                ? key(item, SYMBOL) : null);
         pairing.pairEqual(item -> item.fields().get("content") == null ? null : key(item, "content"));
         pairing.pairOverlapping();
         return pairing.matches;
@@ -97,7 +101,7 @@ final class ContextItemPairing {
     private static Map<String, List<Item>> byPath(List<Item> items) {
         Map<String, List<Item>> groups = new HashMap<>();
         for (Item item : items) {
-            if (item.fields().get("startLine") != null && item.fields().get("endLine") != null) {
+            if (item.fields().get(START_LINE) != null && item.fields().get(END_LINE) != null) {
                 groups.computeIfAbsent(key(item), ignored -> new ArrayList<>()).add(item);
             }
         }
@@ -111,9 +115,9 @@ final class ContextItemPairing {
         while (leftIndex < left.size() && rightIndex < right.size()) {
             Item first = left.get(leftIndex);
             Item second = right.get(rightIndex);
-            if (first.fields().integer("endLine") < second.fields().integer("startLine")) {
+            if (first.fields().integer(END_LINE) < second.fields().integer(START_LINE)) {
                 leftIndex++;
-            } else if (second.fields().integer("endLine") < first.fields().integer("startLine")) {
+            } else if (second.fields().integer(END_LINE) < first.fields().integer(START_LINE)) {
                 rightIndex++;
             } else {
                 matches[second.rank() - 1] = first;
