@@ -114,6 +114,8 @@ Poids historiques principaux :
 
 Chaque signal est borné dans `[0,1]` avant pondération ; un candidat de score nul est écarté. Les signaux optionnels s'ajoutent par la même formule : `semanticScore` (poids par défaut 0.15, entre 0 et 1) et `gitRecencyScore` (poids par défaut 0.05, au plus 0.20).
 
+Le score d'un candidat de fichier de test est ensuite multiplié par 0,5, sauf quand la requête vise ce test ([ci-dessous](#openspec-test-file-ranking)).
+
 À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution`. Les raisons qui ne viennent pas d'un score (repli lexical, signal sémantique ou récence Git absents) passent par `SearchExplanations` ; `SearchService` les ajoute à la suite, sans effet sur le score.
 
 Décision : [BE-0071](../architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
@@ -174,6 +176,90 @@ La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des seu
 La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisations locales sont appliquées d'abord et doivent être re-mesurées avant toute décision d'infrastructure.
 
 Voir [`large-scale-search.md`](large-scale-search.md), [`current-limitations.md`](current-limitations.md) et la [`roadmap`](../project/governance/ROADMAP.md).
+
+## OpenSpec test-file-ranking
+
+Cette section décrit la place des fichiers de test dans le classement. Décision, proposée : [BE-0101](../architecture/adr/BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md).
+
+### Comportement existant vérifié (test-file-ranking)
+
+| Étiquette | Fait | Source |
+|---|---|---|
+| [Existant vérifié] | Un fichier de test est celui que le scan classe `TEST` : un langage de code sous `src/test/`, `src/it/`, `test/`, `tests/` ou `__tests__/`, ou au nom de test de son langage. Une ressource de test reste `RESOURCE` et garde son score. | `ProjectScanner#classify`, `TestFileNaming` |
+| [Existant vérifié] | Chaque contribution d'un candidat de fichier de test, fichier ou symbole, est multipliée par `TEST_FILE_WEIGHT` = 0,5 : le score reste la somme des composantes. | `DeterministicContextRanker` ; `DeterministicContextRankerTestFileTest#halvesEveryContributionOfATestFileAndSaysSo` |
+| [Existant vérifié] | Le poids ne s'applique pas quand la requête entière est le nom du fichier, avec ou sans extension, ou le nom ou le nom qualifié du symbole, ni quand un de ses mots est le nom du fichier avec extension, ou son nom sans extension s'il désigne un test. La casse est ignorée. | `TestTargeting` ; `DeterministicContextRankerTestFileTest#aQueryThatNamesTheTestKeepsItFirst`, `#aQueryThatIsTheExactIdentifierOfATestSymbolKeepsIt`, `#anOrdinaryWordInASentenceDoesNotTargetATestFileOfThatName` |
+| [Existant vérifié] | Avec `explain`, un résultat de fichier de test dit que le poids est appliqué, ou qu'il ne l'est pas parce que la requête vise le test. | `DeterministicContextRanker` |
+| [Existant vérifié] | La recherche, le contexte et la fédération en CLI, REST et MCP passent par le même classement. | `NexusApplicationFactory` |
+
+### Vues (test-file-ranking)
+
+Vue de composants (organigramme à sous-graphes) — qui marque un candidat, qui le pondère ?
+
+```mermaid
+flowchart LR
+    subgraph recherche["Recherche et classement"]
+        strategies["Stratégies et GraphCandidateEnricher"]
+        candidat["SearchCandidate.testFile"]
+        ranker["DeterministicContextRanker"]
+        vise["TestTargeting"]
+    end
+    strategies -->|catégorie indexée| candidat
+    candidat --> ranker
+    ranker --> vise
+```
+
+Vue de séquence (UML) — où le poids entre-t-il dans une recherche ?
+
+```mermaid
+sequenceDiagram
+    participant App as NexusApplication
+    participant Service as SearchService
+    participant Strategy as SearchStrategy
+    participant Ranker as DeterministicContextRanker
+    App->>Service: search(projet, requête, limite, explain)
+    Service->>Strategy: search(...)
+    Strategy-->>Service: candidats marqués testFile
+    Service->>Ranker: rank(requête, candidats)
+    alt fichier de test non visé
+        Ranker->>Ranker: contributions x 0,5
+    else autre candidat ou test visé
+        Ranker->>Ranker: contributions inchangées
+    end
+    Ranker-->>Service: classement et raisons
+```
+
+Vue d'activité (organigramme) — quand le poids s'applique-t-il ?
+
+```mermaid
+flowchart TD
+    A["candidat"] --> B{"fichier classé TEST ?"}
+    B -- non --> C["score inchangé"]
+    B -- oui --> D{"la requête nomme le fichier ou son symbole ?"}
+    D -- oui --> C
+    D -- non --> E["contributions x 0,5"]
+```
+
+Vue domaine (UML) — quelle est la forme de la marque ?
+
+```mermaid
+classDiagram
+    class SearchCandidate {
+        <<record>>
+        +String id
+        +CandidateType type
+        +boolean testFile
+        +inCategory(FileCategory category) SearchCandidate
+    }
+```
+
+Exigences : `test-file-ranking › Le score d'un fichier de test est pondéré à la moitié`, `test-file-ranking › Une requête qui vise un test lui garde son score`, `test-file-ranking › L'explication dit le poids appliqué aux fichiers de test`.
+
+### Écarts et limites (test-file-ranking)
+
+- Limite : une demande qui cherche des tests sans les nommer les voit après le code de même pertinence.
+- Limite : en classement sémantique hybride, le poids n'agit que sur le rang de base de la fusion ; le rang sémantique l'ignore, et un test trouvé par le seul sens n'est pas pondéré.
+- Limite : un fichier de test sous un autre nom et un autre dossier que ceux reconnus par le scan n'est pas pondéré.
+- Limite : l'effet est mesuré sur le seul dépôt NEXUS, en Java.
 
 ## OpenSpec lexical-text-analysis
 

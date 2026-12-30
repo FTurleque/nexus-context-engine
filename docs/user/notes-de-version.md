@@ -27,6 +27,7 @@ Avec la recherche sémantique, l'étape 3 recalcule tous les vecteurs : prévoir
 - La recherche sémantique ne s'arrête plus au début des fichiers longs : elle couvre 32 segments par fichier, réglables par `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE`. Une indexation ne recalcule que les fichiers modifiés.
 - Un modèle Ollama remplacé sous le même nom est détecté : NEXUS recalcule les vecteurs au lieu de les mêler aux anciens. Un proxy placé devant Ollama doit laisser passer `GET /api/tags`.
 - `--explain` dit en français pourquoi le signal sémantique manque et combien de lignes ont été retenues.
+- Un fichier de test passe après le code qu'il vérifie : son score compte pour moitié, sauf si la demande nomme la classe, le fichier ou l'identifiant de test. Les scores et le contexte d'une même demande changent donc.
 - `nexus context-compare` montre ce qui change entre deux contextes (REST : `POST /api/v1/context/compare` ; MCP : `compare_contexts`).
 
 **Projets et index**

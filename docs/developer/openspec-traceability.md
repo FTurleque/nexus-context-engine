@@ -70,6 +70,7 @@ Cette matrice cite les preuves lues ; elle n'établit pas qu'elles passent sur l
 | `sqlite-journal-policy` | [docs/developer/sqlite-write-contention.md](sqlite-write-contention.md#openspec-sqlite-journal-policy) |
 | `structural-relation-graph` | [docs/developer/search-ranking.md](search-ranking.md#openspec-structural-relation-graph) |
 | `symbol-search-scoping` | [docs/developer/large-scale-search.md](large-scale-search.md#openspec-symbol-search-scoping) |
+| `test-file-ranking` | [docs/developer/search-ranking.md](search-ranking.md#openspec-test-file-ranking) |
 | `test-filesystem-isolation` | [docs/developer/reproduce-and-debug.md](reproduce-and-debug.md#openspec-test-filesystem-isolation) |
 | `test-suite-reliability` | [docs/developer/reproduce-and-debug.md](reproduce-and-debug.md#openspec-test-suite-reliability) |
 | `universal-text-indexing` | [docs/developer/multi-language.md](multi-language.md#openspec-universal-text-indexing) |
@@ -1301,6 +1302,19 @@ Cette matrice cite les preuves lues ; elle n'établit pas qu'elles passent sur l
 | La recherche courte d'usages est mesurée sous budget | Rapport du benchmark | [large-scale-search.md#openspec-symbol-search-scoping](large-scale-search.md#openspec-symbol-search-scoping) | audit-1227-s6-classement-et-couts-de-requete › 3.4 | core/src/test/java/com/nexus/benchmark/ScaleRegressionBenchmarkTest.java (clés `relationShort` et `relationShortMissing` ; mesure dans docs/developer/scale-regression-benchmark.md) | couvert |
 | La recherche courte d'usages est mesurée sous budget | Mesure absente | [large-scale-search.md#openspec-symbol-search-scoping](large-scale-search.md#openspec-symbol-search-scoping) | audit-1227-s6-classement-et-couts-de-requete › 3.5 | scripts/tests/test_scale_budgets.py#test_short_usage_query_without_measure_fails | couvert |
 | La recherche courte d'usages est mesurée sous budget | Budget dépassé | [large-scale-search.md#openspec-symbol-search-scoping](large-scale-search.md#openspec-symbol-search-scoping) | audit-1227-s6-classement-et-couts-de-requete › 3.5 | scripts/tests/test_scale_budgets.py#test_short_usage_query_over_budget_names_the_tier_and_its_value | couvert |
+
+## test-file-ranking
+
+| Exigence | Scénario | Vue ou conception | Tâche | Test ou preuve | Statut |
+|---|---|---|---|---|---|
+| Le score d'un fichier de test est pondéré à la moitié | Fichier de test | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.1 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#halvesEveryContributionOfATestFileAndSaysSo | couvert |
+| Le score d'un fichier de test est pondéré à la moitié | Autre catégorie | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.1 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#keepsTheScoreOfEveryOtherCategory | couvert |
+| Le score d'un fichier de test est pondéré à la moitié | Code de production devant un test mieux noté | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.1 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#ranksProductionCodeBeforeATestThatMatchesBetter | couvert |
+| Une requête qui vise un test lui garde son score | Nom de la classe de test | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.2 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#aQueryThatNamesTheTestKeepsItFirst | couvert |
+| Une requête qui vise un test lui garde son score | Identifiant exact d'un symbole de test | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.2 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#aQueryThatIsTheExactIdentifierOfATestSymbolKeepsIt | couvert |
+| Une requête qui vise un test lui garde son score | Mot ordinaire | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.2 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#anOrdinaryWordInASentenceDoesNotTargetATestFileOfThatName | couvert |
+| L'explication dit le poids appliqué aux fichiers de test | Poids appliqué | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.1 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#halvesEveryContributionOfATestFileAndSaysSo | couvert |
+| L'explication dit le poids appliqué aux fichiers de test | Test visé | [search-ranking.md#openspec-test-file-ranking](search-ranking.md#openspec-test-file-ranking) | 2026-12-30-declasser-les-tests › 1.2 | core/src/test/java/com/nexus/ranking/DeterministicContextRankerTestFileTest.java#aQueryThatNamesTheTestKeepsItFirst | couvert |
 
 ## test-filesystem-isolation
 
