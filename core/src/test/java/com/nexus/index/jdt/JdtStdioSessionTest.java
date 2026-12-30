@@ -58,7 +58,7 @@ class JdtStdioSessionTest {
     @DisabledOnOs(OS.WINDOWS)
     void aServerThatStopsReadingAndIgnoresTerminationIsKilled() throws Exception {
         Process process = new ProcessBuilder(
-                "sh", "-c", "trap '' TERM; echo pret >&2; while :; do sleep 1; done").start();
+                "/bin/sh", "-c", "trap '' TERM; echo pret >&2; while :; do sleep 1; done").start();
         try {
             assertEquals('p', process.getErrorStream().read());
             JdtStdioSession session = session(process, Duration.ofSeconds(1));

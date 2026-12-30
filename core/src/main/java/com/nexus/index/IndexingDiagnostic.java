@@ -21,12 +21,12 @@ public record IndexingDiagnostic(String code, String message, String repositoryP
     /** Nombre de diagnostics détaillés d'un même code dans un rapport ; les suivants sont seulement comptés. */
     public static final int MAX_DETAILED_PER_CODE = 1_000;
 
-    private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*");
+    private static final Pattern CODE_FORMAT = Pattern.compile("[A-Z][A-Z0-9]*+(?:_[A-Z0-9]++)*+");
 
     public IndexingDiagnostic {
         Objects.requireNonNull(code, "code");
         Objects.requireNonNull(message, "message");
-        if (!CODE.matcher(code).matches()) {
+        if (!CODE_FORMAT.matcher(code).matches()) {
             throw new IllegalArgumentException("code must be an upper case identifier");
         }
         if (message.isBlank()) {

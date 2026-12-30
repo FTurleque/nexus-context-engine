@@ -24,7 +24,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Héritage de l'analyseur embarqué vu par les consommateurs de relations : usages et graphe. */
 class EmbeddedSupertypeRelationsTest {

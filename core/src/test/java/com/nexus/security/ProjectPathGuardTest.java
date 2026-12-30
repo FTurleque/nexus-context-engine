@@ -443,6 +443,6 @@ class ProjectPathGuardTest {
 
         assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(temporaryDirectory.resolve("x")));
         assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(root));
-        assertThrows(NoSuchFileException.class, () -> guard.requireRegularFile(root.resolve("absent")));
+        assertThrows(NoSuchFileException.class, () -> guard.requireRegularFile(guard.root().resolve("absent")));
     }
 }

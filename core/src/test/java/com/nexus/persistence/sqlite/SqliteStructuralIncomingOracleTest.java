@@ -94,8 +94,14 @@ class SqliteStructuralIncomingOracleTest {
             """;
 
     /** La requête de référence sans sa clause d'exclusion : ce que l'exclusion retire se voit à l'écart. */
-    private static final String WITHOUT_EXCLUSION_SQL = REFERENCE_SQL.replaceFirst(
-            "(?s)\\s+AND \\(i\\.bearer_id, i\\.target_ref\\) NOT IN \\(.*?own\\.qualified_name = t\\.target_ref\\)", "");
+    private static final String WITHOUT_EXCLUSION_SQL = withoutExclusion();
+
+    private static String withoutExclusion() {
+        String last = "own.qualified_name = t.target_ref)";
+        int start = REFERENCE_SQL.indexOf("AND (i.bearer_id, i.target_ref) NOT IN (");
+        int end = REFERENCE_SQL.indexOf(last, start) + last.length();
+        return REFERENCE_SQL.substring(0, start) + REFERENCE_SQL.substring(end);
+    }
 
     @TempDir
     Path tempDir;

@@ -203,7 +203,7 @@ class ContextCompareCliTest {
     @DisabledOnOs(OS.WINDOWS)
     void aPipeIsRefusedWithoutBlocking() throws Exception {
         Path pipe = temporary.resolve("pipe.json");
-        assertEquals(0, new ProcessBuilder("mkfifo", pipe.toString()).start().waitFor());
+        assertEquals(0, new ProcessBuilder("/usr/bin/mkfifo", pipe.toString()).start().waitFor());
         Path valid = file("valid", json(BEFORE));
 
         Result result = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> run(pipe, valid, "--json"));

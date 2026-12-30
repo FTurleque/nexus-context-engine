@@ -300,7 +300,7 @@ class SafeFileIOTest {
     @DisabledOnOs(OS.WINDOWS)
     void refusesANamedPipeWithoutWaitingForAWriter() throws Exception {
         Path pipe = temporaryDirectory.resolve("pipe");
-        assertEquals(0, new ProcessBuilder("mkfifo", pipe.toString()).start().waitFor());
+        assertEquals(0, new ProcessBuilder("/usr/bin/mkfifo", pipe.toString()).start().waitFor());
 
         IOException refusal = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> assertThrows(
                 IOException.class, () -> SafeFileIO.readStringNoFollow(pipe)));

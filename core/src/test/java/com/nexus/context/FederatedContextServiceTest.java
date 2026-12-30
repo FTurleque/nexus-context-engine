@@ -360,7 +360,9 @@ class FederatedContextServiceTest {
     private final class TimedFederation {
         private final AtomicLong nanos = new AtomicLong();
         private final List<ProjectDescriptor> scope =
-                List.of(project("first", root.resolve("first")), project("second", root.resolve("second")));
+                List.of(
+                        project("first", root.toRealPath().resolve("first")),
+                        project("second", root.toRealPath().resolve("second")));
         private final FederatedContextService service;
 
         private TimedFederation(long searchMillis, long firstMaterializationMillis) throws IOException {

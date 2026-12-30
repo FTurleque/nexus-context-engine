@@ -21,7 +21,7 @@ import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticIndexingService;
-import com.nexus.search.semantic.SemanticIndexingServices;
+import com.nexus.search.semantic.SemanticSearchConfiguration;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -946,7 +946,9 @@ class ScaleRegressionBenchmarkTest {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("semantic-home"));
         DeterministicEmbeddingProvider provider = new DeterministicEmbeddingProvider(SEMANTIC_DIMENSIONS);
         LuceneSemanticSearchIndex index = new LuceneSemanticSearchIndex(paths, SEMANTIC_DIMENSIONS);
-        SemanticIndexingService service = SemanticIndexingServices.of(provider, index, 2_000, 128);
+        // scale-benchmark.yml compile aussi cette classe avec le code de la base : aucune classe d'aide de test ici.
+        SemanticIndexingService service = new SemanticIndexingService(
+                provider, index, 2_000, 128, SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE);
         UUID projectId = UUID.randomUUID();
         List<Object> documents = new ArrayList<>(documentCount);
         for (int indexNumber = 0; indexNumber < documentCount; indexNumber++) {
