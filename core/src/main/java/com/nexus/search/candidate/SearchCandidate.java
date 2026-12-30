@@ -4,6 +4,7 @@ import com.nexus.index.CodeSymbol;
 import com.nexus.index.FileCategory;
 
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -50,10 +51,26 @@ public record SearchCandidate(
                 id, type, path, symbol, excerpt, signals, semanticRange, category == FileCategory.TEST);
     }
 
-    /** Vrai quand {@code name} est le nom ou le nom qualifié du symbole trouvé, sans égard à la casse. */
-    public boolean hasSymbolNamed(String name) {
-        return symbol != null
-                && (name.equalsIgnoreCase(symbol.name()) || name.equalsIgnoreCase(symbol.qualifiedName()));
+    /**
+     * Vrai quand {@code reference} est le nom ou le nom qualifié du symbole trouvé, ou la fin de ce nom
+     * qualifié à partir d'un type ({@code Classe#methode}, {@code Classe.methode}). La casse et la liste
+     * des paramètres sont ignorées.
+     */
+    public boolean hasSymbolNamed(String reference) {
+        if (symbol == null) {
+            return false;
+        }
+        if (reference.equalsIgnoreCase(symbol.name()) || reference.equalsIgnoreCase(symbol.qualifiedName())) {
+            return true;
+        }
+        String wanted = memberPath(reference);
+        return wanted.indexOf('.') >= 0 && ("." + memberPath(symbol.qualifiedName())).endsWith("." + wanted);
+    }
+
+    private static String memberPath(String name) {
+        int parameters = name.indexOf('(');
+        String bare = parameters < 0 ? name : name.substring(0, parameters);
+        return bare.replace('#', '.').toLowerCase(Locale.ROOT);
     }
 
     public SearchCandidate {

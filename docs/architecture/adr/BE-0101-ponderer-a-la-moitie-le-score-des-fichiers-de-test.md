@@ -24,10 +24,10 @@ Alternatives, analyse du 2026-12-30 :
 
 **Statut : proposée (2026-12-30).** Responsable : propriétaire du dépôt.
 
-Le score composé d'un candidat de fichier classé `TEST` est multiplié par 0,5, contribution par contribution. Ce choix fait passer le code et les pages devant les tests sans en retirer aucun.
+Le score composé d'un candidat de fichier classé `TEST` est multiplié par 0,5, contribution par contribution. Ce choix rapproche le code et les pages de la tête du classement sans retirer aucun test.
 
 - Le poids est une constante unique du classement. La catégorie vient du scan.
-- Le poids ne s'applique pas quand la requête vise le test : nom du fichier, ou nom exact du symbole trouvé.
+- Le poids ne s'applique pas quand la requête vise le test : nom du fichier ou de la classe de test dans la requête, symbole désigné avec son type, ou requête réduite à l'identifiant du symbole.
 - L'explication dit que le poids est appliqué, ou pourquoi il ne l'est pas. Le score reste la somme des composantes.
 - En classement sémantique hybride, le poids agit par le seul rang de base.
 

@@ -63,7 +63,10 @@ class DeterministicContextRankerTestFileTest {
             "OrderServiceTest.java",
             "src/test/java/demo/OrderServiceTest.java",
             "why does OrderServiceTest fail",
-            "look at OrderServiceTest."})
+            "look at OrderServiceTest.",
+            "OrderServiceTest#rejectsAnEmptyOrder",
+            "OrderServiceTest.rejectsAnEmptyOrder",
+            "why does com.x.OrderServiceTest fail"})
     void aQueryThatNamesTheTestKeepsItFirst(String query) {
         List<RankedCandidate> ranked = rank(
                 query,
@@ -77,7 +80,12 @@ class DeterministicContextRankerTestFileTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"rejectsAnEmptyOrder", "demo.OrderServiceTest.rejectsAnEmptyOrder"})
+    @ValueSource(strings = {
+            "rejectsAnEmptyOrder",
+            "demo.OrderServiceTest#rejectsAnEmptyOrder()",
+            "demo.OrderServiceTest.rejectsAnEmptyOrder",
+            "OrderServiceTest#rejectsAnEmptyOrder",
+            "see OrderServiceTest.rejectsAnEmptyOrder() please"})
     void aQueryThatIsTheExactIdentifierOfATestSymbolKeepsIt(String query) {
         RankedCandidate ranked = rank(query, symbol("rejectsAnEmptyOrder")).getFirst();
 
@@ -91,6 +99,38 @@ class DeterministicContextRankerTestFileTest {
 
         assertEquals(0.20d, ranked.score(), 0.000001d);
         assertTrue(ranked.reasons().contains(WEIGHT_REASON));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SymlinkSupport#create", "why does SymlinkSupport.create fail"})
+    void aMemberOfAHelperWithoutATestNameIsTargetedThroughItsType(String query) {
+        SearchCandidate helper = new SearchCandidate(
+                "symbol:SymlinkSupport.java:demo.SymlinkSupport#create()",
+                CandidateType.SYMBOL,
+                Path.of("SymlinkSupport.java"),
+                new CodeSymbol(SymbolKind.METHOD, "create", "demo.SymlinkSupport#create()", "void create()", 1, 2),
+                "create",
+                Map.of(SearchSignals.SYMBOL_EXACT, 1.0d)).inCategory(FileCategory.TEST);
+
+        assertEquals(0.30d, rank(query, helper).getFirst().score(), 0.000001d);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"StoreIT", "test_parser", "parser_test", "order.spec", "order.test", "OrderTests"})
+    void aTestNameInASentenceTargetsItsFile(String stem) {
+        RankedCandidate ranked = rank("why does " + stem + " fail", file(stem + ".x", 1.0d)
+                .inCategory(FileCategory.TEST)).getFirst();
+
+        assertEquals(0.40d, ranked.score(), 0.000001d);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"latest", "contest", "attestation", "testing"})
+    void aWordThatMerelyContainsTestDoesNotTargetItsFile(String stem) {
+        RankedCandidate ranked = rank("show the " + stem + " result", file(stem + ".java", 1.0d)
+                .inCategory(FileCategory.TEST)).getFirst();
+
+        assertEquals(0.20d, ranked.score(), 0.000001d);
     }
 
     @Test
@@ -117,7 +157,7 @@ class DeterministicContextRankerTestFileTest {
     }
 
     private static SearchCandidate symbol(String name) {
-        String qualifiedName = "demo.OrderServiceTest." + name;
+        String qualifiedName = "demo.OrderServiceTest#" + name + "()";
         return new SearchCandidate(
                 "symbol:OrderServiceTest.java:" + qualifiedName,
                 CandidateType.SYMBOL,

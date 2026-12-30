@@ -26,11 +26,11 @@ Le classement déterministe SHALL multiplier par 0,5 chaque contribution d'un ca
 - **THEN** le fichier de production est premier
 
 ### Requirement: Une requête qui vise un test lui garde son score
-Le poids SHALL NOT s'appliquer quand la requête entière est le nom du fichier, avec ou sans extension, ou le nom ou le nom qualifié du symbole trouvé, ni quand un de ses mots est le nom du fichier avec extension, ou son nom sans extension s'il désigne un test. La comparaison ignore la casse.
+Le poids SHALL NOT s'appliquer quand la requête entière est le nom du fichier ou du symbole, ni quand un mot est le nom du fichier avec extension, `Type#membre` ou `Type.membre` désignant le symbole, ou le nom de test du fichier, seul, qualifié ou suivi d'un membre. La casse est ignorée.
 
 #### Scenario: Nom de la classe de test
 - **GIVEN** `OrderServiceTest.java` classé `TEST` et un fichier de production au signal lexical 0,9
-- **WHEN** la requête est `OrderServiceTest`, ou une phrase qui contient ce nom
+- **WHEN** la requête est `OrderServiceTest`, `OrderServiceTest#rejectsAnEmptyOrder`, ou une phrase qui contient ce nom ou `com.x.OrderServiceTest`
 - **THEN** le test est premier avec le score 0,40
 
 #### Scenario: Identifiant exact d'un symbole de test
@@ -44,7 +44,7 @@ Le poids SHALL NOT s'appliquer quand la requête entière est le nom du fichier,
 - **THEN** le poids s'applique
 
 ### Requirement: L'explication dit le poids appliqué aux fichiers de test
-Avec l'explication demandée, chaque résultat d'un fichier de test SHALL porter une raison qui donne le poids appliqué, ou qui dit qu'il ne l'est pas parce que la requête vise le test. Les contributions citées SHALL avoir pour somme le score.
+En classement déterministe, avec l'explication demandée, chaque résultat d'un fichier de test SHALL porter une raison qui donne le poids appliqué, ou qui dit qu'il ne l'est pas parce que la requête vise le test. Les contributions citées SHALL avoir pour somme le score.
 
 #### Scenario: Poids appliqué
 - **GIVEN** un résultat d'un fichier de test non visé

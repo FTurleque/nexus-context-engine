@@ -121,7 +121,7 @@ Les scores des fichiers de test et donc le contexte produit changent. Retour arr
 
 ## Risques / Compromis
 
-- [Risque] Une demande qui cherche des tests sans les nommer les voit descendre → le nom du fichier ou du symbole lève le poids.
+- [Risque] Une demande qui cherche des tests sans les nommer les voit descendre → le poids est levé quand la demande contient le nom du fichier ou de la classe de test (seul, qualifié, ou avec un membre), ou se réduit à l'identifiant du symbole ; un identifiant cité dans une phrase sans son type ne le lève pas.
 - [Risque] La mesure porte sur un seul dépôt, en Java → limite dite dans la page durable.
 
 ## Stratégie de vérification

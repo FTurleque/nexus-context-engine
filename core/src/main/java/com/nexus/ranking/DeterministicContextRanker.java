@@ -53,8 +53,9 @@ public final class DeterministicContextRanker implements ContextRanker {
 
     @Override
     public List<RankedCandidate> rank(RankingRequest request, List<SearchCandidate> candidates) {
+        TestTargeting targeting = new TestTargeting(request.query());
         return candidates.stream()
-                .map(candidate -> rankCandidate(request, candidate))
+                .map(candidate -> rankCandidate(request, targeting, candidate))
                 .filter(candidate -> candidate.score() > 0.0d)
                 .sorted(Comparator
                         .comparingDouble(RankedCandidate::score).reversed()
@@ -65,11 +66,12 @@ public final class DeterministicContextRanker implements ContextRanker {
                 .toList();
     }
 
-    private RankedCandidate rankCandidate(RankingRequest request, SearchCandidate candidate) {
+    private RankedCandidate rankCandidate(
+            RankingRequest request, TestTargeting targeting, SearchCandidate candidate) {
         Map<String, Double> components = new LinkedHashMap<>();
         List<String> reasons = new ArrayList<>();
         double score = 0.0d;
-        boolean targeted = candidate.testFile() && TestTargeting.matches(request.query(), candidate);
+        boolean targeted = candidate.testFile() && targeting.matches(candidate);
         double fileWeight = candidate.testFile() && !targeted ? TEST_FILE_WEIGHT : 1.0d;
 
         for (String signal : List.of(
