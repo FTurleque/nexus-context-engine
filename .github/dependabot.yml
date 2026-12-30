@@ -40,3 +40,5 @@ updates:
       # NEXUS livre Java 21 (GEN-0002).
       - dependency-name: "eclipse-temurin"
         update-types: ["version-update:semver-major"]
+      # Le tag maven porte Java en suffixe, qu'aucun update-types ne borne (GEN-0002).
+      - dependency-name: "maven"
