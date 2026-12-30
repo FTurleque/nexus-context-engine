@@ -25,6 +25,7 @@ import java.util.UUID;
  */
 public final class PersistentLuceneSemanticSearchIndex implements SemanticSearchIndex {
 
+    private static final String PROJECT_ID_ARGUMENT = "projectId";
     private static final String PROVENANCE_ARGUMENT = "provenance";
 
     static final int MAX_CACHED_PROJECTS = 100;
@@ -50,7 +51,7 @@ public final class PersistentLuceneSemanticSearchIndex implements SemanticSearch
 
     @Override
     public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) throws IOException {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
         Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT);
         readers.ensureOpen();
         // Lecture sur le reader en cache (DATA-0074), sans DirectoryReader supplémentaire.
@@ -60,7 +61,7 @@ public final class PersistentLuceneSemanticSearchIndex implements SemanticSearch
 
     @Override
     public String storedModelDigest(UUID projectId) throws IOException {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
         readers.ensureOpen();
         return readers.readCommitMetadata(
                 projectId, operationScoped.indexPath(projectId), SemanticIndexProvenance::modelDigestOf, "");
@@ -71,7 +72,7 @@ public final class PersistentLuceneSemanticSearchIndex implements SemanticSearch
             UUID projectId,
             SemanticIndexProvenance provenance,
             boolean rebuild) throws IOException {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
         Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT);
         readers.ensureOpen();
         if (rebuild) {
