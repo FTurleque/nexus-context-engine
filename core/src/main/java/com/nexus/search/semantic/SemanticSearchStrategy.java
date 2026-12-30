@@ -113,10 +113,17 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         }
 
         CanonicalState canonical = canonicalState(project);
+        ServedModel model = queryContext.shared(
+                "semantic-model|" + embeddingProvider.providerId() + "|" + embeddingProvider.modelId(),
+                ServedModel.class, () -> servedModel(queryContext));
+        if (model.unavailable() != null) {
+            return degradedProvider(project, model.unavailable(), explanations);
+        }
         SemanticIndexProvenance expected = SemanticIndexProvenance.current(
                 canonical.fingerprint(),
                 embeddingProvider,
-                contentProfile);
+                contentProfile,
+                model.digest());
         final boolean compatible;
         try {
             compatible = semanticSearchIndex.isCompatible(project.id(), expected);
@@ -183,6 +190,19 @@ public final class SemanticSearchStrategy implements SearchStrategy {
     String queryVectorKey(String embeddingQuery) {
         return "semantic-query-vector|" + embeddingProvider.providerId() + "|" + embeddingProvider.modelId()
                 + "|" + embeddingQuery;
+    }
+
+    /** Empreinte du modèle servi, demandée une fois par requête comme son vecteur. */
+    private ServedModel servedModel(SearchQueryContext queryContext) throws IOException {
+        try {
+            Optional<Duration> remaining = queryContext.remainingTime();
+            Optional<String> digest = remaining.isPresent()
+                    ? embeddingProvider.modelDigest(remaining.get())
+                    : embeddingProvider.modelDigest();
+            return new ServedModel(digest.orElse(""), null);
+        } catch (EmbeddingProviderUnavailableException exception) {
+            return new ServedModel("", exception);
+        }
     }
 
     /** Embedding du texte déjà redacté de la requête. */
@@ -280,6 +300,9 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         EmbeddingProviderUnavailableException unavailable() {
             return unavailable;
         }
+    }
+
+    private record ServedModel(String digest, EmbeddingProviderUnavailableException unavailable) {
     }
 
     private record CanonicalState(long generation, String fingerprint) {

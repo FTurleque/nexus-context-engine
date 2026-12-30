@@ -16,8 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +42,12 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
      */
     public static final int DEFAULT_MAX_RESPONSE_BYTES = 1024 * 1024;
 
+    /** La liste des modèles est une lecture de métadonnées : elle n'attend pas le délai d'un embedding. */
+    static final Duration MODEL_LOOKUP_TIMEOUT = Duration.ofSeconds(10);
+
+    private static final String EMBED_OPERATION = "/api/embed";
+    private static final String TAGS_OPERATION = "/api/tags";
+    private static final Pattern MODEL_DIGEST = Pattern.compile("[0-9a-f]{12,128}");
     private static final int MAX_INTERNAL_RESPONSE_BYTES = 16 * 1024 * 1024;
     private static final Pattern TRAILING_SLASHES = Pattern.compile("/+$");
     private static final Pattern QWEN3_EMBEDDING_MODEL =
@@ -50,6 +58,7 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     private final URI embedEndpoint;
+    private final URI tagsEndpoint;
     private final String model;
     private final int dimensions;
     private final Duration timeout;
@@ -164,7 +173,8 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
         this.dimensions = dimensions;
         this.maxResponseBytes = maxResponseBytes;
         String normalizedBase = TRAILING_SLASHES.matcher(baseUri.toString()).replaceAll("");
-        this.embedEndpoint = URI.create(normalizedBase + "/api/embed");
+        this.embedEndpoint = URI.create(normalizedBase + EMBED_OPERATION);
+        this.tagsEndpoint = URI.create(normalizedBase + TAGS_OPERATION);
     }
 
     @Override
@@ -180,6 +190,56 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     @Override
     public int dimensions() {
         return dimensions;
+    }
+
+    /**
+     * Empreinte du manifeste servi sous le nom configuré, lue dans {@code /api/tags}. Vide quand le serveur ne
+     * publie pas cette liste, n'y porte pas le modèle ou n'en donne pas l'empreinte.
+     */
+    @Override
+    public Optional<String> modelDigest() throws IOException {
+        return modelDigest(MODEL_LOOKUP_TIMEOUT);
+    }
+
+    @Override
+    public Optional<String> modelDigest(Duration maxWait) throws IOException {
+        Objects.requireNonNull(maxWait, "maxWait");
+        Duration callTimeout = cappedTimeout(
+                maxWait.compareTo(MODEL_LOOKUP_TIMEOUT) < 0 ? maxWait : MODEL_LOOKUP_TIMEOUT);
+        HttpRequest request = HttpRequest.newBuilder(tagsEndpoint).timeout(callTimeout).GET().build();
+        HttpResponse<byte[]> response = send(request, callTimeout, TAGS_OPERATION);
+        int status = response.statusCode();
+        if (status == 429 || status >= 500) {
+            throw new EmbeddingProviderUnavailableException("Ollama /api/tags a répondu HTTP " + status);
+        }
+        if (status < 200 || status >= 300) {
+            return Optional.empty();
+        }
+        return parseDigest(new String(response.body(), StandardCharsets.UTF_8));
+    }
+
+    private Optional<String> parseDigest(String responseBody) throws IOException {
+        JsonNode root = objectMapper.readTree(responseBody);
+        JsonNode models = root == null ? null : root.path("models");
+        if (models == null || !models.isArray()) {
+            throw new IOException("Réponse Ollama invalide : liste de modèles absente pour /api/tags");
+        }
+        String expected = canonicalModelName(model);
+        for (JsonNode entry : models) {
+            if (expected.equals(canonicalModelName(entry.path("name").asText("")))) {
+                String digest = entry.path("digest").asText("").toLowerCase(Locale.ROOT).replaceFirst("^sha256:", "");
+                return MODEL_DIGEST.matcher(digest).matches() ? Optional.of(digest) : Optional.empty();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Nom tel qu'Ollama le résout : sans la bibliothèque par défaut, avec le tag {@code latest} implicite. */
+    private static String canonicalModelName(String name) {
+        String normalized = name.toLowerCase(Locale.ROOT)
+                .replaceFirst("^registry\\.ollama\\.ai/", "")
+                .replaceFirst("^library/", "");
+        return normalized.indexOf(':', normalized.lastIndexOf('/') + 1) < 0 ? normalized + ":latest" : normalized;
     }
 
     @Override
@@ -237,7 +297,7 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
 
-        HttpResponse<byte[]> response = send(request, callTimeout);
+        HttpResponse<byte[]> response = send(request, callTimeout, EMBED_OPERATION);
         String responseBody = new String(response.body(), StandardCharsets.UTF_8);
         requireSuccessfulStatus(response.statusCode(), responseBody);
         return parseEmbeddings(responseBody, texts.size());
@@ -252,11 +312,12 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
     }
 
     /** Envoie la requête avec un corps borné et annule l'échange quelle que soit l'issue. */
-    private HttpResponse<byte[]> send(HttpRequest request, Duration callTimeout) throws IOException {
+    private HttpResponse<byte[]> send(HttpRequest request, Duration callTimeout, String operation)
+            throws IOException {
         AtomicReference<BoundedBodySubscriber> subscriber = new AtomicReference<>();
         AtomicBoolean cancelled = new AtomicBoolean();
         var exchange = httpClient.sendAsync(request, info -> {
-            var body = new BoundedBodySubscriber(maxResponseBytes);
+            var body = new BoundedBodySubscriber(maxResponseBytes, operation);
             subscriber.set(body);
             if (cancelled.get()) body.cancel();
             return body;
@@ -265,13 +326,13 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
             // Cette future ne termine qu'après le corps entier, contrairement à ofInputStream.
             return exchange.get(callTimeout.toNanos(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException exception) {
-            throw timeoutFailure(exception, callTimeout);
+            throw timeoutFailure(exception, callTimeout, operation);
         } catch (ExecutionException exception) {
             Throwable cause = exception.getCause();
-            if (cause instanceof HttpTimeoutException) throw timeoutFailure(cause, callTimeout);
+            if (cause instanceof HttpTimeoutException) throw timeoutFailure(cause, callTimeout, operation);
             if (cause instanceof BoundedBodySubscriber.ResponseLimitException overflow) throw overflow;
             throw new EmbeddingProviderUnavailableException(
-                    "Ollama /api/embed indisponible : connexion impossible", cause);
+                    "Ollama " + operation + " indisponible : connexion impossible", cause);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IOException("Appel Ollama interrompu", exception);
@@ -312,9 +373,10 @@ public final class OllamaEmbeddingProvider implements EmbeddingProvider {
         return List.copyOf(vectors);
     }
 
-    private static EmbeddingProviderTimeoutException timeoutFailure(Throwable cause, Duration callTimeout) {
+    private static EmbeddingProviderTimeoutException timeoutFailure(
+            Throwable cause, Duration callTimeout, String operation) {
         return new EmbeddingProviderTimeoutException(
-                "Ollama /api/embed indisponible : délai dépassé après " + callTimeout.toMillis() + " ms", cause);
+                "Ollama " + operation + " indisponible : délai dépassé après " + callTimeout.toMillis() + " ms", cause);
     }
 
     private float[] parseVector(JsonNode embedding, int vectorIndex) throws IOException {

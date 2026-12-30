@@ -42,6 +42,14 @@ public interface SemanticSearchIndex extends AutoCloseable {
     }
 
     /**
+     * Empreinte du modèle qui a produit l'index persistant, vide sans index ou sans empreinte. Elle sert quand le
+     * fournisseur ne répond pas : une indexation qui ne vectorise rien la conserve.
+     */
+    default String storedModelDigest(UUID projectId) throws IOException {
+        return "";
+    }
+
+    /**
      * Ouvre les écritures d'une indexation, seule voie d'écriture du port. Avec {@code rebuild}, le
      * contenu du projet est remplacé par celui de la session. La provenance est obligatoire : elle
      * est persistée avec les vecteurs au {@link SemanticIndexSession#commit()}, et rien n'est visible

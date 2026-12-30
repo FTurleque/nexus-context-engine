@@ -47,6 +47,7 @@ Chaque commit de l'index sémantique enregistre sa provenance :
 - l'empreinte canonique ;
 - l'identité du fournisseur d'embeddings (embedding provider) ;
 - l'identité du modèle (embedding model) ;
+- l'empreinte du modèle (model digest), quand le fournisseur la donne ([DATA-0100](../architecture/adr/DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md), proposée) ;
 - les dimensions des vecteurs (vector dimensions) ;
 - le profil de préparation du contenu (content preparation profile) ;
 - la version du schéma sémantique.
@@ -65,13 +66,14 @@ NEXUS reconstruit tout l'index sémantique dès qu'un champ de provenance diffè
 
 - des fichiers ont changé pendant que la recherche sémantique était désactivée ;
 - le fournisseur ou le modèle a changé, même à dimensions égales ;
+- le modèle servi sous le même nom a une autre empreinte, ou l'index n'en porte pas alors que le fournisseur en donne une ;
 - les dimensions des vecteurs ont changé ;
 - le profil de préparation ou la politique de redaction a changé ;
 - la version du schéma sémantique a changé.
 
 ### Garde à la recherche
 
-Avant de calculer l'embedding de la requête, la stratégie sémantique compare la provenance du Lucene persistant à celle attendue. Un index périmé ne rend aucun candidat sémantique, et la requête n'est pas envoyée au modèle. Les stratégies lexicale et symbolique répondent toujours.
+Avant de calculer l'embedding de la requête, la stratégie sémantique demande l'empreinte du modèle, puis compare la provenance du Lucene persistant à celle attendue. Un index périmé ne rend aucun candidat sémantique, et la requête n'est pas envoyée au modèle. Les stratégies lexicale et symbolique répondent toujours, y compris quand le fournisseur ne donne pas l'empreinte faute de répondre.
 
 ## Récupération (recovery)
 

@@ -25,6 +25,7 @@ Avec la recherche sémantique, l'étape 3 recalcule tous les vecteurs : prévoir
 - Les extraits s'ouvrent sur les lignes les plus proches de la demande, et non sur les premières trouvées.
 - Une classe Java est rapprochée de ses interfaces, de ses classes parentes et, après une analyse `--deep-java` ou un import MINOS, du code qui l'appelle.
 - La recherche sémantique ne s'arrête plus au début des fichiers longs : elle couvre 32 segments par fichier, réglables par `NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE`. Une indexation ne recalcule que les fichiers modifiés.
+- Un modèle Ollama remplacé sous le même nom est détecté : NEXUS recalcule les vecteurs au lieu de les mêler aux anciens.
 - `--explain` dit en français pourquoi le signal sémantique manque et combien de lignes ont été retenues.
 - `nexus context-compare` montre ce qui change entre deux contextes (REST : `POST /api/v1/context/compare` ; MCP : `compare_contexts`).
 

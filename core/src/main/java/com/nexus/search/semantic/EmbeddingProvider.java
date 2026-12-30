@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Port d'embeddings optionnel pour la recherche sémantique.
@@ -25,6 +26,22 @@ public interface EmbeddingProvider {
 
     /** Identité stable et observable du modèle utilisé. */
     String modelId();
+
+    /**
+     * Empreinte du contenu du modèle servi sous {@link #modelId()}, qui change quand ce contenu change sans que
+     * son nom change. Vide quand le fournisseur ne sait pas la donner : seule l'identité par nom s'applique.
+     *
+     * @throws EmbeddingProviderUnavailableException si le fournisseur ne répond pas
+     */
+    default Optional<String> modelDigest() throws IOException {
+        return Optional.empty();
+    }
+
+    /** Comme {@link #modelDigest()}, sans attendre plus de {@code maxWait}. */
+    default Optional<String> modelDigest(Duration maxWait) throws IOException {
+        Objects.requireNonNull(maxWait, "maxWait");
+        return modelDigest();
+    }
 
     /** Dimension exacte des vecteurs produits par ce provider. */
     int dimensions();

@@ -111,26 +111,57 @@ public final class SemanticIndexingService implements SemanticIndexing {
 
     @Override
     public boolean isCompatible(UUID projectId, String canonicalFingerprint) throws IOException {
-        return semanticSearchIndex.isCompatible(projectId, provenance(canonicalFingerprint));
+        return semanticSearchIndex.isCompatible(
+                projectId, provenance(canonicalFingerprint, knownModel(projectId).digest()));
     }
 
     /**
      * Ouvre les écritures d'une indexation : les lots sont vectorisés puis accumulés sans commit,
-     * la provenance n'est publiée qu'au {@link IndexingSession#commit()}.
+     * la provenance n'est publiée qu'au {@link IndexingSession#commit()}. Une reconstruction exige
+     * l'empreinte du modèle ; une mise à jour sans réponse du fournisseur garde celle de l'index.
      */
     @Override
     public IndexingSession openSession(UUID projectId, String canonicalFingerprint, boolean rebuild)
             throws IOException {
+        ModelIdentity model = rebuild ? new ModelIdentity(servedModelDigest(), true) : knownModel(projectId);
         return new IndexingSession(semanticSearchIndex.openSession(
-                projectId, provenance(canonicalFingerprint), rebuild));
+                projectId, provenance(canonicalFingerprint, model.digest()), rebuild), model);
+    }
+
+    /** Empreinte du modèle : celle que le fournisseur sert, ou à défaut de réponse celle de l'index. */
+    private ModelIdentity knownModel(UUID projectId) throws IOException {
+        try {
+            return new ModelIdentity(embeddingProvider.modelDigest().orElse(""), true);
+        } catch (EmbeddingProviderUnavailableException unavailable) {
+            return new ModelIdentity(semanticSearchIndex.storedModelDigest(projectId), false);
+        }
+    }
+
+    private String servedModelDigest() throws IOException {
+        return retrying(() -> embeddingProvider.modelDigest().orElse(""));
+    }
+
+    private record ModelIdentity(String digest, boolean served) {
+    }
+
+    /** Appel au fournisseur que {@link #retrying} peut reprendre. */
+    @FunctionalInterface
+    private interface ProviderCall<T> {
+        T call() throws IOException;
     }
 
     /** Écritures vectorisées d'une indexation ; voir {@link SemanticIndexSession}. */
     public final class IndexingSession implements SemanticIndexing.Session {
         private final SemanticIndexSession delegate;
 
-        private IndexingSession(SemanticIndexSession delegate) {
+        private final String modelDigest;
+        private boolean modelServed;
+        private boolean vectorized;
+
+        private IndexingSession(SemanticIndexSession delegate, ModelIdentity model) {
             this.delegate = delegate;
+            this.modelDigest = model.digest();
+            this.modelServed = model.served();
         }
 
         @Override
@@ -143,6 +174,10 @@ public final class SemanticIndexingService implements SemanticIndexing {
 
         @Override
         public void commit() throws IOException {
+            if (vectorized) {
+                // Un modèle remplacé entre deux lots mêlerait deux espaces vectoriels.
+                requireSameModel();
+            }
             delegate.commit();
         }
 
@@ -217,7 +252,13 @@ public final class SemanticIndexingService implements SemanticIndexing {
             if (batch.texts.isEmpty()) {
                 return;
             }
-            List<float[]> embedded = embedBatch(List.copyOf(batch.texts));
+            if (!modelServed) {
+                requireSameModel();
+                modelServed = true;
+            }
+            this.vectorized = true;
+            List<float[]> embedded = retrying(() -> Objects.requireNonNull(
+                    embeddingProvider.embedAll(List.copyOf(batch.texts)), "embedding vectors"));
             if (embedded.size() != batch.texts.size()) {
                 throw new IOException(
                         "Le provider d'embeddings " + embeddingProvider.modelId()
@@ -248,56 +289,64 @@ public final class SemanticIndexingService implements SemanticIndexing {
             }
         }
 
-        /**
-         * Appelle le fournisseur pour un lot (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
-         * reprise, au plus {@code maxAttempts} appels au total ; un {@link EmbeddingProviderTimeoutException}
-         * ou toute autre erreur sort au premier appel (une reprise après délai le multiplierait). Après
-         * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
-         */
-        private List<float[]> embedBatch(List<String> texts) throws IOException {
-            List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
-            for (int attempt = 1; ; attempt++) {
-                try {
-                    return Objects.requireNonNull(embeddingProvider.embedAll(texts), "embedding vectors");
-                } catch (EmbeddingProviderTimeoutException timeout) {
-                    throw timeout;
-                } catch (EmbeddingProviderUnavailableException unavailable) {
-                    if (attempt >= retryPolicy.maxAttempts()) {
-                        // Une même instance relancée à chaque appel ne peut pas se supprimer elle-même.
-                        previous.stream().filter(earlier -> earlier != unavailable).forEach(unavailable::addSuppressed);
-                        throw unavailable;
-                    }
-                    previous.add(unavailable);
-                    Duration delay = retryPolicy.delayBeforeRetry(attempt);
-                    LOGGER.log(System.Logger.Level.WARNING,
-                            "code=embedding_provider_unavailable : fournisseur d'embeddings indisponible, tentative "
-                                    + attempt + "/" + retryPolicy.maxAttempts() + ", nouvel essai dans "
-                                    + delay.toMillis() + " ms");
-                    pauseBeforeRetry(delay, unavailable);
-                }
-            }
-        }
-
-        private void pauseBeforeRetry(Duration delay, EmbeddingProviderUnavailableException unavailable)
-                throws InterruptedIOException {
-            try {
-                pause.pause(delay);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                InterruptedIOException stopped = new InterruptedIOException(
-                        "Indexation sémantique interrompue pendant l'attente avant une nouvelle tentative du fournisseur d'embeddings");
-                stopped.initCause(interrupted);
-                stopped.addSuppressed(unavailable);
-                throw stopped;
+        private void requireSameModel() throws IOException {
+            if (!servedModelDigest().equals(modelDigest)) {
+                throw new IOException("Le modèle d'embeddings " + embeddingProvider.modelId()
+                        + " a changé de contenu pendant l'indexation ou depuis la précédente : relancez l'indexation");
             }
         }
     }
 
-    private SemanticIndexProvenance provenance(String canonicalFingerprint) {
+    /**
+     * Appelle le fournisseur (AUD-PRF-02) : une {@link EmbeddingProviderUnavailableException} est
+     * reprise, au plus {@code maxAttempts} appels au total ; un {@link EmbeddingProviderTimeoutException}
+     * ou toute autre erreur sort au premier appel (une reprise après délai le multiplierait). Après
+     * le dernier appel, la dernière indisponibilité sort, les précédentes en exceptions supprimées.
+     */
+    private <T> T retrying(ProviderCall<T> call) throws IOException {
+        List<EmbeddingProviderUnavailableException> previous = new ArrayList<>();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return call.call();
+            } catch (EmbeddingProviderTimeoutException timeout) {
+                throw timeout;
+            } catch (EmbeddingProviderUnavailableException unavailable) {
+                if (attempt >= retryPolicy.maxAttempts()) {
+                    // Une même instance relancée à chaque appel ne peut pas se supprimer elle-même.
+                    previous.stream().filter(earlier -> earlier != unavailable).forEach(unavailable::addSuppressed);
+                    throw unavailable;
+                }
+                previous.add(unavailable);
+                Duration delay = retryPolicy.delayBeforeRetry(attempt);
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "code=embedding_provider_unavailable : fournisseur d'embeddings indisponible, tentative "
+                                + attempt + "/" + retryPolicy.maxAttempts() + ", nouvel essai dans "
+                                + delay.toMillis() + " ms");
+                pauseBeforeRetry(delay, unavailable);
+            }
+        }
+    }
+
+    private void pauseBeforeRetry(Duration delay, EmbeddingProviderUnavailableException unavailable)
+            throws InterruptedIOException {
+        try {
+            pause.pause(delay);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            InterruptedIOException stopped = new InterruptedIOException(
+                    "Indexation sémantique interrompue pendant l'attente avant une nouvelle tentative du fournisseur d'embeddings");
+            stopped.initCause(interrupted);
+            stopped.addSuppressed(unavailable);
+            throw stopped;
+        }
+    }
+
+    private SemanticIndexProvenance provenance(String canonicalFingerprint, String modelDigest) {
         return SemanticIndexProvenance.current(
                 canonicalFingerprint,
                 embeddingProvider,
-                profileId());
+                profileId(),
+                modelDigest);
     }
 
     /** La borne de segments entre dans le profil : la changer change ce que l'index couvre. */

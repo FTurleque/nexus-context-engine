@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -110,17 +111,28 @@ public final class LuceneSemanticSearchIndex implements SemanticSearchIndex {
     public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) throws IOException {
         Objects.requireNonNull(projectId, "projectId");
         Objects.requireNonNull(provenance, PROVENANCE_ARGUMENT);
+        return readCommitData(projectId, provenance::matches, false);
+    }
+
+    @Override
+    public String storedModelDigest(UUID projectId) throws IOException {
+        Objects.requireNonNull(projectId, "projectId");
+        return readCommitData(projectId, SemanticIndexProvenance::modelDigestOf, "");
+    }
+
+    private <T> T readCommitData(UUID projectId, Function<Map<String, String>, T> reading, T absent)
+            throws IOException {
         Path indexPath = indexPath(projectId);
         if (!Files.exists(indexPath, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
+            return absent;
         }
         PrivateStoragePolicy.ensurePrivateDirectory(paths, indexPath);
         try (Directory directory = FSDirectory.open(indexPath)) {
             if (!DirectoryReader.indexExists(directory)) {
-                return false;
+                return absent;
             }
             try (DirectoryReader reader = DirectoryReader.open(directory)) {
-                return provenance.matches(reader.getIndexCommit().getUserData());
+                return reading.apply(reader.getIndexCommit().getUserData());
             }
         }
     }

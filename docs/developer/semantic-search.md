@@ -93,6 +93,20 @@ La lecture consomme au maximum `limite + 1` octets :
 
 Cette limite n'est pas exposée comme configuration opérationnelle : elle reste une politique interne cohérente avec les bornes de batching/dimensions, ce qui évite qu'une configuration arbitrairement élevée neutralise la protection.
 
+### Empreinte du modèle
+
+Un tag Ollama est mutable. NEXUS lit l'empreinte (`digest`) du modèle configuré dans `GET /api/tags` et l'écrit dans la [provenance de l'index](index-provenance.md#index-sémantique-lucene) ([DATA-0100](../architecture/adr/DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md), proposée). La réponse a la borne de `/api/embed` (1 MiB) ; l'attente est de 10 s au plus, ou moins si `NEXUS_OLLAMA_TIMEOUT_SECONDS` ou l'échéance fédérée est plus courte.
+
+| Situation | Recherche | Indexation |
+|---|---|---|
+| empreinte égale à celle de l'index | signal sémantique | incrémentale |
+| empreinte différente, ou absente de l'index | aucun candidat, `semantic_index_incompatible` | tous les vecteurs recalculés |
+| fournisseur sans réponse (connexion, délai, 429, 5xx) | aucun candidat, `embedding_provider_unavailable` | sans fichier à vectoriser : l'index et son empreinte sont gardés ; sinon reprises, puis projet `FAILED` |
+| serveur sans `/api/tags` (autre réponse 4xx), modèle absent de la liste | identité par le nom seul ; un index qui portait une empreinte est incompatible | idem |
+| modèle remplacé pendant l'indexation | — | projet `FAILED` ; la suivante reconstruit |
+
+Chaque recherche sémantique ajoute donc un appel `GET /api/tags`, un par requête même sur plusieurs projets. Un index Ollama écrit par une version antérieure n'a pas d'empreinte : `nexus index <projet>` le recalcule une fois, sans `--rebuild`.
+
 ## Dégradation et récupération
 
 La recherche sémantique est un signal optionnel. Une indisponibilité transitoire du provider d'embeddings ou une panne I/O du Lucene sémantique ne doit donc pas rendre indisponibles les stratégies lexicales et symboliques déjà cohérentes.
@@ -445,7 +459,7 @@ Un fichier long et générique a autant de chances que de segments d'être proch
 | Recherche sémantique désactivée entre-temps, avec modifications | empreinte du commit différente de l'état canonique précédent | tout vectoriser |
 | Recherche sémantique désactivée, puis contenu revenu à l'identique | empreintes égales, vecteurs exacts | incrémental |
 | Fournisseur, nom du modèle, dimension, borne de segments ou version de profil changés | provenance différente | tout vectoriser |
-| Autre modèle servi sous le même nom et la même dimension | rien | incrémental : lancer `--rebuild` (« Écarts et limites ») |
+| Autre modèle servi sous le même nom et la même dimension | empreinte différente ([Empreinte du modèle](#empreinte-du-modèle)) | tout vectoriser |
 | Arrêt ou échec entre le commit sémantique et la publication SQLite | projet resté `INDEXING` ou `FAILED` | tout vectoriser |
 | Index sémantique absent | `isCompatible` rend faux | tout vectoriser |
 | Index sémantique illisible sur un projet `READY` | `isCompatible` lève une erreur | projet `FAILED`, puis reconstruction dans une génération de secours |
@@ -641,11 +655,11 @@ Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise 
 
 - Limite : la recherche de voisins de Lucene est approchée. Quand plusieurs segments de même note se disputent la dernière place d'une requête, l'ordre des documents de l'index décide lequel est rendu ; il est stable pour un même index.
 - Limite : la recherche de voisins étant approchée, un index mis à jour fichier par fichier peut classer deux segments proches autrement qu'un index reconstruit. `nexus index <projet> --rebuild` repart d'un index neuf.
-- Limite : la provenance compare le nom du modèle, pas son contenu. Un modèle remplacé sous le même tag, ou un autre serveur qui sert une autre version du même nom, laisse l'index compatible : une indexation incrémentale y mêle alors deux espaces vectoriels, sans signal. Après un tel changement, lancer `nexus index <projet> --rebuild` pour chaque projet.
+- Limite : sans empreinte (serveur sans `/api/tags`, autre fournisseur), la provenance compare le nom du modèle seul : après un remplacement, lancer `nexus index <projet> --rebuild` pour chaque projet. Avec empreinte, un remplacement survenu entre la lecture de l'empreinte et l'embedding d'une requête n'est vu qu'à la requête suivante.
 - Limite : une recherche arrêtée à ses 16 requêtes rend moins de fichiers que demandé. Seul le journal le signale (niveau WARNING) : la sortie de recherche CLI, REST et MCP n'a pas de champ de diagnostic, et en ajouter un changerait le contrat public.
 - Limite : un segment a un seul vecteur, qui ne dit pas où est le sujet dans le segment. Le contexte sert le segment depuis sa première ligne. Un fragment reçoit au plus la moitié du budget de tâche, c'est-à-dire du budget demandé moins les instructions, skills et contexte Git retenus. Un segment de 12 000 caractères vaut 3 429 tokens estimés : il est servi entier à partir d'un budget de tâche de 6 858 tokens, un peu plus sous Windows, où chaque fin de ligne compte deux caractères. Le budget par défaut de la CLI, de REST et de MCP, 2 000 tokens, n'en sert que les 1 000 premiers, environ 3 500 caractères ; le fragment porte alors `truncated`. Pour lire un sujet placé plus loin : augmenter le budget (`--budget`, `tokenBudget`) ou lire le fichier à partir des lignes rendues. En contexte fédéré, le budget est d'abord réparti entre les projets : il en faut davantage.
 - [Écart] Le délai par défaut de 120 s est celui du fournisseur : il vaut pour l'indexation et pour le vecteur de requête. Aucun paramètre propre à l'indexation ou à la requête n'a été ajouté (voir la limite sur le vecteur de requête ci-dessous).
-- [Écart] Un délai dépassé n'est pas repris (revue de S4) : `EmbeddingProviderTimeoutException`, sous-classe de `EmbeddingProviderUnavailableException`, sort de `embedBatch` au premier appel ; la recherche la traite toujours comme une indisponibilité (dégradation).
+- [Écart] Un délai dépassé n'est pas repris (revue de S4) : `EmbeddingProviderTimeoutException`, sous-classe de `EmbeddingProviderUnavailableException`, sort de `SemanticIndexingService#retrying` au premier appel ; la recherche la traite toujours comme une indisponibilité (dégradation).
 - [Écart] Le délai du fournisseur est lu par `OllamaEmbeddingProvider.timeout()`, accesseur public, et non par un accès de package : le test de configuration est dans le paquet `com.nexus.application`.
 - [Écart] `ProjectIndexingSemanticRetryTest` est dans le paquet `com.nexus.search.semantic` et non `com.nexus.index` : le constructeur de reprise du service est de package.
 - Limite : les trois tentatives, l'attente initiale de 2 s, le facteur 2 et le plafond de 10 s n'ont pas de source mesurée ; ce sont des valeurs retenues par défaut. L'attente ajoutée à un lot est de 6 s au plus, hors durée des appels. Un délai dépassé coûte un seul délai ; seules des réponses 429 ou 5xx lentes portent le pire cas à 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`).

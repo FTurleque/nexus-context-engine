@@ -59,6 +59,14 @@ public final class PersistentLuceneSemanticSearchIndex implements SemanticSearch
     }
 
     @Override
+    public String storedModelDigest(UUID projectId) throws IOException {
+        Objects.requireNonNull(projectId, "projectId");
+        readers.ensureOpen();
+        return readers.readCommitMetadata(
+                projectId, operationScoped.indexPath(projectId), SemanticIndexProvenance::modelDigestOf, "");
+    }
+
+    @Override
     public SemanticIndexSession openSession(
             UUID projectId,
             SemanticIndexProvenance provenance,

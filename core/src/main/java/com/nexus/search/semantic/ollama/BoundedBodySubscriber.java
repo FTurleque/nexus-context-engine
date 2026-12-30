@@ -15,9 +15,11 @@ final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<byte[]>
     private final CompletableFuture<byte[]> body = new CompletableFuture<>();
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private Flow.Subscription subscription;
+    private final String operation;
 
-    BoundedBodySubscriber(int limit) {
+    BoundedBodySubscriber(int limit, String operation) {
         this.limit = limit;
+        this.operation = operation;
     }
 
     @Override
@@ -39,7 +41,7 @@ final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<byte[]>
         long bytes = output.size();
         for (ByteBuffer buffer : buffers) bytes += buffer.remaining();
         if (bytes > limit) {
-            fail(new ResponseLimitException(limit));
+            fail(new ResponseLimitException(operation, limit));
             return;
         }
         byte[] chunk = new byte[Math.min(16 * 1024, (int) bytes - output.size())];
@@ -67,8 +69,8 @@ final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<byte[]>
     }
 
     static final class ResponseLimitException extends IOException {
-        ResponseLimitException(int limit) {
-            super("Ollama /api/embed exceeded the " + limit + " byte limit");
+        ResponseLimitException(String operation, int limit) {
+            super("Ollama " + operation + " exceeded the " + limit + " byte limit");
         }
     }
 }
