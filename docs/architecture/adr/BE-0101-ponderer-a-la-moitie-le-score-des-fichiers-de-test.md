@@ -22,7 +22,7 @@ Alternatives, analyse du 2026-12-30 :
 
 ## Decision
 
-**Statut : proposée (2026-12-30).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-30).** Responsable : propriétaire du dépôt.
 
 Le score composé d'un candidat de fichier classé `TEST` est multiplié par 0,5, contribution par contribution. Ce choix rapproche le code et les pages de la tête du classement sans retirer aucun test.
 

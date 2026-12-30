@@ -83,7 +83,7 @@ end_line >= start_line
 
 ## Recherche et contexte
 
-La recherche combine Lucene, SQLite ciblé, graphe borné, Git local et sémantique opt-in. Le score d'un fichier de test que la requête ne vise pas compte pour moitié ([BE-0101](adr/BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md), proposé). La fédération valide la cardinalité canonique avant toute résolution coûteuse puis applique une sur-récupération locale contrôlée et un top-K global.
+La recherche combine Lucene, SQLite ciblé, graphe borné, Git local et sémantique opt-in. Le score d'un fichier de test que la requête ne vise pas compte pour moitié ([BE-0101](adr/BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md)). La fédération valide la cardinalité canonique avant toute résolution coûteuse puis applique une sur-récupération locale contrôlée et un top-K global.
 
 Lucene limite les requêtes à forte cardinalité à 128 termes analysés uniques avant expansion sur les cinq champs de recherche.
 

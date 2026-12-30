@@ -179,7 +179,7 @@ Voir [`large-scale-search.md`](large-scale-search.md), [`current-limitations.md`
 
 ## OpenSpec test-file-ranking
 
-Cette section décrit la place des fichiers de test dans le classement. Décision, proposée : [BE-0101](../architecture/adr/BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md).
+Cette section décrit la place des fichiers de test dans le classement. Décision : [BE-0101](../architecture/adr/BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md).
 
 ### Comportement existant vérifié (test-file-ranking)
 
