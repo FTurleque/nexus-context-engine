@@ -178,6 +178,12 @@ Le backend doit satisfaire les mêmes garanties TLS que `direct-https`, puis en 
 
 Réservé au runtime Docker avec publication hôte déclarée sur loopback.
 
+### Réglage invalide : le démarrage échoue
+
+`NexusApiApplicationService` ouvre NEXUS au démarrage (`@Startup`), après `NexusRestExposureGuard`. Une borne `NEXUS_*` hors limites, une URL Ollama refusée ou un stockage inutilisable arrêtent le processus, au lieu d'un service vivant qui répondrait `500` à chaque requête alors que sa sonde de liveness répond. CLI et MCP ne changent pas.
+
+Le journal porte `NEXUS REST ne démarre pas :` suivi de la cause. Ce message est coupé au premier chemin ou à la première URL (`<masqué>`), ne reprend jamais une URL illisible, et la pile jointe ne garde que les types d'exception. Une panne de stockage n'y donne que le type de l'erreur : vérifier `NEXUS_HOME` et ses droits.
+
 ## Sémantique / Ollama
 
 L'adaptateur utilise la même `SemanticSearchConfiguration` que CLI/MCP. Sans `NEXUS_SEMANTIC_PROVIDER`, aucun provider d'embeddings n'est créé.

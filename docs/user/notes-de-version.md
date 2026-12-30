@@ -53,6 +53,7 @@ Avec la recherche sémantique, l'étape 3 recalcule tous les vecteurs : prévoir
 - **Type des documents** : un document trouvé par ses relations a le type `DOCUMENTATION`, et non plus `FILE`.
 - **`nexus minos-import`** : au-delà de 128 Mio, le code de sortie est 2, et non plus 1.
 - **Ollama** : l'assistant Windows refuse une URL distante en `http://` ou qui contient `^`, comme NEXUS à son démarrage. Passer en HTTPS, ou demander l'[exception HTTP](windows-installation.md).
+- **REST et Docker** : un réglage invalide (borne `NEXUS_*`, URL Ollama) empêche désormais le démarrage, avec sa raison dans le journal. Auparavant le service démarrait, le conteneur passait `healthy` et chaque requête répondait 500.
 - **Docker** : le Compose transmet les [réglages facultatifs](docker-installation.md#bornes-et-réglages-facultatifs) écrits dans `.env`. L'installateur Windows réécrit `docker\.env` : y remettre ses réglages ensuite.
 
 ### Java embarqué

@@ -412,7 +412,7 @@ NEXUS_MAX_INDEX_FILES=200000
 Relancez ensuite `docker compose up -d` (ou `nexus-docker-up.cmd`) : le conteneur est recréé avec la nouvelle valeur.
 
 - Une variable de même nom définie dans l'environnement du poste l'emporte sur `docker\.env`. `docker compose config` montre les valeurs retenues, jeton REST compris : ne partagez pas sa sortie.
-- Une borne invalide n'arrête pas le conteneur, qui reste `healthy` : l'API répond par une erreur 500 et la raison est dans `docker logs <conteneur>`.
+- Un réglage invalide empêche l'API REST de démarrer : le conteneur s'arrête au lieu de passer `healthy`, et la ligne `NEXUS REST ne démarre pas` de `docker logs <conteneur>` en donne la raison. Si une politique de redémarrage le relance, il s'arrête à nouveau : corrigez `.env`, puis relancez.
 
 Une réinstallation Windows réécrit tout le fichier `docker\.env` : remettez-y vos réglages.
 
@@ -442,7 +442,7 @@ Le setup NEXUS peut **installer automatiquement Ollama** (sémantique activée +
 
 Dans un conteneur, `127.0.0.1` désigne le conteneur lui-même. Pour un Ollama tournant sur l'hôte, gardez l'URL locale (`http://127.0.0.1:11434`) dans `.env` : NEXUS la valide, puis la redirige lui-même vers `host.docker.internal` (`NEXUS_RUNTIME=docker`). Le service Compose déclare `extra_hosts: host.docker.internal:host-gateway` pour rester portable sur Docker Engine Linux.
 
-Un Ollama distant se joint en HTTPS. Une URL `http://` vers un autre hôte, `http://host.docker.internal:11434` compris, est refusée : l'assistant Windows la bloque dès l'installation ; écrite à la main dans `.env`, elle fait répondre l'API par une erreur 500, dont `docker logs` donne la raison, alors que le conteneur reste `healthy`. Pour l'accepter malgré tout, ajoutez à `.env` :
+Un Ollama distant se joint en HTTPS. Une URL `http://` vers un autre hôte, `http://host.docker.internal:11434` compris, est refusée : l'assistant Windows la bloque dès l'installation ; écrite à la main dans `.env`, elle empêche l'API de démarrer et `docker logs` en donne la raison. Pour l'accepter malgré tout, ajoutez à `.env` :
 
 ```env
 NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true
