@@ -87,8 +87,8 @@ class ContextMetadataFilteringTest {
                     collect(nested, texts);
                 }
             }
-            case Number number -> { }
-            case Boolean flag -> { }
+            case Number number -> { /* aucun texte */ }
+            case Boolean flag -> { /* aucun texte */ }
             default -> throw new AssertionError("Type sans règle de filtrage : " + value.getClass());
         }
     }

@@ -72,14 +72,14 @@ class ContextComparisonRepeatabilityTest {
         return work;
     }
 
-    private static Map<String, Object> context(NexusApplication application, UUID project) throws Exception {
+    private static Map<String, Object> context(NexusApplication application, UUID project) {
         NexusApplication.ContextOperation operation =
                 application.context(project, QUERY, 2000, Set.of(), Map.of(), true);
         return ContextTrees.map(PublicOutputProjection.context(operation.project(), operation.query(),
                 operation.explain(), operation.durationMs(), operation.bundle()));
     }
 
-    private static Map<String, Object> federated(NexusApplication application, List<UUID> projects) throws Exception {
+    private static Map<String, Object> federated(NexusApplication application, List<UUID> projects) {
         NexusApplication.FederatedContextOperation operation =
                 application.contextAcrossProjects(projects, QUERY, 2000, Set.of(), Map.of(), true);
         return ContextTrees.map(PublicOutputProjection.federatedContext(operation.projects(), operation.query(),

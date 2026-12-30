@@ -76,8 +76,9 @@ class ExceptionMapperDisclosureTest {
 
     @Test
     void invalidArgumentMapperGivesTheMessageOfAnOversizedQuery() {
+        String query = "a".repeat(QueryPolicy.MAX_QUERY_UTF8_BYTES + 1);
         IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
-                () -> QueryPolicy.normalize("a".repeat(QueryPolicy.MAX_QUERY_UTF8_BYTES + 1)));
+                () -> QueryPolicy.normalize(query));
 
         try (Response response = new IllegalArgumentExceptionMapper().toResponse(oversized)) {
             ApiModels.ErrorResponse entity = (ApiModels.ErrorResponse) response.getEntity();

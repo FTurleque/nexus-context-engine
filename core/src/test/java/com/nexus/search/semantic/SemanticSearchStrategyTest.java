@@ -398,11 +398,12 @@ class SemanticSearchStrategyTest {
 
     @Test
     void refusesAMissingCanonicalIndexAtCompositionTime() {
-        NullPointerException refusal = assertThrows(NullPointerException.class, () -> new SemanticSearchStrategy(
-                provider(3, new float[]{1.0f, 0.0f, 0.0f}),
-                index(3, List.of()),
-                null,
-                SemanticIndexingService.defaultProfileId()));
+        EmbeddingProvider provider = provider(3, new float[]{1.0f, 0.0f, 0.0f});
+        SemanticSearchIndex index = index(3, List.of());
+        String profileId = SemanticIndexingService.defaultProfileId();
+
+        NullPointerException refusal = assertThrows(NullPointerException.class,
+                () -> new SemanticSearchStrategy(provider, index, null, profileId));
 
         assertEquals("indexRepository", refusal.getMessage());
     }
