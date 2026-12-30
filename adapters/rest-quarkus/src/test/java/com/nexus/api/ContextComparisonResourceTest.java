@@ -1,10 +1,16 @@
 package com.nexus.api;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -67,12 +73,12 @@ class ContextComparisonResourceTest {
     }
 
     @Test
-    void theBodyIsAcceptedAtTheTransportBoundAndRefusedBeyond() {
+    void theBodyIsAcceptedAtTheTransportBoundAndRefusedBeyond() throws IOException {
         String body = body(CONTEXT, CONTEXT);
         String padding = " ".repeat(MAX_BODY_BYTES - body.getBytes(StandardCharsets.UTF_8).length);
 
         compare(padding + body).statusCode(200).body("changed", equalTo(false));
-        compare(padding + " " + body).statusCode(413);
+        assertEquals("HTTP/1.1 413 Request Entity Too Large", statusOfAnAnnouncedBody(MAX_BODY_BYTES + 1));
     }
 
     @Test
@@ -90,6 +96,18 @@ class ContextComparisonResourceTest {
         }
     }
 
+    /** Le serveur refuse sur la longueur annoncée : envoyer aussi le corps échoue quand il ferme avant la fin. */
+    private static String statusOfAnAnnouncedBody(int bytes) throws IOException {
+        try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), RestAssured.port)) {
+            socket.setSoTimeout(20_000);
+            socket.getOutputStream().write(("POST /api/v1/context/compare HTTP/1.1\r\nHost: localhost\r\n"
+                    + "Content-Type: application/json\r\nContent-Length: " + bytes + "\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            return new BufferedReader(
+                    new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+        }
+    }
+
     private static ValidatableResponse compare(String body) {
         return given().contentType(ContentType.JSON).body(body.getBytes(StandardCharsets.UTF_8))
                 .when().post("/api/v1/context/compare").then();
@@ -102,7 +120,7 @@ class ContextComparisonResourceTest {
     private static String read(String name) {
         try {
             return Files.readString(Path.of("../../core/src/test/resources/exposure", name)).strip();
-        } catch (java.io.IOException missing) {
+        } catch (IOException missing) {
             throw new java.io.UncheckedIOException(missing);
         }
     }
