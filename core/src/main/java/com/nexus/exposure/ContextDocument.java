@@ -61,12 +61,12 @@ final class ContextDocument {
             return fields.get(field) instanceof Long value ? Math.toIntExact(value) : null;
         }
 
-        List<?> list(String field) {
-            return fields.get(field) instanceof List<?> values ? values : List.of();
+        List<Object> list(String field) {
+            return fields.get(field) instanceof List<?> values ? Collections.unmodifiableList(values) : List.of();
         }
 
         SortedMap<String, Object> map(String field) {
-            return fields.get(field) instanceof Node node ? node.fields() : Collections.emptySortedMap();
+            return fields.get(field) instanceof Node(var nested) ? nested : Collections.emptySortedMap();
         }
     }
 
@@ -146,17 +146,18 @@ final class ContextDocument {
         if (total > MAX_VALUES) {
             throw new IllegalArgumentException(name + " dépasse " + MAX_VALUES + " valeurs");
         }
-        Collection<?> children;
-        if (value instanceof Map<?, ?> map) {
-            children = map.values();
-        } else if (value instanceof List<?> list) {
-            children = list;
-        } else {
-            return total;
-        }
+        return switch (value) {
+            case Map<?, ?> map -> requireChildrenBounded(name, map.values(), level, total);
+            case List<?> list -> requireChildrenBounded(name, list, level, total);
+            case null, default -> total;
+        };
+    }
+
+    private static int requireChildrenBounded(String name, Collection<?> children, int level, int counted) {
         if (level > MAX_DEPTH) {
             throw new IllegalArgumentException(name + " dépasse " + MAX_DEPTH + " niveaux");
         }
+        int total = counted;
         for (Object child : children) {
             total = requireBounded(name, child, level + 1, total);
         }
