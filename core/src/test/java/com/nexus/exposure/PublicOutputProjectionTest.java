@@ -179,8 +179,7 @@ class PublicOutputProjectionTest {
 
         PublicOutput.Context context = PublicOutputProjection.context(project, clientQuery, false, 0, bundle);
 
-        PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata) context.metadata();
-        assertEquals(clientQuery, typed.query());
+        assertEquals(clientQuery, context.metadata().query());
         String json = JSON.writeValueAsString(context);
         assertFalse(json.contains("12345678"), json);
         assertFalse(json.contains(root.toString().replace("\\", "\\\\")), json);

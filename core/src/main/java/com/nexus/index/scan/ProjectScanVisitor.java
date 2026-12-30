@@ -84,7 +84,8 @@ final class ProjectScanVisitor extends SimpleFileVisitor<Path> {
     }
 
     /**
-     * Entrée que le système refuse d'ouvrir : répertoire dont la liste est refusée, ou attributs illisibles.
+     * Entrée que le système n'ouvre pas : répertoire dont la liste est refusée, attributs illisibles ou
+     * jonction sans répertoire cible.
      * Le parcours ne l'a pas encore présentée : elle est comptée ici.
      */
     @Override
@@ -94,7 +95,11 @@ final class ProjectScanVisitor extends SimpleFileVisitor<Path> {
         }
         consumeVisitedEntry();
         if (!isExcluded(entry, Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS))) {
-            skipUnreadable(entry, failure);
+            if (ProjectPathGuard.isDanglingJunction(entry)) {
+                skipUnsafe(entry, ProjectPathGuard.DANGLING_JUNCTION);
+            } else {
+                skipUnreadable(entry, failure);
+            }
         }
         return FileVisitResult.CONTINUE;
     }
@@ -137,7 +142,7 @@ final class ProjectScanVisitor extends SimpleFileVisitor<Path> {
             skippedFiles++;
             sensitiveFiles++;
         } else if (decision == ProjectIgnoreMatcher.Decision.UNSAFE) {
-            skip("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", entry, "répertoire hors du projet ou déjà parcouru");
+            skipUnsafe(entry, ProjectPathGuard.UNSAFE_DIRECTORY);
         }
         return decision != ProjectIgnoreMatcher.Decision.KEPT;
     }
@@ -154,7 +159,7 @@ final class ProjectScanVisitor extends SimpleFileVisitor<Path> {
         try {
             readSafeFile(file, pathGuard.requireRegularFile(file));
         } catch (UnsafeProjectPathException unsafePath) {
-            skip("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", file, unsafePath.getMessage());
+            skipUnsafe(file, unsafePath.getMessage());
         } catch (ScanBudgetExceededException | ProjectReadException reported) {
             throw reported;
         } catch (IOException failure) {
@@ -212,6 +217,10 @@ final class ProjectScanVisitor extends SimpleFileVisitor<Path> {
 
     private void skipRefused(Path entry) {
         skip(ProjectScanResult.UNREADABLE_CODE, "entrée ignorée, accès refusé", entry, null);
+    }
+
+    private void skipUnsafe(Path entry, String detail) {
+        skip("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", entry, detail);
     }
 
     private static IOException unreadableRoot(IOException cause) {

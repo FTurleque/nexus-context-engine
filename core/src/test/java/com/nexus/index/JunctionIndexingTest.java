@@ -101,6 +101,55 @@ class JunctionIndexingTest {
     }
 
     @Test
+    void aJunctionWhoseTargetNoLongerExistsIsSkippedAlone() throws Exception {
+        Path target = Files.createDirectory(project.root.resolve("disparu"));
+        Path junction = project.root.resolve("morte");
+        WindowsJunctions.create(junction, target);
+        Files.delete(target);
+        try {
+            IndexingReport report = project.index();
+
+            assertEquals(IndexStatus.READY, project.status());
+            assertEquals(List.of("link/A.java", "real/A.java"), project.indexedPaths());
+            assertEquals(List.of("INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : morte"
+                    + " (jonction sans répertoire cible accessible)"), project.published(report));
+
+            project.write(".gitignore", "morte/\n.gitignore\n");
+            assertEquals(List.of(), project.index().diagnostics());
+        } finally {
+            Files.delete(junction);
+        }
+    }
+
+    @Test
+    void aJunctionThatNeverReachesADirectoryIsSkippedAlone() throws Exception {
+        Path itself = project.root.resolve("soi");
+        Path first = project.root.resolve("un");
+        Path second = project.root.resolve("deux");
+        Path toFile = project.root.resolve("fichier");
+        List<Path> junctions = List.of(itself, first, second, toFile);
+        try {
+            WindowsJunctions.create(itself, itself);
+            WindowsJunctions.create(first, second);
+            WindowsJunctions.create(second, first);
+            WindowsJunctions.create(toFile, project.root.resolve("real/A.java"));
+
+            IndexingReport report = project.index();
+
+            assertEquals(IndexStatus.READY, project.status());
+            assertEquals(List.of("link/A.java", "real/A.java"), project.indexedPaths());
+            for (Path junction : junctions) {
+                assertTrue(project.published(report).contains("INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : "
+                        + junction.getFileName() + " (jonction sans répertoire cible accessible)"), project.published(report).toString());
+            }
+        } finally {
+            for (Path junction : junctions) {
+                Files.deleteIfExists(junction);
+            }
+        }
+    }
+
+    @Test
     void anIgnoredJunctionThatLeavesTheProjectIsNotReported() throws Exception {
         project.write(".gitignore", "externe/\n.gitignore\n");
         Path junction = project.root.resolve("externe");

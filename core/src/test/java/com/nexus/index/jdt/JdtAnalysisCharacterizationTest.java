@@ -130,6 +130,23 @@ class JdtAnalysisCharacterizationTest {
                         .map(line -> line.substring("request textDocument/references ".length())).toList());
     }
 
+    /** Sur une même ligne, le nom qualifié départage : la borne garde le même symbole à chaque analyse. */
+    @Test
+    void theQueryLimitSeparatesTwoSymbolsOfTheSameLineByQualifiedName() throws Exception {
+        Files.delete(project.resolve("src/Impl.java"));
+        String symbol = "{\"name\":\"%s\",\"kind\":5,\"range\":" + range(1, 0, 1)
+                + ",\"selectionRange\":" + range(1, 7, 1) + "}";
+        Map<String, String> twoOnOneLine = Map.of("textDocument/documentSymbol " + document(API),
+                list(symbol.formatted("Zeta"), symbol.formatted("Alpha")),
+                "textDocument/references " + references(API, 1, 7), list(location(API, 3)));
+
+        CodeIntelligenceSnapshot snapshot = analyze(twoOnOneLine, 1, 10);
+
+        assertEquals(2, snapshot.symbols().size());
+        assertEquals(List.of("demo.Alpha"),
+                snapshot.relations().stream().map(indexed -> indexed.relation().target()).toList());
+    }
+
     @Test
     void theExactSymbolLimitIsAccepted() throws Exception {
         assertEquals(5, analyze(responses(), 10, 5).symbols().size());

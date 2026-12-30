@@ -1,10 +1,12 @@
 package com.nexus.mcp;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 /**
  * Entrée STDIO MCP bornée par trame JSON-RPC (une trame par ligne).
@@ -17,55 +19,88 @@ final class McpStdioInputStream extends FilterInputStream {
 
     static final int DEFAULT_MAX_FRAME_BYTES = 1024 * 1024;
 
+    private static final System.Logger LOGGER = System.getLogger(McpStdioInputStream.class.getName());
+
     private final int maxFrameBytes;
+    private final Predicate<byte[]> acceptedFrame;
     private final Runnable onTerminal;
     private final AtomicBoolean terminalSignalled = new AtomicBoolean();
-    private int frameBytes;
+    private byte[] frame = new byte[0];
+    private int position;
 
-    McpStdioInputStream(InputStream delegate, int maxFrameBytes, Runnable onTerminal) {
+    McpStdioInputStream(
+            InputStream delegate, int maxFrameBytes, Predicate<byte[]> acceptedFrame, Runnable onTerminal) {
         super(Objects.requireNonNull(delegate, "delegate"));
         if (maxFrameBytes <= 0) {
             throw new IllegalArgumentException("maxFrameBytes must be greater than zero");
         }
         this.maxFrameBytes = maxFrameBytes;
+        this.acceptedFrame = Objects.requireNonNull(acceptedFrame, "acceptedFrame");
         this.onTerminal = Objects.requireNonNull(onTerminal, "onTerminal");
     }
 
     @Override
     public int read() throws IOException {
-        int value = super.read();
-        if (value == -1) {
-            signalTerminal();
-            return -1;
-        }
-        account(value);
-        return value;
+        return loadFrame() ? frame[position++] & 0xff : -1;
     }
 
     @Override
     public int read(byte[] buffer, int offset, int length) throws IOException {
-        int read = super.read(buffer, offset, length);
-        if (read == -1) {
-            signalTerminal();
+        Objects.checkFromIndexSize(offset, length, buffer.length);
+        if (length == 0) {
+            return 0;
+        }
+        if (!loadFrame()) {
             return -1;
         }
-        for (int index = offset; index < offset + read; index++) {
-            account(buffer[index] & 0xff);
-        }
+        int read = Math.min(length, frame.length - position);
+        System.arraycopy(frame, position, buffer, offset, read);
+        position += read;
         return read;
     }
 
-    private void account(int value) throws IOException {
-        if (value == '\n') {
-            frameBytes = 0;
-            return;
-        }
-        frameBytes++;
-        if (frameBytes > maxFrameBytes) {
+    /** Octets de la trame courante : lire au-delà peut bloquer jusqu'à la trame suivante. */
+    @Override
+    public int available() {
+        return frame.length - position;
+    }
+
+    /** Garantit une trame acceptée à lire ; {@code false} à la fin de l'entrée. Tout échec signale la fin. */
+    private boolean loadFrame() throws IOException {
+        try {
+            return loadAcceptedFrame();
+        } catch (IOException | RuntimeException | Error failure) {
             signalTerminal();
-            throw new IOException(
-                    "Message MCP STDIO trop volumineux (maximum " + maxFrameBytes + " octets par trame)");
+            throw failure;
         }
+    }
+
+    private boolean loadAcceptedFrame() throws IOException {
+        while (position == frame.length) {
+            ByteArrayOutputStream next = new ByteArrayOutputStream();
+            int value = super.read();
+            if (value == -1) {
+                signalTerminal();
+                return false;
+            }
+            while (value != '\n' && value != -1) {
+                if (next.size() == maxFrameBytes) {
+                    String refusal = "Message MCP STDIO trop volumineux (maximum "
+                            + maxFrameBytes + " octets par trame)";
+                    LOGGER.log(System.Logger.Level.ERROR, refusal);
+                    throw new IOException(refusal);
+                }
+                // Le SDK coupe aussi une ligne sur CR ; dans une trame JSON valide, un CR brut n'est qu'un blanc.
+                next.write(value == '\r' ? ' ' : value);
+                value = super.read();
+            }
+            if (acceptedFrame.test(next.toByteArray())) {
+                next.write('\n');
+                frame = next.toByteArray();
+                position = 0;
+            }
+        }
+        return true;
     }
 
     private void signalTerminal() {

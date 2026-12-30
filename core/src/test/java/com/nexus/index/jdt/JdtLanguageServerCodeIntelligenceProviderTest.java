@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -131,7 +132,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         SymbolicLinks.createOrSkip(workspaceRoot, outside);
 
         JdtConfiguration configuration =
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         temporaryDirectory.resolve("jdtls"),
                         workspaceRoot,
                         "java",
@@ -144,7 +145,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
     @Test
     void usesDedicatedShutdownTimeoutInsteadOfOperationalTimeout() throws Exception {
         JdtConfiguration configuration =
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         temporaryDirectory.resolve("jdtls-shutdown"),
                         temporaryDirectory.resolve("workspaces-shutdown"),
                         "java",
@@ -170,7 +171,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
     @Test
     void skipsGracefulShutdownAfterAnOperationalTimeout() throws Exception {
         JdtConfiguration configuration =
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         temporaryDirectory.resolve("jdtls-timeout"),
                         temporaryDirectory.resolve("workspaces-timeout"),
                         "java",
@@ -194,7 +195,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
     }
 
     private JdtConfiguration configuration() {
-        return new JdtConfiguration(
+        return JdtProviders.configuration(
                 temporaryDirectory.resolve("jdtls"),
                 temporaryDirectory.resolve("workspaces"),
                 "java",
@@ -218,6 +219,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         private final PipedOutputStream stderrWriter;
         private volatile boolean alive = true;
         private volatile boolean destroyed;
+        private final ProcessHandle handle = new FakeProcessHandle(Instant.EPOCH, this::destroy);
 
         private HangingProcess() throws IOException {
             stdoutWriter = new PipedOutputStream(stdout);
@@ -281,6 +283,11 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         @Override
         public boolean isAlive() {
             return alive;
+        }
+
+        @Override
+        public ProcessHandle toHandle() {
+            return handle;
         }
 
         private static void closeQuietly(OutputStream output) {

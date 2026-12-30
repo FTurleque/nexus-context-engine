@@ -75,11 +75,11 @@ class JdtConfigurationBoundsTest {
         Duration oversizedTimeout = Duration.ofSeconds(
                 JdtConfiguration.MAX_TIMEOUT_SECONDS + 1L);
         assertThrows(IllegalArgumentException.class, () ->
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         installation, workspaces, "java", oversizedTimeout, 250));
         Duration validTimeout = Duration.ofSeconds(120);
         assertThrows(IllegalArgumentException.class, () ->
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         installation, workspaces, "java", validTimeout,
                         JdtConfiguration.MAX_SYMBOLS + 1));
     }

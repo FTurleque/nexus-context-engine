@@ -13,13 +13,21 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 final class JdtStdioSession implements JdtSession {
 
@@ -32,12 +40,15 @@ final class JdtStdioSession implements JdtSession {
     private final Path projectRoot;
     private final ObjectMapper mapper;
     private final Process process;
+    // Sous Linux, Process.destroy() ferme aussi l'entrée et attend une écriture bloquée.
+    private final ProcessHandle server;
+    private final Instant serverStart;
     private final BufferedInputStream input;
     private final OutputStream output;
     private final BlockingQueue<Inbound> inbox;
     private final AtomicLong nextRequestId;
     private final Deque<String> stderrTail;
-    private final Object writeLock;
+    private final ExecutorService writer;
     private volatile boolean serviceReady;
     private volatile boolean timedOut;
 
@@ -49,12 +60,14 @@ final class JdtStdioSession implements JdtSession {
         this.projectRoot = projectRoot;
         this.mapper = new ObjectMapper();
         this.process = process;
+        this.server = process.toHandle();
+        this.serverStart = server.info().startInstant().orElse(null);
         this.input = new BufferedInputStream(process.getInputStream());
         this.output = process.getOutputStream();
         this.inbox = new LinkedBlockingQueue<>(JdtJsonRpcFrameReader.MAX_PENDING_MESSAGES);
         this.nextRequestId = new AtomicLong(1L);
         this.stderrTail = new ArrayDeque<>();
-        this.writeLock = new Object();
+        this.writer = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("nexus-jdtls-stdin").factory());
         Thread.ofVirtual().name("nexus-jdtls-stdout").start(this::readLoop);
         Thread.ofVirtual().name("nexus-jdtls-stderr").start(this::drainStderr);
     }
@@ -88,50 +101,79 @@ final class JdtStdioSession implements JdtSession {
         if (params != null) {
             message.set("params", params);
         }
-        writeMessage(message);
-        return awaitResponse(id, timeout);
+        long deadline = System.nanoTime() + timeout.toNanos();
+        writeMessage(message, deadline, timeout);
+        return awaitResponse(id, deadline, timeout);
     }
 
     @Override
     public void notify(String method, JsonNode params) throws IOException {
+        notify(method, params, configuration.timeout());
+    }
+
+    private void notify(String method, JsonNode params, Duration timeout) throws IOException {
         ObjectNode message = mapper.createObjectNode();
         message.put("jsonrpc", JSON_RPC_VERSION);
         message.put("method", method);
         if (params != null) {
             message.set("params", params);
         }
-        writeMessage(message);
+        writeMessage(message, System.nanoTime() + timeout.toNanos(), timeout);
     }
 
     @Override
     public void close() {
+        // Avant l'arrêt : ensuite, les descendants ne sont plus rattachés au serveur.
+        List<ProcessHandle> descendants = descendants(server, serverStart);
+        Duration shutdownTimeout = shutdownTimeout(configuration.timeout());
         try {
             if (process.isAlive() && !timedOut) {
                 try {
-                    request("shutdown", NullNode.instance, shutdownTimeout(configuration.timeout()));
+                    request("shutdown", NullNode.instance, shutdownTimeout);
                 } catch (IOException ignored) {
                     // Le processus peut déjà être en train de se terminer. Un shutdown
                     // bloqué ne consomme jamais le timeout opérationnel complet.
                 }
             }
-            if (process.isAlive()) {
+            if (process.isAlive() && !timedOut) {
                 try {
-                    notify("exit", NullNode.instance);
+                    notify("exit", NullNode.instance, shutdownTimeout);
                 } catch (IOException ignored) {
                     // Le flux peut déjà être fermé.
                 }
             }
         } finally {
-            process.destroy();
+            destroyProcessTree(descendants);
+            writer.shutdownNow();
             try {
                 if (!process.waitFor(2, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
+                    server.destroyForcibly();
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                process.destroyForcibly();
+                server.destroyForcibly();
             }
         }
+    }
+
+    /** Un processus lancé par le serveur, tel un démon de build, garderait sinon le projet ouvert. */
+    private void destroyProcessTree(List<ProcessHandle> known) {
+        Stream.concat(known.stream(), descendants(server, serverStart).stream()).forEach(ProcessHandle::destroyForcibly);
+        server.destroy();
+    }
+
+    /** Vide si le serveur s'est terminé : son numéro ne désigne plus sûrement ses descendants. */
+    static List<ProcessHandle> descendants(ProcessHandle server, Instant serverStart) {
+        List<ProcessHandle> descendants = startedSince(serverStart, server.descendants());
+        return server.isAlive() ? descendants : List.of();
+    }
+
+    /** Windows réemploie les numéros : un processus plus ancien que le serveur ne vient pas de lui. */
+    static List<ProcessHandle> startedSince(Instant serverStart, Stream<ProcessHandle> candidates) {
+        return candidates
+                .filter(candidate -> serverStart != null && candidate.info().startInstant()
+                        .filter(start -> !start.isBefore(serverStart)).isPresent())
+                .toList();
     }
 
     static Duration shutdownTimeout(Duration operationTimeout) {
@@ -141,13 +183,12 @@ final class JdtStdioSession implements JdtSession {
                 : SHUTDOWN_TIMEOUT;
     }
 
-    private JsonNode awaitResponse(long expectedId, Duration timeout) throws IOException {
-        long deadline = System.nanoTime() + timeout.toNanos();
+    private JsonNode awaitResponse(long expectedId, long deadline, Duration timeout) throws IOException {
         while (true) {
             JsonNode message = nextMessage(deadline, timeout);
             observeNotification(message);
             if (isServerRequest(message)) {
-                respondToServerRequest(message);
+                respondToServerRequest(message, deadline, timeout);
                 continue;
             }
             if (!message.has("id") || !message.path("id").canConvertToLong()
@@ -171,7 +212,7 @@ final class JdtStdioSession implements JdtSession {
             JsonNode message = nextMessage(deadline, timeout);
             observeNotification(message);
             if (isServerRequest(message)) {
-                respondToServerRequest(message);
+                respondToServerRequest(message, deadline, timeout);
             }
         }
     }
@@ -217,7 +258,7 @@ final class JdtStdioSession implements JdtSession {
         return message.has("method") && message.has("id");
     }
 
-    private void respondToServerRequest(JsonNode request) throws IOException {
+    private void respondToServerRequest(JsonNode request, long deadline, Duration timeout) throws IOException {
         String method = request.path("method").asText();
         JsonNode result;
         if ("workspace/configuration".equals(method)) {
@@ -248,16 +289,29 @@ final class JdtStdioSession implements JdtSession {
         response.put("jsonrpc", JSON_RPC_VERSION);
         response.set("id", request.path("id"));
         response.set("result", result);
-        writeMessage(response);
+        writeMessage(response, deadline, timeout);
     }
 
-    private void writeMessage(JsonNode message) throws IOException {
+    /** Écrit hors du thread appelant : un serveur qui ne lit plus son entrée bloque l'écriture sans fin. */
+    private void writeMessage(JsonNode message, long deadline, Duration timeout) throws IOException {
         byte[] body = mapper.writeValueAsBytes(message);
         byte[] header = ("Content-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
-        synchronized (writeLock) {
-            output.write(header);
-            output.write(body);
-            output.flush();
+        try {
+            writer.submit(() -> {
+                output.write(header);
+                output.write(body);
+                output.flush();
+                return null;
+            }).get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (RejectedExecutionException closed) {
+            throw new IOException("Session JDT LS fermée", closed);
+        } catch (TimeoutException exceeded) {
+            throw timeoutFailure(timeout);
+        } catch (ExecutionException failure) {
+            throw new IOException("Écriture vers JDT LS impossible. " + stderrSummary(), failure.getCause());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Écriture vers JDT LS interrompue", interrupted);
         }
     }
 
@@ -287,11 +341,11 @@ final class JdtStdioSession implements JdtSession {
 
     private void failInbound(IOException failure) {
         inbox.clear();
-        if (!inbox.offer(new Inbound(null, failure))) {
-            process.destroyForcibly();
-            return;
+        boolean reported = inbox.offer(new Inbound(null, failure));
+        destroyProcessTree(List.of());
+        if (!reported) {
+            server.destroyForcibly();
         }
-        process.destroy();
     }
 
     private void drainStderr() {

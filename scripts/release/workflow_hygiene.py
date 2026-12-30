@@ -472,7 +472,7 @@ def check_credentials(files: list[Path]) -> list[str]:
         lines = lines_of(path)
         for index, line in enumerate(lines):
             match = USES.match(line)
-            if not match or not match.group("ref").startswith("actions/checkout@"):
+            if not match or not match.group("ref").lower().startswith("actions/checkout@"):
                 continue
             start, end = step_range(lines, index)
             errors.extend(checkout_step_errors(lines, f"{path.as_posix()}:{index + 1}", start, end))

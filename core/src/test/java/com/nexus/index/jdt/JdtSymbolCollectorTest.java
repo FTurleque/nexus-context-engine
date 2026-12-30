@@ -87,6 +87,23 @@ class JdtSymbolCollectorTest {
                 "notify textDocument/didClose {\"textDocument\":{\"uri\":\"root:/C.java\"}}"), journal);
     }
 
+    /** Derrière une jonction interne, deux chemins ont le même fichier, donc la même URI. */
+    @Test
+    void aFileReachedByTwoPathsIsOpenedAndClosedOnce() throws Exception {
+        ScannedFile file = files.getFirst();
+        ScannedFile alias = new ScannedFile(
+                file.absolutePath(), "link/A.java", file.language(), file.sizeBytes(), file.contentHash(),
+                file.modifiedAt(), file.estimatedTokens(), file.category());
+        JdtSymbolCollector collector = collector(4);
+
+        var symbols = collector.collect(session, List.of(file, alias));
+        collector.closeDocuments(session, symbols);
+
+        assertEquals(List.of(DID_OPEN, DOCUMENT_SYMBOL, DOCUMENT_SYMBOL, "notify textDocument/didClose"), methods());
+        assertEquals(List.of("A.java", "link/A.java"), List.copyOf(symbols.byPath().keySet()));
+        assertEquals(4, symbols.indexed().size());
+    }
+
     @Test
     void anEmptyFileListSendsNothing() throws Exception {
         var symbols = collector(1).collect(session, List.of());

@@ -3,9 +3,11 @@ package com.nexus.security;
 import com.nexus.paths.RepositoryPath;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 /**
@@ -18,6 +20,9 @@ import java.util.Objects;
  * canonique devient la frontière de confiance.</p>
  */
 public final class ProjectPathGuard {
+
+    public static final String DANGLING_JUNCTION = "jonction sans répertoire cible accessible";
+    public static final String UNSAFE_DIRECTORY = "répertoire hors du projet ou déjà parcouru";
 
     private final Path root;
 
@@ -88,6 +93,47 @@ public final class ProjectPathGuard {
             throw new UnsafeProjectPathException("Répertoire absent ou invalide : " + repositoryPath(contained));
         }
         return real;
+    }
+
+    /** Refuse une jonction Windows qui sort du projet, ne mène à aucun répertoire ou mène à un de ses ancêtres. */
+    public void requireTraversable(Path directory) throws IOException {
+        if (isDanglingJunction(directory)) {
+            throw new UnsafeProjectPathException(DANGLING_JUNCTION);
+        }
+        Path real = directory.toRealPath();
+        if (real.equals(directory)) {
+            return;
+        }
+        boolean safe = real.startsWith(root);
+        for (Path ancestor = directory.getParent();
+                safe && ancestor != null && ancestor.startsWith(root); ancestor = ancestor.getParent()) {
+            safe = !ancestor.toRealPath().startsWith(real);
+        }
+        if (!safe) {
+            throw new UnsafeProjectPathException(UNSAFE_DIRECTORY);
+        }
+    }
+
+    /** Jonction Windows sans cible, en boucle ou vers un fichier : la parcourir échoue. */
+    public static boolean isDanglingJunction(Path entry) throws IOException {
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
+                || !Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isOther()) {
+            return false;
+        }
+        try {
+            return !Files.readAttributes(entry, BasicFileAttributes.class).isDirectory();
+        } catch (AccessDeniedException inaccessible) {
+            return false; // La cible existe.
+        } catch (IOException absentOrLooping) {
+            return true;
+        }
+    }
+
+    /** Relance {@code failure}, sauf si une telle jonction en est la cause. */
+    public static void requireDanglingJunction(Path entry, IOException failure) throws IOException {
+        if (!isDanglingJunction(entry)) {
+            throw failure;
+        }
     }
 
     /** Indique explicitement si le chemin contient un lien symbolique sous la racine. */

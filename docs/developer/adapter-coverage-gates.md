@@ -75,17 +75,17 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.index.java` | 95 % | 93 % |
 | core | `PACKAGE` | `com.nexus.search.semantic` | 92 % | 85 % |
 | core | `PACKAGE` | `com.nexus.search.semantic.lucene` | 88 % | 76 % |
-| core | `PACKAGE` | `com.nexus.index.jdt` | 69 % | 56 % |
+| core | `PACKAGE` | `com.nexus.index.jdt` | 75 % | 65 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 61 % |
 | REST | `PACKAGE` | `com.nexus.api` | 91 % | 78 % |
-| core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
+| core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 45 % | 30 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
 | core | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 84 % | 73 % |
 | REST | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 89 % | 81 % |
 | REST | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 77 % | 49 % |
 
-Le plancher de branches de `JdtStdioSession` (16 %) est une garde contre la régression, pas un objectif de couverture : la classe pilote le processus JDT LS, que la suite par défaut n'exécute pas de bout en bout.
+Le plancher de branches de `JdtStdioSession` (30 %) est une garde contre la régression, pas un objectif de couverture : la classe pilote le processus JDT LS, que la suite par défaut n'exécute pas de bout en bout.
 
 ### Règle d'écart
 
@@ -105,7 +105,7 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. La ligne `com.nexus.index.jdt` vient des tests de `core` sur le code de `jdt-ls-decoupage-du-fournisseur`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `comparer-deux-contextes`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. Les lignes `com.nexus.index.jdt` et `JdtStdioSession` viennent du module `core` sur le code de `corrections-de-campagne-1227`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `comparer-deux-contextes`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
@@ -122,10 +122,10 @@ Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) a
 | `core` | `PACKAGE` | `com.nexus.index.java` | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) |
 | `core` | `PACKAGE` | `com.nexus.search.semantic` | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) |
 | `core` | `PACKAGE` | `com.nexus.search.semantic.lucene` | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) |
-| `core` | `PACKAGE` | `com.nexus.index.jdt` | 587 / 825 (71,15 %) | 222 / 377 (58,89 %) | 587 / 825 (71,15 %) | 222 / 377 (58,89 %) |
+| `core` | `PACKAGE` | `com.nexus.index.jdt` | 671 / 849 (79,03 %) | 270 / 389 (69,41 %) | 661 / 849 (77,86 %) | 264 / 389 (67,87 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) |
-| `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |
+| `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 104 / 204 (50,98 %) | 29 / 80 (36,25 %) | 97 / 204 (47,55 %) | 26 / 80 (32,50 %) |
 | `core` | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) |
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 32 / 37 (86,49 %) | 18 / 24 (75,00 %) | 32 / 37 (86,49 %) | 18 / 24 (75,00 %) |
 | `rest-quarkus` | `BUNDLE` | — | 510 / 548 (93,07 %) | 219 / 273 (80,22 %) | 510 / 548 (93,07 %) | 219 / 273 (80,22 %) |

@@ -35,7 +35,7 @@ class CoreMethodLengthTest {
     static final int MAX_LINES = 80;
 
     /** Taille maximale de la baseline : elle ne peut que décroître, jamais croître. */
-    static final int MAX_BASELINE_SIZE = 1;
+    static final int MAX_BASELINE_SIZE = 0;
 
     private static final Path CORE_SOURCES = Path.of("core", "src", "main", "java");
     private static final String LONG_METHOD_BASELINE = "/architecture/long-methods.txt";

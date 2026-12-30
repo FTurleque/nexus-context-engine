@@ -59,8 +59,9 @@ public final class JavaParserLanguageAnalyzer implements LanguageAnalyzer {
     @Override
     public AnalysisResult analyze(Path projectRoot, Path file, String source) throws IOException {
         Objects.requireNonNull(source, "source");
+        // Hors du try : une initialisation qui échoue n'est pas l'erreur de ce fichier.
+        initializeParser();
         try {
-            initializeParser();
             return analyzeSource(projectRoot, file, source);
         } catch (AnalysisLimitExceededException exceeded) {
             throw new AnalysisRefusedException(exceeded.getMessage());

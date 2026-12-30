@@ -16,6 +16,12 @@ final class JdtProviders {
     private JdtProviders() {
     }
 
+    /** Configuration sans racine approuvée : le lanceur refuserait tout projet, la session est injectée. */
+    static JdtConfiguration configuration(
+            Path installationDirectory, Path workspaceRoot, String javaCommand, Duration timeout, int maxSymbols) {
+        return new JdtConfiguration(installationDirectory, workspaceRoot, javaCommand, timeout, maxSymbols, null);
+    }
+
     static JdtLanguageServerCodeIntelligenceProvider of(
             JdtConfiguration configuration, JdtSessionFactory sessionFactory, ObjectMapper objectMapper) {
         return of(configuration, sessionFactory, objectMapper, JdtSnapshotLimits.defaults());
@@ -42,7 +48,7 @@ final class JdtProviders {
             int maxSnapshotSymbols) throws IOException {
         String rootUri = project.toRealPath().toUri().toString();
         Path storage = project.resolveSibling("storage");
-        JdtConfiguration configuration = new JdtConfiguration(
+        JdtConfiguration configuration = configuration(
                 storage.resolve("jdtls"), storage.resolve("workspaces"), "java",
                 Duration.ofSeconds(5), maxQueriedSymbols);
         return of(configuration, (received, root) -> {

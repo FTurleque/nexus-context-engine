@@ -1,6 +1,5 @@
 package com.nexus.context;
 
-import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.security.PublicDiagnosticPolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Filtrage des métadonnées : chaque texte des deux records reçoit la racine du projet et aucun ne la rend. Les
- * textes sont trouvés par le parcours des composantes : un texte ajouté sans filtre, une composante nulle ou d'un
- * type inconnu font échouer ce test.
+ * textes sont trouvés par le parcours des composantes : un texte ajouté sans filtre, une composante nulle,
+ * vide ou d'un type inconnu font échouer ce test.
  */
 class ContextMetadataFilteringTest {
 
@@ -81,12 +80,11 @@ class ContextMetadataFilteringTest {
             case Record item -> {
                 for (RecordComponent component : item.getClass().getRecordComponents()) {
                     Object nested = component.getAccessor().invoke(item);
-                    if (nested == null && component.getType() != GitCacheStatistics.class) {
-                        throw new AssertionError("Composante nulle : " + component);
+                    if (nested == null || nested instanceof Collection<?> list && list.isEmpty()
+                            || nested instanceof Map<?, ?> map && map.isEmpty()) {
+                        throw new AssertionError("Composante nulle ou vide, donc non contrôlée : " + component);
                     }
-                    if (nested != null) {
-                        collect(nested, texts);
-                    }
+                    collect(nested, texts);
                 }
             }
             case Number number -> { }

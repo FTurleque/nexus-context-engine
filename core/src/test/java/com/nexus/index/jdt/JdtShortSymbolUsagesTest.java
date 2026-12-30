@@ -25,7 +25,7 @@ class JdtShortSymbolUsagesTest {
         Path project = Files.createDirectories(temporaryDirectory.resolve("project"));
         Path id = Files.writeString(project.resolve("Id.java"), "package demo;\nclass Id {}\n");
         Path order = Files.writeString(project.resolve("Order.java"), "package demo;\nclass Order extends Id {}\n");
-        var configuration = new JdtConfiguration(
+        var configuration = JdtProviders.configuration(
                 temporaryDirectory.resolve("jdtls"), temporaryDirectory.resolve("workspaces"), "java",
                 Duration.ofSeconds(5), 20);
         var session = new OneReferenceSession(

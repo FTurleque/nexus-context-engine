@@ -3,6 +3,7 @@ package com.nexus.index.java;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -14,6 +15,8 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Une classe dont l'initialisation épuise la pile reste inutilisable jusqu'à l'arrêt de la JVM. L'analyseur
@@ -56,9 +59,27 @@ class JavaParserInitializationTest {
         }
     }
 
+    /** L'échec d'initialisation touche tous les fichiers : il ne doit pas passer pour un refus du premier. */
+    @Test
+    void anInitializationFailureIsNotReportedAsAnErrorOfTheFile() throws Exception {
+        try (RecordingLoader loader = new RecordingLoader()) {
+            loader.exhausted = "com.github.javaparser.JavaParser";
+            Class<?> type = loader.loadClass(JavaParserLanguageAnalyzer.class.getName());
+            Object analyzer = type.getConstructor().newInstance();
+            Method analyze = type.getMethod("analyze", Path.class, Path.class, String.class);
+            Path root = Path.of("project").toAbsolutePath();
+
+            InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                    () -> analyze.invoke(analyzer, root, root.resolve("A.java"), "class A { }"));
+
+            assertInstanceOf(StackOverflowError.class, failure.getCause());
+        }
+    }
+
     /** JVM neuve pour l'analyseur : ses classes sont chargées de nouveau, et celles de JavaParser relevées. */
     private static final class RecordingLoader extends URLClassLoader {
         private final Set<String> parserClasses = new TreeSet<>();
+        private String exhausted;
 
         private RecordingLoader() throws Exception {
             super(classPath(), ClassLoader.getPlatformClassLoader());
@@ -66,6 +87,9 @@ class JavaParserInitializationTest {
 
         @Override
         protected Class<?> findClass(String name) throws ClassNotFoundException {
+            if (name.equals(exhausted)) {
+                throw new StackOverflowError();
+            }
             Class<?> found = super.findClass(name);
             if (name.startsWith("com.github.javaparser.")) {
                 parserClasses.add(name);

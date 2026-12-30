@@ -382,7 +382,7 @@ Un seul fichier ne fait pas échouer l'indexation. Quatre natures d'échec se di
 - La relecture d'un fichier à la publication reste stricte : un accès perdu après le premier scan fait échouer l'indexation.
 - La CLI et le journal nomment le fichier dont la lecture échoue. REST et MCP rendent une erreur interne avec un identifiant de corrélation, sans nom de fichier : le journal du serveur le donne.
 - Un fichier est identifié, classé et signalé par son chemin parcouru, auquel s'appliquent les règles d'ignore du projet. Derrière une jonction Windows interne au projet, le chemin réel contrôlé sert aux seules lectures : le même contenu donne deux entrées. Les exclusions intégrées et les fichiers sensibles se jugent sur les deux chemins.
-- Une jonction dont la cible est hors du projet, ou contient un répertoire déjà traversé pour l'atteindre, est écartée seule avec `INDEX_ENTRY_UNSAFE`.
+- Une jonction qui ne mène à aucun répertoire, dont la cible est hors du projet, ou contient un répertoire déjà traversé pour l'atteindre, est écartée seule avec `INDEX_ENTRY_UNSAFE`.
 - L'analyseur Java initialise les classes de JavaParser sur un source interne avant son premier fichier : une classe dont l'initialisation épuise la pile resterait inutilisable jusqu'à l'arrêt de la JVM.
 
 Vue d'activité (organigramme, adaptation UML) — quel sort pour une entrée que le système refuse ?
@@ -451,7 +451,7 @@ Un diagnostic est un `IndexingDiagnostic` typé dans tout le cœur. `PublicOutpu
 |---|---|---|
 | `INDEX_ENTRY_SYMLINK` | lien symbolique | oui |
 | `INDEX_ENTRY_NOT_REGULAR` | entrée non régulière | oui |
-| `INDEX_ENTRY_UNSAFE` | refus de `ProjectPathGuard`, ou répertoire redirigé hors du projet ou vers un ancêtre | oui |
+| `INDEX_ENTRY_UNSAFE` | refus de `ProjectPathGuard`, ou répertoire redirigé hors du projet, vers un ancêtre ou vers une cible absente | oui |
 | `INDEX_FILE_TOO_LARGE` | taille au-delà de la limite | oui |
 | `INDEX_FILES_BINARY`, `INDEX_FILES_LATIN1`, `INDEX_FILES_GENERATED`, `INDEX_FILES_SENSITIVE` | agrégats du scan | non |
 | `INDEX_ENTRY_UNREADABLE` | refus d'accès | oui |
@@ -618,7 +618,7 @@ Spec : [`openspec/specs/project-indexing-exclusions/spec.md`](../../openspec/spe
 | [Existant vérifié] | Le scanner élague un répertoire exclu (`SKIP_SUBTREE`) avant de lire ses fichiers d'ignore et ignore un fichier exclu avant de l'analyser. | `ProjectScanVisitor.preVisitDirectory` et `visitFile` |
 | [Existant vérifié] | Une entrée illisible passe par les mêmes règles d'exclusion avant d'être signalée ; un fichier d'ignore illisible fait échouer le scan, et l'erreur le nomme. | `ProjectScanVisitor.visitFileFailed`, `ProjectIgnoreMatcher` ; `UnreadableEntriesIndexingTest` |
 | [Existant vérifié] | Identité, langage, catégorie, règles d'ignore du projet et diagnostics suivent le chemin parcouru ; les exclusions intégrées et les fichiers sensibles se jugent aussi sur le chemin réel. Un fichier d'ignore atteint par une jonction interne s'applique aux chemins parcourus par elle. | `ProjectScanVisitor.retain`, `ProjectIgnoreMatcher.registerDirectory`, `ScannedFile.traversedPath` ; `JunctionIndexingTest` |
-| [Existant vérifié] | Les mêmes exclusions intégrées s'appliquent à la découverte native d'instructions et de skills, qui réutilisent `ProjectIgnoreMatcher`. | `core/src/main/java/com/nexus/context/source/instruction/InstructionDiscoverySupport.java:39`, `:50`, `:60` ; `core/src/main/java/com/nexus/context/source/skill/LocalAgentSkillsProvider.java:42`, `:92`, `:103` |
+| [Existant vérifié] | Les mêmes exclusions intégrées s'appliquent à la découverte native d'instructions et de skills, qui réutilisent `ProjectIgnoreMatcher`. | `core/src/main/java/com/nexus/context/source/instruction/InstructionDiscoverySupport.java:40`, `:46`, `:50` ; `core/src/main/java/com/nexus/context/source/skill/LocalAgentSkillsProvider.java:41`, `:85`, `:91` |
 | [Existant vérifié] | Une négation d'un fichier d'ignore ne réintègre pas le chemin : l'évaluation des règles n'est atteinte qu'après le retour `true` des exclusions intégrées. | `ProjectIgnoreMatcher.decide` ; `ProjectScannerTest#ignoreNegationCannotReincludeClaudeWorktrees` |
 | [Existant vérifié] | Le chemin est mesuré relativement à la racine du projet : un projet dont la racine est elle-même un worktree `.claude/worktrees/x` voit ses fichiers indexés (déduction de `relativize`, sans test). | `ProjectIgnoreMatcher.decide` |
 | [Existant vérifié] | Les autres exclusions intégrées (répertoires d'un segment, noms de fichiers sensibles, suffixes de clés) sont décrites en [§ Règles d'exclusion](#6-règles-dexclusion-et-sécurité-filesystem) ; la spec ne couvre que `.claude/worktrees`. | `ProjectIgnoreMatcher.isBuiltInDirectory` ; `SensitiveFiles` |

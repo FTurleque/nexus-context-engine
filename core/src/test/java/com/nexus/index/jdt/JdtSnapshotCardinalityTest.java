@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nexus.index.CodeIntelligenceSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -12,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,7 +40,23 @@ class JdtSnapshotCardinalityTest {
     }
 
     @Test
-    void rejectsRelationsBeyondSnapshotLimit() throws Exception {
+    void theRelationCeilingIsTheOneOfEverySnapshot() {
+        int maximum = com.nexus.index.CodeIntelligenceMetadataPolicy.MAX_SNAPSHOT_RELATIONS;
+
+        assertEquals(maximum, JdtSnapshotLimits.defaults().maxRelations());
+        assertEquals(maximum, new JdtSnapshotLimits(1, maximum).maxRelations());
+        assertThrows(IllegalArgumentException.class, () -> new JdtSnapshotLimits(1, maximum + 1));
+    }
+
+    @Test
+    void acceptsExactlyTheRelationLimitAndRejectsOneMore() throws Exception {
+        assertEquals(3, analyzeThreeReferences(3).relations().size());
+
+        IOException failure = assertThrows(IOException.class, () -> analyzeThreeReferences(2));
+        assertTrue(failure.getMessage().contains("2 relations"), failure.getMessage());
+    }
+
+    private CodeIntelligenceSnapshot analyzeThreeReferences(int maxRelations) throws IOException {
         Path root = Files.createDirectories(temporaryDirectory.resolve("relations-project"));
         Path app = write(root, "src/App.java", "class App {}\n");
         Path use = write(root, "src/Use.java", "line1\nline2\nline3\n");
@@ -46,18 +64,13 @@ class JdtSnapshotCardinalityTest {
         String useUri = use.toRealPath().toUri().toString();
 
         JdtSession session = new StubSession(appUri, useUri, false, true);
-        JdtLanguageServerCodeIntelligenceProvider provider = provider(
-                session,
-                new JdtSnapshotLimits(10, 2));
-
-        IOException failure = assertThrows(IOException.class, () -> provider.analyze(root));
-        assertTrue(failure.getMessage().contains("2 relations"), failure.getMessage());
+        return provider(session, new JdtSnapshotLimits(10, maxRelations)).analyze(root);
     }
 
     private JdtLanguageServerCodeIntelligenceProvider provider(
             JdtSession session,
             JdtSnapshotLimits limits) {
-        var configuration = new JdtConfiguration(
+        var configuration = JdtProviders.configuration(
                 temporaryDirectory.resolve("jdtls"),
                 temporaryDirectory.resolve("workspaces"),
                 "java",

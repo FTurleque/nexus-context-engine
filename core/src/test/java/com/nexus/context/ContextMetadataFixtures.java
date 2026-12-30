@@ -17,6 +17,8 @@ import java.util.TreeMap;
 /** Métadonnées d'un test qui construit un bundle : compteurs nuls, bornes par défaut sans travail consommé. */
 public final class ContextMetadataFixtures {
 
+    private static final GitCacheStatistics UNUSED_CACHE = new GitCacheStatistics(1, 0, 0, 0, 0);
+
     private ContextMetadataFixtures() {
     }
 
@@ -35,17 +37,17 @@ public final class ContextMetadataFixtures {
 
     /** Chaque texte de NEXUS, dans une liste ou en clé d'une map, vaut {@code text}. */
     public static ContextMetadata withEveryText(String query, String text) {
-        return context(query, text, List.of(text), List.of(text), null);
+        return context(query, text, List.of(text), List.of(text), UNUSED_CACHE);
     }
 
     /** Textes, listes et budgets vides. */
     public static FederatedContextMetadata neutralFederated() {
-        return federated("", List.of());
+        return federated("", List.of(), null);
     }
 
     /** Chaque texte de NEXUS, dans une liste ou en clé d'une map, vaut {@code text}. */
     public static FederatedContextMetadata federatedWithEveryText(String text) {
-        return federated(text, List.of(text));
+        return federated(text, List.of(text), UNUSED_CACHE);
     }
 
     private static ContextMetadata context(
@@ -61,12 +63,12 @@ public final class ContextMetadataFixtures {
                 unusedWork(), customizations, readDiagnostics);
     }
 
-    private static FederatedContextMetadata federated(String text, List<String> texts) {
+    private static FederatedContextMetadata federated(String text, List<String> texts, GitCacheStatistics cache) {
         SortedMap<String, Integer> budgets = new TreeMap<>();
         texts.forEach(key -> budgets.put(key, 0));
         return new FederatedContextMetadata(texts,
                 new ProjectBudgets(budgets, budgets, 0, budgets, budgets, budgets, budgets),
-                new RefillTotals(0, 0, 0), texts, 0, text, text, unusedWork(), null);
+                new RefillTotals(0, 0, 0), texts, 0, text, text, unusedWork(), cache);
     }
 
     private static ContextWork unusedWork() {

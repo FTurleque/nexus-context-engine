@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -97,6 +98,19 @@ class LocalAgentSkillsProviderTest {
     }
 
     @Test
+    void malformedSkillDiagnosticsAreSortedAcrossRoots() throws Exception {
+        for (String path : List.of(".github/skills/b", ".github/skills/a", ".claude/skills/c", ".agents/skills/d")) {
+            write(temporaryDirectory, path + "/SKILL.md", "sans frontmatter\n");
+        }
+
+        List<String> diagnostics = new SkillDiscoveryService().discover(List.of(new LocalAgentSkillsProvider()),
+                new SkillSourceQuery(project(temporaryDirectory, "malformed"), true)).diagnostics();
+
+        assertEquals(List.of(".agents/skills/d/SKILL.md", ".claude/skills/c/SKILL.md", ".github/skills/a/SKILL.md",
+                ".github/skills/b/SKILL.md"), diagnostics.stream().map(line -> line.split(" ")[0]).toList());
+    }
+
+    @Test
     void refusesASkillRootThatIsASymbolicLinkOutsideTheRepository() throws Exception {
         Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("symlink-project"));
         Path outsideSkills = Files.createDirectories(temporaryDirectory.resolve("outside-skills"));
@@ -112,12 +126,17 @@ class LocalAgentSkillsProviderTest {
 
         SymbolicLinks.createOrSkip(skillLink, outsideSkills.toAbsolutePath());
 
-        SkillProviderResult result = new LocalAgentSkillsProvider().discover(
-                new SkillSourceQuery(project(projectRoot, "symlink-skills"), true));
+        Files.createDirectories(outsideSkills.resolve("skills"));
+        SymbolicLinks.createOrSkip(projectRoot.resolve(".github"), outsideSkills.toAbsolutePath());
+
+        SkillSourceQuery query = new SkillSourceQuery(project(projectRoot, "symlink-skills"), true);
+        SkillProviderResult result = new LocalAgentSkillsProvider().discover(query);
 
         assertTrue(result.skills().isEmpty());
-        assertTrue(result.diagnostics().stream().anyMatch(message ->
-                message.contains(".agents/skills") && message.contains("Lien symbolique")));
+        List<String> refusals = query.discoveryBudget().drainRefusals();
+        assertEquals(2, refusals.size(), refusals::toString);
+        assertTrue(refusals.getFirst().contains(".agents/skills") && refusals.getFirst().contains("Lien symbolique"));
+        assertTrue(refusals.getLast().contains(".github/skills") && refusals.getLast().contains("Lien symbolique"));
     }
 
     private static ProjectDescriptor project(Path root, String name) {

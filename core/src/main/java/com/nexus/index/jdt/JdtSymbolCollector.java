@@ -41,8 +41,10 @@ final class JdtSymbolCollector {
 
             String content = SafeFileIO.readStringNoFollow(file.absolutePath());
             String uri = file.absolutePath().toUri().toString();
-            session.notify("textDocument/didOpen", messages.didOpenParams(uri, content));
-            openedUris.add(uri);
+            // Deux chemins peuvent désigner le même fichier (jonction interne) : LSP n'admet qu'une ouverture.
+            if (openedUris.add(uri)) {
+                session.notify("textDocument/didOpen", messages.didOpenParams(uri, content));
+            }
             JsonNode response = session.request("textDocument/documentSymbol", messages.textDocumentParams(uri));
             List<ProviderSymbol> fileSymbols = symbolMapper.parseDocumentSymbols(
                     response,

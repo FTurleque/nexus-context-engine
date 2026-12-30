@@ -1,12 +1,14 @@
 package com.nexus.index.jdt;
 
+import com.nexus.index.CodeIntelligenceMetadataPolicy;
+
 import java.io.IOException;
 
-/** Plafonds de symboles et de relations retenus par une analyse JDT LS. */
+/** Plafonds de symboles et de relations retenus par une analyse JDT LS, dans la limite commune des snapshots. */
 record JdtSnapshotLimits(int maxSymbols, int maxRelations) {
 
-    static final int MAX_SNAPSHOT_SYMBOLS = 100_000;
-    static final int MAX_SNAPSHOT_RELATIONS = 500_000;
+    static final int MAX_SNAPSHOT_SYMBOLS = CodeIntelligenceMetadataPolicy.MAX_SNAPSHOT_SYMBOLS;
+    static final int MAX_SNAPSHOT_RELATIONS = CodeIntelligenceMetadataPolicy.MAX_SNAPSHOT_RELATIONS;
 
     JdtSnapshotLimits {
         if (maxSymbols <= 0 || maxSymbols > MAX_SNAPSHOT_SYMBOLS) {

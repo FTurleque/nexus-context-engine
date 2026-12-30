@@ -43,7 +43,14 @@ public final class UnreadableEntries implements AutoCloseable {
 
     public static UnreadableEntries deny(Path entry) throws IOException {
         UnreadableEntries denied = new UnreadableEntries(entry);
-        denied.apply();
+        denied.apply(AclEntryPermission.READ_DATA);
+        return denied.requireDenied(isReadable(entry));
+    }
+
+    /** Refuse aussi les attributs ; Windows les rend encore si le répertoire parent se laisse lister. */
+    public static UnreadableEntries denyAttributes(Path entry) throws IOException {
+        UnreadableEntries denied = new UnreadableEntries(entry);
+        denied.apply(AclEntryPermission.READ_DATA, AclEntryPermission.READ_ATTRIBUTES);
         return denied.requireDenied(isReadable(entry));
     }
 
@@ -67,7 +74,7 @@ public final class UnreadableEntries implements AutoCloseable {
         return this;
     }
 
-    private void apply() throws IOException {
+    private void apply(AclEntryPermission... permissions) throws IOException {
         if (originalPermissions != null) {
             Files.setPosixFilePermissions(entry, Set.of());
             return;
@@ -77,7 +84,7 @@ public final class UnreadableEntries implements AutoCloseable {
                 .setType(AclEntryType.DENY)
                 .setPrincipal(entry.getFileSystem().getUserPrincipalLookupService()
                         .lookupPrincipalByName(System.getProperty("user.name")))
-                .setPermissions(AclEntryPermission.READ_DATA)
+                .setPermissions(permissions)
                 .build());
         acl(entry).setAcl(acl);
     }

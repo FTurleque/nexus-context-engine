@@ -3,6 +3,7 @@ package com.nexus.security;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,39 @@ class PublicDiagnosticPolicyTest {
         }
         assertEquals("src/My Project/App.java", policy.text("src/My Project/App.java"));
         assertEquals("a\\b.java", policy.text("a\\b.java"));
+    }
+
+    @Test
+    void hidesAnAbsolutePathGluedToADotOrAnUnderscore() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+        for (String text : List.of("x./home/bob/App.java", "Lecture refusée./srv/data/a", "x.C:\\Users\\bob\\a",
+                "_C:\\Users\\bob", "éC:\\Users\\bob\\x")) {
+            assertEquals("[INTERNAL_PATH]", policy.text(text), text);
+        }
+    }
+
+    @Test
+    void keepsRelativePathsAndQualifiedNamesThatLookLikeAGluedPath() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+        for (String text : List.of("./x", "../x", "(./src/a/b.java)", "a/b/c.java", "src/__tests__/unit/a.js",
+                "__pycache__/a/b.pyc", "src/_/a/b", "src/home/bob.java", "src/.../a/b.java", "qualité/rapports/a.md",
+                "com.nexus.search.SearchService.search", "example.com/home/a", "main.c:\\n", "a.b:c", "et/ou",
+                "café/home/page.html", "docs/privé/home/x.md", "src/café/etc/conf.md", "qualité/var/x",
+                "_/partials/a.html", "a./b/c", "x=_/a/b")) {
+            assertEquals(text, policy.text(text), text);
+        }
+        assertEquals("x../src/App.java",
+                policy.text("x." + root.resolve("src/App.java").toString().replace('\\', '/')));
+    }
+
+    /** Le motif ne revient pas en arrière : doubler l'entrée ne la fait pas examiner au carré. */
+    @Test
+    void examinesHostileTextInLinearTime() {
+        var policy = PublicDiagnosticPolicy.internal();
+        for (String unit : List.of("a./", "a.", "_", "é", "a.C:\\", "é/home", "a./b ")) {
+            String text = unit.repeat(1_048_576 / unit.length());
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> policy.text(text), unit);
+        }
     }
 
     @Test

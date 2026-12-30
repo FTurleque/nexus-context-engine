@@ -55,6 +55,7 @@ public final class SkillDiscoveryService {
             }
         }
 
+        diagnostics.sort(Comparator.naturalOrder());
         return new SkillDiscoveryResult(
                 List.copyOf(byName.values()),
                 duplicates,

@@ -31,16 +31,6 @@ public record JdtConfiguration(
     static final int MAX_SYMBOLS = 10_000;
     static final long MAX_TIMEOUT_SECONDS = 3_600L;
 
-    /** Configuration sans racine approuvée : JDT LS refusera tout projet. */
-    public JdtConfiguration(
-            Path installationDirectory,
-            Path workspaceRoot,
-            String javaCommand,
-            Duration timeout,
-            int maxSymbols) {
-        this(installationDirectory, workspaceRoot, javaCommand, timeout, maxSymbols, null);
-    }
-
     public JdtConfiguration {
         Objects.requireNonNull(installationDirectory, "installationDirectory");
         Objects.requireNonNull(workspaceRoot, "workspaceRoot");

@@ -132,14 +132,8 @@ def compose_environment_errors(compose: str, read: list[str], exclusions: dict[s
     return errors
 
 
-def main() -> int:
-    root = Path.cwd()
-
-
-    checks = Checker(root, prefix="docker contract drift", reject_empty=False)
+def check_dockerfiles(checks: Checker) -> None:
     text, fail = checks.text, checks.fail
-
-
     # Root owns the image code: no COPY --chown towards /opt/nexus or /usr/local/bin, and the
     # runtime UID only owns its data directories.
     chown_copy = re.compile(r"^\s*COPY\b[^\n]*--chown[^\n]*\s/(?:opt/nexus|usr/local/bin)\b", re.MULTILINE)
@@ -170,6 +164,9 @@ def main() -> int:
     if not chown_copy.search("COPY --chown=10001:10001 lib/nexus-cli.jar /opt/nexus/lib/nexus-cli.jar\n"):
         fail("the --chown check no longer rejects its negative fixture")
 
+
+def check_ignore_files(checks: Checker) -> None:
+    text, fail = checks.text, checks.fail
     # One ignore file per Dockerfile: a denylist at the root, an allowlist for the runtime image.
     root_ignore = [line.strip() for line in text(".dockerignore").splitlines()]
     for entry in (".git", "**/target", "**/.env", "**/.env.*", "**/nexus-data", "workspace",
@@ -197,6 +194,9 @@ def main() -> int:
         if "Dockerfile.runtime.dockerignore" not in text(script):
             fail(f"{script} must ship Dockerfile.runtime.dockerignore with the runtime payload")
 
+
+def check_workflow(checks: Checker) -> None:
+    text, fail = checks.text, checks.fail
     # CI passes the OCI revision and version labels.
     workflow = text(".github/workflows/docker-distribution.yml")
     for needle in ('--build-arg NEXUS_IMAGE_REVISION="$NEXUS_HEAD_SHA"', '--build-arg NEXUS_IMAGE_VERSION="$NEXUS_IMAGE_VERSION"',
@@ -205,6 +205,9 @@ def main() -> int:
         if needle not in workflow:
             fail(f"docker-distribution.yml must contain {needle!r}")
 
+
+def check_compose(checks: Checker) -> None:
+    text, fail = checks.text, checks.fail
     # Compose runtime hardening.
     compose = text("packaging/docker/docker-compose.yml.template")
     for pattern, label in (
@@ -217,6 +220,9 @@ def main() -> int:
         if not re.search(pattern, compose, re.MULTILINE):
             fail(f"docker-compose.yml.template must declare {label}")
 
+
+def check_documentation(checks: Checker) -> None:
+    text, fail = checks.text, checks.fail
     # Current Docker documentation describes the image and runtime hardening.
     doc = text("docs/user/docker-installation.md")
     for needle in ("Dockerfile.runtime.dockerignore", ".dockerignore", "read_only: true", "cap_drop",
@@ -225,6 +231,9 @@ def main() -> int:
         if needle not in doc:
             fail(f"docs/user/docker-installation.md must mention {needle!r}")
 
+
+def check_base_images(checks: Checker) -> None:
+    text, fail = checks.text, checks.fail
     # Base images written in FROM (Dependabot follows no variable) and kept on the Java 21 line.
     images = 0
     for dockerfile in ("packaging/docker/Dockerfile", "packaging/docker/Dockerfile.runtime"):
@@ -237,10 +246,20 @@ def main() -> int:
     for error in dependabot_errors(".github/dependabot.yml", text(".github/dependabot.yml")):
         fail(error)
 
+
+def check_environment(checks: Checker) -> None:
+    fail = checks.fail
+    compose = checks.text("packaging/docker/docker-compose.yml.template")
     # Variables of the code: a value set in .env that never reaches the container is silently lost.
-    for error in compose_environment_errors(compose, environment_variables(root), COMPOSE_EXCLUSIONS, COMPOSE_ASSIGNED):
+    for error in compose_environment_errors(compose, environment_variables(checks.root), COMPOSE_EXCLUSIONS, COMPOSE_ASSIGNED):
         fail(error)
 
+
+def main() -> int:
+    checks = Checker(Path.cwd(), prefix="docker contract drift", reject_empty=False)
+    for check in (check_dockerfiles, check_ignore_files, check_workflow, check_compose, check_documentation,
+                  check_base_images, check_environment):
+        check(checks)
     print("docker-image-hardening-contracts=PASS")
     return 0
 

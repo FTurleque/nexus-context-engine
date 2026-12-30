@@ -190,6 +190,38 @@ public final class ProjectIgnoreMatcher {
         return isIgnored(file, false);
     }
 
+    /** Vrai pour un répertoire exclu, faux pour un répertoire refusé ; charge les règles d'un répertoire gardé. */
+    public boolean excludes(Path directory) throws IOException {
+        Decision decision = decide(directory, true);
+        if (decision == Decision.KEPT && !Files.isSymbolicLink(directory) && Files.isDirectory(directory)) {
+            registerDirectory(directory);
+        }
+        return decision != Decision.KEPT && decision != Decision.UNSAFE;
+    }
+
+    public boolean excludesWithParents(Path directory) throws IOException {
+        Path current = projectRoot;
+        for (Path segment : projectRoot.relativize(directory)) {
+            current = current.resolve(segment);
+            if (excludes(current)) {
+                return true;
+            }
+            if (Files.isSymbolicLink(current)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** Charge les règles de chaque répertoire, de la racine à {@code directory} compris. */
+    public void registerWithParents(Path directory) throws IOException {
+        Path current = projectRoot;
+        for (Path segment : projectRoot.relativize(directory)) {
+            current = current.resolve(segment);
+            registerDirectory(current);
+        }
+    }
+
     /**
      * Les exclusions intégrées et les fichiers sensibles se jugent sur le chemin parcouru et sur le chemin
      * réel ; les règles du projet, sur le seul chemin parcouru.

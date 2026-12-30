@@ -21,6 +21,11 @@ public final class PublicDiagnosticPolicy {
     private static final String INTERNAL_PATH = "[INTERNAL_PATH]";
     private static final Pattern ABSOLUTE = Pattern.compile(
             "(?<![\\p{L}\\p{N}_./\\\\])(?:[A-Za-z]:[/\\\\]|\\\\\\\\|/)");
+    // Chemin collé à un point, tel « refusée./home/… », ou lecteur Windows collé à un point, « _ » ou « é ».
+    // Les autres formes collées restent visibles : « a./b/c » ou « café/home/x » sont des chemins relatifs.
+    private static final Pattern GLUED_ABSOLUTE = Pattern.compile(
+            "(?<=[\\p{L}\\p{N}_])\\./(?:home|Users|root|tmp|var|etc|opt|mnt|media|srv|usr|private|Volumes)/"
+                    + "|[._[\\p{L}&&[^\\p{ASCII}]]][A-Za-z]:\\\\(?=[^\\\\\\s]+\\\\)");
     private static final int MAX_VALUES = 100_000;
     private static final int MAX_TEXT = 1_048_576;
     private static final Pattern FILE_URI = Pattern.compile("(?i)file:[^\\s\"'<>|,;()]*");
@@ -62,7 +67,8 @@ public final class PublicDiagnosticPolicy {
         if (FILE_URI.matcher(value).find()) return INTERNAL_PATH;
         String result = value;
         for (Pattern root : roots) result = root.matcher(result).replaceAll(Matcher.quoteReplacement("./"));
-        if (ABSOLUTE.matcher(result).find() || result.contains("/../") || result.contains("\\..\\")) return INTERNAL_PATH;
+        if (ABSOLUTE.matcher(result).find() || GLUED_ABSOLUTE.matcher(result).find()
+                || result.contains("/../") || result.contains("\\..\\")) return INTERNAL_PATH;
         return SensitiveContentRedactor.redact(result);
     }
 

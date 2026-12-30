@@ -46,7 +46,7 @@ for case in \
   "timeouts|timeout-missing-indent-4.yml|timeout-missing-indent-4.yml:5: job 'deep' has runs-on but no timeout-minutes" \
   "runners|runners/scale-benchmark.yml|unpinned image" \
   "credentials|credentials-missing.yml|credentials-missing.yml:10: actions/checkout step does not set persist-credentials: false" \
-  "credentials|credentials-no-with.yml|credentials-no-with.yml:11: actions/checkout step has no with: block" \
+  "credentials|credentials-no-with.yml|credentials-no-with.yml:11: actions/checkout step has no with: block" "credentials|credentials-no-with-uppercase.yml|credentials-no-with-uppercase.yml:11: actions/checkout step has no with: block" \
   "credentials|credentials-true.yml|credentials-true.yml:10: actions/checkout step sets persist-credentials: true" \
   "credentials|credentials-duplicated.yml|credentials-duplicated.yml:10: actions/checkout step sets persist-credentials 2 times (false, true)" \
   "credentials|credentials-two-with.yml|credentials-two-with.yml:10: actions/checkout step has 2 with: blocks" \

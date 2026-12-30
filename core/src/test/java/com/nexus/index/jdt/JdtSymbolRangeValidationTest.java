@@ -40,7 +40,7 @@ class JdtSymbolRangeValidationTest {
         Files.writeString(project.resolve("Fixture.java"), content);
 
         JdtConfiguration configuration =
-                new JdtConfiguration(
+                JdtProviders.configuration(
                         temporaryDirectory.resolve("jdtls"),
                         temporaryDirectory.resolve("workspaces"),
                         "java",
