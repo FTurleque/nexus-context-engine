@@ -4,4 +4,3 @@
 # doit en être retiré, un membre long ajouté ou une longueur différente fait échouer le test.
 # Format : type#méthode(types simples), une espace, longueur exacte ; une entrée par ligne, triée.
 com.nexus.context.source.skill.AiSkillsRegistryProvider#discover(SkillSourceQuery) 85
-com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider#analyze(Path) 82

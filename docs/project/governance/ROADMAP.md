@@ -178,7 +178,6 @@ Ce qui marche déjà et pourrait marcher mieux, sans engagement.
 | Amélioration | Ce qu'elle change | Condition de départ | Origine |
 |---|---|---|---|
 | Recherche rapide d'un morceau de mot | Moins d'attente sur un gros projet (issue #216) | Lenteur mesurée | [Projet](../../architecture/risks/register.md) |
-| Découper le connecteur Java externe | Code plus simple à maintenir (issue #217) | Aucune | [Projet](https://github.com/FTurleque/nexus-context-engine/issues/217) |
 | Mieux isoler les outils externes | Une panne reste sans effet | Un cas réel qui échoue | [Projet](../../architecture/risks/register.md) |
 
 ## Idées de fonctionnalités

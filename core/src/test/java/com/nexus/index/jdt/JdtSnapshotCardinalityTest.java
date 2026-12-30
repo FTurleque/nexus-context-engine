@@ -28,10 +28,10 @@ class JdtSnapshotCardinalityTest {
         Path app = write(root, "src/App.java", "class App {\n  void run() {}\n}\n");
         String appUri = app.toRealPath().toUri().toString();
 
-        JdtLanguageServerCodeIntelligenceProvider.Session session = new StubSession(appUri, null, true, false);
+        JdtSession session = new StubSession(appUri, null, true, false);
         JdtLanguageServerCodeIntelligenceProvider provider = provider(
                 session,
-                new JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits(1, 10));
+                new JdtSnapshotLimits(1, 10));
 
         IOException failure = assertThrows(IOException.class, () -> provider.analyze(root));
         assertTrue(failure.getMessage().contains("1 symboles"), failure.getMessage());
@@ -45,19 +45,19 @@ class JdtSnapshotCardinalityTest {
         String appUri = app.toRealPath().toUri().toString();
         String useUri = use.toRealPath().toUri().toString();
 
-        JdtLanguageServerCodeIntelligenceProvider.Session session = new StubSession(appUri, useUri, false, true);
+        JdtSession session = new StubSession(appUri, useUri, false, true);
         JdtLanguageServerCodeIntelligenceProvider provider = provider(
                 session,
-                new JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits(10, 2));
+                new JdtSnapshotLimits(10, 2));
 
         IOException failure = assertThrows(IOException.class, () -> provider.analyze(root));
         assertTrue(failure.getMessage().contains("2 relations"), failure.getMessage());
     }
 
     private JdtLanguageServerCodeIntelligenceProvider provider(
-            JdtLanguageServerCodeIntelligenceProvider.Session session,
-            JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits limits) {
-        var configuration = new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+            JdtSession session,
+            JdtSnapshotLimits limits) {
+        var configuration = new JdtConfiguration(
                 temporaryDirectory.resolve("jdtls"),
                 temporaryDirectory.resolve("workspaces"),
                 "java",
@@ -100,7 +100,7 @@ class JdtSnapshotCardinalityTest {
         return location;
     }
 
-    private static final class StubSession implements JdtLanguageServerCodeIntelligenceProvider.Session {
+    private static final class StubSession implements JdtSession {
         private final String appUri;
         private final String useUri;
         private final boolean returnTwoSymbols;

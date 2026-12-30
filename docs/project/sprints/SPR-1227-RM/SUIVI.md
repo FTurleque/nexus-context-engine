@@ -5,6 +5,6 @@ Suivi local déclaré par le pilote. CI et fusion non vérifiées.
 
 | Change | Vague | Tâches | État | Relecteur |
 |---|---:|---:|---|---|
-| jdt-ls-decoupage-du-fournisseur | 7 | 0/14 | Prêt | — |
-| comparer-deux-contextes | 8 | 0/22 | En attente | — |
+| jdt-ls-decoupage-du-fournisseur | 7 | 14/14 | Intégré localement | nexus-security-auditor, nexus-reviewer |
+| comparer-deux-contextes | 8 | 0/22 | Prêt | — |
 | isoler-les-outils-externes | 1 | 2/2 | Intégré localement | fury:reviewer |

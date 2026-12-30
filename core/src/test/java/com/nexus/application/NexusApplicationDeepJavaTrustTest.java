@@ -1,7 +1,7 @@
 package com.nexus.application;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
+import com.nexus.index.jdt.JdtConfiguration;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
@@ -54,7 +54,7 @@ class NexusApplicationDeepJavaTrustTest {
 
     private NexusConfiguration configuration(NexusPaths paths, String trustedRoots) {
         return NexusApplicationFactory.configuration(paths, Map.of(
-                JdtLanguageServerCodeIntelligenceProvider.HOME_ENVIRONMENT_VARIABLE,
+                JdtConfiguration.HOME_ENVIRONMENT_VARIABLE,
                 temporaryDirectory.resolve("jdtls").toString(),
                 TRUSTED_ROOTS, trustedRoots));
     }

@@ -70,17 +70,17 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
                 """);
 
         FakeSession session = new FakeSession(base.toRealPath().toUri().toString(), implementation.toRealPath().toUri().toString());
-        JdtLanguageServerCodeIntelligenceProvider.Configuration configuration = configuration();
+        JdtConfiguration configuration = configuration();
         JdtLanguageServerCodeIntelligenceProvider provider =
                 JdtProviders.of(configuration, (ignored, root) -> session, JSON);
 
         CodeIntelligenceSnapshot snapshot = provider.analyze(projectRoot);
 
         assertTrue(session.initialized);
-        assertEquals(JdtLanguageServerCodeIntelligenceProvider.SOURCE_PROVIDER, snapshot.sourceProvider());
+        assertEquals(JdtSymbolMapper.SOURCE_PROVIDER, snapshot.sourceProvider());
         assertEquals(4, snapshot.symbols().size());
         assertTrue(snapshot.symbols().stream()
-                .allMatch(symbol -> JdtLanguageServerCodeIntelligenceProvider.SOURCE_PROVIDER
+                .allMatch(symbol -> JdtSymbolMapper.SOURCE_PROVIDER
                         .equals(symbol.symbol().sourceProvider())));
 
         List<SymbolRelation> relations = snapshot.relations().stream()
@@ -91,7 +91,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         assertTrue(relations.stream().anyMatch(relation -> relation.kind() == RelationKind.EXTENDS));
         assertTrue(relations.stream().anyMatch(relation -> relation.kind() == RelationKind.CALLS));
         assertTrue(relations.stream().allMatch(relation ->
-                JdtLanguageServerCodeIntelligenceProvider.SOURCE_PROVIDER.equals(relation.sourceProvider())));
+                JdtSymbolMapper.SOURCE_PROVIDER.equals(relation.sourceProvider())));
     }
 
     @Test
@@ -130,21 +130,21 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         Path workspaceRoot = home.resolve("jdtls-workspaces");
         SymbolicLinks.createOrSkip(workspaceRoot, outside);
 
-        JdtLanguageServerCodeIntelligenceProvider.Configuration configuration =
-                new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+        JdtConfiguration configuration =
+                new JdtConfiguration(
                         temporaryDirectory.resolve("jdtls"),
                         workspaceRoot,
                         "java",
                         Duration.ofSeconds(5),
                         20);
 
-        assertThrows(IOException.class, () -> configuration.workspaceFor(home.resolve("project")));
+        assertThrows(IOException.class, () -> JdtProcessLauncher.workspaceFor(configuration, home.resolve("project")));
     }
 
     @Test
     void usesDedicatedShutdownTimeoutInsteadOfOperationalTimeout() throws Exception {
-        JdtLanguageServerCodeIntelligenceProvider.Configuration configuration =
-                new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+        JdtConfiguration configuration =
+                new JdtConfiguration(
                         temporaryDirectory.resolve("jdtls-shutdown"),
                         temporaryDirectory.resolve("workspaces-shutdown"),
                         "java",
@@ -169,8 +169,8 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
 
     @Test
     void skipsGracefulShutdownAfterAnOperationalTimeout() throws Exception {
-        JdtLanguageServerCodeIntelligenceProvider.Configuration configuration =
-                new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+        JdtConfiguration configuration =
+                new JdtConfiguration(
                         temporaryDirectory.resolve("jdtls-timeout"),
                         temporaryDirectory.resolve("workspaces-timeout"),
                         "java",
@@ -193,8 +193,8 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         assertTrue(process.destroyed);
     }
 
-    private JdtLanguageServerCodeIntelligenceProvider.Configuration configuration() {
-        return new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+    private JdtConfiguration configuration() {
+        return new JdtConfiguration(
                 temporaryDirectory.resolve("jdtls"),
                 temporaryDirectory.resolve("workspaces"),
                 "java",
@@ -292,7 +292,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         }
     }
 
-    private static final class FakeSession implements JdtLanguageServerCodeIntelligenceProvider.Session {
+    private static final class FakeSession implements JdtSession {
 
         private final String baseUri;
         private final String implementationUri;

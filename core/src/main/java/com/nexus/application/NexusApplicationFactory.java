@@ -25,6 +25,7 @@ import com.nexus.index.SemanticIndexing;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
+import com.nexus.index.jdt.JdtConfiguration;
 import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
 import com.nexus.index.scan.ProjectScanner;
@@ -121,7 +122,7 @@ final class NexusApplicationFactory {
                 scipIndexLimits.maxMessageBytes(),
                 ProjectIndexLockManager.maxConcurrentIndexing(environment),
                 ProjectIndexingService.providerTimeout(environment),
-                JdtLanguageServerCodeIntelligenceProvider.configuration(paths, environment),
+                JdtConfiguration.from(paths, environment),
                 NexusConfiguration.securityPosture(environment));
     }
 

@@ -75,7 +75,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.index.java` | 95 % | 93 % |
 | core | `PACKAGE` | `com.nexus.search.semantic` | 92 % | 85 % |
 | core | `PACKAGE` | `com.nexus.search.semantic.lucene` | 88 % | 76 % |
-| core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
+| core | `PACKAGE` | `com.nexus.index.jdt` | 69 % | 56 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 61 % |
 | REST | `PACKAGE` | `com.nexus.api` | 91 % | 78 % |
@@ -105,7 +105,7 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. La ligne `com.nexus.index.jdt` vient des tests de `core` sur le code de `jdt-ls-decoupage-du-fournisseur`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
@@ -122,7 +122,7 @@ Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) a
 | `core` | `PACKAGE` | `com.nexus.index.java` | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) |
 | `core` | `PACKAGE` | `com.nexus.search.semantic` | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) |
 | `core` | `PACKAGE` | `com.nexus.search.semantic.lucene` | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) |
-| `core` | `PACKAGE` | `com.nexus.index.jdt` | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) |
+| `core` | `PACKAGE` | `com.nexus.index.jdt` | 587 / 825 (71,15 %) | 222 / 377 (58,89 %) | 587 / 825 (71,15 %) | 222 / 377 (58,89 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) |
 | `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |

@@ -9,14 +9,10 @@ import com.nexus.index.SymbolRelation;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.Session;
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits;
-import static com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.SOURCE_PROVIDER;
-import com.nexus.index.jdt.JdtSymbolMapper.LocationRef;
-import com.nexus.index.jdt.JdtSymbolMapper.ProviderSymbol;
 import static com.nexus.index.jdt.JdtSymbolMapper.*;
 import static com.nexus.index.jdt.JdtLocationMapper.*;
 
@@ -24,13 +20,36 @@ import static com.nexus.index.jdt.JdtLocationMapper.*;
 final class JdtRelationCollector {
     private static final double JDT_CONFIDENCE = 1.0d;
     private final ObjectMapper objectMapper;
-    private final SnapshotLimits snapshotLimits;
+    private final JdtSnapshotLimits snapshotLimits;
     private final JdtDocumentMessages messages;
-    JdtRelationCollector(ObjectMapper mapper, SnapshotLimits limits) {
+    JdtRelationCollector(ObjectMapper mapper, JdtSnapshotLimits limits) {
         this.objectMapper = mapper; this.snapshotLimits = limits; this.messages = new JdtDocumentMessages(mapper);
     }
-    void collectReferences(
-            Session session,
+
+    /** Interroge le serveur pour chaque symbole, dans l'ordre reçu, selon son genre. */
+    List<IndexedRelation> collect(
+            JdtSession session,
+            Path projectRoot,
+            Map<String, List<ProviderSymbol>> symbolsByPath,
+            List<ProviderSymbol> queriedSymbols) throws IOException {
+        Map<String, IndexedRelation> relations = new LinkedHashMap<>();
+        for (ProviderSymbol symbol : queriedSymbols) {
+            collectReferences(session, projectRoot, symbolsByPath, symbol, relations);
+            if (supportsImplementationQuery(symbol.symbol().kind())) {
+                collectImplementations(session, projectRoot, symbolsByPath, symbol, relations);
+            }
+            if (isType(symbol.symbol().kind())) {
+                collectTypeHierarchy(session, projectRoot, symbolsByPath, symbol, relations);
+            }
+            if (isCallable(symbol.symbol().kind())) {
+                collectCallHierarchy(session, projectRoot, symbolsByPath, symbol, relations);
+            }
+        }
+        return List.copyOf(relations.values());
+    }
+
+    private void collectReferences(
+            JdtSession session,
             Path projectRoot,
             Map<String, List<ProviderSymbol>> symbolsByPath,
             ProviderSymbol symbol,
@@ -55,8 +74,8 @@ final class JdtRelationCollector {
         }
     }
 
-    void collectImplementations(
-            Session session,
+    private void collectImplementations(
+            JdtSession session,
             Path projectRoot,
             Map<String, List<ProviderSymbol>> symbolsByPath,
             ProviderSymbol symbol,
@@ -77,8 +96,8 @@ final class JdtRelationCollector {
         }
     }
 
-    void collectTypeHierarchy(
-            Session session,
+    private void collectTypeHierarchy(
+            JdtSession session,
             Path projectRoot,
             Map<String, List<ProviderSymbol>> symbolsByPath,
             ProviderSymbol symbol,
@@ -122,8 +141,8 @@ final class JdtRelationCollector {
         }
     }
 
-    void collectCallHierarchy(
-            Session session,
+    private void collectCallHierarchy(
+            JdtSession session,
             Path projectRoot,
             Map<String, List<ProviderSymbol>> symbolsByPath,
             ProviderSymbol symbol,
@@ -181,14 +200,10 @@ final class JdtRelationCollector {
             return;
         }
         if (relations.size() >= snapshotLimits.maxRelations()) {
-            throw snapshotLimitFailure("relations", snapshotLimits.maxRelations());
+            throw JdtSnapshotLimits.exceeded(snapshotLimits.maxRelations(), "relations");
         }
         SymbolRelation relation = new SymbolRelation(kind, source, target, JDT_CONFIDENCE, SOURCE_PROVIDER);
         relations.put(key, new IndexedRelation(relativePath, relation));
-    }
-
-    private static IOException snapshotLimitFailure(String kind, int maximum) {
-        return new IOException("JDT LS dépasse la limite de snapshot de " + maximum + " " + kind);
     }
 
 }

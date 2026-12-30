@@ -5,7 +5,7 @@ import com.nexus.config.NexusPaths;
 import com.nexus.config.SecurityPolicy;
 import com.nexus.context.ContextMaterializationLimits;
 import com.nexus.context.source.ContextDiscoveryLimits;
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider;
+import com.nexus.index.jdt.JdtConfiguration;
 import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.scan.ProjectScanLimits;
 import com.nexus.project.FederationDeadlinePolicy;
@@ -47,7 +47,7 @@ public record NexusConfiguration(
         int maxScipMessageBytes,
         int maxConcurrentIndexing,
         Duration codeIntelligenceTimeout,
-        Optional<JdtLanguageServerCodeIntelligenceProvider.Configuration> jdtConfiguration,
+        Optional<JdtConfiguration> jdtConfiguration,
         Map<String, String> securityPosture) {
 
     public NexusConfiguration {

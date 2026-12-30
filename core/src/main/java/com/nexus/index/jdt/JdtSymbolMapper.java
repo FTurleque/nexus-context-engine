@@ -12,11 +12,11 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits;
-import static com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.SOURCE_PROVIDER;
-
 /** Composant interne du provider JDT LS. */
 final class JdtSymbolMapper {
+    /** Provenance inscrite dans chaque symbole et chaque relation JDT LS. */
+    static final String SOURCE_PROVIDER = "jdtls";
+
     private static final Pattern PACKAGE_PATTERN = Pattern.compile(
             "(?m)^\\s*+package\\s++([A-Za-z_$][\\w$]*+(?:\\.[A-Za-z_$][\\w$]*+)*+)\\s*+;");
 
@@ -28,8 +28,8 @@ final class JdtSymbolMapper {
     private static final int LSP_STRUCT = 23;
 
     private static final System.Logger LOGGER = System.getLogger(JdtSymbolMapper.class.getName());
-    private final SnapshotLimits snapshotLimits;
-    JdtSymbolMapper(SnapshotLimits limits) { this.snapshotLimits = limits; }
+    private final JdtSnapshotLimits snapshotLimits;
+    JdtSymbolMapper(JdtSnapshotLimits limits) { this.snapshotLimits = limits; }
     List<ProviderSymbol> parseDocumentSymbols(
             JsonNode response,
             String relativePath,
@@ -97,7 +97,7 @@ final class JdtSymbolMapper {
             List<String> ownerTypes,
             List<ProviderSymbol> output) throws IOException {
         if (output.size() >= context.maxSymbols()) {
-            throw new IOException("JDT LS dépasse la limite de snapshot de " + snapshotLimits.maxSymbols() + " symboles");
+            throw JdtSnapshotLimits.exceeded(snapshotLimits.maxSymbols(), "symboles");
         }
 
         SymbolKind kind = parsed.mappedKind().orElseThrow();

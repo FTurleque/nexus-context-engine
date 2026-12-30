@@ -21,17 +21,14 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.Configuration;
-import com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider.Session;
-
-final class JdtStdioSession implements Session {
+final class JdtStdioSession implements JdtSession {
 
     private static final String JSON_RPC_VERSION = "2.0";
     private static final int STDERR_TAIL_SIZE = 50;
     private static final int MAX_STDERR_LINE_CHARS = 4 * 1024;
     private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(1);
 
-    private final Configuration configuration;
+    private final JdtConfiguration configuration;
     private final Path projectRoot;
     private final ObjectMapper mapper;
     private final Process process;
@@ -45,7 +42,7 @@ final class JdtStdioSession implements Session {
     private volatile boolean timedOut;
 
     JdtStdioSession(
-            Configuration configuration,
+            JdtConfiguration configuration,
             Path projectRoot,
             Process process) {
         this.configuration = configuration;
@@ -62,7 +59,7 @@ final class JdtStdioSession implements Session {
         Thread.ofVirtual().name("nexus-jdtls-stderr").start(this::drainStderr);
     }
 
-    static JdtStdioSession open(Configuration configuration, Path projectRoot) throws IOException {
+    static JdtStdioSession open(JdtConfiguration configuration, Path projectRoot) throws IOException {
         return new JdtStdioSession(configuration, projectRoot, JdtProcessLauncher.start(configuration, projectRoot));
     }
 

@@ -59,7 +59,7 @@ La comparaison exacte des racines approuvées et la liste des variables transmis
 
 ## Erreurs et reprise
 
-Mêmes types et mêmes messages, vérifiés par les tests existants.
+Mêmes types et mêmes messages. Les messages d'absence du lanceur, du dossier `plugins` et de la configuration de plateforme sont déplacés tels quels, sans test dédié.
 
 ## Observabilité
 
@@ -96,10 +96,10 @@ Aucune exigence OpenSpec : la référence est l'issue #217.
 
 | Critère de l'issue #217 | Conception | Tâche | Test ou preuve |
 |---|---|---|---|
-| Comportement inchangé | Traitements et interactions | 1.1, 4.3 | `JdtAnalysisCharacterizationTest`, test non écrit ; `scripts/compare-jdt.ps1` |
+| Comportement inchangé | Traitements et interactions | 1.1, 4.3 | `JdtAnalysisCharacterizationTest` ; `scripts/compare-jdt.ps1` |
 | Fournisseur principalement orchestrateur | Composants et responsabilités | 2.1 à 3.3 | `CoreMethodLengthTest` et sortie de la liste |
-| Collecte testable isolément | `JdtSymbolCollector` | 3.1 | `JdtSymbolCollectorTest`, test non écrit |
-| Protocole et conversion testables isolément | déjà rempli | aucune | `JdtJsonRpcFrameReaderTest`, `JdtSymbolRangeValidationTest` |
+| Collecte testable isolément | `JdtSymbolCollector` | 3.1 | `JdtSymbolCollectorTest` |
+| Protocole et conversion testables isolément | déjà rempli | aucune | `JdtJsonRpcFrameReaderTest` ; conversion : `JdtSymbolRangeValidationTest`, à travers le fournisseur |
 | Confiance, environnement, plafonds et délais conservés | Sécurité et isolation | 2.1, 2.2 | `JdtProjectTrustPolicyTest`, `JdtProcessEnvironmentTest`, `JdtConfigurationBoundsTest` |
 
 ## Livraison dans la campagne AUDIT-1227

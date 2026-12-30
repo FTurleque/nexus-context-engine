@@ -9,7 +9,7 @@
 - [Existant vérifié] `IndexDocumentPublisher.java:162-164` compare déjà la catégorie et réécrit le fichier. Le contrôle de fraîcheur ne la compare pas : c'est AUD-QUA-04.
 - [Existant vérifié] V024 a créé `idx_symbols_lower_name` et `idx_symbols_file_lower_name`. V001 et V002 indexent `symbol_relations` par `(project_id, source_ref)` et `(project_id, target_ref)`.
 - [Existant vérifié] `source_ref` et `target_ref` sont des noms qualifiés (`demo.OrderService#create(...)`), des symboles SCIP ou un chemin de fichier. Une égalité ou un préfixe sur la colonne ne trouverait donc jamais le nom court `Id`.
-- [Existant vérifié] Les fournisseurs écrivent dans une relation le nom qualifié du symbole, celui de `symbols.qualified_name` (`JdtRelationCollector.java:144-165`, `ScipSnapshotMapper.java:101-139`).
+- [Existant vérifié] Les fournisseurs écrivent dans une relation le nom qualifié du symbole, celui de `symbols.qualified_name` (`JdtRelationCollector.java:163-184`, `ScipSnapshotMapper.java:101-139`).
 
 ## Objectifs / Hors objectifs
 

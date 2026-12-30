@@ -21,7 +21,7 @@
 //   dépendance de ces groupes dans core/pom.xml.
 // - Décision : 250 symboles par défaut (`NEXUS_JDTLS_MAX_SYMBOLS`, plafond 10 000) ; 120 secondes par échange
 //   (`NEXUS_JDTLS_TIMEOUT_SECONDS`, plafond 3 600). Contrôle jdt-cost-bounds-match-decision : valeur des quatre
-//   constantes de JdtLanguageServerCodeIntelligenceProvider.
+//   constantes de JdtConfiguration.
 // - Décision : le provider n'applique pas les `workspace/applyEdit` demandés par le serveur. Contrôle
 //   jdt-workspace-edits-refused : JdtStdioSession répond à workspace/applyEdit par applied=false et ne répond jamais
 //   applied=true.
@@ -55,7 +55,7 @@ const PROCESS = /\bProcessBuilder\b|\bRuntime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s
 // JDT Language Server.
 const CORE_SOURCES = "core/src/main/java/**/*.java";
 const CORE_POM = "core/pom.xml";
-const PROVIDER = "core/src/main/java/com/nexus/index/jdt/JdtLanguageServerCodeIntelligenceProvider.java";
+const CONFIGURATION = "core/src/main/java/com/nexus/index/jdt/JdtConfiguration.java";
 const SESSION = "core/src/main/java/com/nexus/index/jdt/JdtStdioSession.java";
 const ECLIPSE_MODEL = /\borg\s*\.\s*eclipse\s*\.\s*(?:jdt|lsp4j)\b/g;
 const ECLIPSE_ARTIFACT = /<groupId>\s*org\.eclipse\.(?:jdt|lsp4j)[^<]*<\/groupId>/g;
@@ -243,14 +243,14 @@ export default {
       description: "Les bornes du provider JDT LS valent 250 / 10 000 symboles et 120 / 3 600 secondes",
       severity: "error",
       async check(ctx) {
-        const code = masquerJava(await ctx.readFile(PROVIDER), true);
+        const code = masquerJava(await ctx.readFile(CONFIGURATION), true);
         for (const { name, expected } of BOUNDS) {
           const match = new RegExp(String.raw`\b${name}\s*=\s*([0-9_]+)[lL]?\s*;`).exec(code);
           const actual = match ? Number(match[1].replace(/_/g, "")) : undefined;
           if (actual !== expected) {
             ctx.report.violation({
               message: `${name} vaut ${actual ?? "(absent)"} ; ARCH-0080 fixe ${expected}.`,
-              file: PROVIDER,
+              file: CONFIGURATION,
               line: match ? ligne(code, match.index) : undefined,
               fix: "Rétablir la valeur de la décision, ou remplacer ARCH-0080 par un nouvel ADR.",
             });

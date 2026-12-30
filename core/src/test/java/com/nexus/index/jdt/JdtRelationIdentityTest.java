@@ -19,7 +19,7 @@ class JdtRelationIdentityTest {
     @Test
     void localDeduplicationKeyKeepsDistinctFileProvenance(@TempDir Path temporaryDirectory) throws Exception {
         JdtRelationCollector provider = new JdtRelationCollector(new com.fasterxml.jackson.databind.ObjectMapper(),
-                JdtLanguageServerCodeIntelligenceProvider.SnapshotLimits.defaults());
+                JdtSnapshotLimits.defaults());
         Map<String, IndexedRelation> relations = new LinkedHashMap<>();
         provider.addRelation( relations, "src/One.java", RelationKind.REFERENCES, "demo.Source", "demo.Target");
         provider.addRelation( relations, "src/Two.java", RelationKind.REFERENCES, "demo.Source", "demo.Target");
