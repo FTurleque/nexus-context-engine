@@ -181,7 +181,7 @@ public final class SemanticSearchStrategy implements SearchStrategy {
                     null,
                     hit.excerpt(),
                     signals,
-                    hit.lines()));
+                    hit.lines()).inCategory(hit.category()));
             if (candidates.size() >= limit) {
                 break;
             }

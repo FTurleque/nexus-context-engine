@@ -55,7 +55,7 @@ Tout fichier texte est indexé, quel que soit son langage ; `inspect` donne le n
 nexus search mon-app "total de la facture" --limit 5
 ```
 
-Chaque ligne donne le rang, le score, le type et le chemin du résultat. La casse et les accents ne comptent pas : `redaction` trouve « Rédaction ». `--explain` ajoute les raisons du score :
+Chaque ligne donne le rang, le score, le type et le chemin du résultat. La casse et les accents ne comptent pas : `redaction` trouve « Rédaction ». Un fichier de test compte pour la moitié de son score, sauf si la demande contient le nom du fichier ou de la classe de test, ou se réduit à l'identifiant cherché. `--explain` ajoute les raisons du score :
 
 ```text
 nexus search mon-app "total de la facture" --limit 5 --explain

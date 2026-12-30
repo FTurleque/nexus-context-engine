@@ -1,5 +1,6 @@
 package com.nexus.context.source.git;
 
+import com.nexus.index.FileCategory;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
@@ -62,6 +63,23 @@ class GitRecencyCandidateEnricherTest {
                 List.of(candidate("backslash", backslash), candidate("slash", slash)));
         assertEquals(1.0, enriched.getFirst().signals().get(SearchSignals.GIT_RECENCY));
         assertFalse(enriched.getLast().signals().containsKey(SearchSignals.GIT_RECENCY));
+    }
+
+    @Test
+    void recencyKeepsTheTestFileMark() throws Exception {
+        Path file = write(temporaryDirectory, "src/ServiceTest.java", "class ServiceTest {}\n");
+        try (Git git = Git.init().setDirectory(temporaryDirectory.toFile()).call()) {
+            commitAll(git, "initial");
+            Files.writeString(file, "class ServiceTest { void changed() {} }\n");
+            commitAll(git, "change the test");
+        }
+
+        SearchCandidate enriched = new GitRecencyCandidateEnricher().enrich(
+                project(temporaryDirectory),
+                List.of(candidate("test", file).inCategory(FileCategory.TEST))).getFirst();
+
+        assertTrue(enriched.signals().containsKey(SearchSignals.GIT_RECENCY));
+        assertTrue(enriched.testFile());
     }
 
     @Test

@@ -104,7 +104,8 @@ public final class GraphCandidateEnricher implements CandidateEnricher {
                 new RepositoryPath(relativePath).resolve(project.rootPath()),
                 null,
                 relativePath,
-                Map.of(SearchSignals.GRAPH, Math.min(1.0d, graphScore)));
+                Map.of(SearchSignals.GRAPH, Math.min(1.0d, graphScore)))
+                .inCategory(indexedFile.category());
         candidates.merge(id, graphCandidate, candidateMerger::merge);
     }
 

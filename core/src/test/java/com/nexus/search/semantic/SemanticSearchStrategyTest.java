@@ -80,6 +80,19 @@ class SemanticSearchStrategyTest {
     }
 
     @Test
+    void marksTheCandidateOfATestFile() throws Exception {
+        SemanticSearchIndex index = index(3, List.of(
+                new SemanticSearchHit("src/test/java/AppTest.java", FileCategory.TEST, "test", 0.9d, 1, 2),
+                new SemanticSearchHit("src/main/java/App.java", FileCategory.SOURCE, "source", 0.8d, 1, 2)));
+
+        List<SearchCandidate> candidates = SemanticSearchStrategies
+                .withoutFiles(provider(3, new float[]{1.0f, 0.0f, 0.0f}), index)
+                .search(project(), "application", 5);
+
+        assertEquals(List.of(true, false), candidates.stream().map(SearchCandidate::testFile).toList());
+    }
+
+    @Test
     void aSubjectAtTheEndOfALongDocumentIsFoundWithTheRangeOfItsSegment() throws Exception {
         String filler = "ligne sans rapport avec le sujet recherché\n";
         String subject = "la dernière fonction renouvelle les jetons\n";
