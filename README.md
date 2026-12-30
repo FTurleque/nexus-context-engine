@@ -1,5 +1,7 @@
 # NEXUS Context Engine
 
+> Cette page décrit `main`, qui peut contenir des fonctions non encore publiées. Pour une version installée, lire le dépôt à son tag : `https://github.com/FTurleque/nexus-context-engine/tree/vX.Y.Z`.
+
 > Moteur local d'intelligence de contexte pour projets logiciels : recherche hybride, ranking explicable et construction de contexte sous budget.
 
 NEXUS n'est ni un chatbot, ni un LLM, ni un orchestrateur d'agents. Il se place entre les repositories et les consommateurs IA afin de sélectionner un contexte technique pertinent, borné et traçable.
@@ -268,6 +270,7 @@ Variables lues par NEXUS, défauts et bornes : [`docs/user/environment-variables
 ## Documentation
 
 - démarrage rapide : [`docs/user/quickstart.md`](docs/user/quickstart.md) ;
+- notes de version : [`docs/user/notes-de-version.md`](docs/user/notes-de-version.md) ;
 - architecture : [`docs/architecture/overview.md`](docs/architecture/overview.md) ;
 - CI/supply-chain : [`docs/developer/ci-and-supply-chain.md`](docs/developer/ci-and-supply-chain.md) ;
 - release/recovery : [`docs/developer/release-and-recovery.md`](docs/developer/release-and-recovery.md) ;

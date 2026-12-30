@@ -732,6 +732,8 @@ def main() -> int:
         *copied_value_errors(root),
         *developer_index_errors(root),
         *variable_page_errors(root),
+        *main_notice_errors(root),
+        *release_notes_errors(root),
     ]
     if current_errors:
         raise SystemExit("current documentation contract drift:\n" + "\n".join(current_errors))
@@ -927,6 +929,48 @@ def variable_page_errors(root: Path) -> list[str]:
         if float(default[1]) != expected:
             errors.append(f"{VARIABLE_PAGE}: {name} defaults to {default[1]}, {reference} is {expected:g}")
     return errors
+
+
+# Entry pages follow main: their reader may have installed an older version.
+MAIN_PAGES = ("README.md", "docs/user/README.md", "docs/user/quickstart.md", "docs/developer/cli.md")
+MAIN_NOTICE = ("Cette page décrit `main`, qui peut contenir des fonctions non encore publiées. Pour une version installée, "
+               "lire le dépôt à son tag : `https://github.com/FTurleque/nexus-context-engine/tree/vX.Y.Z`.")
+RELEASE_NOTES = "docs/user/notes-de-version.md"
+# A second-level title that gives a final version: a pre-release has no section of its own.
+RELEASE_SECTION = re.compile(r"^## .*?(?<![\w.])(\d+\.\d+\.\d+)(?![-.\w]).*$", re.MULTILINE)
+UNPUBLISHED = "non publiée"
+
+
+def main_notice_errors(root: Path) -> list[str]:
+    """Each entry page says that it describes main; line breaks and quote marks do not count."""
+    def flat(name: str) -> str:
+        source = (root / name).read_text(encoding="utf-8")
+        return " ".join(re.sub(r"^> ?", "", source, flags=re.MULTILINE).split())
+
+    return [f"{page} must say that it describes main: {MAIN_NOTICE}" for page in MAIN_PAGES if MAIN_NOTICE not in flat(page)]
+
+
+def release_notes_errors(root: Path) -> list[str]:
+    """The notes have a section for the final version of pom.xml; only a later one, or a pre-release, is marked as unpublished."""
+    notes = root / RELEASE_NOTES
+    if not notes.is_file():
+        return [f"{RELEASE_NOTES} is missing"]
+    declared = ET.parse(root / "pom.xml").getroot().findtext("{*}version", "").strip()
+    current = declared.partition("-")[0]
+    if re.fullmatch(r"\d+\.\d+\.\d+", current) is None:
+        return [f"pom.xml: project version {declared!r} is not X.Y.Z or X.Y.Z-<pre-release>"]
+
+    def order(version: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in version.split("."))
+
+    titles = {section[1]: section[0] for section in RELEASE_SECTION.finditer(notes.read_text(encoding="utf-8"))}
+    errors = [] if current in titles else [f"{RELEASE_NOTES} has no section for version {current}, declared by pom.xml"]
+    if declared == current and UNPUBLISHED in titles.get(current, ""):
+        errors.append(f"{RELEASE_NOTES}: section {current} is the final version of pom.xml, "
+                      f"its title must not say « {UNPUBLISHED} »")
+    return errors + [f"{RELEASE_NOTES}: section {version} is above version {current} of pom.xml, "
+                     f"its title must say « {UNPUBLISHED} »"
+                     for version, title in titles.items() if order(version) > order(current) and UNPUBLISHED not in title]
 
 
 if __name__ == "__main__":

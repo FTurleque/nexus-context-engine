@@ -178,6 +178,76 @@ class CopiedValuesTest(DriftedRepositoryTest):
         self.assertTrue(all(f'content-v{current},' in error and error.endswith(f'content-v{current + 1}') for error in found), found)
 
 
+class EntryPagesTest(DriftedRepositoryTest):
+    PAGES = ('README.md', 'docs/user/README.md', 'docs/user/quickstart.md', 'docs/developer/cli.md')
+
+    def errors(self):
+        return contracts.main_notice_errors(self.root)
+
+    def test_repository_pages_pass(self):
+        self.assertEqual([], self.errors())
+
+    def test_page_without_the_notice_is_named(self):
+        for path in self.PAGES:
+            with self.subTest(path):
+                original = (self.root / path).read_text(encoding='utf-8')
+                self.drift(path, contracts.MAIN_NOTICE, '')
+                self.assertEqual([f'{path} must say that it describes main: {contracts.MAIN_NOTICE}'], self.errors())
+                self.write(path, original)
+
+    def test_notice_without_the_tag_of_the_installed_version_is_refused(self):
+        self.drift('docs/developer/cli.md', '/tree/vX.Y.Z', '')
+        self.assertEqual(1, len(self.errors()))
+
+    def test_notice_wrapped_in_a_quote_passes(self):
+        self.drift('README.md', 'non encore publiées. Pour', 'non encore publiées.\n> Pour')
+        self.assertEqual([], self.errors())
+
+
+class ReleaseNotesTest(DriftedRepositoryTest):
+    PAGE = 'docs/user/notes-de-version.md'
+
+    def errors(self, version, *headings):
+        self.write('pom.xml', '<project xmlns="http://maven.apache.org/POM/4.0.0"><parent><version>9.9.9</version></parent>'
+                              f'<version>{version}</version></project>')
+        self.write(self.PAGE, '# Notes de version\n\n' + '\n\nTexte.\n\n'.join(headings) + '\n')
+        return contracts.release_notes_errors(self.root)
+
+    def test_repository_notes_pass(self):
+        self.assertEqual([], contracts.release_notes_errors(self.root))
+
+    def test_final_version_without_a_section_names_the_page_and_the_version(self):
+        expected = [f'{self.PAGE} has no section for version 0.4.0, declared by pom.xml']
+        for heading in ('## 0.3.1', '### 0.4.0', '## 0.4.0-rc.1', '## 10.4.0 — non publiée'):
+            with self.subTest(heading):
+                self.assertEqual(expected, self.errors('0.4.0', heading))
+
+    def test_missing_notes_are_refused(self):
+        (self.root / self.PAGE).unlink()
+        self.assertEqual([f'{self.PAGE} is missing'], contracts.release_notes_errors(self.root))
+
+    def test_prerelease_uses_the_section_of_its_final_version(self):
+        for heading in ('## 0.4.0', '## 0.4.0 — non publiée'):
+            self.assertEqual([], self.errors('0.4.0-rc.1', heading), heading)
+        self.assertEqual(1, len(self.errors('0.4.0-rc.1', '## 0.3.1')))
+
+    def test_version_in_preparation_must_be_marked_unpublished(self):
+        self.assertEqual([], self.errors('0.3.1', '## 0.4.0 — non publiée', '## 0.3.1'))
+        for heading, version in (('## 0.4.0', '0.4.0'), ('## Version 0.4.0', '0.4.0'), ('## 0.10.0', '0.10.0')):
+            with self.subTest(heading):
+                self.assertEqual([f'{self.PAGE}: section {version} is above version 0.3.1 of pom.xml, '
+                                  'its title must say « non publiée »'],
+                                 self.errors('0.3.1', heading, '## 0.3.1'))
+
+    def test_final_version_still_marked_unpublished_is_refused(self):
+        self.assertEqual([f'{self.PAGE}: section 0.4.0 is the final version of pom.xml, '
+                          'its title must not say « non publiée »'],
+                         self.errors('0.4.0', '## 0.4.0 — non publiée', '## 0.3.1'))
+
+    def test_older_sections_need_no_mark(self):
+        self.assertEqual([], self.errors('0.10.0', '## 0.10.0', '## 0.4.0', '## 0.3.1'))
+
+
 class DeveloperIndexTest(DriftedRepositoryTest):
 
     def test_repository_index_passes(self):

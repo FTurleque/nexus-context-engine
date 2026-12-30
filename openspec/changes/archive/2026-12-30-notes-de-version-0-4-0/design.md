@@ -39,6 +39,7 @@ Non applicable : le contrat lit des fichiers et rend un verdict.
 
 - [Décision] Notes dans le dépôt, relues avec le code. Écarté : générer les notes dans la chaîne de publication.
 - [Décision] Mention « décrit `main` » dans les pages. Écarté : marquer chaque commande non publiée, qui demande un entretien à chaque changement.
+- [Décision] La marque « non publiée » est dans le titre de la section, le seul texte que le contrat lit. Écarté : la chercher dans toute la section, où la phrase peut porter sur autre chose.
 - [Décision] Aucun ADR nouveau : GEN-0089 et SEC-0068 couvrent la publication.
 
 ## Risques / Compromis
@@ -53,5 +54,5 @@ Contrats locaux, avec un cas négatif par règle.
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `operational-documentation-contracts › Les pages d'entrée signalent qu'elles décrivent la branche main` | Pages du dépôt ; Mention retirée | Composants et responsabilités | 1.2 | test non écrit : `operational_doc_contracts.py` |
-| `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` | Version finale sans notes ; Pré-version ; Version en préparation | Composants et responsabilités | 1.1, 1.3 | test non écrit : `operational_doc_contracts.py` |
+| `operational-documentation-contracts › Les pages d'entrée signalent qu'elles décrivent la branche main` | Pages du dépôt ; Mention retirée | Composants et responsabilités | 1.2 | `scripts/tests/test_contract_current_docs.py`, classe `EntryPagesTest` |
+| `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` | Version finale sans notes ; Pré-version ; Version en préparation ; Marque oubliée sur la version finale | Composants et responsabilités | 1.1, 1.3 | `scripts/tests/test_contract_current_docs.py`, classe `ReleaseNotesTest` |

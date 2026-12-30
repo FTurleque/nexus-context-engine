@@ -66,6 +66,10 @@ Le pom racine fixe `project.build.outputTimestamp` : les JAR (dont le JAR CLI om
 
 L'image Docker et l'installeur Windows ne sont pas couverts (horodatages des outils tiers).
 
+### Notes de version
+
+Les [notes de version](../user/notes-de-version.md) se relisent dans la PR de version : apports, ruptures, réindexation, Java embarqué et limites. Une pré-version utilise la section de sa version finale, marquée « non publiée ». La PR de la version finale retire cette marque et la phrase « Version en préparation ». Le contrat documentaire refuse une version sans section et une version finale encore marquée.
+
 ### Reprise d'une release échouée
 
 Un tag `v*` poussé désigne son commit pour toujours. La politique de publication de SEC-0068 exige, avant toute release, le ruleset « Immutable version tags », qui interdit à tous, mainteneur compris, de mettre à jour ou de supprimer un tag `v*`, et le réglage « releases immuables », qui verrouille toute release publiée. Ces réglages GitHub se relisent par `gh api` ; leur état relevé figure dans [le relevé du 2026-11-11](../project/history/releases-immuables-et-tags-2026-11-11.md). La reprise d'un run `release.yml` en échec dépend donc de ce qui a déjà été publié et de ce que demande le correctif :

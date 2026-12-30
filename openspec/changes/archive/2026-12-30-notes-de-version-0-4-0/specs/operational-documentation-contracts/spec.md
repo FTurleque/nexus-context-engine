@@ -15,7 +15,7 @@
 - **THEN** il échoue en nommant ce fichier
 
 ### Requirement: Chaque version finale a sa section dans les notes de version
-`docs/user/notes-de-version.md` SHALL contenir une section au numéro de la version finale déclarée dans `pom.xml`, et signaler comme non publiée toute section d'un numéro supérieur. Un contrat local SHALL échouer quand cette section manque. Une pré-version SHALL utiliser la section de sa version finale.
+`docs/user/notes-de-version.md` SHALL contenir une section au numéro de la version finale déclarée dans `pom.xml`, et signaler comme non publiée toute section d'un numéro supérieur. Un contrat local SHALL échouer quand cette section manque. Une pré-version SHALL utiliser la section de sa version finale, qui peut rester marquée non publiée. Quand `pom.xml` déclare une version finale, sa section MUST NOT porter cette marque.
 
 #### Scenario: Version finale sans notes
 - **GIVEN** un `pom.xml` en 0.4.0 et des notes sans section « 0.4.0 »
@@ -31,3 +31,8 @@
 - **GIVEN** un `pom.xml` en 0.3.1 et des notes avec une section « 0.4.0 » qui ne dit pas qu'elle n'est pas publiée
 - **WHEN** le contrat s'exécute
 - **THEN** il échoue en nommant la section
+
+#### Scenario: Marque oubliée sur la version finale
+- **GIVEN** un `pom.xml` en 0.4.0 et des notes dont la section « 0.4.0 » est marquée non publiée
+- **WHEN** le contrat s'exécute
+- **THEN** il échoue en nommant la section 0.4.0

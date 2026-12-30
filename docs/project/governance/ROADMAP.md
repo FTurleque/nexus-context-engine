@@ -132,7 +132,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 **Reste**
 
-- [ ] Choisir le numéro, puis préparer les notes et la mise à niveau des index
+- [ ] Confirmer le numéro 0.4.0, puis relire les [notes de version](../../user/notes-de-version.md), déjà rédigées
 - [ ] Publier l'archive, l'installateur et l'image
 
 **Terminée quand** : une version publiée contient l'étape 5.

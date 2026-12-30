@@ -1,4 +1,6 @@
-# CLI NEXUS — surface 0.3.1
+# CLI NEXUS — surface de `main`
+
+> Cette page décrit `main`, qui peut contenir des fonctions non encore publiées. Pour une version installée, lire le dépôt à son tag : `https://github.com/FTurleque/nexus-context-engine/tree/vX.Y.Z`.
 
 Ce document décrit la CLI Phase 6. Le contrat historique MVP reste dans [`cli-mvp.md`](../project/history/cli-mvp.md).
 
