@@ -15,7 +15,7 @@ Alternatives (analyse du 2026-12-30) : demander un `--rebuild` manuel après cha
 
 ## Decision
 
-**Statut : proposée (2026-12-30).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-30).** Responsable : propriétaire du dépôt.
 
 La provenance de l'index sémantique porte l'empreinte du modèle quand le fournisseur la donne (`EmbeddingProvider#modelDigest`). Le critère décisif est qu'aucun vecteur d'un autre modèle ne doit être comparé ni ajouté à l'index.
 

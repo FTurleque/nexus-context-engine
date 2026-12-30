@@ -47,7 +47,7 @@ Chaque commit de l'index sémantique enregistre sa provenance :
 - l'empreinte canonique ;
 - l'identité du fournisseur d'embeddings (embedding provider) ;
 - l'identité du modèle (embedding model) ;
-- l'empreinte du modèle (model digest), quand le fournisseur la donne ([DATA-0100](../architecture/adr/DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md), proposée) ;
+- l'empreinte du modèle (model digest), quand le fournisseur la donne ([DATA-0100](../architecture/adr/DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md)) ;
 - les dimensions des vecteurs (vector dimensions) ;
 - le profil de préparation du contenu (content preparation profile) ;
 - la version du schéma sémantique.

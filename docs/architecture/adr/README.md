@@ -77,4 +77,4 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [BE-0097](BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | 2026-12-25 | Acceptée |
 | [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | 2026-12-25 | Acceptée |
 | [BE-0099](BE-0099-exclure-les-sources-de-controle-du-corpus-full.md) | Exclure du corpus full les règles d'ADR et les contrats de CI, qui sont des sources de contrôle | 2026-12-28 | Acceptée |
-| [DATA-0100](DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md) | Identifier le modèle d'embeddings par son empreinte dans la provenance de l'index sémantique | 2026-12-30 | Proposée |
+| [DATA-0100](DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md) | Identifier le modèle d'embeddings par son empreinte dans la provenance de l'index sémantique | 2026-12-30 | Acceptée |
