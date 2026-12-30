@@ -9,9 +9,9 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 
 ## 3. Pré-version 0.4.0-rc.1
 
-- [ ] 3.1 Préparer la PR de version : cinq `pom.xml`, `project.build.outputTimestamp` à la date UTC du commit ; vérifier : `git grep -n "0\.3\.1" -- "*pom.xml"` vide et contrats verts ; si un contrat exige la version dans les documents, les aligner dans la même PR
-- [ ] 3.2 Prouver la reproductibilité ; vérifier : deux `./mvnw -B -ntp clean verify -DskipTests` donnent les mêmes SHA-256, selon `docs/developer/release-and-recovery.md`
-- [ ] 3.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes
+- [x] 3.1 Préparer la PR de version : cinq `pom.xml`, `project.build.outputTimestamp` à la date UTC du commit ; vérifier : `git grep -n "0\.3\.1" -- "*pom.xml"` vide et contrats verts ; si un contrat exige la version dans les documents, les aligner dans la même PR
+- [x] 3.2 Prouver la reproductibilité ; vérifier : deux `./mvnw -B -ntp clean verify -DskipTests` donnent les mêmes SHA-256, selon `docs/developer/release-and-recovery.md`
+- [x] 3.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes
 - [ ] 3.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts sur le nouveau HEAD de `main`
 - [ ] 3.5 Mainteneur : poser et pousser le tag `v0.4.0-rc.1` sur ce HEAD ; vérifier : `release.yml` démarre et `validate-release-tag.sh` passe
 - [ ] 3.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
