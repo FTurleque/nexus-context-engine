@@ -50,6 +50,12 @@ public record SearchCandidate(
                 id, type, path, symbol, excerpt, signals, semanticRange, category == FileCategory.TEST);
     }
 
+    /** Vrai quand {@code name} est le nom ou le nom qualifié du symbole trouvé, sans égard à la casse. */
+    public boolean hasSymbolNamed(String name) {
+        return symbol != null
+                && (name.equalsIgnoreCase(symbol.name()) || name.equalsIgnoreCase(symbol.qualifiedName()));
+    }
+
     public SearchCandidate {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(type, "type");

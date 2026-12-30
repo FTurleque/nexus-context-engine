@@ -28,19 +28,13 @@ final class TestTargeting {
         String stem = extension > 0 ? fileName.substring(0, extension) : fileName;
 
         String whole = query.trim();
-        if (whole.equalsIgnoreCase(fileName) || whole.equalsIgnoreCase(stem) || namesSymbol(whole, candidate)) {
+        if (whole.equalsIgnoreCase(fileName) || whole.equalsIgnoreCase(stem) || candidate.hasSymbolNamed(whole)) {
             return true;
         }
         boolean distinctive = namesATest(stem);
         return TERM_SEPARATOR.splitAsStream(whole)
                 .map(TestTargeting::withoutTrailingDots)
                 .anyMatch(term -> term.equalsIgnoreCase(fileName) || distinctive && term.equalsIgnoreCase(stem));
-    }
-
-    private static boolean namesSymbol(String query, SearchCandidate candidate) {
-        return candidate.symbol() != null
-                && (query.equalsIgnoreCase(candidate.symbol().name())
-                        || query.equalsIgnoreCase(candidate.symbol().qualifiedName()));
     }
 
     /** « search » est un mot ordinaire ; « SearchServiceTest » ou « test_parser » désignent un test. */
