@@ -144,6 +144,14 @@ class DockerBaseImageContractTest(unittest.TestCase):
         self.refused('.github/dependabot.yml: the docker entry must ignore version-update:semver-major of eclipse-temurin',
                      '.github/dependabot.yml', '- dependency-name: "eclipse-temurin"', '- dependency-name: "maven"')
 
+    def test_dependabot_without_the_maven_exclusion_is_refused(self):
+        self.refused('.github/dependabot.yml: the docker entry must ignore every update of maven',
+                     '.github/dependabot.yml', '- dependency-name: "maven"', '- dependency-name: "debian"')
+
+    def test_a_builder_on_a_newer_java_is_refused(self):
+        self.refused('packaging/docker/Dockerfile: the builder must be a maven image on eclipse-temurin 21',
+                     'packaging/docker/Dockerfile', '-eclipse-temurin-21@', '-eclipse-temurin-27@')
+
     def test_dependabot_on_another_directory_is_refused(self):
         self.refused('.github/dependabot.yml must declare one docker entry on /packaging/docker',
                      '.github/dependabot.yml', 'directory: /packaging/docker', 'directory: /')

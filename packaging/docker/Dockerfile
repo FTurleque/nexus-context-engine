@@ -1,7 +1,9 @@
 # Bases épinglées par digest (tag lisible conservé). Le builder et le runtime
 # sont immuables ; aucune installation de paquet réseau n'est exécutée après le FROM runtime.
 # Les images s'écrivent en clair dans FROM : Dependabot n'y suit pas une variable.
-FROM maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS build
+# Le JDK du builder est celui de java.runtime.version (config/tool-integrity.properties) ; l'image
+# maven se monte à la main, Dependabot proposant aussi ses variantes d'un Java supérieur (GEN-0002).
+FROM maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 AS build
 WORKDIR /workspace
 COPY . .
 # La base builder reste épinglée par digest, mais le build lui-même passe par le
