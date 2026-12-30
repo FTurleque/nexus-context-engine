@@ -30,7 +30,8 @@ class IndexPortsSurfaceTest {
     @Test
     void semanticPortWritesOnlyThroughAnAbstractOpenSession() {
         assertEquals(
-                Set.of("close", "delete", "dimensions", "disabled", "enabled", "isCompatible", "openSession", "search"),
+                Set.of("close", "delete", "dimensions", "disabled", "enabled", "isCompatible", "openSession", "search",
+                        "storedModelDigest"),
                 methodNames(SemanticSearchIndex.class));
         assertAbstractOpenSession(SemanticSearchIndex.class);
     }

@@ -9,7 +9,7 @@ Une valeur hors de ses bornes est refusée avec un message, sauf :
 - une racine JDT LS absente ou invalide, ignorée ;
 - `NEXUS_REST_EXPOSURE_MODE`, `NEXUS_RUNTIME` et `NEXUS_DOCKER_HOST_FORWARD_ADDRESS`, non contrôlés quand REST écoute sur le poste.
 
-Avec une borne invalide, REST démarre mais répond par une erreur 500 ; voir son journal.
+Avec une borne invalide, REST ne démarre pas ; la ligne `NEXUS REST ne démarre pas` de son journal en donne la raison.
 
 ## Stockage et journal
 

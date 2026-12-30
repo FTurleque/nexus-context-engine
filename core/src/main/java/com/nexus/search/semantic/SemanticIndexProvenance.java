@@ -13,7 +13,8 @@ public record SemanticIndexProvenance(
         String modelId,
         int dimensions,
         String contentProfile,
-        int schemaVersion) {
+        int schemaVersion,
+        String modelDigest) {
 
     public static final int CURRENT_SCHEMA_VERSION = 1;
 
@@ -25,7 +26,11 @@ public record SemanticIndexProvenance(
     private static final String CONTENT_PROFILE = PREFIX + "contentProfile";
     private static final String SCHEMA_VERSION = PREFIX + "schemaVersion";
 
+    private static final String MODEL_DIGEST = PREFIX + "modelDigest";
+
+    /** {@code modelDigest} est vide quand le fournisseur ne donne pas d'empreinte du modèle. */
     public SemanticIndexProvenance {
+        modelDigest = Objects.requireNonNull(modelDigest, "modelDigest").trim();
         canonicalFingerprint = requireText(canonicalFingerprint, "canonicalFingerprint");
         providerId = requireText(providerId, "providerId");
         modelId = requireText(modelId, "modelId");
@@ -36,6 +41,17 @@ public record SemanticIndexProvenance(
         if (schemaVersion <= 0) {
             throw new IllegalArgumentException("schemaVersion must be greater than zero");
         }
+    }
+
+    /** Provenance sans empreinte du modèle. */
+    public SemanticIndexProvenance(
+            String canonicalFingerprint,
+            String providerId,
+            String modelId,
+            int dimensions,
+            String contentProfile,
+            int schemaVersion) {
+        this(canonicalFingerprint, providerId, modelId, dimensions, contentProfile, schemaVersion, "");
     }
 
     public static SemanticIndexProvenance current(
@@ -51,6 +67,14 @@ public record SemanticIndexProvenance(
             String canonicalFingerprint,
             EmbeddingProvider embeddingProvider,
             String contentProfile) {
+        return current(canonicalFingerprint, embeddingProvider, contentProfile, "");
+    }
+
+    public static SemanticIndexProvenance current(
+            String canonicalFingerprint,
+            EmbeddingProvider embeddingProvider,
+            String contentProfile,
+            String modelDigest) {
         Objects.requireNonNull(embeddingProvider, "embeddingProvider");
         return new SemanticIndexProvenance(
                 canonicalFingerprint,
@@ -58,7 +82,13 @@ public record SemanticIndexProvenance(
                 embeddingProvider.modelId(),
                 embeddingProvider.dimensions(),
                 contentProfile,
-                CURRENT_SCHEMA_VERSION);
+                CURRENT_SCHEMA_VERSION,
+                modelDigest);
+    }
+
+    /** Empreinte du modèle écrite avec un commit, vide si aucune ne l'a été. */
+    public static String modelDigestOf(Map<String, String> commitData) {
+        return Objects.requireNonNull(commitData, "commitData").getOrDefault(MODEL_DIGEST, "");
     }
 
     public Map<String, String> asCommitData() {
@@ -69,6 +99,9 @@ public record SemanticIndexProvenance(
         data.put(DIMENSIONS_KEY, Integer.toString(dimensions));
         data.put(CONTENT_PROFILE, contentProfile);
         data.put(SCHEMA_VERSION, Integer.toString(schemaVersion));
+        if (!modelDigest.isEmpty()) {
+            data.put(MODEL_DIGEST, modelDigest);
+        }
         return Map.copyOf(data);
     }
 
@@ -79,7 +112,8 @@ public record SemanticIndexProvenance(
                 && modelId.equals(commitData.get(MODEL_ID))
                 && Integer.toString(dimensions).equals(commitData.get(DIMENSIONS_KEY))
                 && contentProfile.equals(commitData.get(CONTENT_PROFILE))
-                && Integer.toString(schemaVersion).equals(commitData.get(SCHEMA_VERSION));
+                && Integer.toString(schemaVersion).equals(commitData.get(SCHEMA_VERSION))
+                && modelDigest.equals(modelDigestOf(commitData));
     }
 
     private static String requireText(String value, String name) {

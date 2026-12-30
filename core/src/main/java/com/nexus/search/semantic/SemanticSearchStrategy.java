@@ -40,6 +40,8 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             "signal sémantique absent : index sémantique illisible, reconstruisez l'index du projet";
     static final String PROVIDER_UNAVAILABLE_REASON =
             "signal sémantique absent : fournisseur d'embeddings indisponible";
+    static final String MODEL_LIST_INVALID_REASON =
+            "signal sémantique absent : liste des modèles du fournisseur d'embeddings inexploitable";
 
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;
@@ -113,17 +115,29 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         }
 
         CanonicalState canonical = canonicalState(project);
-        SemanticIndexProvenance expected = SemanticIndexProvenance.current(
-                canonical.fingerprint(),
-                embeddingProvider,
-                contentProfile);
+        // L'index local est vérifié d'abord : sans index utilisable, le fournisseur n'est pas attendu.
+        final String indexedModel;
         final boolean compatible;
         try {
-            compatible = semanticSearchIndex.isCompatible(project.id(), expected);
+            indexedModel = semanticSearchIndex.storedModelDigest(project.id());
+            compatible = semanticSearchIndex.isCompatible(project.id(), SemanticIndexProvenance.current(
+                    canonical.fingerprint(), embeddingProvider, contentProfile, indexedModel));
         } catch (IOException exception) {
             return degradedIndex(project, exception, explanations);
         }
         if (!compatible) {
+            return incompatibleIndex(project, canonical.generation(), explanations);
+        }
+        ServedModel model = queryContext.shared(
+                "semantic-model|" + embeddingProvider.providerId() + "|" + embeddingProvider.modelId(),
+                ServedModel.class, () -> servedModel(queryContext));
+        if (model.failure() instanceof EmbeddingProviderUnavailableException unavailable) {
+            return degradedProvider(project, unavailable, explanations);
+        }
+        if (model.failure() != null) {
+            return degradedModelList(project, model.failure(), explanations);
+        }
+        if (!model.digest().equals(indexedModel)) {
             return incompatibleIndex(project, canonical.generation(), explanations);
         }
 
@@ -185,6 +199,20 @@ public final class SemanticSearchStrategy implements SearchStrategy {
                 + "|" + embeddingQuery;
     }
 
+    /** Empreinte du modèle servi, demandée une fois par requête comme son vecteur. */
+    private ServedModel servedModel(SearchQueryContext queryContext) throws IOException {
+        try {
+            Optional<Duration> remaining = queryContext.remainingTime();
+            Optional<String> digest = remaining.isPresent()
+                    ? embeddingProvider.modelDigest(remaining.get())
+                    : embeddingProvider.modelDigest();
+            return new ServedModel(digest.orElse(""), null);
+        } catch (IOException exception) {
+            // La vérification du modèle ne fait jamais échouer la recherche : seul le signal sémantique tombe.
+            return new ServedModel("", exception);
+        }
+    }
+
     /** Embedding du texte déjà redacté de la requête. */
     private QueryVector embedQuery(String embeddingQuery, SearchQueryContext queryContext) throws IOException {
         try {
@@ -208,6 +236,16 @@ public final class SemanticSearchStrategy implements SearchStrategy {
                 "semantic-search degraded: code=embedding_provider_unavailable project=" + project.id()
                         + " provider=" + embeddingProvider.modelId()
                         + "; fallback=lexical-symbolic; retry=automatic",
+                failure);
+        return List.of();
+    }
+
+    private List<SearchCandidate> degradedModelList(
+            ProjectDescriptor project, IOException failure, SearchExplanations explanations) {
+        explanations.result(MODEL_LIST_INVALID_REASON);
+        degradationReporter.accept(
+                "semantic-search degraded: code=embedding_model_unverified project=" + project.id()
+                        + " provider=" + embeddingProvider.modelId() + "; fallback=lexical-symbolic",
                 failure);
         return List.of();
     }
@@ -280,6 +318,9 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         EmbeddingProviderUnavailableException unavailable() {
             return unavailable;
         }
+    }
+
+    private record ServedModel(String digest, IOException failure) {
     }
 
     private record CanonicalState(long generation, String fingerprint) {

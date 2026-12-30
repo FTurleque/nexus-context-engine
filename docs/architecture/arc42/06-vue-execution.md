@@ -182,6 +182,7 @@ sequenceDiagram
     alt HTTP distant sans opt-in ou URI avec credentials
         Policy-->>Index: IllegalArgumentException
     else endpoint autorisé
+        Index->>Ollama: /api/tags (empreinte du modèle)
         Index->>Ollama: /api/embed avec contenu redigé
         Ollama-->>Index: embedding borné
     end

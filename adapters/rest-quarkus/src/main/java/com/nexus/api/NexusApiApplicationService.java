@@ -2,6 +2,7 @@ package com.nexus.api;
 
 import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
+import com.nexus.config.LogText;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
 import com.nexus.index.IndexingReport;
@@ -9,12 +10,16 @@ import com.nexus.index.SymbolRelation;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.candidate.RequestedSourcesPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.quarkus.runtime.Startup;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.spi.ObserverMethod;
 import jakarta.inject.Inject;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
@@ -23,9 +28,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+/**
+ * Service de l'adaptateur REST. Il est créé au démarrage, après {@link NexusRestExposureGuard} : un réglage
+ * invalide arrête le processus au lieu de laisser un conteneur « healthy » (la sonde ne lit que la liveness)
+ * qui répondrait 500 à chaque requête.
+ */
+@Startup(NexusApiApplicationService.STARTUP_PRIORITY)
 @ApplicationScoped
 public class NexusApiApplicationService {
+
+    /** Après le garde d'exposition, qui garde la priorité par défaut. */
+    static final int STARTUP_PRIORITY = ObserverMethod.DEFAULT_PRIORITY + 1;
+
+    private static final Pattern LOCATION = Pattern.compile(
+            "\\\\|://|/[^\\s/]*/|(?<![\\p{L}\\p{N}.])[/~](?=[^\\s])|(?<!\\p{L})\\p{L}:/");
 
     private final MeterRegistry meterRegistry;
     private final NexusApplication application;
@@ -196,13 +215,76 @@ public class NexusApiApplicationService {
     }
 
     private static NexusApplication initializeApplication() {
+        return initializeApplication(
+                () -> NexusApplication.createLongLived(NexusConfiguration.pathsFromEnvironment()));
+    }
+
+    static NexusApplication initializeApplication(ApplicationInitializer initializer) {
         try {
-            return NexusApplication.createLongLived(NexusConfiguration.pathsFromEnvironment());
+            return initializer.create();
         } catch (IOException | RuntimeException exception) {
-            // L'échec d'ouverture du stockage arrive en PersistenceException, sans type JDBC ;
-            // l'adaptateur ne nomme pas le package de persistance (ARCH-0075).
-            throw new IllegalStateException("Impossible d'initialiser NEXUS pour l'adaptateur REST", exception);
+            throw startupFailure(exception);
         }
+    }
+
+    /** Ouverture de l'application, injectable pour les tests. */
+    @FunctionalInterface
+    interface ApplicationInitializer {
+        NexusApplication create() throws IOException;
+    }
+
+    /**
+     * Échec de démarrage publiable dans un journal : le message ne reprend ni chemin, ni URL, et la cause ne
+     * garde que les types et les piles, pas les messages d'origine qui peuvent porter une valeur configurée.
+     * L'échec d'ouverture du stockage arrive en PersistenceException, sans type JDBC ; l'adaptateur ne nomme
+     * pas le package de persistance (ARCH-0075).
+     */
+    private static IllegalStateException startupFailure(Exception failure) {
+        return new IllegalStateException(
+                "NEXUS REST ne démarre pas : " + startupDetail(failure), withoutMessages(failure, 1));
+    }
+
+    private static String startupDetail(Exception failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof URISyntaxException) {
+                return "une URL configurée n'est pas une URI valide. Vérifiez NEXUS_OLLAMA_BASE_URL.";
+            }
+        }
+        // Le message d'un chemin illisible reprend ce chemin : il suit la forme générique.
+        boolean configurationFailure = !(failure instanceof InvalidPathException)
+                && (failure instanceof IllegalArgumentException || failure instanceof IllegalStateException);
+        if (configurationFailure && failure.getMessage() != null) {
+            return LogText.sanitize(withoutLocations(failure.getMessage()), LogText.MAX_MESSAGE_CODE_POINTS);
+        }
+        return "ouverture du stockage ou de la configuration impossible (" + failure.getClass().getSimpleName()
+                + "). Vérifiez NEXUS_HOME, ses droits et les variables NEXUS_*.";
+    }
+
+    /**
+     * Coupe le message au premier mot qui désigne un emplacement : URL, chemin absolu, personnel, Windows ou à
+     * plusieurs niveaux. Une barre isolée ({@code HTTP/HTTPS}) reste lisible.
+     */
+    private static String withoutLocations(String message) {
+        Matcher location = LOCATION.matcher(message);
+        if (!location.find()) {
+            return message;
+        }
+        int start = location.start();
+        while (start > 0 && !Character.isWhitespace(message.charAt(start - 1))) {
+            start--;
+        }
+        return message.substring(0, start) + "<masqué>";
+    }
+
+    private static Throwable withoutMessages(Throwable failure, int depth) {
+        Throwable cause = failure.getCause();
+        Throwable copy = new Throwable(
+                failure.getClass().getName(),
+                cause != null && cause != failure && depth < LogText.MAX_CAUSE_DEPTH
+                        ? withoutMessages(cause, depth + 1)
+                        : null);
+        copy.setStackTrace(failure.getStackTrace());
+        return copy;
     }
 
     private void operationCounter(String operation) {
