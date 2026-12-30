@@ -151,7 +151,7 @@ class ContextRedactionCostBenchmarkTest {
         // Booléen : un échec ne doit pas imprimer le contenu du corpus.
         assertTrue(expected.equals(bundle.items()), "la mesure change le contexte servi");
         ContextMaterializationBudget.Snapshot work = bundle.metadata().work().materializationWork();
-        return new Built(totalMs, work.elapsedMillis(), work.openedFiles(), work.cumulativeBytes());
+        return new Built(totalMs, (double) work.elapsedMillis(), work.openedFiles(), work.cumulativeBytes());
     }
 
     private static ContextBundle context(NexusApplication application, UUID projectId, String query) {

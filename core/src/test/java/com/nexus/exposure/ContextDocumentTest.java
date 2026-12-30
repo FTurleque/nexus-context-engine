@@ -114,8 +114,8 @@ class ContextDocumentTest {
 
     @Test
     void theNumberOfValuesIsAcceptedAtTheBoundAndRefusedBeyond() {
-        assertTrue(PublicOutputProjection.contextComparison(
-                withValues(ContextDocument.MAX_VALUES), withValues(ContextDocument.MAX_VALUES)).unchangedItems() == 0);
+        assertEquals(0, PublicOutputProjection.contextComparison(
+                withValues(ContextDocument.MAX_VALUES), withValues(ContextDocument.MAX_VALUES)).unchangedItems());
 
         assertEquals("before dépasse 100000 valeurs", refusal("before", withValues(ContextDocument.MAX_VALUES + 1)));
     }

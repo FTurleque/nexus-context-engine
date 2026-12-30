@@ -244,9 +244,9 @@ class DefaultContextBuilderIntegrationTest {
         assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
         List<String> diagnostics = bundle.metadata().materializationDiagnostics();
         assertEquals(2, diagnostics.size(), diagnostics.toString());
-        assertTrue(diagnostics.getFirst().toString().contains("CONTEXT_READ_REFUSED"), diagnostics.toString());
-        assertTrue(diagnostics.getFirst().toString().contains("candidat(s) non lu(s)"), diagnostics.toString());
-        assertTrue(diagnostics.getLast().toString().matches(
+        assertTrue(diagnostics.getFirst().contains("CONTEXT_READ_REFUSED"), diagnostics.toString());
+        assertTrue(diagnostics.getFirst().contains("candidat(s) non lu(s)"), diagnostics.toString());
+        assertTrue(diagnostics.getLast().matches(
                 "CONTEXT_SELECTION_TIME_LIMIT: [1-9][0-9]* fragment\\(s\\) non sélectionné.*"), diagnostics.toString());
         assertFalse(diagnostics.toString().contains(temporaryDirectory.toString()), diagnostics.toString());
     }

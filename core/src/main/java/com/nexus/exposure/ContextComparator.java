@@ -51,6 +51,10 @@ final class ContextComparator {
     private static final String METADATA = "metadata";
     private static final String EXCLUDED = "excluded";
     private static final String REASONS = "reasons";
+    private static final String ITEMS_REASONS = "items." + REASONS;
+    private static final String EXPLAIN = "explain";
+    private static final String ESTIMATED_TOKENS = "estimatedTokens";
+    private static final String SCORE = "score";
 
     private final ContextDocument before;
     private final ContextDocument after;
@@ -111,10 +115,10 @@ final class ContextComparator {
         notCompared.addAll(before.absentFields());
         notCompared.addAll(after.absentFields());
         notCompared.removeIf(field -> matches(NEVER_COMPARED, field));
-        Object beforeExplain = before.root().get("explain");
-        Object afterExplain = after.root().get("explain");
+        Object beforeExplain = before.root().get(EXPLAIN);
+        Object afterExplain = after.root().get(EXPLAIN);
         if (!Boolean.TRUE.equals(beforeExplain) || !Boolean.TRUE.equals(afterExplain)) {
-            notCompared.add("items." + REASONS);
+            notCompared.add(ITEMS_REASONS);
             notCompared.add(EXCLUDED);
         }
         // Sans explain, la liste des exclusions est vidée et ce compteur vaut zéro.
@@ -140,7 +144,7 @@ final class ContextComparator {
     }
 
     private boolean sameRequest() {
-        for (String field : List.of("query", "explain", "tokenBudget", "estimatedTokens")) {
+        for (String field : List.of("query", EXPLAIN, "tokenBudget", ESTIMATED_TOKENS)) {
             if (!notCompared.contains(field) && !Objects.equals(before.root().get(field), after.root().get(field))) {
                 return false;
             }
@@ -155,8 +159,8 @@ final class ContextComparator {
         }
         for (String field : PublicOutputSchema.keys(PublicOutput.ContextItem.class)) {
             boolean same = REASONS.equals(field)
-                    ? minus(previous.fields(), current.fields(), REASONS, "items.reasons").isEmpty()
-                            && minus(current.fields(), previous.fields(), REASONS, "items.reasons").isEmpty()
+                    ? minus(previous.fields(), current.fields(), REASONS, ITEMS_REASONS).isEmpty()
+                            && minus(current.fields(), previous.fields(), REASONS, ITEMS_REASONS).isEmpty()
                     : notCompared.contains("items." + field)
                             || Objects.equals(previous.fields().get(field), current.fields().get(field));
             if (!same) {
@@ -169,10 +173,10 @@ final class ContextComparator {
     private ItemChange change(Item previous, Item current) {
         return new ItemChange(item(previous), item(current),
                 notCompared.contains("items.score") ? null
-                        : delta((Double) previous.fields().get("score"), (Double) current.fields().get("score")),
+                        : delta((Double) previous.fields().get(SCORE), (Double) current.fields().get(SCORE)),
                 scoreComponents(previous.fields(), current.fields()),
-                minus(current.fields(), previous.fields(), REASONS, "items.reasons"),
-                minus(previous.fields(), current.fields(), REASONS, "items.reasons"),
+                minus(current.fields(), previous.fields(), REASONS, ITEMS_REASONS),
+                minus(previous.fields(), current.fields(), REASONS, ITEMS_REASONS),
                 content(previous.fields().text("content"), current.fields().text("content")));
     }
 
@@ -239,8 +243,8 @@ final class ContextComparator {
 
     /** Une clé imbriquée, ou d'un tableau par projet, s'écrit avec un point. */
     private static void flatten(String key, Object value, SortedMap<String, Object> leaves) {
-        if (value instanceof Node node) {
-            node.fields().forEach((name, child) -> flatten(key.isEmpty() ? name : key + "." + name, child, leaves));
+        if (value instanceof Node(var fields)) {
+            fields.forEach((name, child) -> flatten(key.isEmpty() ? name : key + "." + name, child, leaves));
         } else if (value != null) {
             leaves.put(key, value);
         }
@@ -280,8 +284,8 @@ final class ContextComparator {
 
     private static ComparedContext context(ContextDocument document, int items) {
         Node root = document.root();
-        return new ComparedContext(root.text("query"), (Boolean) root.get("explain"), root.integer("tokenBudget"),
-                root.integer("estimatedTokens"), items, document.unknownFields(),
+        return new ComparedContext(root.text("query"), (Boolean) root.get(EXPLAIN), root.integer("tokenBudget"),
+                root.integer(ESTIMATED_TOKENS), items, document.unknownFields(),
                 document.projects(UNSERVED_PROJECTS).stream().map(ContextComparator::project).toList());
     }
 
@@ -289,7 +293,7 @@ final class ContextComparator {
         Node fields = item.fields();
         return new ComparedItem(project(item.project()), item.rank(), fields.text("type"), fields.text("path"),
                 fields.text("symbol"), fields.integer("startLine"), fields.integer("endLine"),
-                (Double) fields.get("score"), fields.integer("estimatedTokens"), (Boolean) fields.get("truncated"),
+                (Double) fields.get(SCORE), fields.integer(ESTIMATED_TOKENS), (Boolean) fields.get("truncated"),
                 fields.text("origin"), fields.text("trust"));
     }
 }

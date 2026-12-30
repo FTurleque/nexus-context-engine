@@ -150,7 +150,8 @@ class PublicDiagnosticPolicyTest {
         assertEquals(100_000, policy.texts(List.copyOf(values.keySet())).size());
 
         values.put("k100000", 0);
+        List<String> beyond = List.copyOf(values.keySet());
         assertThrows(IllegalStateException.class, () -> policy.keys(values));
-        assertThrows(IllegalStateException.class, () -> policy.texts(List.copyOf(values.keySet())));
+        assertThrows(IllegalStateException.class, () -> policy.texts(beyond));
     }
 }

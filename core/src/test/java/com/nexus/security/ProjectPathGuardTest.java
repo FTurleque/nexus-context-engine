@@ -439,10 +439,12 @@ class ProjectPathGuardTest {
     @Test
     void aRefusalOfThePolicyIsNotAnInputOutputError() throws IOException {
         Path root = Files.createDirectory(temporaryDirectory.resolve("typed"));
-        ProjectPathGuard guard = new ProjectPathGuard(root);
+        ProjectPathGuard typed = new ProjectPathGuard(root);
+        Path outsideRoot = temporaryDirectory.resolve("x");
+        Path absent = typed.root().resolve("absent");
 
-        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(temporaryDirectory.resolve("x")));
-        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(root));
-        assertThrows(NoSuchFileException.class, () -> guard.requireRegularFile(guard.root().resolve("absent")));
+        assertThrows(UnsafeProjectPathException.class, () -> typed.requireRegularFile(outsideRoot));
+        assertThrows(UnsafeProjectPathException.class, () -> typed.requireRegularFile(root));
+        assertThrows(NoSuchFileException.class, () -> typed.requireRegularFile(absent));
     }
 }

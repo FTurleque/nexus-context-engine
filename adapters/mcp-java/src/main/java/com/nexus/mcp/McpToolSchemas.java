@@ -6,9 +6,11 @@ import java.util.Map;
 
 /** Responsabilité interne de la frontière MCP. */
 final class McpToolSchemas {
+    private static final String OBJECT = "object";
+
     static Map<String, Object> objectSchema(Map<String, Object> properties, List<String> required) {
         Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "object");
+        schema.put("type", OBJECT);
         schema.put("properties", properties);
         if (!required.isEmpty()) {
             schema.put("required", required);
@@ -43,14 +45,14 @@ final class McpToolSchemas {
 
     static Map<String, Object> objectProperty(String description) {
         return Map.of(
-                "type", "object",
+                "type", OBJECT,
                 "additionalProperties", Map.of("type", "string"),
                 "description", description);
     }
 
     /** Objet dont le cœur contrôle lui-même la structure. */
     static Map<String, Object> freeObjectProperty(String description) {
-        return Map.of("type", "object", "description", description);
+        return Map.of("type", OBJECT, "description", description);
     }
 
 }

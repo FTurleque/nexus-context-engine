@@ -76,7 +76,6 @@ class SchemaMigratorSymbolRangeUpgradeTest {
         // Vérifier les garanties historiques V005 avant l'invalidation V007.
         verifyV005BeforeCurrentUpgrade(databaseFile, 4, 12);
         SqliteDatabase upgraded = new SqliteDatabase(paths);
-        SqliteIndexRepository repository = new SqliteIndexRepository(upgraded);
 
         assertProjectState(upgraded, projectId, "NOT_INDEXED", null, 25, 0, 0, 0);
         List<IndexedSymbol> symbols = SqliteIndexReader.symbols(upgraded, projectId);
@@ -107,7 +106,6 @@ class SchemaMigratorSymbolRangeUpgradeTest {
         // Vérifier les garanties historiques V005 avant l'invalidation V007.
         verifyV005BeforeCurrentUpgrade(databaseFile, 3, 7);
         SqliteDatabase upgraded = new SqliteDatabase(paths);
-        SqliteIndexRepository repository = new SqliteIndexRepository(upgraded);
 
         assertProjectState(upgraded, invalidProject, "NOT_INDEXED", null, 20, 0, 0, 0);
         assertProjectState(upgraded, validProject, "NOT_INDEXED", null, 25, 0, 0, 0);
