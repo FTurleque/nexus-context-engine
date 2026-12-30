@@ -11,6 +11,8 @@ rules: false
 
 [BE-0071](BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md) classe par la somme pondérée de signaux normalisés, sans égard à la nature du fichier. Un test répète les mots du code qu'il vérifie : sur les requêtes en anglais du corpus de référence, les tests tiennent une grande part des dix premiers résultats et repoussent les fichiers jugés pertinents. Le scan classe déjà ces fichiers `TEST`.
 
+Mesure du 2026-12-30, à contenu égal, sur le corpus de référence : avec ce poids, MRR à 10 passe en anglais de 0,408 à 0,463, le rappel à 10 de 0,258 à 0,417 ; aucune valeur d'aucune famille ne baisse.
+
 Alternatives, analyse du 2026-12-30 :
 
 - **Exclure les tests de la recherche** — un test demandé devient introuvable.
