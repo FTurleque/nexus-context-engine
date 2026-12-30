@@ -1,7 +1,7 @@
 # Bases épinglées par digest (tag lisible conservé). Le builder et le runtime
 # sont immuables ; aucune installation de paquet réseau n'est exécutée après le FROM runtime.
 # Les images s'écrivent en clair dans FROM : Dependabot n'y suit pas une variable.
-FROM maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237 AS build
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS build
 WORKDIR /workspace
 COPY . .
 # La base builder reste épinglée par digest, mais le build lui-même passe par le
