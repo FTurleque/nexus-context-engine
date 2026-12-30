@@ -35,7 +35,9 @@ public final class CandidateMerger {
         Path path = left.path();
         CandidateType type = preferredType(left.type(), right.type());
 
-        return new SearchCandidate(left.id(), type, path, symbol, excerpt, signals, semanticRange);
+        boolean testFile = left.testFile() || right.testFile();
+
+        return new SearchCandidate(left.id(), type, path, symbol, excerpt, signals, semanticRange, testFile);
     }
 
     private static CandidateType preferredType(CandidateType left, CandidateType right) {

@@ -15,6 +15,8 @@ public final class DeterministicContextRanker implements ContextRanker {
 
     public static final double DEFAULT_GIT_RECENCY_WEIGHT = 0.05d;
     public static final double DEFAULT_SEMANTIC_WEIGHT = 0.15d;
+    /** Poids du score d'un candidat de fichier de test que la requête ne vise pas (BE-0101). */
+    public static final double TEST_FILE_WEIGHT = 0.5d;
 
     private static final Map<String, Double> BASE_WEIGHTS = Map.of(
             SearchSignals.LEXICAL, 0.40d,
@@ -67,6 +69,8 @@ public final class DeterministicContextRanker implements ContextRanker {
         Map<String, Double> components = new LinkedHashMap<>();
         List<String> reasons = new ArrayList<>();
         double score = 0.0d;
+        boolean targeted = candidate.testFile() && TestTargeting.matches(request.query(), candidate);
+        double fileWeight = candidate.testFile() && !targeted ? TEST_FILE_WEIGHT : 1.0d;
 
         for (String signal : List.of(
                 SearchSignals.LEXICAL,
@@ -77,7 +81,7 @@ public final class DeterministicContextRanker implements ContextRanker {
                 SearchSignals.SEMANTIC,
                 SearchSignals.GIT_RECENCY)) {
             double normalized = clamp(candidate.signals().getOrDefault(signal, 0.0d));
-            double contribution = normalized * weight(signal);
+            double contribution = normalized * weight(signal) * fileWeight;
             if (contribution <= 0.0d) {
                 continue;
             }
@@ -86,6 +90,13 @@ public final class DeterministicContextRanker implements ContextRanker {
             if (request.explain()) {
                 reasons.add(reason(signal, normalized, contribution));
             }
+        }
+
+        if (request.explain() && candidate.testFile() && score > 0.0d) {
+            reasons.add(targeted
+                    ? "fichier de test visé par la requête : poids de test non appliqué"
+                    : String.format(Locale.ROOT,
+                            "fichier de test : poids %.2f appliqué à chaque contribution", TEST_FILE_WEIGHT));
         }
 
         return new RankedCandidate(candidate, score, components, reasons);

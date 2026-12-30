@@ -71,7 +71,7 @@ public final class LuceneFileSearchStrategy implements SearchStrategy {
                     new RepositoryPath(hit.relativePath()).resolve(project.rootPath()),
                     null,
                     hit.relativePath(),
-                    signals));
+                    signals).inCategory(hit.category()));
         }
         return List.copyOf(candidates);
     }

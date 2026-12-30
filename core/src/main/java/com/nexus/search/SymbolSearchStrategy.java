@@ -57,7 +57,9 @@ public final class SymbolSearchStrategy implements SearchStrategy {
         for (IndexedSymbol indexedSymbol : symbolPool.values()) {
             IndexedFile indexedFile = indexedFiles.get(indexedSymbol.relativePath());
             if (indexedFile != null && indexedFile.category().genericSearchEligible()) {
-                candidate(project, indexedSymbol, normalizedQuery, terms).ifPresent(candidates::add);
+                candidate(project, indexedSymbol, normalizedQuery, terms)
+                        .map(found -> found.inCategory(indexedFile.category()))
+                        .ifPresent(candidates::add);
             }
         }
 
