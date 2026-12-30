@@ -16,8 +16,8 @@
 
 ## 4. Validation
 
-- [ ] 4.1 `./mvnw -B -ntp clean install` ; vérifier : `BUILD SUCCESS`
-- [ ] 4.2 `scripts/self-smoke.ps1` ; vérifier : sortie réussie
+- [x] 4.1 `./mvnw -B -ntp clean install` ; vérifier : `BUILD SUCCESS`
+- [x] 4.2 `scripts/self-smoke.ps1` ; vérifier : sortie réussie
 
 ## Workflow follow-up
 
