@@ -126,6 +126,33 @@ class NexusMcpOutputParityTest {
         }
     }
 
+    /** La CLI et REST comparent la même paire de documents, d'un projet que rien n'enregistre, et rendent le même texte. */
+    @Test
+    void contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels() throws Exception {
+        Path references = Path.of("../../core/src/test/resources/exposure");
+        List<String> home = files();
+
+        String answer = text(invoke("compare_contexts", Map.of(
+                "before", JSON.readValue(references.resolve("comparison-before.json").toFile(), Map.class),
+                "after", JSON.readValue(references.resolve("comparison-after.json").toFile(), Map.class))));
+
+        assertEquals(Files.readString(references.resolve("comparison.json")).strip(), answer);
+        assertEquals(home, files());
+        assertEquals(List.of(), PublicOutputSchema.divergences(
+                PublicOutput.ContextComparison.class, JSON.readValue(answer, Map.class), List.of()));
+    }
+
+    /** Fichiers de la home, avec leur taille et leur date. */
+    private List<String> files() throws Exception {
+        List<String> files = new java.util.ArrayList<>();
+        try (var walk = Files.walk(temporary.resolve("home"))) {
+            for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                files.add(file + " " + Files.size(file) + " " + Files.getLastModifiedTime(file));
+            }
+        }
+        return files;
+    }
+
     @Test
     void symbolToolsMatchThePublicContract() throws Exception {
         Map<?, ?> symbols = call("find_symbol", Map.of("project", "first", "query", "OrderService"));

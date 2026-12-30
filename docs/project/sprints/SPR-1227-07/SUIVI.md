@@ -5,5 +5,5 @@ Suivi local déclaré par le pilote. CI et fusion non vérifiées.
 
 | Change | Vague | Tâches | État | Relecteur |
 |---|---:|---:|---|---|
-| audit-1227-s7-documentation | 9 | 1/38 | En attente | — |
+| audit-1227-s7-documentation | 9 | 1/38 | Prêt | — |
 | notes-de-version-0-4-0 | 10 | 0/5 | En attente | — |

@@ -32,7 +32,8 @@ class NexusMcpToolSchemaContractTest {
                 Map.entry("build_context_across_projects",
                         Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints")),
                 Map.entry("explain_context_across_projects",
-                        Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints")));
+                        Set.of("projects", "query", "tokenBudget", "requestedSources", "constraints")),
+                Map.entry("compare_contexts", Set.of("before", "after")));
         Set<String> projectOnly = Set.of("index_project", "inspect_index", "check_index_freshness");
         var mapper = new ObjectMapper();
         try (var application = NexusApplication.create(new NexusPaths(temporary))) {
@@ -51,6 +52,7 @@ class NexusMcpToolSchemaContractTest {
                 Set<String> required = new HashSet<>();
                 schema.path("required").forEach(value -> required.add(value.asText()));
                 assertEquals(name.equals("list_projects") ? Set.of()
+                        : name.equals("compare_contexts") ? Set.of("before", "after")
                         : projectOnly.contains(name) ? Set.of("project")
                         : Set.of(name.contains("across_projects") ? "projects" : "project",
                                 name.equals("find_usages") ? "symbol" : "query"), required, name);

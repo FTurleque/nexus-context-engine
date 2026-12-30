@@ -55,6 +55,7 @@ POST /api/v1/projects/{projectId}/search
 POST /api/v1/projects/{projectId}/context
 POST /api/v1/federated/search
 POST /api/v1/federated/context
+POST /api/v1/context/compare
 ```
 
 Listener de management séparé, lié par défaut à `127.0.0.1:9000` :
@@ -70,6 +71,8 @@ Les endpoints `/q/*` ne sont pas servis par le listener applicatif. Cette sépar
 Les lectures indexées exigent un projet `READY`. C'est le cas de `GET /api/v1/projects/{projectId}/index` (statistiques de l'index) : sur un projet qui n'est pas `READY`, il répond `409` avec l'erreur `project_not_ready`.
 
 `GET …/freshness` compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS. Deux vérifications au plus s'exécutent à la fois, une seule par projet : au-delà, la réponse est `503` `indexing_busy` avec `Retry-After: 1`. `POST …/symbols` (corps `query`, `limit`) et `POST …/usages` (corps `symbol`, `limit`) appliquent la limite par défaut et le maximum de la recherche.
+
+`POST /api/v1/context/compare` (corps `before` et `after`, deux sorties de contexte) rend leurs écarts sans lire ni écrire aucun projet ([règles](context-building.md#openspec-context-comparison)). Document invalide ou hors borne : `400` `bad_request` ; corps de plus de 1 048 576 octets : `413`. Comme aucun projet n'est résolu, seul le jeton s'applique, pas les racines autorisées.
 
 `POST …/index?deepJava=true` sur une racine absente de `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS` répond `400` `bad_request` et ne change pas l'état du projet.
 
@@ -422,7 +425,7 @@ Chaque canal est comparé à `PublicOutputSchema.divergences` par son propre tes
 - [Écart] Le scénario « Signature externe porteuse d'un secret » cite SCIP, MINOS et JDT et trois sorties (`find_symbol`, `search_code`, recherche REST). Le test MCP n'injecte que MINOS (`NexusMcpOutputParityTest#externalSymbolSignaturesAreRedactedBySymbolAndSearchTools`) ; le test REST appelle `ApiMapper.search` avec un symbole `scip` sans passer par HTTP (`NexusRestOutputParityTest#searchResponseRedactsExternalSymbolSignatures`) ; les trois fournisseurs ne sont couverts qu'au niveau de la projection (`PublicOutputProjectionTest#symbolMetadataFromExternalProducersIsRedacted`) et de la CLI (`CliRendererSymbolRedactionTest`).
 - [Écart] Le scénario « Ajout d'un champ côté cœur » n'a pas de test. Le code est conforme au jour du relevé (aucun record d'opération dans `adapters/rest-quarkus/src/main`, hors `ApiModels`) ; la vérification archivée est une commande `git grep` ponctuelle (changement `2026-10-31-sprint-04-sortie-publique-et-redaction`, tâche 1.1), pas un test.
 - [Écart] `docs/developer/rest-api.md` liste `POST /api/v1/projects/{projectId}/search` et `/context` mais pas les endpoints `/explain/search` et `/explain/context`, qui existent (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java`) et servent aux tests de parité. La liste existante n'est pas modifiée ici.
-- Limite : la parité couvre, côté CLI, `search`, `search-federated`, `context`, `context-federated`, `index`, `symbols`, `usages`, `freshness` et l'objet `index` de `inspect` ; les sorties JSON de `project add`, `project remove`, `minos-import`, `--help` et `--version` sont construites comme des maps ad hoc, avec ou sans morceaux projetés (`core/src/main/java/com/nexus/cli/CliRenderer.java#renderProject`, `#renderRemovedProject`, `#renderMinosImport`, `#renderUsage`, `#renderVersion`), et ne sont pas dans le test de parité.
+- Limite : la parité couvre, côté CLI, `search`, `search-federated`, `context`, `context-federated`, `context-compare`, `index`, `symbols`, `usages`, `freshness` et l'objet `index` de `inspect` ; les sorties JSON de `project add`, `project remove`, `minos-import`, `--help` et `--version` sont construites comme des maps ad hoc, avec ou sans morceaux projetés (`core/src/main/java/com/nexus/cli/CliRenderer.java#renderProject`, `#renderRemovedProject`, `#renderMinosImport`, `#renderUsage`, `#renderVersion`), et ne sont pas dans le test de parité.
 - Limite : `Symbol.name` et `Symbol.sourceProvider` ne passent pas par `redactField` (`core/src/main/java/com/nexus/exposure/PublicOutputProjection.java#symbol`) ; la spec ne les liste pas. Le symbole d'un élément de contexte passe par `PublicDiagnosticPolicy.text`, avec repli `[REDACTED]` (`core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:48-54`).
 - Limite : le comportement des canaux face à un chemin hors racine n'est pas spécifié. Par lecture, REST renvoie HTTP 500 `internal_state_error` ; le comportement CLI et MCP n'a pas été relevé.
 

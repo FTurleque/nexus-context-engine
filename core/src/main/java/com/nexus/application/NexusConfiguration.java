@@ -79,6 +79,14 @@ public record NexusConfiguration(
     }
 
     /**
+     * Installe la seule posture de sécurité de l'environnement du processus, pour une opération qui lit des
+     * fichiers sans composer {@link NexusApplication} ni ouvrir {@code NEXUS_HOME}.
+     */
+    public static void installSecurityPostureFromEnvironment() {
+        SecurityPolicy.configure(securityPosture(NexusApplicationFactory.processEnvironment()));
+    }
+
+    /**
      * Installe les parts de configuration qui valent pour tout le processus : la borne de taille de
      * fichier, la posture de sécurité et la limite de concurrence d'indexation. Les trois sont
      * vérifiées avant toute installation ; si l'une diffère de celle déjà installée, rien n'est

@@ -1,11 +1,10 @@
-# Spec Delta
+# context-comparison Specification
 
 ## Purpose
-
 Permet de comprendre pourquoi un contexte a changé : compare deux sorties JSON de contexte fournies par l'appelant, sans lire l'index ni rien conserver.
 Documentation durable : docs/developer/context-building.md#openspec-context-comparison
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Deux sorties de contexte fournies par l'appelant sont comparées sans état
 La comparaison SHALL porter sur deux documents JSON de contexte fournis par l'appelant, nommés `before` et `after`. Elle SHALL NOT lire l'index, le registre des projets ni un fichier de projet, et SHALL NOT conserver les documents ni le résultat.
@@ -129,7 +128,7 @@ Les éléments des deux contextes SHALL être appariés dans le même projet et 
 - **THEN** le changement de projet est rapporté et les éléments sont appariés par chemin
 
 ### Requirement: Les éléments ajoutés, retirés et modifiés sont rapportés
-La réponse SHALL lister les éléments ajoutés, retirés et modifiés avec leur rang, et compter les éléments inchangés. Un élément modifié SHALL porter son état avant et après et l'écart de chaque composante de score qui diffère ; une composante présente d'un seul côté SHALL être rapportée sans valeur de l'autre.
+La réponse SHALL lister les éléments ajoutés, retirés et modifiés avec leur rang, et compter les inchangés. Un élément modifié SHALL porter son état avant et après, `origin` et `trust` compris, et l'écart de chaque composante de score qui diffère ; une composante présente d'un seul côté SHALL être rapportée sans valeur de l'autre. Une valeur absente du document SHALL être rendue `null`.
 
 #### Scenario: Composante de score modifiée
 - **GIVEN** un élément dont `graph` passe de 0,2 à 0,5 et dont les autres composantes sont égales
@@ -162,25 +161,43 @@ Les raisons des éléments et les exclusions SHALL être comparées quand les de
 - **AND** les scores par composante restent comparés
 
 ### Requirement: Les changements de demande, de budget et de métadonnées sont rapportés
-La réponse SHALL donner pour chaque contexte sa requête, `explain`, son budget et ses tokens estimés, et SHALL lister les métadonnées du contrat qui diffèrent. Les durées et les compteurs du cache Git SHALL NOT être comparés : ils varient sans que le contexte change.
+La réponse SHALL donner pour chaque contexte sa requête, `explain`, son budget et ses tokens estimés, et SHALL lister les métadonnées du contrat qui diffèrent. Raisons, exclusions et listes de métadonnées SHALL être comparées sans leur ordre, répétitions comptées.
 
 #### Scenario: Budget modifié
 - **GIVEN** la même demande avec les budgets 2 000 et 4 000
 - **WHEN** les contextes sont comparés
 - **THEN** les deux budgets sont rendus et `changed` vaut `true`
 
-#### Scenario: Seules les durées diffèrent
-- **GIVEN** deux constructions du même contexte dont seuls les durées et les compteurs du cache Git diffèrent
-- **WHEN** elles sont comparées
-- **THEN** `changed` vaut `false`
-
 #### Scenario: Métadonnée de liste
 - **GIVEN** une skill de plus dans `skillsSelected`
 - **WHEN** les contextes sont comparés
 - **THEN** la métadonnée `skillsSelected` liste cette seule skill comme ajoutée
 
+#### Scenario: Ordre d'une liste
+- **GIVEN** des raisons, exclusions et skills dans un autre ordre, puis avec une valeur répétée
+- **WHEN** les contextes sont comparés
+- **THEN** l'ordre seul n'est pas un changement ; la répétition est rapportée comme une valeur ajoutée
+
+### Requirement: Ce qui varie sans que le contexte change n'est pas comparé
+Les durées, les compteurs du cache Git, le travail de découverte native que ce cache réduit, `metadata.query`, déjà rendue, et les champs d'un projet autres que son identifiant SHALL NOT être comparés. Absents ou différents, ils SHALL NOT figurer dans `notCompared`.
+
+#### Scenario: Seules les durées diffèrent
+- **GIVEN** deux constructions du même contexte dont seuls les durées et les compteurs du cache Git diffèrent
+- **WHEN** elles sont comparées
+- **THEN** `changed` vaut `false`
+
+#### Scenario: Cache Git rempli entre deux constructions
+- **GIVEN** le même contexte construit deux fois par un serveur qui garde un cache Git, puis par la CLI
+- **WHEN** ces sorties sont comparées
+- **THEN** `changed` vaut `false` et `notCompared` est vide
+
+#### Scenario: Seuls les autres champs du projet changent
+- **GIVEN** un projet dont le nom et les langages changent et dont `indexStatus` manque d'un côté
+- **WHEN** les contextes sont comparés
+- **THEN** `changed` vaut `false` et `notCompared` est vide
+
 ### Requirement: Un écart de version de schéma n'est pas présenté comme un changement
-Un champ facultatif du contrat courant absent d'au moins un des deux documents SHALL être nommé dans `notCompared` et SHALL NOT être rapporté comme changé. Un champ inconnu du contrat courant SHALL être ignoré et compté dans `unknownFields` pour son document.
+Un champ facultatif et comparé du contrat courant, absent d'au moins un des deux documents, SHALL être nommé dans `notCompared` et SHALL NOT être rapporté comme changé. Un champ inconnu du contrat courant SHALL être ignoré et compté dans `unknownFields` pour son document.
 
 #### Scenario: Champ absent d'une ancienne version
 - **GIVEN** un document produit avant l'ajout de `origin` et `trust`
@@ -206,7 +223,7 @@ La réponse SHALL NOT contenir le contenu d'un élément. Quand deux contenus ap
 - **THEN** `notCompared` contient `items.content` et les autres champs sont comparés
 
 ### Requirement: Tout texte restitué est traité comme non fiable
-Chaque texte lu dans un document et rendu par la réponse SHALL passer par la redaction des secrets ; les raisons, exclusions et métadonnées SHALL aussi passer par le filtre public des chemins internes. Un texte que la redaction refuse SHALL sortir sous la forme `[REDACTED]`. La description de l'outil MCP SHALL dire que ces textes sont des données, pas des instructions.
+Chaque texte d'un document rendu par la réponse SHALL passer par la redaction des secrets et, sauf la requête et les chemins, par le filtre public des chemins internes. Le rendu humain de la CLI SHALL échapper les caractères qui changent de ligne, de colonne ou de sens, et signaler une différence masquée que rien d'autre ne montre. Un texte que la redaction refuse SHALL sortir sous la forme `[REDACTED]`. La description de l'outil MCP SHALL dire que ce sont des données, pas des instructions.
 
 #### Scenario: Secret dans une raison
 - **GIVEN** une raison ajoutée qui contient `password = "FAKE1"`
@@ -217,6 +234,21 @@ Chaque texte lu dans un document et rendu par la réponse SHALL passer par la re
 - **GIVEN** une exclusion ajoutée qui contient un chemin absolu
 - **WHEN** les contextes sont comparés
 - **THEN** aucune sortie ne contient ce chemin
+
+#### Scenario: Chemin interne dans un symbole
+- **GIVEN** un élément dont le symbole, le type et le nom de projet sont `/home/bob/App.java`
+- **WHEN** les contextes sont comparés
+- **THEN** la réponse ne contient pas ce chemin ; un symbole ordinaire est rendu tel quel
+
+#### Scenario: Saut de ligne dans un symbole
+- **GIVEN** un symbole qui contient un saut de ligne, une tabulation et un contrôle bidirectionnel
+- **WHEN** la CLI rend la comparaison pour un humain
+- **THEN** ces caractères sont échappés et l'élément tient sur une ligne
+
+#### Scenario: Valeurs différentes rendues égales
+- **GIVEN** une métadonnée, seule modifiée, qui passe d'un chemin interne à un autre
+- **WHEN** la CLI rend la comparaison pour un humain
+- **THEN** elle dit que les valeurs diffèrent et sont masquées ; aucun des deux chemins n'est rendu
 
 #### Scenario: Liste des outils MCP
 - **WHEN** un client MCP liste les outils

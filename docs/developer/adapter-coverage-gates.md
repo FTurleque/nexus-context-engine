@@ -68,7 +68,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 81 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 85 % | 70 % |
 | core | `PACKAGE` | `com.nexus.context` | 92 % | 81 % |
-| core | `PACKAGE` | `com.nexus.cli` | 82 % | 66 % |
+| core | `PACKAGE` | `com.nexus.cli` | 84 % | 69 % |
 | core | `PACKAGE` | `com.nexus.application` | 90 % | 74 % |
 | core | `PACKAGE` | `com.nexus.index.scan` | 90 % | 85 % |
 | core | `PACKAGE` | `com.nexus.scan.rules` | 86 % | 80 % |
@@ -105,7 +105,7 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. La ligne `com.nexus.index.jdt` vient des tests de `core` sur le code de `jdt-ls-decoupage-du-fournisseur`, et la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. La ligne `com.nexus.index.jdt` vient des tests de `core` sur le code de `jdt-ls-decoupage-du-fournisseur`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `comparer-deux-contextes`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
@@ -115,7 +115,7 @@ Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) a
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) |
 | `core` | `PACKAGE` | `com.nexus.search.lucene` | 444 / 508 (87,40 %) | 120 / 165 (72,73 %) | 443 / 508 (87,20 %) | 120 / 165 (72,73 %) |
 | `core` | `PACKAGE` | `com.nexus.context` | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 382 / 453 (84,33 %) | 133 / 195 (68,21 %) | 382 / 453 (84,33 %) | 133 / 195 (68,21 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) |
 | `core` | `PACKAGE` | `com.nexus.application` | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scan` | 271 / 283 (95,76 %) | 162 / 182 (89,01 %) | 263 / 283 (92,93 %) | 159 / 182 (87,36 %) |
 | `core` | `PACKAGE` | `com.nexus.scan.rules` | 214 / 242 (88,43 %) | 160 / 194 (82,47 %) | 229 / 242 (94,63 %) | 178 / 194 (91,75 %) |
@@ -268,7 +268,7 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 ### Comportement existant vérifié
 
 - **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java:39-41`). Sa Javadoc annonce « un test par endpoint public et par endpoint Quarkus attendu » (`:32-38`).
-- **[Existant vérifié]** L'adaptateur REST publie 11 endpoints applicatifs : 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:28-103`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:22-62`). Correspondance avec `NexusResourceTest` :
+- **[Existant vérifié]** L'adaptateur REST publie 12 endpoints applicatifs : 1 dans `ContextComparisonResource` (tests dans `ContextComparisonResourceTest`), 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:28-103`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:22-62`). Correspondance avec `NexusResourceTest` :
 
 | Endpoint | Test dans `NexusResourceTest` |
 |---|---|
@@ -287,7 +287,7 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `/q/metrics` | `metricsAreNotPublishedOnTheApplicationListener` (attend `404`) |
 
 - **[Existant vérifié]** Health et métriques ne sont plus servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
-- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 12 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
+- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 13 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
 
 | Outil MCP | Test dans `NexusMcpServerIntegrationTest` |
 |---|---|
@@ -303,8 +303,9 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `search_across_projects` | `searchAcrossProjectsDeduplicatesTheScope`, `searchAcrossProjectsRejectsTooManyDistinctProjects` |
 | `build_context_across_projects` | `buildContextAcrossProjectsCoversTheRequestedProject` |
 | `explain_context_across_projects` | `explainContextAcrossProjectsReturnsAnExplainedContext` (et le test de disparition de fichiers) |
+| `compare_contexts` | `compareContextsAcceptsTheOutputsOfTheServerAndRefusesASearchOutput`, `compareContextsDeclaresThatItsTextsAreDataAndItsBound` |
 
-  `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (12 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
+  `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (13 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
 - **[Existant vérifié]** Non-fuite REST : la plupart des tests appellent `assertNoLeak` sur les corps lus (`NexusResourceTest.java:460-469`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
 - **[Existant vérifié]** Non-fuite MCP : `assertNoLeak` (méthode privée de `NexusMcpServerIntegrationTest`) inspecte la charge sérialisée et le texte décodé, avec la racine du projet, la home NEXUS, le répertoire de classe, les noms `Alice Smith` et `Build Secret`, le secret de fixture et cinq marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `ContextBundle`, `FederatedSearchHit`). Les tests d'outils l'appellent ; `listsExactlyTheExpectedTools` ne lit aucune réponse d'outil et ne l'appelle pas.
 - **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:58-76`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
@@ -353,7 +354,7 @@ Exigences : `adapter-contract-tests › Les tests de contrat ne dépendent pas d
 
 ### Écarts et limites
 
-- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:57-58`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:128-138`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
+- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:57-58`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:154-164`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
 - **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`. Le texte de l'exigence n'a pas été modifié.
 - **[Écart]** « Seul le test de cet endpoint échoue » : `POST …/search` et `POST …/context` sont chacun visés par deux méthodes (nominal et rejets) ; une régression de contrat sur l'un de ces endpoints peut donc faire échouer deux tests.
 - **[Écart]** « Ni chemin absolu de la machine » : les assertions ne cherchent que les chemins de la fixture (répertoire de classe, racine projet, home NEXUS), pas un chemin absolu quelconque ; la liste des marqueurs de modèle interne est fermée (six en REST, cinq en MCP, listes différentes).

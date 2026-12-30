@@ -7,6 +7,8 @@ import com.nexus.context.ContextBundle;
 import com.nexus.context.ContextRequest;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextService;
+import com.nexus.exposure.PublicOutput;
+import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
@@ -325,6 +327,16 @@ public final class NexusApplication implements AutoCloseable {
             return new FederatedContextOperation(
                     projects, resolvedQuery, explain, elapsedMillis(startedAt), bundle);
         });
+    }
+
+    /**
+     * Compare deux sorties JSON de contexte désérialisées, fournies par l'appelant. Statique : l'opération est
+     * sans état, elle n'ouvre ni {@code NEXUS_HOME}, ni index, ni projet.
+     *
+     * @throws IllegalArgumentException si un document est hors borne ou n'est pas une sortie de contexte
+     */
+    public static PublicOutput.ContextComparison compareContexts(Object before, Object after) {
+        return PublicOutputProjection.contextComparison(before, after);
     }
 
     public List<IndexedSymbol> findSymbols(UUID projectId, String query, int limit) {

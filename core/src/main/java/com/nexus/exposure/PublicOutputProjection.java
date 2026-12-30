@@ -177,6 +177,17 @@ public final class PublicOutputProjection {
                 projects(exposed.unservedProjects()));
     }
 
+    /**
+     * Écarts entre deux sorties JSON de contexte désérialisées, simples ou fédérées, d'un canal quelconque.
+     * L'opération est sans état : elle ne lit ni index, ni registre, ni fichier.
+     *
+     * @throws IllegalArgumentException si un document dépasse une borne ou n'est pas une sortie de contexte
+     */
+    public static PublicOutput.ContextComparison contextComparison(Object before, Object after) {
+        return ContextComparisonProjection.project(ContextComparator.compare(
+                ContextDocument.read("before", before), ContextDocument.read("after", after)));
+    }
+
     public static PublicOutput.SymbolSearch symbolSearch(
             ProjectDescriptor project,
             String query,

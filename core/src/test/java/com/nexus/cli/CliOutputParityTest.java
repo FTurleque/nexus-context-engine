@@ -190,6 +190,41 @@ class CliOutputParityTest {
         }
     }
 
+    /** REST et MCP comparent la même paire de documents et rendent le même texte, sans la clé {@code command}. */
+    @Test
+    void contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels() throws Exception {
+        Path references = Path.of("core/src/test/resources/exposure");
+        String expected = Files.readString(references.resolve("comparison.json")).strip();
+
+        String answer = JSON.readTree(text("context-compare", references.resolve("comparison-before.json").toString(),
+                references.resolve("comparison-after.json").toString(), "--json")).toString();
+
+        assertEquals("{\"command\":\"context-compare\"," + expected.substring(1), answer);
+        assertEquals(List.of(), PublicOutputSchema.divergences(
+                PublicOutput.ContextComparison.class, JSON.readValue(answer, Map.class), ENVELOPE));
+    }
+
+    @Test
+    void theOutputsOfTheContextCommandsAreAcceptedByTheComparison() throws Exception {
+        for (String[] command : List.of(new String[]{"context", "first", QUERY, "--explain", "--json"},
+                new String[]{"context-federated", "first,second", QUERY, "--explain", "--json"})) {
+            Path document = Files.writeString(temporary.resolve(command[0] + ".json"), text(command));
+
+            Map<?, ?> withoutCommand = JSON.readValue(document.toFile(), Map.class);
+            withoutCommand.remove("command");
+            Path other = Files.writeString(temporary.resolve("other.json"), JSON.writeValueAsString(withoutCommand));
+
+            for (Path after : List.of(document, other)) {
+                Map<?, ?> payload = json("context-compare", document.toString(), after.toString());
+
+                assertEquals(false, payload.get("changed"));
+                assertEquals(command[0], payload.get("kind"));
+                assertEquals(0, ((Map<?, ?>) payload.get("before")).get("unknownFields"));
+                assertEquals(0, ((Map<?, ?>) payload.get("after")).get("unknownFields"));
+            }
+        }
+    }
+
     @Test
     void indexMatchesThePublicContract() throws Exception {
         Map<?, ?> payload = json("index", "first");

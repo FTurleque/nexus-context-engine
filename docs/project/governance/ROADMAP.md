@@ -166,6 +166,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 | Date | Résultat |
 |---|---|
+| 30 décembre 2026 | Comparaison de deux contextes, à publier |
 | 30 décembre 2026 | Usages d'un nom très court trouvés sans parcourir le projet, à publier |
 | 26 décembre 2026 | Recherche plus juste, sur `main` |
 | 24 décembre 2026 | Version 0.3.1 |
@@ -187,6 +188,5 @@ Ce que l'application ne fait pas encore. Une idée retenue devient une étape.
 | Idée | Intérêt | Condition de départ | Origine |
 |---|---|---|---|
 | Relations entre fichiers des autres langages | Suivre les appels hors de Java | Étape 6 livrée | [Projet](../../../openspec/changes/structure-multi-langage/proposal.md) |
-| Comparer deux contextes | Comprendre pourquoi une réponse a changé | Accord du propriétaire | Proposition |
 
 **Origine** : « Projet » vient d'un document du dépôt ; « Proposition » est une suggestion de l'assistant, que le propriétaire n'a pas encore examinée.

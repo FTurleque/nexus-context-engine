@@ -5,11 +5,11 @@
 ## Contexte
 
 - [Existant vérifié] `PublicOutput.Context` porte `project`, `query`, `explain`, `durationMs`, `tokenBudget`, `estimatedTokens`, `items`, `excluded` et `metadata` ; `FederatedContext` porte `projects`, des couples `project` / `item` et `unservedProjects` (`core/src/main/java/com/nexus/exposure/PublicOutput.java:133-168`).
-- [Existant vérifié] `PublicOutputSchema.keys` et `divergences` lisent déjà un arbre JSON désérialisé (`Map`, `List`, scalaires) face aux records du contrat, sans dépendre de Jackson (`core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:146`, `:156`).
+- [Existant vérifié] `PublicOutputSchema.keys` et `divergences` lisent déjà un arbre JSON désérialisé (`Map`, `List`, scalaires) face aux records du contrat, sans dépendre de Jackson (`core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:147`, `:157`).
 - [Existant vérifié] Un fragment est fusionné avec ses voisins : son symbole devient une liste (`a, b`) et sa plage s'étend (`core/src/main/java/com/nexus/context/FragmentMerger.java:65-77`, `:103-111`). Une clé exacte ne suffit donc pas pour apparier.
 - [Existant vérifié] `ContextBudgetAllocator` vide les exclusions sans `explain` (`core/src/main/java/com/nexus/context/ContextBudgetAllocator.java:123`) : le compteur `excludedItems` dépend d'`explain`.
 - [Existant vérifié] `PublicDiagnosticPolicy.text` masque chemins internes et secrets (`core/src/main/java/com/nexus/security/PublicDiagnosticPolicy.java`). La classe borne à 100 000 valeurs chaque liste ou map (`MAX_VALUES`, privée) : elle ne borne ni la profondeur d'un arbre, ni son total.
-- [Existant vérifié] `NexusCli.run` ouvre `NexusApplication`, donc `NEXUS_HOME`, avant toute commande (`core/src/main/java/com/nexus/cli/NexusCli.java:95`).
+- [Existant vérifié] `NexusCli.run` ouvre `NexusApplication`, donc `NEXUS_HOME`, avant toute autre commande que l'aide et la version (`core/src/main/java/com/nexus/cli/NexusCli.java:102`).
 - [Existant vérifié] REST remplace le détail d'un argument invalide par « Requête invalide » (`adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalArgumentExceptionMapper.java`).
 
 ## Objectifs / Hors objectifs
@@ -103,9 +103,9 @@ classDiagram
     class ComparedContext {
         <<record>>
         +String query
-        +boolean explain
-        +int tokenBudget
-        +int estimatedTokens
+        +Boolean explain
+        +Integer tokenBudget
+        +Integer estimatedTokens
         +int items
         +int unknownFields
         +List~ComparedProject~ unservedProjects
@@ -122,15 +122,17 @@ classDiagram
         +String type
         +String path
         +String symbol
-        +int startLine
-        +int endLine
-        +double score
-        +int estimatedTokens
+        +Integer startLine
+        +Integer endLine
+        +Double score
+        +Integer estimatedTokens
         +Boolean truncated
+        +String origin
+        +String trust
     }
     class ItemChange {
         <<record>>
-        +double scoreDelta
+        +Double scoreDelta
         +List~String~ addedReasons
         +List~String~ removedReasons
         +ContentChange content
@@ -170,6 +172,7 @@ Records publics de `PublicOutput`. Invariants :
 - `addedItems + changedItems + unchangedItems = after.items` et `removedItems + changedItems + unchangedItems = before.items` ;
 - `changed` est vrai si au moins une différence est rapportée ; il ne dit rien des champs de `notCompared` ;
 - `content` vaut `null` quand le contenu est égal ou non comparé ; `notCompared` distingue les deux ;
+- une valeur absente du document vaut `null` : les types sont donc les types objets ; `origin` et `trust` rendent visible un écart qui, sinon, ferait un élément modifié sans raison ;
 - `kind` vaut `context` ou `context-federated`, noms de `PublicOutputSchema.OPERATIONS`.
 
 ## Traitements et interactions
@@ -197,7 +200,7 @@ sequenceDiagram
         else documents valides et de même nature
             App->>Comp: compare(before, after)
             Comp-->>App: écarts bruts
-            App->>Proj: contextComparison(écarts)
+            App->>Proj: masquer et trier les écarts
             Proj-->>App: textes masqués, listes triées
             App-->>Surface: PublicOutput.ContextComparison
             Surface-->>Client: JSON ou rendu humain
@@ -257,7 +260,8 @@ Extrait de réponse :
 - `operation("context-compare", ["POST /api/v1/context/compare"], ["compare_contexts"])` s'ajoute à `PublicOutputSchema.OPERATIONS`. Aucune liste de divergences ne change.
 - Pas de pagination : la réponse ne contient que des éléments des documents, eux-mêmes bornés, sans leur contenu.
 - Les clés de métadonnées comparées viennent des records du contrat. Une clé imbriquée ou de projet s'écrit avec un point (`allocationByProject.<id>`).
-- Jamais comparés, sans figurer dans `notCompared` : `durationMs`, `metadata.gitContextCache`, `metadata.query` (déjà rendue) et, dans `nativeDiscoveryWork` et `taskMaterializationWork`, `elapsedMillis` et `remainingDurationMillis`.
+- Jamais comparés, sans figurer dans `notCompared` : `durationMs`, `metadata.gitContextCache`, `metadata.nativeDiscoveryWork` (un résultat Git servi du cache réduit ses compteurs), `metadata.query` (déjà rendue) et, dans `taskMaterializationWork`, `elapsedMillis` et `remainingDurationMillis`. Il en va de même des champs d'un projet autres que son identifiant (nom, langages, date d'indexation), qui changent à chaque réindexation.
+- Les listes (raisons, exclusions, métadonnées) se comparent sans leur ordre, répétitions comptées.
 
 ## Persistance et intégrité
 
@@ -272,10 +276,10 @@ Non applicable aux verrous : aucun projet n'est ouvert. L'opération est idempot
 - [Décision] Les documents sont non fiables, même produits par NEXUS : l'appelant a pu les modifier.
 - [Décision] `ContextDocument` porte ses deux bornes de structure, 16 niveaux racine comprise et 100 000 valeurs pour tout le document, et les vérifie avant toute autre lecture. `PublicDiagnosticPolicy` n'est pas modifiée.
 - [Décision] La comparaison se fait sur les valeurs brutes, en mémoire ; le masquage s'applique à la projection. Une différence entre deux secrets sort donc comme un changement dont les deux côtés sont masqués.
-- [Décision] Chemins, symboles, requêtes, noms de projet et de composante passent par `SensitiveContentRedactor.redactField` ; raisons, exclusions et métadonnées par `PublicDiagnosticPolicy.text`. La requête ne passe pas par le filtre des chemins, comme aujourd'hui.
+- [Décision] Requêtes et chemins passent par `SensitiveContentRedactor.redactField` ; tout autre texte par `PublicDiagnosticPolicy.text`, comme le symbole dans une sortie de contexte. La requête ne passe pas par le filtre des chemins, comme aujourd'hui.
 - [Décision] Un chemin est validé par `RepositoryPath.fromProvider`, qui refuse absolu, lecteur Windows et `..`. Il n'est jamais ouvert.
-- [Décision] La CLI lit les deux fichiers nommés par l'utilisateur avec `SafeFileIO.readBytesNoFollow` et la borne. Ce ne sont pas des fichiers de projet : `ProjectPathGuard` ne s'applique pas. Un lien symbolique est refusé.
-- [Décision] Le rendu humain passe par `TerminalTextSanitizer`, comme les autres commandes.
+- [Décision] La CLI lit les deux fichiers nommés par l'utilisateur avec `SafeFileIO.newInputStreamNoFollow` et la borne cumulée, après avoir vérifié que chacun est un fichier ordinaire (un tube bloquerait à l'ouverture). Ce ne sont pas des fichiers de projet : `ProjectPathGuard` ne s'applique pas. Un lien symbolique est refusé.
+- [Décision] Le rendu humain passe par `TerminalTextSanitizer`, comme les autres commandes, après avoir échappé séparateurs de ligne, tabulations et contrôles de sens. Il annonce, sans la montrer, une différence masquée que rien d'autre ne montre.
 - REST : aucun projet n'est résolu, donc `NEXUS_REST_ALLOWED_PROJECT_ROOTS` n'a rien à filtrer ; l'authentification reste exigée.
 
 ## Erreurs et reprise
@@ -316,26 +320,27 @@ Aucun seuil de durée : aucune source n'en donne. Le travail est borné par la t
 
 ## Stratégie de vérification
 
-- Tests à écrire : `ContextDocumentTest`, `ContextComparatorTest`, `PublicOutputProjectionTest` (complété), `ContextCompareCliTest`, tests REST et MCP, parité des trois canaux.
+- Tests à écrire : `ContextDocumentTest`, `ContextComparatorTest`, `ContextCompareCliTest`, tests REST et MCP, parité des trois canaux.
 - Tests existants à garder verts : `PublicOutputSchemaTest`, `CliOutputParityTest`, `NexusRestOutputParityTest`, `NexusMcpOutputParityTest`, `NexusMcpToolSchemaContractTest`, `CoreArchitectureTest`.
 
 ## Traçabilité
 
 | Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `context-comparison › Deux sorties de contexte fournies par l'appelant sont comparées sans état` | Comparaison sans installation préalable ; Projet inconnu du registre ; Deux contextes identiques | Composants | 3.2, 4.1, 4.2, 4.3 | test non écrit |
-| `› La comparaison a le même contrat sur la CLI, REST et MCP` | Même résultat sur les trois canaux ; Document produit par la CLI ; Différences trouvées | Contrats d'interface | 4.1, 4.4 | test non écrit |
-| `› Un document qui n'est pas une sortie de contexte est refusé` | Sortie de recherche ; Contexte simple et contexte fédéré ; Valeur du mauvais type ; Chemin absolu | Séquence | 2.1, 4.1, 4.2, 4.3 | test non écrit |
-| `› La taille des deux documents est bornée avant désérialisation` | Deux fichiers à la borne ; Deux fichiers au-delà de la borne ; Corps REST au-delà de la borne | Séquence | 4.1, 4.2 | test non écrit |
-| `› La structure d'un document est bornée avant la comparaison` | Nombre de valeurs à la borne ; Nombre de valeurs au-delà de la borne ; Profondeur | Séquence | 2.2 | test non écrit |
-| `› Chaque élément est apparié au plus une fois selon un ordre fixe` | Symbole déplacé dans le fichier ; Extrait sans symbole décalé ; Deux extraits disjoints du même fichier ; Même chemin dans deux projets fédérés ; Projet enregistré de nouveau | Activité | 3.1 | test non écrit |
-| `› Les éléments ajoutés, retirés et modifiés sont rapportés` | Composante de score modifiée ; Composante apparue ; Déplacement de rang seul | Domaine | 3.2 | test non écrit |
-| `› Raisons et exclusions ne sont comparées qu'entre deux contextes expliqués` | Deux contextes expliqués ; Un seul contexte expliqué | Domaine | 3.3 | test non écrit |
-| `› Les changements de demande, de budget et de métadonnées sont rapportés` | Budget modifié ; Seules les durées diffèrent ; Métadonnée de liste | Contrats d'interface | 3.4 | test non écrit |
-| `› Un écart de version de schéma n'est pas présenté comme un changement` | Champ absent d'une ancienne version ; Champ d'une version plus récente | Compatibilité | 2.3, 3.4 | test non écrit |
-| `› Le contenu des éléments n'est jamais réaffiché` | Contenu modifié ; Contenu retiré par l'appelant | Domaine | 3.2 | test non écrit |
-| `› Tout texte restitué est traité comme non fiable` | Secret dans une raison ; Chemin interne dans une exclusion ; Liste des outils MCP | Sécurité et isolation | 3.5, 4.3 | test non écrit |
-| `› Le résultat de la comparaison est déterministe` | Ordre des clés d'entrée | Activité | 3.5 | test non écrit |
+| `context-comparison › Deux sorties de contexte fournies par l'appelant sont comparées sans état` | Comparaison sans installation préalable ; Projet inconnu du registre ; Deux contextes identiques | Composants | 3.2, 4.1, 4.2, 4.3 | `ContextCompareCliTest#differencesAreASuccess`, `ContextCompareCliTest#theHomeIsNeverCreated`, `ContextComparisonResourceTest#aProjectAbsentFromTheRegistryIsComparedAndNothingIsRegistered`, `NexusMcpOutputParityTest#contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels`, `ContextComparatorTest#anExplainedOutputComparedToItselfHasNoDifference` |
+| `› La comparaison a le même contrat sur la CLI, REST et MCP` | Même résultat sur les trois canaux ; Document produit par la CLI ; Différences trouvées | Contrats d'interface | 4.1, 4.4 | `CliOutputParityTest#contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels`, `NexusRestOutputParityTest#contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels`, `NexusMcpOutputParityTest#contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels`, `ContextDocumentTest#aRealOutputIsReadWithoutUnknownFieldNorAbsentFieldOutsideTheGitCache`, `CliOutputParityTest#theOutputsOfTheContextCommandsAreAcceptedByTheComparison`, `ContextCompareCliTest#differencesAreASuccess` |
+| `› Un document qui n'est pas une sortie de contexte est refusé` | Sortie de recherche ; Contexte simple et contexte fédéré ; Valeur du mauvais type ; Chemin absolu | Séquence | 2.1, 4.1, 4.2, 4.3 | `ContextCompareCliTest#aSearchOutputIsAUsageErrorWithoutPartialResult`, `ContextComparisonResourceTest#anInvalidRequestIsABadRequestThatRepeatsNothing`, `NexusMcpServerIntegrationTest#compareContextsAcceptsTheOutputsOfTheServerAndRefusesASearchOutput`, `ContextComparatorTest#aSimpleAndAFederatedContextAreNotComparedTogether`, `ContextDocumentTest#aValueOutsideTheContractIsRefusedWithoutBeingRepeated`, `ContextCompareCliTest#anInvalidDocumentGivesTheFieldAndNeverItsValue`, `ContextDocumentTest#aPathThatIsNotRelativeIsRefusedWithoutBeingRepeated` |
+| `› La taille des deux documents est bornée avant désérialisation` | Deux fichiers à la borne ; Deux fichiers au-delà de la borne ; Corps REST au-delà de la borne | Séquence | 4.1, 4.2 | `ContextCompareCliTest#twoFilesAtTheBoundAreCompared`, `ContextCompareCliTest#twoFilesBeyondTheBoundAreRefusedBeforeAnyDeserialization`, `ContextComparisonResourceTest#theBodyIsAcceptedAtTheTransportBoundAndRefusedBeyond` |
+| `› La structure d'un document est bornée avant la comparaison` | Nombre de valeurs à la borne ; Nombre de valeurs au-delà de la borne ; Profondeur | Séquence | 2.2 | `ContextDocumentTest#theNumberOfValuesIsAcceptedAtTheBoundAndRefusedBeyond`, `ContextDocumentTest#sixteenLevelsUnderAnUnknownFieldAreAcceptedAndSeventeenRefused` |
+| `› Chaque élément est apparié au plus une fois selon un ordre fixe` | Symbole déplacé dans le fichier ; Extrait sans symbole décalé ; Deux extraits disjoints du même fichier ; Même chemin dans deux projets fédérés ; Projet enregistré de nouveau | Activité | 3.1 | `ContextComparatorTest#aSymbolMovedInItsFileIsChangedWithItsTwoRanges`, `ContextComparatorTest#anExcerptWithoutSymbolIsFollowedByItsContent`, `ContextComparatorTest#anExcerptWhoseRangeOverlapsIsChangedAndADisjointOneIsNot`, `ContextComparatorTest#theSamePathInTwoFederatedProjectsIsNotTheSameItem`, `ContextComparatorTest#aProjectRegisteredAgainIsReportedAndItsItemsArePairedByPath` |
+| `› Les éléments ajoutés, retirés et modifiés sont rapportés` | Composante de score modifiée ; Composante apparue ; Déplacement de rang seul | Domaine | 3.2 | `ContextComparatorTest#onlyTheScoreComponentThatDiffersIsReported`, `ContextComparatorTest#aComponentThatAppearsHasNeitherPreviousValueNorDelta`, `ContextComparatorTest#twoItemsWhoseOrderIsReversedAreChangedByTheirRanksOnly` |
+| `› Raisons et exclusions ne sont comparées qu'entre deux contextes expliqués` | Deux contextes expliqués ; Un seul contexte expliqué | Domaine | 3.3 | `ContextComparatorTest#reasonsAndExclusionsAreComparedBetweenTwoExplainedContexts`, `ContextComparatorTest#reasonsAndExclusionsAreNamedAsNotComparedWhenOneContextIsNotExplained` |
+| `› Les changements de demande, de budget et de métadonnées sont rapportés` | Budget modifié ; Métadonnée de liste ; Ordre d'une liste | Contrats d'interface | 3.4 | `ContextComparatorTest#aBudgetChangeIsRenderedOnBothSides`, `ContextComparatorTest#aSkillAddedToAListIsTheOnlyValueReported`, `ContextComparatorTest#anotherOrderOfTheSameValuesIsNotADifferenceAndARepetitionIsOne` |
+| `› Ce qui varie sans que le contexte change n'est pas comparé` | Seules les durées diffèrent ; Cache Git rempli entre deux constructions ; Seuls les autres champs du projet changent | Contrats d'interface | 3.4 | `ContextComparatorTest#durationsAndGitCacheCountersAreNotADifference`, `ContextComparisonRepeatabilityTest#identicalConstructionsAreEqualWhateverTheGitCacheAndTheRuntime`, `ContextComparatorTest#theOtherFieldsOfAProjectAreNeitherComparedNorNamed`, `ContextComparatorTest#everyFieldOfTheContractIsReportedOrNeverCompared` |
+| `› Un écart de version de schéma n'est pas présenté comme un changement` | Champ absent d'une ancienne version ; Champ d'une version plus récente | Compatibilité | 2.3, 3.4 | `ContextComparatorTest#aFieldAbsentFromAnOlderVersionIsNamedAndNotAChange`, `ContextComparatorTest#anUnknownKeyIsCountedForItsDocumentAndNeverNamed` |
+| `› Le contenu des éléments n'est jamais réaffiché` | Contenu modifié ; Contenu retiré par l'appelant | Domaine | 3.2 | `ContextComparatorTest#aChangedContentGivesItsTwoFingerprintsAndNeverItsText`, `ContextComparatorTest#aContentRemovedByTheCallerIsNotComparedAndTheOtherFieldsAre` |
+| `› Tout texte restitué est traité comme non fiable` | Secret dans une raison ; Chemin interne dans une exclusion ; Chemin interne dans un symbole ; Saut de ligne dans un symbole ; Valeurs différentes rendues égales ; Liste des outils MCP | Sécurité et isolation | 3.5, 4.1, 4.3 | `ContextComparatorTest#aSecretIsMaskedInEveryRestoredText`, `ContextComparatorTest#anInternalPathIsNeverRestored`, `ContextComparatorTest#anInternalPathIsMaskedInEveryIdentifierAndAnOrdinaryOneIsKept`, `ContextCompareCliTest#aValueCannotForgeALineOfTheHumanRendering`, `ContextCompareCliTest#aDifferenceHiddenByTheMaskingIsAnnounced`, `NexusMcpServerIntegrationTest#compareContextsDeclaresThatItsTextsAreDataAndItsBound` |
+| `› Le résultat de la comparaison est déterministe` | Ordre des clés d'entrée | Activité | 3.5 | `ContextComparatorTest#theOrderOfTheInputKeysDoesNotChangeTheAnswer` |
 
 ## Livraison dans la campagne AUDIT-1227
 

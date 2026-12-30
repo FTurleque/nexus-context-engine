@@ -274,3 +274,171 @@ Exigences : `context-file-fragments › Un fichier sous le seuil plein est servi
 ## OpenSpec context-content-provenance
 
 Le contenu servi vient du dépôt indexé, y compris `AGENTS.md`, `CLAUDE.md`, `SKILL.md` et fichiers référencés. Chaque élément porte `origin` = `repository` et `trust` = `untrusted` ([SEC-0094](../architecture/adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md)), posés par `PublicOutputProjection` sans filtrer le contenu. Bornes existantes, limites et conduite attendue : [SECURITY.md](../../SECURITY.md). Preuve : `ContextContentProvenanceTest`.
+
+## OpenSpec context-comparison
+
+`context-compare` (CLI), `POST /api/v1/context/compare` (REST) et `compare_contexts` (MCP) comparent deux sorties JSON de contexte fournies par l'appelant, `before` et `after`, toutes deux simples ou toutes deux fédérées. L'opération est sans état : ni index, ni registre, ni `NEXUS_HOME`, ni fichier de projet. Spec : [`context-comparison`](../../openspec/specs/context-comparison/spec.md).
+
+### Règles
+
+- **Document** : `items`, le projet (`project` ou `projects`), et `type` et `path` de chaque élément sont obligatoires ; une valeur hors du type du contrat ou un chemin non relatif est refusé. Le message nomme le document et le champ, jamais une valeur ; REST garde « Requête invalide ». Un nombre dont la valeur absolue dépasse la moitié du plus grand `double` est refusé. Une clé JSON répétée garde sa dernière valeur.
+- **Bornes** : 1 048 576 octets pour les deux documents ensemble, contrôlés avant désérialisation (CLI : les deux fichiers ; REST et MCP : le corps ou la trame, enveloppe comprise), puis 16 niveaux, racine comprise, et 100 000 valeurs par document (`ContextDocument`).
+- **Listes** : raisons, exclusions et listes de métadonnées se comparent sans leur ordre, répétitions comptées.
+- **`notCompared`** : champ facultatif et comparé absent d'un document (`items.origin`, `metadata.x.y`), et `items.reasons`, `excluded`, `metadata.excludedItems` quand `explain` ne permet pas de les comparer. Un champ inconnu est compté dans `unknownFields`, sans être nommé.
+- **Jamais comparés** (`ContextComparator.NEVER_COMPARED`) : `durationMs`, `metadata.gitContextCache`, `metadata.nativeDiscoveryWork` (réduit par le cache Git), `metadata.query` (déjà rendue), les durées de `taskMaterializationWork`, et les champs d'un projet autres que son identifiant.
+- **Texte rendu** : aucun contenu, seulement deux empreintes SHA-256. Les autres textes passent par la redaction et, sauf la requête et les chemins, par le filtre des chemins internes. Ils restent des données non fiables.
+
+### Vues
+
+Composants (organigramme à sous-graphes) — qui lit, compare et projette ?
+
+```mermaid
+flowchart LR
+    subgraph adaptateurs["Adaptateurs"]
+        rest["ContextComparisonResource"]
+        mcp["NexusMcpTools"]
+    end
+    subgraph composition["Composition et CLI"]
+        cli["NexusCli, ContextCompareCommand"]
+        app["NexusApplication.compareContexts"]
+    end
+    subgraph sortie["com.nexus.exposure"]
+        document["ContextDocument"]
+        comparator["ContextComparator, ContextItemPairing"]
+        projection["ContextComparisonProjection"]
+        records["PublicOutput"]
+    end
+    rest -->|arbre JSON| app
+    mcp -->|arbre JSON| app
+    cli -->|arbre JSON| app
+    app --> document
+    document --> comparator
+    comparator -->|écarts bruts| projection
+    document -->|composantes attendues| records
+    projection -->|textes masqués| records
+```
+
+Vue UML de séquence — où une demande est-elle refusée ?
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Surface as CLI / REST / MCP
+    participant App as NexusApplication
+    participant Exposure as com.nexus.exposure
+    Client->>Surface: before, after
+    alt plus de 1 048 576 octets
+        Surface-->>Client: refus avant désérialisation (CLI 2, REST 413, MCP fin de session)
+    else dans la borne
+        Surface->>App: compareContexts(arbres)
+        App->>Exposure: bornes de structure, puis lecture
+        alt document hors borne, invalide ou d'une autre nature
+            Exposure-->>Surface: IllegalArgumentException
+            Surface-->>Client: CLI 2, REST 400, MCP nexus_tool_error
+        else documents valides
+            Exposure->>Exposure: appariement, écarts, masquage
+            Exposure-->>Surface: ContextComparison
+            Surface-->>Client: JSON ou rendu humain
+        end
+    end
+```
+
+Vue UML de domaine — quelles clés porte la réponse ?
+
+```mermaid
+classDiagram
+    class ContextComparison {
+        +String kind
+        +boolean changed
+        +int unchangedItems
+        +List~String~ addedExclusions
+        +List~String~ removedExclusions
+        +List~String~ notCompared
+    }
+    class ComparedContext {
+        +String query
+        +Boolean explain
+        +Integer tokenBudget
+        +Integer estimatedTokens
+        +int items
+        +int unknownFields
+    }
+    class ComparedItem {
+        +int rank
+        +String type
+        +String path
+        +String symbol
+        +Integer startLine
+        +Integer endLine
+        +Double score
+        +Integer estimatedTokens
+        +Boolean truncated
+        +String origin
+        +String trust
+    }
+    class ComparedProject {
+        +String id
+        +String name
+    }
+    class ItemChange {
+        +Double scoreDelta
+        +List~String~ addedReasons
+        +List~String~ removedReasons
+    }
+    class ScoreComponentChange {
+        +String component
+        +Double before
+        +Double after
+        +Double delta
+    }
+    class ContentChange {
+        +String beforeSha256
+        +String afterSha256
+    }
+    class MetadataChange {
+        +String key
+        +String before
+        +String after
+        +List~String~ added
+        +List~String~ removed
+    }
+    ContextComparison --> "2" ComparedContext : before, after
+    ContextComparison --> "*" ComparedProject : addedProjects, removedProjects
+    ContextComparison --> "*" ComparedItem : addedItems, removedItems
+    ContextComparison --> "*" ItemChange : changedItems
+    ContextComparison --> "*" MetadataChange : metadata
+    ComparedContext --> "*" ComparedProject : unservedProjects
+    ComparedItem --> "0..1" ComparedProject : project
+    ItemChange --> "2" ComparedItem : before, after
+    ItemChange --> "*" ScoreComponentChange : scoreComponents
+    ItemChange --> "0..1" ContentChange : content
+```
+
+`addedItems + changedItems + unchangedItems` égale `after.items`, et `removedItems + changedItems + unchangedItems` égale `before.items`. Une valeur absente du document vaut `null`.
+
+Activité (organigramme, adaptation UML) — comment un élément est-il apparié ?
+
+```mermaid
+flowchart TD
+    debut(["éléments restants du même chemin, et du même projet si fédéré"]) --> e1{"même type, symbole et plage ?"}
+    e1 -- oui --> paire["appariés"]
+    e1 -- non --> e2{"même symbole non vide ?"}
+    e2 -- oui --> paire
+    e2 -- non --> e3{"contenus présents et égaux ?"}
+    e3 -- oui --> paire
+    e3 -- non --> e4{"plages qui se chevauchent ?"}
+    e4 -- oui --> paire
+    e4 -- non --> seul["ajouté ou retiré"]
+    paire --> diff{"un champ comparé ou le rang diffère ?"}
+    diff -- oui --> modifie["modifié"]
+    diff -- non --> egal["inchangé"]
+```
+
+Chaque étape traite tous les éléments restants avant la suivante, dans l'ordre ligne de début, ligne de fin, rang : le coût reste celui du tri.
+
+### Limites
+
+- Une insertion en tête décale tous les rangs : les éléments suivants sortent modifiés, avec leurs seuls rangs différents.
+- Deux versions de NEXUS dont la redaction diffère peuvent rendre un contenu « modifié » sans que le fichier ait changé.
+- Une empreinte permet à qui la reçoit de confirmer un contenu court qu'il devine.
+- Deux contextes trop gros pour la borne se comparent après retrait de la clé `content` de leurs éléments.

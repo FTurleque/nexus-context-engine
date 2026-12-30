@@ -73,6 +73,16 @@ nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000 
 
 `--json`, accepté par toutes les commandes, produit une sortie exploitable par un script.
 
+Pour comprendre pourquoi un contexte a changé, enregistrer deux sorties puis les comparer :
+
+```text
+nexus context mon-app "corriger l'arrondi du total de la facture" --explain --json > avant.json
+nexus context mon-app "corriger l'arrondi du total de la facture" --explain --json > apres.json
+nexus context-compare avant.json apres.json
+```
+
+La commande liste les fragments ajoutés (`+`), retirés (`-`) et modifiés (`~`), avec l'écart de chaque composante de score.
+
 ## 5. Brancher un assistant par MCP
 
 L'installateur Windows connecte les assistants cochés sur sa page d'intégrations ([liste et effets](windows-installation.md)). Pour les autres cas, le générateur livré avec NEXUS écrit la commande ou la configuration à utiliser, sans modifier aucun fichier.

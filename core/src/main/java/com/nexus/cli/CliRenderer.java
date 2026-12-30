@@ -222,6 +222,14 @@ final class CliRenderer {
         printContextDiagnostics(context.metadata(), context.excluded(), explain);
     }
 
+    void renderContextComparison(PublicOutput.ContextComparison comparison) throws IOException {
+        if (json) {
+            writeJson(out, command("context-compare", comparison));
+            return;
+        }
+        new ContextComparisonRenderer(out).render(comparison);
+    }
+
     void renderInspect(ProjectDescriptor project, IndexStatistics statistics) throws IOException {
         if (json) {
             Map<String, Object> payload = new LinkedHashMap<>();
@@ -286,6 +294,7 @@ final class CliRenderer {
                 "search-federated <projet1,projet2,...> <requête> [--limit N] [--explain] [--json]",
                 "context <id-ou-nom> <requête> [--budget N] [--explain] [--json]",
                 "context-federated <projet1,projet2,...> <requête> [--budget N] [--explain] [--json]",
+                "context-compare <avant.json> <après.json> [--json]",
                 "inspect <id-ou-nom> [--json]",
                 "freshness <id-ou-nom> [--json]",
                 "symbols <id-ou-nom> <requête> [--limit N] [--json]",

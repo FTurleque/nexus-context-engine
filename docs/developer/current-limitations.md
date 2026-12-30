@@ -53,6 +53,7 @@ Limite résiduelle : sur les providers Java ne fournissant pas `SecureDirectoryS
 - la recherche fuzzy de symboles réutilise une seule projection bornée à **8 termes** de **128 caractères maximum** pour la collecte, le scoring exact/fuzzy et le score de chemin ;
 - REST/MCP conservent des readers/searchers Lucene bornés entre requêtes, avec writers toujours operation-scoped afin de préserver les verrous inter-processus ;
 - un projet retiré par un autre processus n'est plus servi, mais un serveur REST/MCP qui a déjà interrogé ce projet garde son lecteur Lucene en cache jusqu'à son éviction ou l'arrêt du serveur ; sous Windows, ses fichiers restent verrouillés et le retrait signale le répertoire à supprimer.
+- la comparaison de deux contextes est bornée à 1 048 576 octets pour les deux documents : deux contextes proches du budget maximal ne se comparent qu'après retrait de leurs contenus ([limites](context-building.md#limites)).
 
 Le champ `constraints` existe encore dans certains contrats DTO/records pour compatibilité, mais aucune sémantique n'est implémentée : une map non vide est rejetée explicitement.
 

@@ -52,7 +52,15 @@ build_context_across_projects
 explain_context_across_projects
 ```
 
+Sans projet :
+
+```text
+compare_contexts
+```
+
 `index_project` (`project`, `rebuild`, `deepJava`) indexe un projet déjà enregistré, de façon incrémentale par défaut ; `deepJava` reste soumis à la configuration JDT LS et à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'aucun argument n'élargit : une racine non approuvée est refusée avant tout changement, le projet reste interrogeable. `inspect_index` (`project`) rend les nombres de fichiers, de symboles, de relations et de fichiers par langage. `check_index_freshness` (`project`) compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » (`stale` faux) porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS.
+
+`compare_contexts` (`before`, `after`) compare deux sorties de contexte ([règles](context-building.md#openspec-context-comparison)). Les deux documents tiennent dans une seule trame de 1 048 576 octets ; une trame plus longue ferme la session : retirer la clé `content` des éléments pour les alléger.
 
 Deux vérifications de fraîcheur au plus s'exécutent à la fois dans le serveur, une seule par projet ; au-delà, l'appel est refusé sans attente. Une vérification est une lecture : `index_project` est refusé tant qu'elle dure.
 
@@ -78,6 +86,7 @@ flowchart LR
         inspect(["Lire les statistiques d'index"])
         fresh(["Vérifier la fraîcheur"])
         symbols(["Chercher symboles et usages"])
+        compare(["Comparer deux contextes"])
         remove(["Retirer un projet"])
     end
     user --- add
@@ -85,11 +94,13 @@ flowchart LR
     user --- inspect
     user --- fresh
     user --- symbols
+    user --- compare
     user --- remove
     agent --- index
     agent --- inspect
     agent --- fresh
     agent --- symbols
+    agent --- compare
 ```
 
 ## Rafraîchir un index périmé

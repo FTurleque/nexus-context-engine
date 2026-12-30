@@ -14,6 +14,7 @@ nexus search <id-ou-nom> <requête> [--limit N] [--explain] [--json]
 nexus search-federated <projet1,projet2,...> <requête> [--limit N] [--explain] [--json]
 nexus context <id-ou-nom> <requête> [--budget N] [--explain] [--json]
 nexus context-federated <projet1,projet2,...> <requête> [--budget N] [--explain] [--json]
+nexus context-compare <avant.json> <après.json> [--json]
 nexus inspect <id-ou-nom> [--json]
 nexus freshness <id-ou-nom> [--json]
 nexus symbols <id-ou-nom> <requête> [--limit N] [--json]
@@ -29,6 +30,8 @@ nexus --version [--json]
 `freshness` compare les fichiers courants du projet à son index, par chemin et par SHA-256, sans rien écrire : elle rend le nombre de fichiers ajoutés, modifiés et supprimés et la date de la dernière indexation, jamais un nom de fichier. « À jour » porte sur les seuls fichiers du projet que le scan retient : le résultat ne dit rien d'un import externe (MINOS, SCIP), d'une analyse `--deep-java`, ni d'un changement de version ou de configuration de NEXUS. La commande coûte un parcours complet du projet, sous les bornes du scan.
 
 `symbols` et `usages` appliquent la limite par défaut et le maximum de `search` ; `--explain` y est refusé (code 2). Pour un nom d'un ou deux caractères, `usages` ne rend que les relations du symbole de ce nom exact : un nom plus long ou qualifié trouve aussi celles de ses membres.
+
+`context-compare` compare deux fichiers produits par `context --json` ou `context-federated --json` ([règles](context-building.md#openspec-context-comparison)). Elle rend le code 0, avec ou sans différence, et n'ouvre ni ne crée `NEXUS_HOME`. Les deux fichiers font ensemble 1 048 576 octets au plus, en UTF-8, ou en UTF-16 avec une marque d'ordre (redirection de Windows PowerShell 5.1) ; au-delà, ou pour un document invalide, le code est 2. Un fichier absent, illisible ou non ordinaire (lien symbolique, tube) donne le code 1. `NEXUS_REQUIRE_STRICT_PATH_IO` s'applique à cette lecture.
 
 `project remove` retire le projet du registre de NEXUS et supprime ses index et son workspace JDT LS ; aucun fichier du dépôt n'est touché. Une indexation ou une lecture en cours, vérification de fraîcheur comprise, fait échouer la commande sans rien modifier. Un répertoire symbolique la fait échouer aussi, avant toute suppression. Si un processus NEXUS encore ouvert empêche la suppression d'un fichier, le projet est retiré quand même et l'erreur (code 1) nomme ce qui reste à supprimer, `NEXUS_HOME/indexes/<id>` en général ([détail](indexing-pipeline.md#openspec-project-lifecycle-operations)).
 

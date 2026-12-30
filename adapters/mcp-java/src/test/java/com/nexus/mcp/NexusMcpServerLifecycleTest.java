@@ -87,11 +87,27 @@ class NexusMcpServerLifecycleTest {
                 () -> "ligne de journal sur stdout : " + session.stdout());
     }
 
+    /** Le message brut passe par le lecteur JSON du SDK : la dernière valeur d'une clé répétée est comparée. */
+    @Test
+    void theLastValueOfARepeatedKeyIsCompared() throws Exception {
+        String context = "{\"tokenBudget\":%s,\"project\":{\"id\":\"a\"},\"items\":[]}";
+
+        Session session = runSession("nexus-home-repeated", null, "{\"jsonrpc\":\"2.0\",\"id\":3,"
+                + "\"method\":\"tools/call\",\"params\":{\"name\":\"compare_contexts\",\"arguments\":{\"before\":"
+                + context.formatted("901") + ",\"after\":"
+                + context.formatted("\"FAKE1\",\"tokenBudget\":902") + "}}}");
+
+        JsonNode result = new ObjectMapper().readTree(session.stdout().getLast()).path("result");
+        assertFalse(result.path("isError").asBoolean(), result::toString);
+        JsonNode comparison = new ObjectMapper().readTree(result.path("content").path(0).path("text").asText());
+        assertEquals(902, comparison.path("after").path("tokenBudget").asInt(), result::toString);
+    }
+
     private record Session(List<String> stdout, List<String> stderr) {
     }
 
     /** Lance le serveur, joue initialize puis un appel d'outil, ferme stdin et vérifie que stdout est du JSON-RPC. */
-    private Session runSession(String homeName, String logLevel) throws Exception {
+    private Session runSession(String homeName, String logLevel, String... calls) throws Exception {
         Path nexusHome = temporaryDirectory.resolve(homeName);
         ProcessBuilder builder = new ProcessBuilder(
                 javaExecutable(),
@@ -124,6 +140,10 @@ class NexusMcpServerLifecycleTest {
             send(input, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{"
                     + "\"name\":\"list_projects\",\"arguments\":{}}}");
             awaitResponse(stdout, stdoutArrivals, 2);
+            for (int call = 0; call < calls.length; call++) {
+                send(input, calls[call]);
+                awaitResponse(stdout, stdoutArrivals, 3 + call);
+            }
             input.close();
             boolean exited = process.waitFor(15, TimeUnit.SECONDS);
             if (!exited) {

@@ -219,6 +219,7 @@ search
 search-federated
 context
 context-federated
+context-compare
 inspect
 freshness
 symbols

@@ -125,6 +125,31 @@ class NexusRestOutputParityTest {
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.FederatedContext.class, payload, List.of()));
     }
 
+    /** La CLI et MCP comparent la même paire de documents et rendent le même texte. */
+    @Test
+    void contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels() throws Exception {
+        Path references = Path.of("../../core/src/test/resources/exposure");
+        String body = "{\"before\":" + Files.readString(references.resolve("comparison-before.json"))
+                + ",\"after\":" + Files.readString(references.resolve("comparison-after.json")) + "}";
+
+        String answer = given().contentType(ContentType.JSON).body(body).when().post("/api/v1/context/compare")
+                .then().statusCode(200).extract().asString();
+
+        assertEquals(Files.readString(references.resolve("comparison.json")).strip(), answer);
+        assertEquals(List.of(), PublicOutputSchema.divergences(
+                PublicOutput.ContextComparison.class, JSON.readValue(answer, Map.class), List.of()));
+    }
+
+    @Test
+    void aContextProducedByRestIsAcceptedByTheComparison() throws Exception {
+        Map<?, ?> context = post("/api/v1/projects/" + projectIds.getFirst() + "/explain/context", Map.of("query", QUERY));
+
+        Map<?, ?> comparison = post("/api/v1/context/compare", Map.of("before", context, "after", context));
+
+        assertEquals(false, comparison.get("changed"));
+        assertEquals(0, ((Map<?, ?>) comparison.get("before")).get("unknownFields"));
+    }
+
     @Test
     void indexAndProjectMatchThePublicContract() throws Exception {
         String index = given().when().post("/api/v1/projects/{projectId}/index", projectIds.getFirst())

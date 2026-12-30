@@ -55,7 +55,8 @@ $expectedTools = @(
     'search_code', 'search_across_projects',
     'find_symbol', 'find_usages',
     'build_context', 'explain_context',
-    'build_context_across_projects', 'explain_context_across_projects'
+    'build_context_across_projects', 'explain_context_across_projects',
+    'compare_contexts'
 )
 
 $messages = @(
@@ -187,7 +188,7 @@ try {
         Assert ($serverName -match 'nexus') "initialize : serveur identifie ($serverName)"
     }
 
-    # tools/list : valide strictement lorsqu'il est capture (presence des 12 outils NEXUS). L'entree
+    # tools/list : valide strictement lorsqu'il est capture (presence des 13 outils NEXUS). L'entree
     # STDIO non cadencee (contrainte 5.1) peut, rarement et malgre les reessais, ne pas le faire
     # dispatcher ; dans ce cas on n'echoue pas le smoke (best-effort) pour eviter un gate rouge
     # intermittent. initialize et le caractere protocole-only de stdout restent, eux, des invariants durs.
