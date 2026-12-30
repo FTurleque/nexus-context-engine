@@ -73,7 +73,7 @@ NEXUS reconstruit tout l'index sémantique dès qu'un champ de provenance diffè
 
 ### Garde à la recherche
 
-Avant de calculer l'embedding de la requête, la stratégie sémantique demande l'empreinte du modèle, puis compare la provenance du Lucene persistant à celle attendue. Un index périmé ne rend aucun candidat sémantique, et la requête n'est pas envoyée au modèle. Les stratégies lexicale et symbolique répondent toujours, y compris quand le fournisseur ne donne pas l'empreinte faute de répondre.
+Avant de calculer l'embedding de la requête, la stratégie sémantique compare la provenance du Lucene persistant à celle attendue, puis demande l'empreinte du modèle et la compare à celle de l'index. Un index périmé ne rend aucun candidat sémantique, et la requête n'est pas envoyée au modèle. Les stratégies lexicale et symbolique répondent toujours, y compris quand le fournisseur ne donne pas l'empreinte faute de répondre.
 
 ## Récupération (recovery)
 

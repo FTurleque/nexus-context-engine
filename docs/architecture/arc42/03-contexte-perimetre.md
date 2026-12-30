@@ -29,7 +29,7 @@ C4Context
     System(nexus, "NEXUS Context Engine", "«Software System»\nMoteur local d'intelligence de contexte.\nConstruit un ContextBundle pertinent, explicable\net borné depuis des repositories locaux.")
 
     System_Ext(copilot, "GitHub Copilot / Claude / Gemini", "«Software System»\nAssistants IA consommateurs du ContextBundle\nvia MCP ou configuration d'agent")
-    System_Ext(ollama, "Ollama", "«Software System»\nServeur d'embeddings vectoriels, local par défaut\n(opt-in, /api/embed)")
+    System_Ext(ollama, "Ollama", "«Software System»\nServeur d'embeddings vectoriels, local par défaut\n(opt-in, /api/embed, /api/tags)")
     System_Ext(jdtls, "JDT Language Server", "«Software System»\nProvider Java profond opt-in,\nanalyse approfondie des symboles")
     System_Ext(minos, "MINOS", "«Software System»\nOutil d'intelligence de code externe,\nconsommé via un contrat JSON local versionné")
     System_Ext(scip, "SCIP (index)", "«Software System»\nIndex de code enrichi importé opportunistement\n(fichier local généré par un outil tiers)")
@@ -39,7 +39,7 @@ C4Context
     Rel(admin, nexus, "Configure et surveille", "Variables d'env, NEXUS_HOME")
     Rel(nexus, vcs, "Lit les fichiers source", "Filesystem local")
     Rel(copilot, nexus, "Appelle les outils de contexte", "MCP STDIO / REST HTTP")
-    Rel(nexus, ollama, "Génère des embeddings", "HTTP /api/embed (opt-in)")
+    Rel(nexus, ollama, "Génère des embeddings", "HTTP /api/embed, /api/tags (opt-in)")
     Rel(nexus, jdtls, "Requête analyse Java profonde", "Processus local (opt-in)")
     Rel(nexus, minos, "Importe l'intelligence de code", "Lecture JSON local (opt-in)")
     Rel(nexus, scip, "Importe l'index SCIP", "Lecture fichier local (opt-in)")
@@ -60,7 +60,7 @@ C4Context
 |---------|----------|-----------|-----------|
 | Repository Git local | Fort (source de données) | Filesystem | Non |
 | GitHub Copilot / Claude / autres assistants | Faible (consommateur) | MCP STDIO ou REST HTTP | Oui |
-| Ollama | Faible | `/api/embed` par lots : HTTP en loopback, HTTPS à distance | Oui — `NEXUS_SEMANTIC_PROVIDER=ollama` |
+| Ollama | Faible | `/api/embed` par lots, `/api/tags` pour l'empreinte du modèle : HTTP en loopback, HTTPS à distance | Oui — `NEXUS_SEMANTIC_PROVIDER=ollama` |
 | JDT Language Server | Faible | Processus local sous timeout | Oui — `NEXUS_JDTLS_HOME` |
 | MINOS | Très faible | Lecture JSON local | Oui — contrat versionné |
 | SCIP | Très faible | Lecture fichier local | Oui — import opportuniste |

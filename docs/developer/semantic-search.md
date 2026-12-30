@@ -101,11 +101,14 @@ Un tag Ollama est mutable. NEXUS lit l'empreinte (`digest`) du modèle configur�
 |---|---|---|
 | empreinte égale à celle de l'index | signal sémantique | incrémentale |
 | empreinte différente, ou absente de l'index | aucun candidat, `semantic_index_incompatible` | tous les vecteurs recalculés |
-| fournisseur sans réponse (connexion, délai, 429, 5xx) | aucun candidat, `embedding_provider_unavailable` | sans fichier à vectoriser : l'index et son empreinte sont gardés ; sinon reprises, puis projet `FAILED` |
-| serveur sans `/api/tags` (autre réponse 4xx), modèle absent de la liste | identité par le nom seul ; un index qui portait une empreinte est incompatible | idem |
+| fournisseur indisponible (connexion, délai, tout statut hors 2xx sauf 404, 405 et 501) | aucun candidat, `embedding_provider_unavailable` | voir ci-dessous |
+| réponse 2xx inexploitable (JSON illisible, sans `models`, plus de 1 MiB) | aucun candidat, `embedding_model_unverified` | voir ci-dessous |
+| 404, 405 ou 501, modèle absent de la liste | identité par le nom seul ; un index qui portait une empreinte est incompatible | idem |
 | modèle remplacé pendant l'indexation | — | projet `FAILED` ; la suivante reconstruit |
 
-Chaque recherche sémantique ajoute donc un appel `GET /api/tags`, un par requête même sur plusieurs projets. Un index Ollama écrit par une version antérieure n'a pas d'empreinte : `nexus index <projet>` le recalcule une fois, sans `--rebuild`.
+Sans empreinte lisible, une indexation incrémentale qui ne vectorise rien (aucun changement, suppressions seules) garde l'index et son empreinte. Une indexation qui vectorise vérifie le modèle avant le premier vecteur et le relit avant de publier : si l'une des deux lectures échoue après ses reprises, le projet passe `FAILED` et les vecteurs calculés sont perdus.
+
+La recherche vérifie d'abord l'index local : sans index utilisable, le fournisseur n'est pas appelé. Chaque recherche sémantique ajoute ensuite un appel `GET /api/tags`, un par requête même sur plusieurs projets. Un index Ollama écrit par une version antérieure n'a pas d'empreinte : `nexus index <projet>` le recalcule une fois, sans `--rebuild`.
 
 ## Dégradation et récupération
 
@@ -118,7 +121,7 @@ En recherche :
 - chacune de ces recherches journalise un diagnostic stable, `code=embedding_provider_unavailable` ou `code=semantic_index_unavailable` ;
 - index sémantique absent ou incompatible (autre modèle, autre profil, autre état canonique) → zéro candidat sémantique, `code=semantic_index_incompatible`, écrit une fois par projet et par génération d'index dans un même processus ;
 - dans ces trois cas, `explain=true` ajoute à chaque résultat une raison `signal sémantique absent : …` qui dit pourquoi ; une recherche sans résultat ne le dit que dans le journal ;
-- une erreur de protocole ou de contrat, par exemple JSON invalide, dimension incorrecte ou valeur non finie, reste une `IOException` bloquante : elle ne doit pas être masquée comme indisponibilité transitoire.
+- une erreur de protocole ou de contrat, par exemple JSON invalide, dimension incorrecte ou valeur non finie, reste une `IOException` bloquante : elle ne doit pas être masquée comme indisponibilité transitoire. La lecture de l'[empreinte du modèle](#empreinte-du-modèle) fait exception : elle n'interrompt jamais une recherche.
 
 Le retry Ollama est automatique à la requête suivante : aucun circuit ouvert persistant n'est conservé. Une instance de provider qui reçoit temporairement HTTP 503 ou dépasse son timeout peut donc reprendre sans redémarrer NEXUS dès que le service répond à nouveau.
 

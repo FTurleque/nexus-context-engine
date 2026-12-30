@@ -21,9 +21,9 @@ La provenance de l'index sémantique porte l'empreinte du modèle quand le fourn
 
 - Une empreinte différente, apparue ou disparue rend l'index incompatible : la recherche n'en tire aucun candidat, l'indexation suivante recalcule tous les vecteurs.
 - L'empreinte est demandée à chaque recherche sémantique, une fois par requête, fédération comprise, sans cache.
-- Sans réponse du fournisseur, la recherche se dégrade comme pour un embedding ; une indexation qui ne vectorise rien garde l'empreinte de l'index ; une indexation qui vectorise échoue tant que le modèle n'est pas vérifié.
-- L'empreinte est relue avant la publication : un modèle remplacé pendant l'indexation la fait échouer.
-- Un fournisseur sans empreinte, dont un serveur sans `/api/tags`, garde l'identité par le nom.
+- Sans empreinte lisible, la recherche perd son seul signal sémantique ; une indexation incrémentale qui ne vectorise rien garde l'empreinte de l'index ; une indexation qui vectorise échoue tant que le modèle n'est pas vérifié.
+- L'empreinte est relue avant la publication : un modèle remplacé pendant l'indexation la fait échouer. Une relecture sans réponse la fait échouer aussi, et les vecteurs calculés sont perdus.
+- Un fournisseur sans empreinte, dont un serveur qui répond 404, 405 ou 501 à `/api/tags`, garde l'identité par le nom. Tout autre statut hors 2xx est une indisponibilité.
 - La lecture est bornée à 1 MiB, comme `/api/embed`, et à 10 s.
 
 Périmètre : `com.nexus.search.semantic`, données de commit de l'index sémantique. Hors périmètre : schéma SQLite, index lexical, profil `content-vN`, contrats CLI, REST et MCP.
