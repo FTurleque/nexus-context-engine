@@ -1,5 +1,6 @@
 package com.nexus.context.source.skill;
 
+import com.nexus.context.ContextMetadataFixtures;
 import com.nexus.context.model.ContextSelectionResult;
 import com.nexus.token.HeuristicTokenEstimator;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class SkillContextSelectorTest {
     @Test
     void budgetsTheExposedContentWhenRedactionShrinksOrGrowsIt() {
         for (String raw : List.of("password=12345678", "password=" + "s".repeat(200))) {
-            String safe = com.nexus.security.SensitiveContentRedactor.redact(raw);
+            String safe = com.nexus.security.redaction.SensitiveContentRedactor.redact(raw);
             SkillDescriptor descriptor = new SkillDescriptor("test", "test", "test", "test",
                     Path.of("skills/test"), Path.of("skills/test/SKILL.md"), null, null,
                     Map.of(), List.of(), List.of(), 80, List.of());
@@ -31,7 +32,7 @@ class SkillContextSelectorTest {
             assertEquals(safe.length(), exact.items().getFirst().estimatedTokens());
             assertTrue(selector.select(List.of(skill), safe.length() - 1, true).items().isEmpty());
             var bundle = new com.nexus.context.ContextBundle(exact.items(), safe.length(),
-                    exact.selectedEstimatedTokens(), exact.excluded(), Map.of());
+                    exact.selectedEstimatedTokens(), exact.excluded(), ContextMetadataFixtures.neutral());
             assertTrue(bundle.estimatedTokens() <= bundle.tokenBudget());
             assertEquals(bundle.items().getFirst().content().length(), bundle.estimatedTokens());
         }

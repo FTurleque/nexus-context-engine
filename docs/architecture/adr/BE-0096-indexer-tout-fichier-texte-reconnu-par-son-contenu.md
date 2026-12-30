@@ -3,7 +3,7 @@ id: BE-0096
 title: "Indexer tout fichier texte, reconnu par son contenu"
 domain: backend
 rules: true
-files: ["core/src/main/java/com/nexus/index/SourceLanguage.java", "core/src/main/java/com/nexus/index/scan/ProjectScanner.java"]
+files: ["core/src/main/java/com/nexus/index/SourceLanguage.java", "core/src/main/java/com/nexus/index/scan/ProjectScanner.java", "core/src/main/java/com/nexus/index/scan/ProjectScanVisitor.java"]
 ---
 
 # Indexer tout fichier texte, reconnu par son contenu
@@ -69,7 +69,7 @@ Périmètre : `SourceLanguage`, scan, décodage et indexation. Hors périmètre 
 
 ### Automated Enforcement
 
-- Règle Archgate `BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.rules.ts` / `scanner-does-not-filter-by-extension` : le scanner classe par `ProjectTextDecoder` et n'écarte aucun fichier sur le résultat de `SourceLanguage`, qui déclare le langage `text`.
+- Règle Archgate `BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.rules.ts` / `scanner-does-not-filter-by-extension` : `ProjectScanner` classe par `ProjectTextDecoder` ; ni lui ni `ProjectScanVisitor` n'écartent un fichier sur le résultat de `SourceLanguage`, qui déclare le langage `text`.
 - `SourceLanguageTest`, `ProjectScannerTest` et `MultiLanguageIndexingIntegrationTest` (`core/src/test/java/com/nexus/index/`), lancés par `mvnw clean install`.
 
 ### Manual Enforcement
@@ -81,4 +81,4 @@ Périmètre : `SourceLanguage`, scan, décodage et indexation. Hors périmètre 
 - Changement OpenSpec : `indexation-universelle-des-fichiers-texte`.
 - Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
 - Étude ou PR : aucune.
-- Remplace : [BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) · Remplacé par : —
+- Remplace : [BE-0038](../../project/history/adr/BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) · Remplacé par : —

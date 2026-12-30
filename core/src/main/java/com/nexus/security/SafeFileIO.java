@@ -18,6 +18,7 @@ import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
@@ -168,6 +169,11 @@ public final class SafeFileIO {
             int componentIndex) throws IOException {
         Path component = relative.getName(componentIndex);
         if (componentIndex == relative.getNameCount() - 1) {
+            // Un tube nommé sans écrivain bloquerait l'ouverture. Le message ne cite pas le chemin, ici absolu.
+            if (!directory.getFileAttributeView(component, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                    .readAttributes().isRegularFile()) {
+                throw new IOException("Fichier régulier attendu pendant la lecture : " + component);
+            }
             return directory.newByteChannel(component, READ_NOFOLLOW);
         }
         try (SecureDirectoryStream<Path> child = directory.newDirectoryStream(

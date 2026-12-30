@@ -1,7 +1,9 @@
 package com.nexus.exposure;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
+import com.nexus.context.ContextMetadata;
 import com.nexus.project.ProjectDescriptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,18 +12,17 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Garde de dérive du contrat typé des métadonnées de contexte (AUD-QUA-04) : les clés réellement
- * produites par le cœur et les composantes des records publics sont les mêmes, dans les deux sens.
- * Un producteur qui renomme, ajoute ou retire une clé sans changer le record fait échouer ce test.
+ * Contrat typé des métadonnées de contexte (AUD-QUA-04), sur des contextes construits par le cœur : le JSON exposé a
+ * les composantes des records publics, dans leur ordre, et leurs valeurs.
  */
 class ContextMetadataContractTest {
 
@@ -47,59 +48,58 @@ class ContextMetadataContractTest {
     }
 
     @Test
-    void theKeysProducedForASimpleContextAreTheComponentsOfTheStandardRecord() {
-        Map<String, Object> produced = application.context(first.id(), QUERY, 400, Set.of(), Map.of(), false)
-                .bundle().metadata();
-
-        assertEquals(
-                new TreeSet<>(PublicOutputSchema.keys(PublicOutput.StandardContextMetadata.class)),
-                new TreeSet<>(produced.keySet()));
+    void aSimpleContextExposesTheComponentsOfTheStandardRecord() {
+        assertEquals(PublicOutputSchema.keys(PublicOutput.StandardContextMetadata.class), exposed(false));
     }
 
     @Test
-    void theKeysProducedUnderExplainAreTheStandardOnesPlusTheOptionalGitContextCache() {
-        Map<String, Object> produced = application.context(first.id(), QUERY, 400, Set.of(), Map.of(), true)
-                .bundle().metadata();
-
-        Set<String> expected = new TreeSet<>(PublicOutputSchema.keys(PublicOutput.StandardContextMetadata.class));
-        Set<String> actual = new TreeSet<>(produced.keySet());
-        actual.remove(ContextMetadataProjection.GIT_CONTEXT_CACHE);
-        assertEquals(expected, actual);
-        assertTrue(PublicOutputSchema.keys(PublicOutput.ExplainedContextMetadata.class)
-                .containsAll(produced.keySet()));
+    void aRuntimeWithoutGitCacheExposesTheStandardComponentsUnderExplain() {
+        assertEquals(PublicOutputSchema.keys(PublicOutput.StandardContextMetadata.class), exposed(true));
     }
 
     @Test
-    void theKeysProducedForAFederatedContextAreTheComponentsOfTheStandardRecord() {
-        Map<String, Object> produced = application.contextAcrossProjects(
-                List.of(first.id(), second.id()), QUERY, 400, Set.of(), Map.of(), false).bundle().metadata();
-
-        assertEquals(
-                new TreeSet<>(PublicOutputSchema.keys(PublicOutput.StandardFederatedContextMetadata.class)),
-                new TreeSet<>(produced.keySet()));
+    void aFederatedContextExposesTheComponentsOfTheStandardRecord() {
+        assertEquals(PublicOutputSchema.keys(PublicOutput.StandardFederatedContextMetadata.class), federated(false));
     }
 
     @Test
-    void theKeysProducedUnderExplainForAFederatedContextAreCoveredByTheExplainedRecord() {
-        Map<String, Object> produced = application.contextAcrossProjects(
-                List.of(first.id(), second.id()), QUERY, 400, Set.of(), Map.of(), true).bundle().metadata();
-
-        Set<String> actual = new TreeSet<>(produced.keySet());
-        actual.remove(ContextMetadataProjection.GIT_CONTEXT_CACHE);
-        assertEquals(new TreeSet<>(PublicOutputSchema.keys(PublicOutput.StandardFederatedContextMetadata.class)), actual);
+    void aRuntimeWithoutGitCacheExposesTheStandardFederatedComponentsUnderExplain() {
+        assertEquals(PublicOutputSchema.keys(PublicOutput.StandardFederatedContextMetadata.class), federated(true));
     }
 
     @Test
     void theProjectionOfARealContextKeepsEveryProducedValue() {
         var operation = application.context(first.id(), QUERY, 400, Set.of(), Map.of(), false);
+        ContextMetadata produced = operation.bundle().metadata();
 
         PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata)
                 PublicOutputProjection.context(first, QUERY, false, 0, operation.bundle()).metadata();
 
         assertEquals(QUERY, typed.query());
-        assertEquals(((Number) operation.bundle().metadata().get("rankedCandidates")).intValue(), typed.rankedCandidates());
+        assertTrue(typed.rankedCandidates() > 0);
+        assertEquals(produced.candidates().ranked(), typed.rankedCandidates());
         assertEquals(operation.bundle().items().size(), typed.selectedItems());
+        assertEquals(produced.selection().selectedEstimatedTokens(), typed.selectedEstimatedTokens());
         assertEquals(false, typed.skillsExecuted());
+    }
+
+    private List<String> exposed(boolean explain) {
+        var operation = application.context(first.id(), QUERY, 400, Set.of(), Map.of(), explain);
+        return keys(PublicOutputProjection.context(first, QUERY, explain, 0, operation.bundle()).metadata());
+    }
+
+    private List<String> federated(boolean explain) {
+        var operation = application.contextAcrossProjects(
+                List.of(first.id(), second.id()), QUERY, 400, Set.of(), Map.of(), explain);
+        return keys(PublicOutputProjection.federatedContext(
+                List.of(first, second), QUERY, explain, 0, operation.bundle()).metadata());
+    }
+
+    /** Clés du JSON sérialisé, dans leur ordre d'écriture. */
+    private static List<String> keys(Object metadata) {
+        List<String> keys = new ArrayList<>();
+        new ObjectMapper().valueToTree(metadata).fieldNames().forEachRemaining(keys::add);
+        return keys;
     }
 
     private ProjectDescriptor indexed(String name) throws Exception {

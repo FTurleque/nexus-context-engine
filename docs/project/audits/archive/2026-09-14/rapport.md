@@ -24,7 +24,7 @@ P1 signifie à traiter avant de compter sur la garantie concernée en exploitati
 
 **NXA-20260914-01 — P1 : fuite de secrets dans les objets JSON**
 
-Localisation : [SensitiveContentRedactor.java:36](../../../../../core/src/main/java/com/nexus/security/SensitiveContentRedactor.java#L36).
+Localisation : [SensitiveContentRedactor.java:36](../../../../../core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java#L36).
 
 `SECRET_ASSIGNMENT` reconnaît une clé sensible immédiatement suivie d'espaces puis de `:` ou `=`. Le guillemet fermant de `"password"` ou `"api_key"` empêche la correspondance. Une affectation `password = "…"` est correctement masquée ; la même valeur sous une clé JSON reste intacte. Il s'agit de clés explicitement prises en charge par la politique actuelle, pas de la demande de détecter tout secret arbitraire.
 

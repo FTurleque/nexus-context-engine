@@ -22,7 +22,7 @@ class ProjectScannerCorpusLimitTest {
         Files.writeString(root.resolve("A.java"), "class A {}\n");
         Files.writeString(root.resolve("B.java"), "class B {}\n");
 
-        ProjectScanner scanner = new ProjectScanner(1024L, 2, 1024L);
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, 2, 1024L);
         assertEquals(2, scanner.scan(root).size());
 
         Files.write(root.resolve("payload.bin"), new byte[]{1});
@@ -36,7 +36,7 @@ class ProjectScannerCorpusLimitTest {
         Files.writeString(root.resolve("A.java"), "12345");
         Files.writeString(root.resolve("B.java"), "67890");
 
-        ProjectScanner scanner = new ProjectScanner(1024L, 10, 10L);
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, 10, 10L);
         assertEquals(2, scanner.scan(root).size());
 
         Files.writeString(root.resolve("C.java"), "x");
@@ -50,7 +50,7 @@ class ProjectScannerCorpusLimitTest {
         Files.writeString(root.resolve("Large.java"), "01234567890");
         Files.writeString(root.resolve("Small.java"), "12345");
 
-        ProjectScanResult result = new ProjectScanner(10L, 10, 5L).scanWithDiagnostics(root);
+        ProjectScanResult result = ProjectScanners.withLimits(10L, 10, 5L).scanWithDiagnostics(root);
 
         assertEquals(1, result.files().size());
         assertEquals("Small.java", result.files().getFirst().relativePath());
@@ -64,8 +64,8 @@ class ProjectScannerCorpusLimitTest {
         Files.writeString(root.resolve("A.java"), "12345"); // 5 UTF-8 bytes
 
         // Le fichier d'ignore est lu deux fois : comme règle, puis comme fichier texte du projet.
-        assertEquals(2, new ProjectScanner(1024L, 10, 17L).scan(root).size());
-        ProjectScanner scanner = new ProjectScanner(1024L, 10, 16L);
+        assertEquals(2, ProjectScanners.withLimits(1024L, 10, 17L).scan(root).size());
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, 10, 16L);
         IOException failure = assertThrows(IOException.class, () -> scanner.scan(root));
 
         assertTrue(failure.getMessage().contains("17 octets indexables > limite 16"), failure.getMessage());

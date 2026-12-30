@@ -69,7 +69,7 @@ class FederatedSearchScopePolicyTest {
             calls.incrementAndGet();
             return List.of();
         };
-        return new FederatedSearchService(new SearchService(
+        return FederatedSearchServices.of(new SearchService(
                 List.of(countingStrategy),
                 List.of(),
                 new DeterministicContextRanker()));

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.nexus.context.ContextBuilder;
 import com.nexus.context.ContextBundle;
+import com.nexus.context.ContextMetadataFixtures;
+import com.nexus.context.FederatedContextServices;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.ContextRequest;
 import com.nexus.context.FederatedContextBundle;
@@ -58,7 +60,7 @@ class FederatedContextBudgetScaleBenchmarkTest {
         }
 
         RecordingContextBuilder builder = new RecordingContextBuilder(projects);
-        FederatedContextService service = new FederatedContextService(builder);
+        FederatedContextService service = FederatedContextServices.of(builder);
 
         long started = System.nanoTime();
         FederatedContextBundle first = service.build(
@@ -80,10 +82,10 @@ class FederatedContextBudgetScaleBenchmarkTest {
                 Map.of(),
                 false);
 
-        int candidateBudgetTotal = ((Number) first.metadata().get("candidateBudgetTotal")).intValue();
+        int candidateBudgetTotal = first.metadata().budgets().candidateTotal();
         assertEquals(GLOBAL_BUDGET * EXPECTED_OVERFETCH_FACTOR, candidateBudgetTotal);
         assertEquals(EXPECTED_OVERFETCH_FACTOR,
-                ((Number) first.metadata().get("candidateBudgetOverfetchFactor")).intValue());
+                first.metadata().budgets().candidateOverfetchFactor());
         assertEquals(candidateBudgetTotal, firstBudgets.stream().mapToInt(Integer::intValue).sum());
         assertTrue(firstBudgets.stream().allMatch(budget -> budget <= 6_000));
         assertTrue(first.estimatedTokens() <= GLOBAL_BUDGET);
@@ -164,7 +166,7 @@ class FederatedContextBudgetScaleBenchmarkTest {
                     request.tokenBudget(),
                     itemCount * ITEM_TOKENS,
                     List.of(),
-                    Map.of());
+                    ContextMetadataFixtures.neutral());
         }
 
         private List<Integer> budgets() {

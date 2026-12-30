@@ -171,7 +171,7 @@ end_line >= start_line
 
 - `ProjectScanner` : tout fichier texte non exclu, les fichiers sensibles jamais ouverts (BE-0096).
 - `ProjectPathGuard` : chemins projet canoniques, traversal/symlinks refusés.
-- `NexusPaths` : stockage persistant privé sur POSIX et chemins persistants symboliques durcis refusés.
+- `PrivateStoragePolicy` : stockage persistant privé sur POSIX et chemins persistants symboliques durcis refusés.
 - `JdtJsonRpcFrameReader` : message 16 MiB, headers 64 KiB, ligne 8 KiB, backlog 256.
 - `ExternalTaskRunner` : max 8 workers externes actifs.
 - `LuceneSearchIndex` : max 128 termes analysés uniques avant expansion sur cinq champs.
@@ -192,7 +192,7 @@ flowchart TD
     lock["index.lock (verrou de projet, jauge de capacité)"]
     rules["scan.rules (ProjectIgnoreMatcher, SensitiveFiles)"]
     srch["search"]
-    cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger)"]
+    cand["search.candidate (SearchCandidate, SearchSignals, CandidateType, CandidateEnricher, CandidateMerger, SearchExplanations)"]
     rank["ranking"]
     rankg["ranking.graph"]
     sem["search.semantic (port EmbeddingProvider)"]
@@ -215,7 +215,7 @@ flowchart TD
     sem --> srch
     srch --> idx
     srch --> rank
-    srch --> rankg
+    app --> rankg
     srch --> cand
     rank --> cand
     rankg --> cand

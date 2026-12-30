@@ -18,7 +18,7 @@ paths:
 - **Quand écrire un ADR** : seulement pour un choix entre options réelles qui contraint durablement plusieurs modules, une surface publique, un format persisté, un modèle de confiance ou la toolchain, et dont l'inversion coûte cher. Un état de jalon, une preuve datée, un plan, une spécification de comportement, une convention locale ou un correctif vont dans `docs/project/`, OpenSpec, `.claude/rules/` ou la PR.
 - **Instructions indexées** : NEXUS indexe lui-même `AGENTS.md` et les skills : n'y écrire ni chemin local, ni secret, ni configuration opérationnelle (SEC-0033). Un nouveau fichier d'instructions (`CLAUDE.md`, `GEMINI.md`…) concurrence `AGENTS.md` dans les contextes NEXUS : l'exclure par `.nexusignore` s'il ne vise que l'outillage, puis lancer `scripts/self-smoke.ps1`.
 - **Preuve** : un ancien run vert n'est jamais une preuve pour un nouveau HEAD ; ne pas écrire « validé » sans le run exact-head correspondant.
-- **Liens** : relatifs, vérifiés (aucun lien cassé dans les fichiers modifiés). Références de code sous la forme `chemin:ligne`, relues au HEAD avant d'être citées.
+- **Liens** : relatifs, vérifiés (aucun lien cassé dans les fichiers modifiés). Citer du code par `Classe#méthode`, `Classe#CONSTANTE` ou le nom de l'étape d'un workflow, relus au HEAD ; `chemin:ligne` seulement pour un fichier sans nom stable à citer.
 - **Documentation utilisateur** (`docs/user/`) et **développeur** (`docs/developer/`) : une fonctionnalité qui change une sortie, une option, une borne ou un diagnostic met à jour la page correspondante dans la même PR.
 - Mermaid pour les diagrammes.
 

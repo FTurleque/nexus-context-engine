@@ -4,11 +4,11 @@ import com.nexus.config.NexusPaths;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.source.skill.LocalAgentSkillsProvider;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -111,13 +111,13 @@ class AgentSkillsIntegrationTest {
         assertFalse(selectedContent.contains("SHOULD_NOT_EXECUTE"));
         assertFalse(Files.exists(projectRoot.resolve("executed.txt")));
 
-        assertTrue(((Number) bundle.metadata().get("skillsDiscovered")).intValue() >= 2);
-        assertTrue(bundle.metadata().get("skillsMatched").toString().contains("pdf-processing"));
-        assertFalse(bundle.metadata().get("skillsMatched").toString().contains("database-migration"));
-        assertTrue(((Number) bundle.metadata().get("skillResourcesDiscovered")).intValue() >= 2);
-        assertTrue(((Number) bundle.metadata().get("skillSelectedItems")).intValue() >= 1);
-        assertTrue(Boolean.FALSE.equals(bundle.metadata().get("skillsExecuted")));
-        assertFalse(bundle.metadata().get("skillsDeduplicated").toString().equals("[]"));
+        assertTrue(bundle.metadata().skills().discovered() >= 2);
+        assertTrue(bundle.metadata().skills().matched().toString().contains("pdf-processing"));
+        assertFalse(bundle.metadata().skills().matched().toString().contains("database-migration"));
+        assertTrue(bundle.metadata().skills().resourcesDiscovered() >= 2);
+        assertTrue(bundle.metadata().skills().selectedItems() >= 1);
+        assertTrue(!bundle.metadata().skills().executed());
+        assertFalse(bundle.metadata().skills().deduplicated().isEmpty());
     }
 
     private Fixture fixture(Path projectRoot) throws Exception {
@@ -130,7 +130,7 @@ class AgentSkillsIntegrationTest {
         ProjectIndexingService indexingService = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(
                         new JavaParserLanguageAnalyzer(),
                         new MarkdownLanguageAnalyzer()),
@@ -139,10 +139,10 @@ class AgentSkillsIntegrationTest {
                 List.of(
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
         TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
-        ContextBuilder contextBuilder = new DefaultContextBuilder(
+        ContextBuilder contextBuilder = ContextBuilders.of(
                 projectRepository,
                 searchService,
                 new ContextFragmentFactory(tokenEstimator),

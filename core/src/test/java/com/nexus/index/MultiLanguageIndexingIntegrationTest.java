@@ -1,7 +1,7 @@
 package com.nexus.index;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
@@ -67,7 +67,7 @@ class MultiLanguageIndexingIntegrationTest {
         IndexingReport report = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(),
                 searchIndex).index(project.id());
 

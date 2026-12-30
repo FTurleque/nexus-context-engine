@@ -2,12 +2,13 @@ package com.nexus.search.semantic;
 
 import com.nexus.index.FileCategory;
 import com.nexus.index.SearchDocument;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.search.candidate.LineRange;
-import com.nexus.security.OversizedSecretException;
 import com.nexus.security.PublicDiagnosticPolicy;
-import com.nexus.security.RedactedTextFixtures;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.RedactedTextFixtures;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -40,7 +41,7 @@ class SemanticIndexingServiceTest {
             public int dimensions() { return 3; }
             public float[] embed(String text) { texts.add(text); return new float[]{1, 0, 0}; }
         };
-        var service = new SemanticIndexingService(provider, index);
+        var service = SemanticIndexingServices.of(provider, index);
         rebuild(service, UUID.randomUUID(), List.of(document("fixture.md",
                 "{\"password\": 123456789, \"api_key\": synthetic-unquoted-secret-123456}")));
         assertEquals(1, texts.size());
@@ -62,7 +63,7 @@ class SemanticIndexingServiceTest {
             public float[] embed(String value) { embedded.add(value); return new float[]{1, 0, 0}; }
         };
         var index = new CapturingSemanticIndex(3);
-        var service = new SemanticIndexingService(provider, index);
+        var service = SemanticIndexingServices.of(provider, index);
 
         rebuild(service, UUID.randomUUID(), List.of(
                 SearchDocument.redacted("trusted.md", "markdown", FileCategory.DOCUMENTATION,
@@ -105,7 +106,7 @@ class SemanticIndexingServiceTest {
                         : new float[]{0.0f, 1.0f, 0.0f};
             }
         };
-        SemanticIndexingService service = new SemanticIndexingService(provider, index);
+        SemanticIndexingService service = SemanticIndexingServices.of(provider, index);
         UUID projectId = UUID.randomUUID();
 
         rebuild(service, projectId, List.of(document("docs/architecture.md", "domain boundary architecture")));
@@ -132,7 +133,7 @@ class SemanticIndexingServiceTest {
         CapturingSemanticIndex index = new CapturingSemanticIndex(3);
         CapturingBatchProvider provider = new CapturingBatchProvider();
         int maxEmbeddingChars = 120;
-        SemanticIndexingService service = new SemanticIndexingService(
+        SemanticIndexingService service = SemanticIndexingServices.of(
                 provider,
                 index,
                 maxEmbeddingChars,
@@ -154,7 +155,7 @@ class SemanticIndexingServiceTest {
         CapturingSemanticIndex index = new CapturingSemanticIndex(3);
         CapturingBatchProvider provider = new CapturingBatchProvider();
         int maxEmbeddingChars = 64;
-        SemanticIndexingService service = new SemanticIndexingService(
+        SemanticIndexingService service = SemanticIndexingServices.of(
                 provider,
                 index,
                 maxEmbeddingChars,
@@ -180,7 +181,7 @@ class SemanticIndexingServiceTest {
                 return super.embedAll(texts);
             }
         };
-        SemanticIndexingService service = new SemanticIndexingService(provider, index, 200, 32);
+        SemanticIndexingService service = SemanticIndexingServices.of(provider, index, 200, 32);
 
         for (int padding = 100; padding < 200; padding++) {
             rebuild(service, UUID.randomUUID(), List.of(document("docs/a.md",
@@ -208,8 +209,8 @@ class SemanticIndexingServiceTest {
             assertEquals(List.of(new LineRange(1, 1), new LineRange(2, 2), new LineRange(3, 3)),
                     index.rebuilt.stream().map(vector -> new LineRange(vector.startLine(), vector.endLine())).toList());
 
-            assertEquals(List.of("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : docs/a.md"
-                            + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
+            assertEquals(List.of(new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet",
+                            "docs/a.md", "borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s)")),
                     session.applyChanges(List.of(document("docs/a.md", line.repeat(4))), Set.of()));
             assertEquals(3, index.rebuilt.size());
         }
@@ -226,12 +227,14 @@ class SemanticIndexingServiceTest {
             SemanticIndexingService service = new SemanticIndexingService(
                     new CapturingBatchProvider(), new CapturingSemanticIndex(3), 200, 32, 1);
             try (SemanticIndexing.Session session = service.openSession(PROJECT_ID, "fp", true)) {
-                List<String> diagnostics = session.applyChanges(
+                List<IndexingDiagnostic> diagnostics = session.applyChanges(
                         List.of(document(path, content.repeat(5))), Set.of());
 
                 assertEquals(1, diagnostics.size());
-                assertTrue(diagnostics.getFirst().startsWith("INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : "
-                        + path + " (borne de 1 segment(s) par fichier, "), diagnostics.getFirst());
+                assertEquals("INDEX_SEMANTIC_SEGMENT_LIMIT", diagnostics.getFirst().code());
+                assertEquals(path, diagnostics.getFirst().repositoryPath());
+                assertTrue(diagnostics.getFirst().detail().startsWith("borne de 1 segment(s) par fichier, "),
+                        diagnostics.getFirst().detail());
             }
         }
     }
@@ -244,7 +247,7 @@ class SemanticIndexingServiceTest {
         assertNotEquals(new SemanticIndexingService(provider, index, 1_000, 32, 1).profileId(),
                 new SemanticIndexingService(provider, index, 1_000, 32, 256).profileId());
         assertEquals(SemanticIndexingService.defaultProfileId(),
-                new SemanticIndexingService(provider, index).profileId());
+                SemanticIndexingServices.of(provider, index).profileId());
         assertThrows(IllegalArgumentException.class,
                 () -> new SemanticIndexingService(provider, index, 1_000, 32, 0));
         assertThrows(IllegalArgumentException.class,
@@ -255,7 +258,7 @@ class SemanticIndexingServiceTest {
     void stillBatchesSmallEmbeddingInputsUpToTheDocumentCountLimit() throws Exception {
         CapturingSemanticIndex index = new CapturingSemanticIndex(3);
         CapturingBatchProvider provider = new CapturingBatchProvider();
-        SemanticIndexingService service = new SemanticIndexingService(
+        SemanticIndexingService service = SemanticIndexingServices.of(
                 provider,
                 index,
                 1_000,
@@ -296,7 +299,7 @@ class SemanticIndexingServiceTest {
         String header = "path: " + path + "\nlanguage: markdown\n";
         String prefix = "x".repeat(319);
         String content = prefix + "😀tail";
-        SemanticIndexingService service = new SemanticIndexingService(
+        SemanticIndexingService service = SemanticIndexingServices.of(
                 provider,
                 index,
                 header.length() + 320,
@@ -351,7 +354,7 @@ class SemanticIndexingServiceTest {
             public int dimensions() { return 3; }
             public float[] embed(String text) { texts.add(text); return new float[]{1, 0, 0}; }
         };
-        var service = new SemanticIndexingService(provider, index);
+        var service = SemanticIndexingServices.of(provider, index);
 
         rebuild(service, UUID.randomUUID(), List.of(
                 document("big.md", "password = \"" + "x".repeat(5_000) + "\""),
@@ -483,7 +486,7 @@ class SemanticIndexingServiceTest {
     @Test
     void anAlreadyInterruptedThreadDoesNotCallTheProviderAgainWithTheDefaultPause() {
         var provider = new ScriptedProvider(new EmbeddingProviderUnavailableException("HTTP 503"), null);
-        var service = new SemanticIndexingService(provider, new CapturingSemanticIndex(3));
+        var service = SemanticIndexingServices.of(provider, new CapturingSemanticIndex(3));
 
         Thread.currentThread().interrupt();
         try {

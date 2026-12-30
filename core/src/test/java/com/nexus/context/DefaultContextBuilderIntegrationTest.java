@@ -3,16 +3,17 @@ package com.nexus.context;
 import com.nexus.config.NexusPaths;
 import com.nexus.context.model.ContextFragment;
 import com.nexus.context.model.ContextItem;
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.context.source.DiscoveryBudgets;
 import com.nexus.context.source.git.GitContextQuery;
 import com.nexus.context.source.git.GitContextResult;
 import com.nexus.context.source.git.GitContextSourceProvider;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -24,6 +25,7 @@ import com.nexus.ranking.graph.GraphCandidateEnricher;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchService;
+import com.nexus.search.SearchStrategy;
 import com.nexus.search.SymbolSearchStrategy;
 import com.nexus.search.lucene.LuceneFileSearchStrategy;
 import com.nexus.search.lucene.LuceneSearchIndex;
@@ -36,12 +38,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultContextBuilderIntegrationTest {
@@ -88,8 +92,8 @@ class DefaultContextBuilderIntegrationTest {
                 item.path().toString().replace('\\', '/').endsWith("demo/OrderService.java")));
         assertEquals(first.items(), second.items());
         assertEquals(first.estimatedTokens(), second.estimatedTokens());
-        assertTrue(((Number) first.metadata().get("reductionRatio")).doubleValue() >= 0.0d);
-        assertTrue(((Number) first.metadata().get("selectedEstimatedTokens")).intValue() <= 120);
+        assertTrue(first.metadata().selection().reductionRatio() >= 0.0d);
+        assertTrue(first.metadata().selection().selectedEstimatedTokens() <= 120);
     }
 
     @Test
@@ -117,7 +121,7 @@ class DefaultContextBuilderIntegrationTest {
         assertFalse(bundle.items().isEmpty());
         assertTrue(bundle.estimatedTokens() <= 60);
         assertTrue(bundle.items().stream().anyMatch(ContextItem::truncated));
-        assertTrue(((Number) bundle.metadata().get("truncatedItems")).intValue() >= 1);
+        assertTrue(bundle.metadata().selection().truncatedItems() >= 1);
     }
 
     @Test
@@ -165,7 +169,7 @@ class DefaultContextBuilderIntegrationTest {
                 Map.of(),
                 true));
         assertEquals(0, providerCalls.get());
-        assertFalse((Boolean) strict.metadata().get("gitEnabled"));
+        assertFalse(strict.metadata().git().enabled());
         assertTrue(strict.items().stream().noneMatch(item -> item.type() == CandidateType.GIT));
 
         ContextBundle comfortable = fixture.contextBuilder().build(new ContextRequest(
@@ -176,10 +180,10 @@ class DefaultContextBuilderIntegrationTest {
                 Map.of(),
                 true));
         assertEquals(1, providerCalls.get());
-        assertTrue((Boolean) comfortable.metadata().get("gitEnabled"));
+        assertTrue(comfortable.metadata().git().enabled());
         assertTrue(comfortable.estimatedTokens() <= 600);
         assertTrue(comfortable.items().stream().anyMatch(item -> item.type() == CandidateType.GIT));
-        assertTrue(((Number) comfortable.metadata().get("gitSelectedItems")).intValue() >= 1);
+        assertTrue(comfortable.metadata().git().selectedItems() >= 1);
     }
 
     @Test
@@ -203,8 +207,8 @@ class DefaultContextBuilderIntegrationTest {
             }
 
             @Override
-            public Map<String, Object> cacheStatistics() {
-                return Map.of("capacity", 100, "entries", 1, "hits", 3, "misses", 1, "evictions", 0);
+            public Optional<GitCacheStatistics> cacheStatistics() {
+                return Optional.of(new GitCacheStatistics(100, 1, 0, 3, 1));
             }
         };
         Fixture fixture = fixture(projectRoot, "git-cache", provider);
@@ -215,10 +219,8 @@ class DefaultContextBuilderIntegrationTest {
         ContextBundle plain = fixture.contextBuilder().build(new ContextRequest(
                 fixture.project().id(), "OrderService", 600, Set.of(), Map.of(), false));
 
-        assertEquals(
-                Map.of("capacity", 100, "entries", 1, "hits", 3, "misses", 1, "evictions", 0),
-                explained.metadata().get("gitContextCache"));
-        assertFalse(plain.metadata().containsKey("gitContextCache"));
+        assertEquals(new GitCacheStatistics(100, 1, 0, 3, 1), explained.metadata().git().cache());
+        assertNull(plain.metadata().git().cache());
     }
 
     @Test
@@ -229,7 +231,7 @@ class DefaultContextBuilderIntegrationTest {
         ContextBundle bundle = buildWithClock(fixture, Long.MAX_VALUE / 4);
 
         assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
-        assertEquals(List.of(), bundle.metadata().get("taskMaterializationDiagnostics"));
+        assertEquals(List.of(), bundle.metadata().materializationDiagnostics());
     }
 
     @Test
@@ -240,13 +242,49 @@ class DefaultContextBuilderIntegrationTest {
                 fixture, ContextMaterializationLimits.defaults().maxDurationMillis());
 
         assertTrue(bundle.items().stream().anyMatch(item -> item.path().toString().endsWith(".json")));
-        List<?> diagnostics = (List<?>) bundle.metadata().get("taskMaterializationDiagnostics");
+        List<String> diagnostics = bundle.metadata().materializationDiagnostics();
         assertEquals(2, diagnostics.size(), diagnostics.toString());
         assertTrue(diagnostics.getFirst().toString().contains("CONTEXT_READ_REFUSED"), diagnostics.toString());
         assertTrue(diagnostics.getFirst().toString().contains("candidat(s) non lu(s)"), diagnostics.toString());
         assertTrue(diagnostics.getLast().toString().matches(
                 "CONTEXT_SELECTION_TIME_LIMIT: [1-9][0-9]* fragment\\(s\\) non sélectionné.*"), diagnostics.toString());
         assertFalse(diagnostics.toString().contains(temporaryDirectory.toString()), diagnostics.toString());
+    }
+
+    @Test
+    void aSearchAndADiscoveryLongerThanTheMaterializationDeadlineDoNotConsumeIt() throws Exception {
+        AtomicLong nanos = new AtomicLong();
+        long longerThanTheDeadline = 31_000_000_000L;
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("long-search"));
+        writeJava(projectRoot, "demo/OrderService.java", "package demo;\nclass OrderService {}\n");
+        GitContextSourceProvider slowDiscovery = new GitContextSourceProvider() {
+            @Override
+            public String id() {
+                return "slow-git";
+            }
+
+            @Override
+            public GitContextResult discover(GitContextQuery query) {
+                nanos.addAndGet(longerThanTheDeadline);
+                return new GitContextResult(List.of(), true, true, 0, 0, 0, List.of());
+            }
+        };
+        Fixture fixture = fixture(projectRoot, "long-search", slowDiscovery,
+                () -> nanos.addAndGet(longerThanTheDeadline));
+        fixture.indexingService().index(fixture.project().id());
+        ContextMaterializationBudget budget = new ContextMaterializationBudget(
+                ContextMaterializationLimits.defaults(), nanos::get);
+
+        ContextBundle bundle = fixture.contextBuilder().build(
+                new ContextRequest(fixture.project().id(), "OrderService", 600, Set.of(), Map.of(), true),
+                budget,
+                DiscoveryBudgets.withClock(ContextDiscoveryLimits.defaults(), () -> 0L));
+
+        assertEquals(2 * longerThanTheDeadline, nanos.get(), "recherche et découverte ont eu lieu");
+        assertTrue(bundle.items().stream().anyMatch(item -> item.path().endsWith("OrderService.java")));
+        assertEquals(List.of(), bundle.metadata().materializationDiagnostics());
+        assertEquals(1, budget.snapshot().openedFiles());
+        assertEquals(0L, budget.snapshot().elapsedMillis());
     }
 
     private Fixture largeJsonFixture(String name) throws Exception {
@@ -281,6 +319,15 @@ class DefaultContextBuilderIntegrationTest {
             Path projectRoot,
             String name,
             GitContextSourceProvider gitContextProvider) throws Exception {
+        return fixture(projectRoot, name, gitContextProvider, () -> { });
+    }
+
+    /** {@code duringSearch} s'exécute au milieu de chaque recherche. */
+    private Fixture fixture(
+            Path projectRoot,
+            String name,
+            GitContextSourceProvider gitContextProvider,
+            Runnable duringSearch) throws Exception {
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home-" + name));
         SqliteDatabase database = new SqliteDatabase(paths);
         ProjectRepository projectRepository = new SqliteProjectRepository(database);
@@ -290,25 +337,30 @@ class DefaultContextBuilderIntegrationTest {
         ProjectIndexingService indexingService = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 searchIndex);
+        SearchStrategy hook = (searched, query, limit) -> {
+            duringSearch.run();
+            return List.of();
+        };
         SearchService searchService = new SearchService(
                 List.of(
+                        hook,
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
         TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
         ContextBuilder contextBuilder = gitContextProvider == null
-                ? new DefaultContextBuilder(
+                ? ContextBuilders.of(
                         projectRepository,
                         searchService,
                         new ContextFragmentFactory(tokenEstimator),
                         new FragmentMerger(),
                         new BudgetedContextSelector(tokenEstimator),
                         tokenEstimator)
-                : new DefaultContextBuilder(
+                : ContextBuilders.of(
                         projectRepository,
                         searchService,
                         new ContextFragmentFactory(tokenEstimator),

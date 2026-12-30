@@ -2,7 +2,7 @@ package com.nexus.index;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -24,7 +24,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Héritage de l'analyseur embarqué vu par les consommateurs de relations : usages et graphe. */
 class EmbeddedSupertypeRelationsTest {
@@ -53,7 +52,7 @@ class EmbeddedSupertypeRelationsTest {
         SqliteProjectRepository projects = new SqliteProjectRepository(database);
         repository = new SqliteIndexRepository(database);
         projectId = new ProjectRegistry(projects).register(root, "pay").id();
-        indexing = ProjectIndexingServices.of(projects, repository, new ProjectScanner(),
+        indexing = ProjectIndexingServices.of(projects, repository, ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths));
         indexing.index(projectId);
     }
@@ -66,6 +65,20 @@ class EmbeddedSupertypeRelationsTest {
         indexing.rebuild(projectId);
 
         assertEquals(List.of(expected), repository.searchRelations(projectId, "PaymentGateway", 10));
+    }
+
+    /** Un nom de deux caractères se cherche par égalité : {@code Grid} et ses usages n'en font pas partie. */
+    @Test
+    void usagesOfATwoCharacterTypeAreFoundByItsExactName() throws IOException {
+        Path root = tempDir.resolve("project");
+        Files.writeString(root.resolve("src/Id.java"), "package pay;\ninterface Id {}\n");
+        Files.writeString(root.resolve("src/Grid.java"), "package pay;\ninterface Grid {}\n");
+        Files.writeString(root.resolve("src/OrderId.java"), "package pay;\nclass OrderId implements Id {}\n");
+        Files.writeString(root.resolve("src/Cells.java"), "package pay;\nclass Cells implements Grid {}\n");
+        indexing.index(projectId);
+
+        assertEquals(List.of(new SymbolRelation(RelationKind.IMPLEMENTS, "pay.OrderId", "pay.Id")),
+                repository.searchRelations(projectId, "id", 10));
     }
 
     @Test
@@ -93,12 +106,12 @@ class EmbeddedSupertypeRelationsTest {
 
         IndexingReport report = indexing.index(projectId);
 
-        List<String> supertypeDiagnostics = report.diagnostics().stream()
-                .filter(diagnostic -> diagnostic.startsWith("INDEX_SUPERTYPE_LIMIT: "))
+        List<IndexingDiagnostic> supertypeDiagnostics = report.diagnostics().stream()
+                .filter(diagnostic -> diagnostic.code().equals("INDEX_SUPERTYPE_LIMIT"))
                 .toList();
         assertEquals(1, supertypeDiagnostics.size(), report.diagnostics().toString());
-        assertTrue(supertypeDiagnostics.getFirst().contains(oversized), supertypeDiagnostics.getFirst());
-        assertFalse(supertypeDiagnostics.getFirst().contains(tempDir.toString()), supertypeDiagnostics.getFirst());
+        assertEquals(oversized, supertypeDiagnostics.getFirst().repositoryPath());
+        assertFalse(supertypeDiagnostics.toString().contains(tempDir.toString()), supertypeDiagnostics.toString());
         assertEquals(Map.of(CONTRACT, Set.of(STRIPE, oversized)),
                 repository.findGraphNeighbors(projectId, Set.of(CONTRACT), 10));
     }

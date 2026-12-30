@@ -101,10 +101,7 @@ final class QueryWindowSelector {
      */
     private static List<String> queryTerms(String query) {
         String composed = Normalizer.normalize(query, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-        List<String> candidates = QUERY_TERM_SEPARATOR.splitAsStream(composed)
-                .filter(term -> term.length() >= 2)
-                .toList();
-        return QueryStopWords.retainedTerms(candidates).stream()
+        return QueryStopWords.retainedTerms(QUERY_TERM_SEPARATOR.splitAsStream(composed).toList()).stream()
                 .map(DiacriticFolding::fold)
                 .distinct()
                 .toList();

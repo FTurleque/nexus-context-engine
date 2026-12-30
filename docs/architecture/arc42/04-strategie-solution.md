@@ -7,10 +7,10 @@
 | **Local-first** | Aucun appel réseau obligatoire ; l'index est entièrement local | ARCH-0005 |
 | **Ports / adaptateurs** | Le cœur Java n'a aucune dépendance vers Quarkus, MCP ou un IDE | ARCH-0076, ARCH-0075 |
 | **Source de vérité unique** | SQLite est canonique ; tout autre index est dérivé et reconstructible | DATA-0073 |
-| **Opt-in strict** | Chaque provider externe (Ollama, JDT LS, MINOS, SCIP) doit être activé explicitement | ARCH-0005, ARCH-0080 |
+| **Opt-in strict** | Ollama, JDT LS et MINOS sont activés explicitement ; un index SCIP est importé s'il est présent à la racine du projet | ARCH-0005, ARCH-0080 |
 | **Déterminisme / explicabilité** | Scores, ranking et sélection doivent être reproductibles et auditables | BE-0071, BE-0072 |
 | **Budget strict** | Le ContextBundle ne peut jamais dépasser le budget déclaré | BE-0072 |
-| **Fédération isolée** | Le contexte fédéré multi-projets conserve la provenance et n'étend pas implicitement les sources natives | `docs/architecture/overview.md` Invariant 9 |
+| **Fédération isolée** | Le contexte fédéré multi-projets conserve la provenance et n'étend pas implicitement les sources natives | BE-0081 |
 
 ## 4.2 Style de décomposition
 
@@ -59,7 +59,7 @@ flowchart TD
 | Technologie | Rôle | Optionnel |
 |-------------|------|-----------|
 | **Java 21** | Langage et runtime | Non |
-| **Maven 3.9+** | Build multi-module (reactor) | Non |
+| **Maven 3.10+** | Build multi-module (reactor) | Non |
 | **SQLite (Xerial JDBC)** | Persistance canonique structurelle | Non |
 | **Apache Lucene** | Index de recherche lexical dérivé | Non |
 | **JavaParser** | Analyse AST Java embarquée | Non |
@@ -72,7 +72,7 @@ flowchart TD
 | **Ollama HTTP API** | Embeddings sémantiques | Opt-in strict |
 | **JDT Language Server** | Analyse Java profonde | Opt-in strict |
 | **MINOS** | Intelligence de code enrichie | Opt-in strict |
-| **SCIP** | Index de code statique externe | Opt-in opportuniste |
+| **SCIP** | Index de code statique externe | Importé si `index.scip` est présent |
 
 ## 4.4 Mécanismes permettant d'atteindre les objectifs qualité
 

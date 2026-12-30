@@ -56,6 +56,12 @@ L'index ne suit pas le dépôt : relancer `index` après un changement de branch
 
 `.nexusignore` écarte de cet index les archives et les relevés datés (`openspec/changes/archive/`, `docs/project/history/`, `docs/project/audits/`), qui passaient devant la documentation courante. Les ADR en vigueur et les changes en cours restent indexés. Pour chercher dans une archive, utiliser `git grep`.
 
+## Plugins
+
+Prérequis : Claude Code 2.1.324 ou plus. Une version antérieure n'accepte pas un SHA comme `ref` et ne charge pas les marketplaces du dépôt.
+
+`.claude/settings.json` déclare deux marketplaces, chacun épinglé par le SHA complet d'un commit relu, et active `archgate@archgate` et `code-supervisor@ai-toolkit-registry`. Le second lance un relecteur local aux événements `Stop` et `SubagentStop`. Le contrat `scripts/release/plugin_marketplace_contracts.py` refuse une branche, un tag, un SHA abrégé ou un plugin sans marketplace déclaré. Montée : skill `nexus-dependency-bump`.
+
 ## Hooks
 
 Prérequis : PowerShell 7 (`pwsh`) dans le `PATH`.

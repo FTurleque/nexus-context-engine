@@ -9,6 +9,7 @@ import com.nexus.context.source.skill.SkillDiscoveryResult;
 import com.nexus.context.source.skill.SkillMatch;
 
 import java.util.List;
+import java.util.Map;
 
 /** Étape interne et déterministe de construction du contexte. */
 final class ContextPipelineState {
@@ -22,4 +23,6 @@ final class ContextPipelineState {
     record Selections(int instructionBudget, ContextSelectionResult instructionSelection,
             int skillBudget, ContextSelectionResult skillSelection, int gitBudget,
             ContextSelectionResult gitSelection, ContextSelectionResult combined) { }
+    record Completion(Map<String, List<String>> nativeCustomizations, ContextWork work,
+            List<String> readDiagnostics) { }
 }

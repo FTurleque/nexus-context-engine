@@ -47,7 +47,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [GEN-0031](GEN-0031-packager-la-cli-dans-un-jar-autonome.md) | Packager la CLI dans un JAR autonome | 2026-07-19 | Acceptée |
 | [SEC-0033](SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.md) | Séparer les instructions contextuelles de la configuration opérationnelle des agents | 2026-07-19 | Acceptée |
 | [DATA-0049](DATA-0049-identite-repository-par-composants-et-diagnostics-publics.md) | Identité repository par composants et diagnostics publics | 2026-09-09 | Acceptée |
-| [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | 2026-11-07 | Proposée |
+| [SEC-0068](SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) | Publier les releases depuis un environnement protégé, avec des assets attestés et des tags de pré-version | 2026-12-28 | Acceptée |
 | [BE-0070](BE-0070-integrer-le-contexte-git-local-borne-mis-en-cache-et-confine.md) | Intégrer le contexte Git local, borné, mis en cache en mémoire et confiné au dépôt du projet | 2026-11-08 | Acceptée |
 | [BE-0071](BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md) | Rechercher les candidats dans Lucene, SQLite et le graphe d'imports, puis les classer par un score composé explicable | 2026-11-08 | Acceptée |
 | [BE-0072](BE-0072-construire-le-contextbundle-sous-budget-de-tokens.md) | Construire le ContextBundle sous budget de tokens : estimateur local, fragments symboliques, sélection gloutonne déterministe | 2026-11-08 | Acceptée |
@@ -65,7 +65,7 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [ARCH-0085](ARCH-0085-stabiliser-le-contrat-de-sortie-publique-cli-rest-mcp.md) | Stabiliser le contrat de sortie publique dans la projection du cœur : CLI humaine ou JSON, codes de sortie, parité REST et MCP | 2026-11-08 | Acceptée |
 | [ARCH-0086](ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md) | Résoudre la configuration NEXUS, dont NEXUS_HOME, dans la composition root et l'injecter | 2026-11-08 | Acceptée |
 | [BE-0087](BE-0087-projeter-le-voisinage-du-graphe-d-imports-a-la-demande.md) | Projeter le voisinage du graphe d'imports à la demande depuis SQLite, borné, sans matérialisation ni cache | 2026-12-25 | Acceptée |
-| [DATA-0088](DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | 2026-11-09 | Proposée |
+| [DATA-0088](DATA-0088-conserver-le-journal-rollback-sqlite.md) | Conserver le journal rollback SQLite et ne réévaluer WAL que sur mesure répétée | 2026-12-28 | Acceptée |
 | [GEN-0089](GEN-0089-integrer-et-publier-depuis-la-seule-branche-main.md) | Intégrer et publier depuis la seule branche main | 2026-11-12 | Acceptée |
 | [BE-0090](BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) | Garder la recherche sémantique optionnelle et la qualifier en deux corpus, hors du chemin de release | 2026-11-12 | Acceptée |
 | [BE-0091](BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) | Borner le corpus full de la qualification sémantique réelle : le dépôt sans documents datés ni tests, ajusté avant la borne de temps | 2026-12-17 | Acceptée |
@@ -76,3 +76,4 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [BE-0096](BE-0096-indexer-tout-fichier-texte-reconnu-par-son-contenu.md) | Indexer tout fichier texte, reconnu par son contenu | 2026-12-25 | Acceptée |
 | [BE-0097](BE-0097-qualifier-la-recherche-semantique-reelle-sur-un-corpus-de-volume-fixe.md) | Qualifier la recherche sémantique réelle sur sept langages et un segment par fichier | 2026-12-25 | Acceptée |
 | [BE-0098](BE-0098-etendre-le-graphe-de-classement-aux-relations-structurelles-resolues.md) | Étendre le graphe de classement aux relations d'héritage, d'implémentation et d'appel résolues | 2026-12-25 | Acceptée |
+| [BE-0099](BE-0099-exclure-les-sources-de-controle-du-corpus-full.md) | Exclure du corpus full les règles d'ADR et les contrats de CI, qui sont des sources de contrôle | 2026-12-28 | Acceptée |

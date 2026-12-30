@@ -25,7 +25,7 @@ class SearchServicePolicyTest {
             assertThrows(IllegalStateException.class,
                     () -> service().search(unavailable, "needle", 10, false));
             assertThrows(IllegalStateException.class,
-                    () -> new FederatedSearchService(service()).search(
+                    () -> FederatedSearchServices.of(service()).search(
                             List.of(ready, unavailable), "needle", 10, false));
         }
     }

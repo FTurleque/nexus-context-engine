@@ -70,7 +70,7 @@ Le nombre total d'arêtes d'un voisinage, tous genres confondus, SHALL NOT dépa
 - **THEN** les deux résultats sont identiques
 
 ### Requirement: Le voisinage structurel est lu par index, sans parcours complet
-Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations, sans parcours complet de cette table et sans décalage. Une projection SHALL lire au plus une fois chaque relation structurelle sortante des fichiers demandés, et le nombre de définitions homonymes d'une cible SHALL NOT multiplier ce travail.
+Les requêtes qui projettent les arêtes structurelles SHALL être servies par un index de la table des relations, sans parcours complet de cette table et sans décalage. Une projection SHALL lire au plus une fois chaque relation structurelle sortante des fichiers demandés. Le nombre de définitions homonymes d'une cible et le nombre de fichiers demandés SHALL NOT multiplier le travail fait par relation lue.
 
 #### Scenario: Plan de requête
 - **GIVEN** un index peuplé de relations de plusieurs projets
@@ -86,6 +86,17 @@ Les requêtes qui projettent les arêtes structurelles SHALL être servies par u
 - **GIVEN** un fichier dont tous les appels visent un type déjà relié par un import
 - **WHEN** son voisinage est projeté avec `N` appels, puis avec `2N`
 - **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
+
+#### Scenario: Contrat aux nombreuses implémentations
+- **GIVEN** un contrat implémenté par `N` fichiers qui s'appellent entre eux, avec moins d'arêtes sortantes que la borne
+- **WHEN** le voisinage du contrat et de ses `N` implémentations est projeté, puis celui de `2N` implémentations
+- **THEN** le travail de SQLite est multiplié par moins de trois, et non par quatre
+
+#### Scenario: Relation vers un nom défini aussi dans le fichier porteur
+- **GIVEN** un fichier qui appelle un nom défini à la fois chez lui et dans un fichier demandé
+- **WHEN** le voisinage entrant du fichier demandé est projeté
+- **THEN** cette relation ne donne aucune arête
+- **AND** une relation du même fichier vers un nom défini seulement dans le fichier demandé donne une arête
 
 ### Requirement: L'analyseur Java embarqué enregistre l'héritage résolu sans ambiguïté
 L'analyseur Java embarqué SHALL enregistrer une relation `EXTENDS` ou `IMPLEMENTS` pour chaque supertype déclaré dont le nom se résout par un import explicite du fichier, par un nom qualifié écrit en toutes lettres, ou par le package du fichier quand celui-ci n'a aucun import à la demande. Dans les autres cas, il SHALL NOT enregistrer de relation.
@@ -133,3 +144,26 @@ Un supertype dont la relation dépasse la longueur admise SHALL être omis. Quan
 - **GIVEN** un projet dont un fichier a un supertype hors borne
 - **WHEN** il est indexé
 - **THEN** le projet devient `READY` et le rapport nomme ce fichier par son chemin relatif
+
+### Requirement: Un voisin du graphe garde la nature de son fichier
+Un fichier atteint par le graphe SHALL porter le type de candidat que la recherche lexicale donne à sa catégorie : TEST pour un test, DOCUMENTATION pour une documentation, FILE pour les autres fichiers cherchables. Une instruction, un profil d'agent ou un fichier de skill SHALL NOT devenir candidat par le graphe.
+
+#### Scenario: Documentation atteinte par le graphe
+- **GIVEN** un fichier de documentation qui définit un symbole importé, relié à un candidat direct
+- **WHEN** la recherche enrichit ses candidats par le graphe
+- **THEN** ce fichier est candidat avec le type DOCUMENTATION
+
+#### Scenario: Documentation trouvée par le texte et par le graphe
+- **GIVEN** le même fichier, trouvé aussi par la recherche lexicale
+- **WHEN** les deux candidats sont fusionnés
+- **THEN** le candidat garde le type DOCUMENTATION et les deux signaux
+
+#### Scenario: Test et source
+- **GIVEN** un fichier de test et un fichier source reliés au même candidat direct
+- **WHEN** la recherche enrichit ses candidats par le graphe
+- **THEN** ils portent les types TEST et FILE
+
+#### Scenario: Instruction voisine
+- **GIVEN** un fichier d'instruction relié à un candidat direct
+- **WHEN** la recherche enrichit ses candidats par le graphe
+- **THEN** il n'est pas candidat

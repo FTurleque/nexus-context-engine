@@ -1,6 +1,7 @@
 package com.nexus.context;
 
-
+import com.nexus.context.ContextPipelineState.Completion;
+import com.nexus.context.ContextPipelineState.NativeSources;
 import com.nexus.context.ContextPipelineState.Selections;
 import com.nexus.context.ContextPipelineState.TaskFragments;
 import com.nexus.context.source.ContextDiscoveryBudget;
@@ -20,7 +21,6 @@ import com.nexus.token.TokenEstimator;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,91 +44,7 @@ public final class DefaultContextBuilder implements ContextBuilder {
     private final ContextMaterializationLimits materializationLimits;
     private final ContextDiscoveryLimits discoveryLimits;
 
-    public DefaultContextBuilder(
-            ProjectRepository projectRepository,
-            SearchService searchService,
-            ContextFragmentFactory fragmentFactory,
-            FragmentMerger fragmentMerger,
-            BudgetedContextSelector contextSelector,
-            TokenEstimator tokenEstimator) {
-        this(
-                projectRepository,
-                searchService,
-                fragmentFactory,
-                fragmentMerger,
-                contextSelector,
-                tokenEstimator,
-                List.of(),
-                List.of(),
-                null);
-    }
-
-    public DefaultContextBuilder(
-            ProjectRepository projectRepository,
-            SearchService searchService,
-            ContextFragmentFactory fragmentFactory,
-            FragmentMerger fragmentMerger,
-            BudgetedContextSelector contextSelector,
-            TokenEstimator tokenEstimator,
-            List<ContextSourceProvider> sourceProviders) {
-        this(
-                projectRepository,
-                searchService,
-                fragmentFactory,
-                fragmentMerger,
-                contextSelector,
-                tokenEstimator,
-                sourceProviders,
-                List.of(),
-                null);
-    }
-
-    public DefaultContextBuilder(
-            ProjectRepository projectRepository,
-            SearchService searchService,
-            ContextFragmentFactory fragmentFactory,
-            FragmentMerger fragmentMerger,
-            BudgetedContextSelector contextSelector,
-            TokenEstimator tokenEstimator,
-            List<ContextSourceProvider> sourceProviders,
-            List<SkillSourceProvider> skillProviders) {
-        this(
-                projectRepository,
-                searchService,
-                fragmentFactory,
-                fragmentMerger,
-                contextSelector,
-                tokenEstimator,
-                sourceProviders,
-                skillProviders,
-                null);
-    }
-
-    public DefaultContextBuilder(
-            ProjectRepository projectRepository,
-            SearchService searchService,
-            ContextFragmentFactory fragmentFactory,
-            FragmentMerger fragmentMerger,
-            BudgetedContextSelector contextSelector,
-            TokenEstimator tokenEstimator,
-            List<ContextSourceProvider> sourceProviders,
-            List<SkillSourceProvider> skillProviders,
-            GitContextSourceProvider gitContextProvider) {
-        this(
-                projectRepository,
-                searchService,
-                fragmentFactory,
-                fragmentMerger,
-                contextSelector,
-                tokenEstimator,
-                sourceProviders,
-                skillProviders,
-                gitContextProvider,
-                ContextMaterializationLimits.defaults(),
-                ContextDiscoveryLimits.defaults());
-    }
-
-    /** Composition de production : bornes de matérialisation et de découverte résolues par la composition root. */
+    /** Bornes de matérialisation et de découverte résolues par la composition root. */
     public DefaultContextBuilder(
             ProjectRepository projectRepository,
             SearchService searchService,
@@ -195,20 +111,15 @@ public final class DefaultContextBuilder implements ContextBuilder {
             throw new ContextBuildingException("Le projet doit être indexé avant de construire un contexte", unavailable);
         }
         try {
-            int retrievalLimit = retrievalLimit(request.tokenBudget());
-            List<RankedCandidate> ranked;
-            try (var ignored = discoveryBudget.pause()) {
-                ranked = searchService.search(
-                        project,
-                        request.query(),
-                        retrievalLimit,
-                        request.explain(),
-                        queryContext);
-            }
+            List<RankedCandidate> ranked = search(
+                    request, project, queryContext, materializationBudget, discoveryBudget);
             List<RankedCandidate> filtered = filterRequestedSources(request, ranked);
             List<Path> targetPaths = targetPaths(project, filtered);
 
-            var nativeSources = nativePipeline.discover(request, project, targetPaths, discoveryBudget);
+            NativeSources nativeSources;
+            try (var ignored = materializationBudget.pause()) {
+                nativeSources = nativePipeline.discover(request, project, targetPaths, discoveryBudget);
+            }
             TaskFragments task;
             Selections selections;
             try (var ignored = discoveryBudget.pause()) {
@@ -218,14 +129,11 @@ public final class DefaultContextBuilder implements ContextBuilder {
                         request, nativeSources, task.merged(), materializationBudget);
             }
             var combined = selections.combined();
-            var nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
-            var metadata = buildMetadata.metadata(request, ranked, filtered, nativeSources, task,
-                    selections, nativeCustomizations);
-            Map<String, Object> boundedMetadata = new LinkedHashMap<>(metadata);
-            boundedMetadata.put("nativeDiscoveryLimits", discoveryBudget.limits());
-            boundedMetadata.put("nativeDiscoveryWork", discoveryBudget.snapshot());
-            boundedMetadata.put("taskMaterializationLimits", materializationBudget.limits());
-            boundedMetadata.put("taskMaterializationWork", materializationBudget.snapshot());
+            Map<String, List<String>> nativeCustomizations;
+            try (var ignored = materializationBudget.pause()) {
+                nativeCustomizations = nativePipeline.customizations(project, discoveryBudget);
+            }
+            ContextWork work = ContextWork.of(discoveryBudget, materializationBudget);
             List<String> readDiagnostics = new ArrayList<>(discoveryBudget.drainRefusals());
             readDiagnostics.addAll(task.materialization().diagnostics());
             int unredacted = materializationBudget.drainUnredacted();
@@ -233,22 +141,37 @@ public final class DefaultContextBuilder implements ContextBuilder {
                 readDiagnostics.add("CONTEXT_SELECTION_TIME_LIMIT: " + unredacted
                         + " fragment(s) non sélectionné(s) : délai de matérialisation écoulé");
             }
-            boundedMetadata.put("taskMaterializationDiagnostics", readDiagnostics);
             var publicDiagnostics = new PublicDiagnosticPolicy(List.of(project.rootPath()));
-            // La requête client n'est pas un diagnostic produit par NEXUS.
-            boundedMetadata.remove("query");
-            boundedMetadata = new LinkedHashMap<>(publicDiagnostics.metadata(boundedMetadata));
-            boundedMetadata.put("query", request.query());
+            ContextMetadata metadata = buildMetadata.metadata(request, ranked, filtered, nativeSources, task,
+                    selections, new Completion(nativeCustomizations, work, readDiagnostics));
             return new ContextBundle(
                     combined.items(),
                     request.tokenBudget(),
                     combined.selectedEstimatedTokens(),
                     request.explain() ? publicDiagnostics.texts(combined.excluded()) : List.of(),
-                    Map.copyOf(boundedMetadata));
+                    metadata.filtered(publicDiagnostics, request.query()));
         } catch (IOException exception) {
             throw new ContextBuildingException(
                     "Impossible de matérialiser le contexte du projet " + project.name(),
                     exception);
+        }
+    }
+
+    /** La recherche a ses propres bornes : elle ne consomme ni le délai de matérialisation, ni celui de découverte. */
+    private List<RankedCandidate> search(
+            ContextRequest request,
+            ProjectDescriptor project,
+            SearchQueryContext queryContext,
+            ContextMaterializationBudget materializationBudget,
+            ContextDiscoveryBudget discoveryBudget) throws IOException {
+        try (var ignoredDiscovery = discoveryBudget.pause();
+             var ignoredMaterialization = materializationBudget.pause()) {
+            return searchService.search(
+                    project,
+                    request.query(),
+                    retrievalLimit(request.tokenBudget()),
+                    request.explain(),
+                    queryContext);
         }
     }
 

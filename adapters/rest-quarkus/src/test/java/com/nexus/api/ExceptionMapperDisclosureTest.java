@@ -10,6 +10,7 @@ import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ExceptionMapperDisclosureTest {
 
@@ -74,23 +75,23 @@ class ExceptionMapperDisclosureTest {
     }
 
     @Test
-    void invalidArgumentMapperPreservesBoundedOversizedQueryMessage() {
-        String message = "La requête dépasse la limite de " + QueryPolicy.MAX_QUERY_UTF8_BYTES
-                + " octets UTF-8 (taille mesurée ou minimale 16386 octets)";
+    void invalidArgumentMapperGivesTheMessageOfAnOversizedQuery() {
+        IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
+                () -> QueryPolicy.normalize("a".repeat(QueryPolicy.MAX_QUERY_UTF8_BYTES + 1)));
 
-        try (Response response = new IllegalArgumentExceptionMapper()
-                .toResponse(new IllegalArgumentException(message))) {
+        try (Response response = new IllegalArgumentExceptionMapper().toResponse(oversized)) {
             ApiModels.ErrorResponse entity = (ApiModels.ErrorResponse) response.getEntity();
             assertEquals(400, response.getStatus());
             assertEquals("bad_request", entity.error());
-            assertEquals(message, entity.message());
+            assertEquals("La requête dépasse la limite de 16384 octets UTF-8"
+                    + " (taille mesurée ou minimale 16385 octets)", entity.message());
         }
     }
 
     @Test
-    void invalidArgumentMapperRejectsForgedOversizedQueryMessage() {
+    void anOrdinaryArgumentErrorImitatingTheOversizedQueryMessageStaysGeneric() {
         String forged = "La requête dépasse la limite de " + QueryPolicy.MAX_QUERY_UTF8_BYTES
-                + " octets UTF-8 (taille mesurée ou minimale 16386 octets) /srv/private";
+                + " octets UTF-8 (taille mesurée ou minimale 16386 octets)";
 
         try (Response response = new IllegalArgumentExceptionMapper()
                 .toResponse(new IllegalArgumentException(forged))) {

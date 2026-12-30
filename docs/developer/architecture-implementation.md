@@ -93,7 +93,7 @@ Le retrait est détaillé dans [indexing-pipeline.md](indexing-pipeline.md#opens
 | bornes SCIP | `ScipIndexLimits.from(Map)` | `ScipCodeIndexImporter` |
 | indexations concurrentes | `ProjectIndexLockManager.maxConcurrentIndexing(Map)` | `ProjectIndexLockManager.fileBacked(paths, limite)` |
 | timeout des providers | `ProjectIndexingService.providerTimeout(Map)` | `ProjectIndexingService` |
-| JDT LS (opt-in, racines approuvées comprises) | `JdtLanguageServerCodeIntelligenceProvider.configuration(paths, Map)` | provider JDT, puis `BoundedJdtProcessBuilder` |
+| JDT LS (opt-in, racines approuvées comprises) | `JdtConfiguration.from(paths, Map)` | provider JDT, puis `BoundedJdtProcessBuilder` |
 
 Deux parts valent pour tout le processus et sont installées par la composition root avant l'ouverture du stockage : la borne de taille des lectures `SafeFileIO` sans borne explicite (`ProjectFileLimits.configure`) et les postures `NEXUS_REQUIRE_STRICT_PATH_IO` / `NEXUS_REQUIRE_PRIVATE_STORAGE` (`SecurityPolicy.configure`, propriété JVM prioritaire). Les points d'entrée obtiennent `NEXUS_HOME` par `NexusConfiguration.pathsFromEnvironment()` ; l'adaptateur REST installe aussi les postures avant `NexusRestExposureGuard`. La configuration sémantique reste un paramètre explicite des fabriques de `NexusApplication`. Noms de variables, bornes, valeurs par défaut et messages d'erreur sont ceux des classes de limites. La règle `getenv-composition-root` du test d'architecture interdit tout autre `System.getenv` dans le cœur.
 
@@ -210,7 +210,7 @@ Les limites REST fédérées réutilisent `ResultLimitPolicy` et `ContextBudgetP
 
 Les blocs privés multilignes conservent leurs séparateurs de lignes après redaction afin de ne pas déplacer les ranges source.
 
-Le profil sémantique est `content-v14`, ce qui rend un index historique incompatible et force sa reconstruction.
+Un index sémantique d'un autre [profil](semantic-search.md#protection-des-secrets) est incompatible et reconstruit.
 
 ## Ollama
 
@@ -225,7 +225,7 @@ Le profil sémantique est `content-v14`, ce qui rend un index historique incompa
 
 `OllamaEmbeddingProvider` borne la réponse `/api/embed` avant matérialisation JSON et valide dimension/valeurs finies.
 
-`.github/workflows/semantic-search-qualification.yml` apporte la preuve réelle (corpus réduit sur PR, corpus `full` sur `main` après fusion, c'est-à-dire le dépôt sans documents datés, archives d'ADR ni tests, manuelle et mensuelle ; BE-0090 et BE-0091) : téléchargement Ollama 0.33.3 depuis la release officielle, vérification SHA-256 repository-pinned, endpoint loopback, modèle `qwen3-embedding:0.6b`, `RealSemanticSearchBenchmarkTest`, floors de qualité/non-régression et artefacts de preuve.
+`.github/workflows/semantic-search-qualification.yml` apporte la preuve réelle (corpus réduit sur PR, corpus `full` sur `main` après fusion, c'est-à-dire le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle, manuelle et mensuelle ; BE-0090, BE-0091 et BE-0099) : téléchargement Ollama 0.33.3 depuis la release officielle, vérification SHA-256 repository-pinned, endpoint loopback, modèle `qwen3-embedding:0.6b`, `RealSemanticSearchBenchmarkTest`, floors de qualité/non-régression et artefacts de preuve.
 
 ## Git local
 
@@ -270,7 +270,7 @@ sont internes au package et utilisent la composition, sans framework ni registre
 | Façade | Responsabilités déléguées |
 |---|---|
 | `NexusApplication` | `NexusApplicationFactory` compose les ports ; la façade conserve les gates publics et la fermeture des ressources. |
-| `JdtLanguageServerCodeIntelligenceProvider` | `JdtProcessLauncher` démarre via le constructeur de processus sécurisé ; `JdtStdioSession` porte la session JSON-RPC bornée ; `JdtWorkspaceMessages` et `JdtDocumentMessages` construisent les messages ; `JdtSymbolMapper`, `JdtLocationMapper` et `JdtRelationCollector` convertissent les faits. |
+| `JdtLanguageServerCodeIntelligenceProvider` | `JdtConfiguration` lit `NEXUS_JDTLS_*` ; `JdtProcessLauncher` localise le lanceur et l'espace de travail, puis démarre via le constructeur de processus sécurisé ; `JdtStdioSession` porte la session JSON-RPC bornée ; `JdtWorkspaceMessages` et `JdtDocumentMessages` construisent les messages ; `JdtSymbolCollector` et `JdtRelationCollector` collectent les faits, que `JdtSymbolMapper` et `JdtLocationMapper` convertissent. |
 | `SqliteIndexRepository` | `SqliteFileQueries`, `SqliteSymbolSearch`, `SqliteRelationQueries`, `SqliteGraphQueries`, `SqliteFileWriter`, `SqliteProviderWriter` partagent la même `SqliteDatabase`. `SqliteIndexRows` porte le mapping JDBC et `SqliteIndexSql` les primitives communes. Aucune connexion ni transaction n’est déplacée hors de son ancienne portée. |
 | `ScipCodeIndexImporter` | `ScipWireInput`, `ScipProtoReader`, `ScipDocumentParser`, `ScipParseBudget` et `ScipPayload` lisent le flux borné ; `ScipSnapshotMapper` accumule un snapshot par import avec vérification des chemins, plages et cardinalités. Aucun outil externe n’est exécuté par cet importeur. |
 | `MinosCodeIndexImporter` | `MinosPayloadReader`, `MinosDocumentParser`, `MinosFactMapper`, `MinosPathPolicy` séparent transport, contrat JSON, conversion et identité des chemins. |
@@ -299,7 +299,8 @@ canonique et Lucene reconstructible. Ce découpage ne remplace aucun ADR accept�
 | `context-source-sans-context` | `com.nexus.context.source` et ses sous-packages n'importent aucun type du package `com.nexus.context` (`context.model` reste permis) |
 | `ranking-sans-search` | `com.nexus.ranking` et `ranking.graph` n'importent aucun type du package `com.nexus.search` (`search.candidate` reste permis) |
 | `search-semantic-sans-ollama` | `com.nexus.search.semantic` n'importe rien de `com.nexus.search.semantic.ollama` |
-| `matrice-dependances:<package>` | tout package de production ne référence que les packages que la matrice de [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) lui autorise ; `matrice-package-non-classe` échoue pour un package absent de la matrice |
+| `matrice-dependances:<package>` | tout package de production ne référence que les packages que la matrice de [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) lui autorise ; `matrice-package-non-classe` échoue pour un package absent de la matrice, `matrice-entree-obsolete` pour un package sans source, `matrice-cible-inconnue` pour une cible hors matrice et `matrice-fixture-manquante` pour un package sans cas négatif |
+| `reset-for-tests-production` | aucune source de production, du cœur ou d'un adaptateur, ne référence `resetForTests` |
 | `getenv-composition-root` | aucun `System.getenv` (simple, pleinement qualifié ou importé en statique) hors de `com.nexus.application.NexusApplicationFactory` ([ARCH-0086](../architecture/adr/ARCH-0086-resoudre-la-configuration-et-nexus-home-dans-la-composition-root.md)) |
 
 Un message d'échec a la forme `[règle] classe -> nom importé`. La baseline de cycles liste une arête `source -> cible` par ligne, triée ; elle est vide : une arête de cycle nouvelle échoue, et une entrée qui ne forme plus de cycle échoue aussi. Lancement ciblé :
@@ -310,28 +311,28 @@ Un message d'échec a la forme `[règle] classe -> nom importé`. La baseline de
 
 ## OpenSpec core-package-boundaries
 
-Spec : [`openspec/specs/core-package-boundaries/spec.md`](../../openspec/specs/core-package-boundaries/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md). La section « Frontières vérifiées du cœur » ci-dessus décrit les règles ; celle-ci ajoute l'état réel de la baseline, les vues structurelles et les écarts. Le changement `sprint-07-casser-le-bloc-cyclique-du-coeur` ([ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)) a cassé les cycles : le graphe est acyclique et la baseline vide. Sa spec n'est pas encore fusionnée dans `openspec/specs/`, qui garde l'exigence « Les cycles de packages ne peuvent que décroître ».
+Spec : [`openspec/specs/core-package-boundaries/spec.md`](../../openspec/specs/core-package-boundaries/spec.md) ; matrice de traçabilité : [openspec-traceability.md](openspec-traceability.md). La section « Frontières vérifiées du cœur » ci-dessus décrit les règles ; celle-ci ajoute l'état réel de la baseline, les vues structurelles et les écarts. Le graphe est acyclique et la baseline vide ([ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)) ; la spec exige un graphe sans cycle, sans baseline tolérée.
 
 ### Comportement existant vérifié
 
 | Fait | Nature | Source |
 |---|---|---|
-| Le test d'architecture est `CoreArchitectureTest` ; il ne dépend pas d'ArchUnit mais d'un analyseur maison de sources (`JavaSourceGraph`), sans dépendance de test supplémentaire dans le module. | [Existant vérifié] | `core/src/test/java/com/nexus/architecture/CoreArchitectureTest.java:28-43`, `core/src/test/java/com/nexus/architecture/JavaSourceGraph.java:36`, `core/pom.xml` (aucune occurrence d'`archunit`) |
-| Aucun tag, aucune condition d'activation sur le test ; la configuration Surefire du module ne fixe que la racine du dépôt (`maven.multiModuleProjectDirectory`) et le répertoire de travail (`..`), que le test suppose en lisant `core/src/main/java`. | [Existant vérifié] | `core/src/test/java/com/nexus/architecture/CoreArchitectureTest.java:30,41`, `core/pom.xml:66-77` |
-| Dix règles nommées : `core-sans-framework`, `lucene-confine`, `sqlite-confine`, `project-feuille`, `cycles-baseline`, `index-sans-search`, `context-source-sans-context`, `ranking-sans-search`, `search-semantic-sans-ollama`, `getenv-composition-root`. Une violation est rendue `[règle] classe -> nom importé`. | [Existant vérifié] | `core/src/test/java/com/nexus/architecture/CoreArchitectureRules.java:18-27`, `CoreArchitectureTest#getenvOutsideTheCompositionRootFailsGetenvRule` |
+| Le test d'architecture est `CoreArchitectureTest` ; il ne dépend pas d'ArchUnit mais d'un analyseur maison de sources (`JavaSourceGraph`), sans dépendance de test supplémentaire dans le module. | [Existant vérifié] | `CoreArchitectureTest#scanCoreSources`, `core/src/test/java/com/nexus/architecture/JavaSourceGraph.java`, `core/pom.xml` (aucune occurrence d'`archunit`) |
+| Aucun tag, aucune condition d'activation sur le test ; la configuration Surefire du module ne fixe que la racine du dépôt (`maven.multiModuleProjectDirectory`) et le répertoire de travail (`..`), que le test suppose en lisant `core/src/main/java`. | [Existant vérifié] | `CoreArchitectureTest#CORE_SOURCES`, configuration Surefire de `core/pom.xml` |
+| Les règles nommées sont celles du tableau ci-dessus, déclarées en constantes de `CoreArchitectureRules`. Une violation est rendue `[règle] classe -> nom importé`. | [Existant vérifié] | `core/src/test/java/com/nexus/architecture/CoreArchitectureRules.java`, `CoreArchitectureTest#getenvOutsideTheCompositionRootFailsGetenvRule` |
 | Le message d'échec est vérifié exactement pour chaque règle de confinement et de sens. | [Existant vérifié] | `CoreArchitectureTest#frameworkImportFailsCoreWithoutFramework`, `#luceneImportOutsideItsPackagesFailsLuceneConfined`, `#jdbcImportInContextFailsSqliteConfined`, `#upwardImportFromProjectFailsProjectLeaf`, `#searchImportFromIndexFailsIndexWithoutSearchButNotFromTheServicePackage`, `#contextImportFromASourceFailsContextSourceWithoutContext`, `#searchImportFromRankingFailsRankingWithoutSearchButNotTheCandidateModel`, `#ollamaImportFromThePortFailsSearchSemanticWithoutOllama` |
 | Une référence pleinement qualifiée sans import compte pour les préfixes surveillés (framework, Lucene, SQLite/JDBC, `System.getenv` et la racine `com.nexus.`) ; commentaires, chaînes et blocs de texte sont ignorés. | [Existant vérifié] | `CoreArchitectureRules.WATCHED_QUALIFIED_PREFIXES`, `CoreArchitectureTest#qualifiedLuceneNameWithoutImportFailsLuceneConfined`, `#qualifiedSearchNameWithoutImportInProjectFailsProjectLeaf`, `#qualifiedCoreNameInCommentsOrStringsIsNotADependency`, `#parserReadsStaticWildcardAndQualifiedNamesAndIgnoresCommentsAndStrings` |
-| La liste fermée de `sqlite-confine` compte une seule entrée `java.sql.SQLException` : `NexusApplicationFactory`, qui enveloppe l'échec d'ouverture du stockage en `PersistenceException` (cause conservée). `NexusApplication`, `NexusCli` et toute autre classe qui importe `java.sql` échouent. | [Existant vérifié] | `CoreArchitectureRules.java:49-54`, `CoreArchitectureTest#closedSqlExceptionListPassesSqliteConfinedButNothingElse` |
-| La baseline de cycles ne contient plus aucune arête : son fichier ne porte que trois lignes de commentaire, et un test l'exige vide. Le graphe des packages est acyclique. | [Existant vérifié] | `core/src/test/resources/architecture/package-cycles.txt`, `CoreArchitectureTest#cycleBaselineIsEmpty` |
+| La liste fermée de `sqlite-confine` compte une seule entrée `java.sql.SQLException` : `NexusApplicationFactory`, qui enveloppe l'échec d'ouverture du stockage en `PersistenceException` (cause conservée). `NexusApplication`, `NexusCli` et toute autre classe qui importe `java.sql` échouent. | [Existant vérifié] | `CoreArchitectureRules#SQLITE_EXCEPTIONS`, `CoreArchitectureTest#closedSqlExceptionListPassesSqliteConfinedButNothingElse` |
+| La baseline de cycles ne contient aucune arête : son fichier ne porte que des commentaires, et un test l'exige vide. Le graphe des packages est acyclique. | [Existant vérifié] | `core/src/test/resources/architecture/package-cycles.txt`, `CoreArchitectureTest#cycleBaselineIsEmpty` |
 | Le graphe des packages est construit depuis les `import` et les références `com.nexus.*` pleinement qualifiées de chaque fichier ; une arête de cycle est une arête dont les deux extrémités sont dans une même composante de plus d'un package. Une classe de `ranking` qui désigne `com.nexus.search.SearchService` sans import ferme un cycle avec `search`. | [Existant vérifié] | `JavaSourceGraph#packageGraph`, `CoreArchitectureTest#qualifiedSearchNameWithoutImportInRankingFailsTheEmptyBaseline` |
-| Avec les références qualifiées, le graphe courant reste acyclique et aucune règle de sens n'échoue. Les références `com.nexus.*` qualifiées du code de production vont de `context`, `exposure` et `application` vers `security`, `project`, `index` et `context.model`, de `search` vers `project` et de `security` vers `paths` ; `cli` importe `PublicDiagnosticPolicy` de `security`, comme `context` et `exposure`. | [Existant vérifié] | `CorePackageCyclesTest#packageCyclesMatchTheBaseline`, `CoreArchitectureTest#projectPackageIsALeaf`, `core/src/main/java/com/nexus/cli/CliRenderer.java` |
-| La baseline doit être triée et sans doublon (test dédié). Une arête nouvelle et une entrée devenue fausse sont deux échecs distincts ; un cycle `ranking` ↔ `search` contre la baseline vide échoue en nommant les deux arêtes. | [Existant vérifié] | `CorePackageCyclesTest#cycleBaselineIsSorted`, `#newCycleEdgeFailsTheBaselineAndNamesThePackages`, `#staleBaselineEntryFailsAndAsksForItsRemoval`, `CoreArchitectureTest#rankingImportingSearchFailsTheEmptyBaselineAndNamesBothPackages`, `CoreArchitectureRules.java:82-98` |
-| `PublicContextPolicy` est dans `com.nexus.exposure` et aucun fichier de `com.nexus.security` n'importe `com.nexus.context` ; les imports `com.nexus` de `security` sont `config` et `paths`. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicContextPolicy.java:1-15`, relevé des `import` de `core/src/main/java/com/nexus/security/` au HEAD |
-| Le package `com.nexus.project` n'importe aucun autre package `com.nexus` au HEAD (relevé des imports). | [Existant vérifié] | relevé des `import` de `core/src/main/java/com/nexus/project/`, règle `CoreArchitectureRules.java:73-76` |
+| Avec les références qualifiées, le graphe courant reste acyclique et aucune règle de sens n'échoue. Les références `com.nexus.*` qualifiées du code de production vont de `context`, `exposure` et `application` vers `security`, `security.redaction`, `project`, `index` et `context.model`, de `search` vers `project` et de `security` vers `paths` ; `cli` importe `PublicDiagnosticPolicy` de `security`, comme `context` et `exposure`. | [Existant vérifié] | `CorePackageCyclesTest#packageCyclesMatchTheBaseline`, `CoreArchitectureTest#projectPackageIsALeaf`, `core/src/main/java/com/nexus/cli/CliRenderer.java` |
+| La baseline doit être triée et sans doublon (test dédié). Une arête nouvelle et une entrée devenue fausse sont deux échecs distincts ; un cycle `ranking` ↔ `search` contre la baseline vide échoue en nommant les deux arêtes. | [Existant vérifié] | `CorePackageCyclesTest#cycleBaselineIsSorted`, `#newCycleEdgeFailsTheBaselineAndNamesThePackages`, `#staleBaselineEntryFailsAndAsksForItsRemoval`, `CoreArchitectureTest#rankingImportingSearchFailsTheEmptyBaselineAndNamesBothPackages`, `CoreArchitectureRules#cycleBaseline` |
+| `PublicContextPolicy` est dans `com.nexus.exposure` et aucun fichier de `com.nexus.security` n'importe `com.nexus.context` ; les imports `com.nexus` de `security` sont `config`, `paths` et `security.redaction`. | [Existant vérifié] | `core/src/main/java/com/nexus/exposure/PublicContextPolicy.java`, relevé des `import` de `core/src/main/java/com/nexus/security/` au HEAD |
+| Le package `com.nexus.project` n'importe aucun autre package `com.nexus` au HEAD (relevé des imports). | [Existant vérifié] | relevé des `import` de `core/src/main/java/com/nexus/project/`, règle `CoreArchitectureRules#projectLeaf` |
 | L'orchestration de l'indexation (`ProjectIndexingService`, `IndexDocumentPublisher`, `IndexPublication`, `ExternalCodeIntelligenceRefresher`) est dans `com.nexus.index.service` ; `SearchDocument` est dans `com.nexus.index` et `ResultLimitPolicy` dans `com.nexus.config`. | [Existant vérifié] | `core/src/main/java/com/nexus/index/service/`, `core/src/main/java/com/nexus/index/SearchDocument.java`, `core/src/main/java/com/nexus/config/ResultLimitPolicy.java` |
-| L'indexation sémantique est un port : `SemanticIndexing` (`enabled()`, `isCompatible`, `openSession`), implémenté par `SemanticIndexingService` ; `SemanticIndexing.disabled()` remplace `null`, et l'orchestration teste `enabled()`. | [Existant vérifié] | `core/src/main/java/com/nexus/index/SemanticIndexing.java:18-23`, `core/src/main/java/com/nexus/index/service/ProjectIndexingService.java:237`, `core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:71`, `core/src/main/java/com/nexus/application/NexusApplicationFactory.java:235`, `core/src/test/java/com/nexus/index/SemanticIndexingDisabledTest.java` |
-| Le modèle de contexte (`ContextFragment`, `ContextItem`, `ContextSelectionResult`) est dans `com.nexus.context.model` ; les candidats de recherche (`SearchCandidate`, `SearchSignals`, `CandidateType`, `CandidateEnricher`, `CandidateMerger`) sont dans `com.nexus.search.candidate`. | [Existant vérifié] | `core/src/main/java/com/nexus/context/model/`, `core/src/main/java/com/nexus/search/candidate/` |
-| La lecture de l'environnement sémantique et la construction d'`OllamaEmbeddingProvider` sont dans `NexusApplicationFactory` ; `SemanticSearchConfiguration` ne garde que les valeurs, les noms de variables et les bornes. | [Existant vérifié] | `core/src/main/java/com/nexus/application/NexusApplicationFactory.java:278,247` |
+| L'indexation sémantique est un port : `SemanticIndexing` (`enabled()`, `isCompatible`, `openSession`), implémenté par `SemanticIndexingService` ; `SemanticIndexing.disabled()` remplace `null`, et l'orchestration teste `enabled()`. | [Existant vérifié] | `SemanticIndexing#disabled`, `ProjectIndexingService`, `IndexDocumentPublisher`, `NexusApplicationFactory`, `core/src/test/java/com/nexus/index/SemanticIndexingDisabledTest.java` |
+| Le modèle de contexte (`ContextFragment`, `ContextItem`, `ContextSelectionResult`) est dans `com.nexus.context.model` ; les candidats de recherche (`SearchCandidate`, `SearchSignals`, `CandidateType`, `CandidateEnricher`, `CandidateMerger`) et le canal d'explication `SearchExplanations` sont dans `com.nexus.search.candidate`. | [Existant vérifié] | `core/src/main/java/com/nexus/context/model/`, `core/src/main/java/com/nexus/search/candidate/` |
+| La lecture de l'environnement sémantique et la construction d'`OllamaEmbeddingProvider` sont dans `NexusApplicationFactory` ; `SemanticSearchConfiguration` ne garde que les valeurs, les noms de variables et les bornes. | [Existant vérifié] | `NexusApplicationFactory#semanticSearchConfigurationFromEnvironment` |
 
 ### Vues
 
@@ -362,7 +363,7 @@ flowchart TB
         end
         subgraph Socle["Socle"]
             project["project, feuille"]
-            security["security"]
+            security["security, security.redaction"]
             paths["paths"]
             config["config"]
         end
@@ -411,7 +412,7 @@ flowchart TD
     sem --> srch
     srch --> idx
     srch --> rank
-    srch --> rankg
+    app --> rankg
     srch --> cand
     rank --> cand
     rankg --> cand
@@ -424,7 +425,7 @@ flowchart TD
     ctxs --> rules
 ```
 
-Une flèche va du package dépendant vers le package dont il dépend. `index.service` est le seul package d'orchestration de l'indexation ; `index`, `search.candidate` et `context.model` ne dépendent d'aucun package orchestrateur. La vue ne montre que les arêtes que l'ADR nomme ; le graphe complet est vérifié par `cycles-baseline`. Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`.
+Une flèche va du package dépendant vers le package dont il dépend. `index.service` est le seul package d'orchestration de l'indexation ; `index`, `search.candidate` et `context.model` ne dépendent d'aucun package orchestrateur. La vue ne montre que les arêtes que l'ADR nomme ; le graphe complet est vérifié par `cycles-baseline`. Exigence : `core-package-boundaries › Le graphe des packages du cœur est acyclique`.
 
 Vue organigramme (non UML) — comment le test `cycles-baseline` décide-t-il de l'échec (existant) ?
 
@@ -442,11 +443,11 @@ flowchart TD
     D -- "ensembles égaux (aucune arête)" --> OK["règle cycles-baseline satisfaite"]
 ```
 
-Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doublon échoue par un test distinct (`cycleBaselineIsSorted`). Exigences : `core-package-boundaries › Les cycles de packages ne peuvent que décroître`, `core-package-boundaries › Le test d'architecture fait partie de la suite par défaut`.
+Les deux échecs peuvent survenir ensemble. Une baseline non triée ou avec doublon échoue par un test distinct (`cycleBaselineIsSorted`). Exigences : `core-package-boundaries › Le graphe des packages du cœur est acyclique`, `core-package-boundaries › Le test d'architecture fait partie de la suite par défaut`.
 
 ### Matrice complète des dépendances (`audit-1116-s5-frontieres-coeur-api-index`)
 
-Le changement `audit-1116-s5-frontieres-coeur-api-index` (archivé) a ajouté à `core-package-boundaries` huit exigences, synchronisées dans `openspec/specs/` ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 34 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
+Le changement `audit-1116-s5-frontieres-coeur-api-index` (archivé) a ajouté à `core-package-boundaries` huit exigences, synchronisées dans `openspec/specs/` ; la décision est dans [ARCH-0092](../architecture/adr/ARCH-0092-completer-la-matrice-des-dependances-entre-packages-du-coeur.md) (complète [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md)), qui porte le tableau des 35 packages et de leurs dépendances autorisées. Tests : `CoreArchitectureTest`, `CoreArchitectureRules`, `CoreDependencyMatrix`, `DependencyMatrixFixtures`.
 
 Les tests sont `CoreArchitectureTest` (matrice, égalité avec le tableau de l'ADR, fixture négative par entrée et contrôle de complétude, adaptateurs référencés par la seule composition, points d'entrée), `ExclusionPolicyConsistencyTest`, `DisabledSemanticSearchIndexTest` et `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` ; `ExternalTaskRunner` est package-privé dans `index.service`, et `ProjectIndexLockManagerTest` et `IndexingCapacityGateTest` ont suivi leur type.
 
@@ -469,22 +470,82 @@ Aucune flèche ne remonte : ni `application` ni `cli` ne sont référencés par 
 
 ### Longueur des méthodes et utilitaires uniques (`audit-1116-s7-hygiene-code-scripts-installateur`)
 
-- **Règle.** `CoreMethodLengthTest` mesure chaque méthode et constructeur de `core/src/main/java`, de la ligne de déclaration à l'accolade fermante incluse, avec `JavaMemberReader` (même neutralisation des commentaires et des chaînes que `JavaSourceGraph`). Le seuil de 80 lignes est celui du critère de sortie du sprint 7 de l'audit du 16/11/2026. Un membre de 80 lignes ou plus absent de `core/src/test/resources/architecture/long-methods.txt` échoue en nommant la classe, la méthode et la longueur ; une entrée qui n'atteint plus 80 lignes ou n'existe plus échoue aussi. Le corps d'un record n'est pas un membre. Clé de baseline : `type#méthode(types simples)`, une ligne triée par entrée.
-- **Baseline au HEAD.** Cinq entrées : `BudgetedContextSelector#select`, `ContextBuildMetadata#metadata`, `AiSkillsRegistryProvider#discover`, `JdtLanguageServerCodeIntelligenceProvider#analyze` et `ProjectScanner#scanWithDiagnostics`. `LocalGitContextSourceProvider.discover`, `SemanticHybridContextRanker.rank`, `ScipSnapshotMapper.importDocument` et `NexusApplicationFactory.create` ont été découpés et n'y figurent plus.
-- **Tests.** `CoreMethodLengthTest#methodsUnderEightyLinesOrInBaseline`, `#longMethodBaselineHasNoStaleEntry`, `#baselineIsSortedAndFreeOfDuplicates`, `#sprintSevenTargetsAreUnderTheLimitAndOutOfTheBaseline`, et quatre fixtures négatives (80 lignes refusées, 79 acceptées, entrée de baseline périmée, corps de record) ; `JavaMemberReaderTest` couvre le lecteur.
+- **Règle.** `CoreMethodLengthTest` mesure chaque méthode et constructeur de `core/src/main/java`, de la ligne de déclaration à l'accolade fermante incluse, avec `JavaMemberReader` (même neutralisation des commentaires et des chaînes que `JavaSourceGraph`). Le seuil de 80 lignes est celui du critère de sortie du sprint 7 de l'audit du 16/11/2026. Un membre de 80 lignes ou plus absent de `core/src/test/resources/architecture/long-methods.txt` échoue en nommant la classe, la méthode et la longueur ; une entrée qui n'atteint plus 80 lignes ou n'existe plus échoue aussi, comme une entrée dont la longueur mesurée diffère de la longueur enregistrée. Le corps d'un record n'est pas un membre. Entrée de baseline : `type#méthode(types simples)`, une espace, la longueur exacte ; une ligne triée par entrée, aucune à ce jour.
+- **Baseline.** Vide : toute méthode de 80 lignes ou plus échoue.
+- **Tests.** `CoreMethodLengthTest#methodsUnderEightyLinesOrInBaseline`, `#longMethodBaselineHasNoStaleEntry`, `#baselineIsSortedAndFreeOfDuplicates`, `#sprintSevenTargetsAreUnderTheLimitAndOutOfTheBaseline`, `#theProjectScanIsUnderTheLimitAndOutOfTheBaseline`, `#baselineNeverGrowsBeyondItsMaximumSize`, et des fixtures (80 lignes refusées, 79 acceptées, entrée à sa longueur, plus longue, plus courte ou périmée, corps de record) ; `JavaMemberReaderTest` couvre le lecteur.
 - **Utilitaires uniques.** `PublicDiagnosticPolicy.causeMessage(Throwable)` (message, ou nom simple de la classe si le message est nul ou blanc) remplace `NexusCli.safeMessage` ; `NexusMcpTools.safeMessage` devient `publicErrorMessage`, car sa projection MCP reste propre à l'adaptateur. `Closeables.closeSuppressing(Throwable, AutoCloseable...)` remplace les quatre `closeQuietly` (`ProjectIndexLockManager`, `IndexDocumentPublisher`, `LuceneSearchIndex`, `SqliteFileWriter`). Le proxy de `SqliteDatabase` est la classe imbriquée `ThreadBoundConnectionHandler`, et les noms pleinement qualifiés du code de production sont des imports.
 - **Tests de cycles.** Les tests de cycles de packages sont dans `CorePackageCyclesTest` (hors `cycleBaselineIsEmpty`, resté dans `CoreArchitectureTest`) pour tenir ce fichier sous 800 lignes.
 - [Écart] La règle de longueur vit dans `CoreMethodLengthTest`, pas dans `CoreArchitectureTest` : celui-ci dépassait déjà 800 lignes.
 - [Écart] `LocalGitContextSourceProvider` garde sa description d'échec locale `Type: message` : la matrice ARCH-0092 interdit `context.source.git ─► security`, donc `causeMessage` n'y est pas appelée.
 
+### Redaction, constructeurs et métadonnées de contexte (`audit-1227-s5-frontieres-et-contrats-types`)
+
+- **Redaction.** Les classes qui détectent et masquent les secrets forment `com.nexus.security.redaction`. Ce package ne référence que `paths` et n'expose que `SensitiveContentRedactor`, `RedactedText` et `OversizedSecretException` ; ses scanners sont invisibles ailleurs.
+- **Constructeurs.** Les neuf services que `NexusApplicationFactory` compose et que les tests construisent aussi (recherche, contexte, fédération, sémantique, scanner, MINOS, JDT LS) n'ont qu'un constructeur public. Il refuse une dépendance nulle : `SemanticSearchStrategy` ne peut pas chercher sans contrôle de provenance. Les valeurs par défaut des tests viennent de fabriques de test. `CoreConstructorSurfaceTest` porte la liste fermée.
+- **Métadonnées.** `ContextMetadata` et `FederatedContextMetadata` groupent les valeurs par famille : une valeur oubliée ne compile pas. Leur méthode `filtered` traite chaque texte ; la requête du client n'est pas filtrée. `ContextMetadataProjection` les copie vers les records publics, sans réflexion.
+
+Vue organigramme de composants (non UML) — qui produit, filtre et projette les métadonnées de contexte (existant) ?
+
+```mermaid
+flowchart LR
+    subgraph contexte["context"]
+        build["ContextBuildMetadata"]
+        builder["DefaultContextBuilder"]
+        fed["FederatedContextService"]
+        meta["ContextMetadata, FederatedContextMetadata"]
+    end
+    diag["security : PublicDiagnosticPolicy"]
+    subgraph sortie["exposure"]
+        policy["PublicContextPolicy"]
+        projection["ContextMetadataProjection"]
+        output["PublicOutput"]
+    end
+    build -->|construit| meta
+    fed -->|construit| meta
+    builder -->|filtre par| diag
+    policy -->|filtre de nouveau par| diag
+    policy -->|bundle filtré| projection
+    projection -->|lit| meta
+    projection -->|copie vers| output
+    output --> clients["CLI JSON, REST, MCP"]
+```
+
+Vue UML de classes — quels records portent ces métadonnées (existant) ?
+
+```mermaid
+classDiagram
+    class ContextMetadata {
+        +String query
+        +filtered(policy, clientQuery) ContextMetadata
+    }
+    class FederatedContextMetadata {
+        +filtered(policy) FederatedContextMetadata
+    }
+    ContextBundle *-- ContextMetadata
+    FederatedContextBundle *-- FederatedContextMetadata
+    ContextMetadata *-- CandidateCounts
+    ContextMetadata *-- InstructionUsage
+    ContextMetadata *-- SkillUsage
+    ContextMetadata *-- GitUsage
+    ContextMetadata *-- SelectionTotals
+    ContextMetadata *-- ContextWork
+    FederatedContextMetadata *-- ProjectBudgets
+    FederatedContextMetadata *-- RefillTotals
+    FederatedContextMetadata *-- ContextWork
+    GitUsage o-- "0..1" GitCacheStatistics
+    FederatedContextMetadata o-- "0..1" GitCacheStatistics
+```
+
+Exigences : `core-package-boundaries › La redaction des secrets forme un package fermé`, `core-package-boundaries › Les services du cœur n'ont qu'un constructeur public`, `public-output-projection › Les métadonnées de contexte suivent le contrat typé de la sortie publique`.
+
 ### Écarts et limites
 
-- [Écart] Le scénario « Nouveau cycle » demande que le test « nomme les packages du cycle ». Le message nomme l'arête (`com.nexus.b -> com.nexus.a`), pas le cycle complet (`CorePackageCyclesTest#newCycleEdgeFailsTheBaselineAndNamesThePackages`).
-- [Écart] Le scénario « Contrôle des imports » (aucun `import com.nexus.context` dans `security`) est désormais couvert par la matrice complète : `security` ne peut référencer que `config` et `paths` (`CoreArchitectureTest#productionCodeRespectsTheDependencyMatrix`). La première moitié de l'exigence (politique d'exposition hors de `security`) n'a pas de garde dédiée.
-- [Écart] Le scénario « Build standard » (le test s'exécute et passe par `./mvnw -B -ntp -pl core test`) n'est pas démontré par un test : c'est le comportement de la suite par défaut, prouvé par le run CI du reactor (`NEXUS CI`, job « Linux reactor Maven build », `./mvnw -B clean install`, `.github/workflows/ci.yml:108-111`). Rien n'a été exécuté pour cette documentation.
+- [Écart] Le scénario « Cycle introduit » demande que le test « nomme les packages du cycle ». Le message nomme l'arête (`com.nexus.b -> com.nexus.a`), pas le cycle complet (`CorePackageCyclesTest#newCycleEdgeFailsTheBaselineAndNamesThePackages`).
+- [Écart] Le scénario « Contrôle des imports » (aucun `import com.nexus.context` dans `security`) est couvert par la matrice complète : `security` ne peut référencer que `config`, `paths` et `security.redaction` (`CoreArchitectureTest#productionCodeRespectsTheDependencyMatrix`). La première moitié de l'exigence (politique d'exposition hors de `security`) n'a pas de garde dédiée.
+- [Écart] Le scénario « Build standard » (le test s'exécute et passe par `./mvnw -B -ntp -pl core test`) n'est pas démontré par un test : c'est le comportement de la suite par défaut, prouvé par le run CI du reactor (`NEXUS CI`, job « Linux reactor Maven build », `./mvnw -B clean install`, `.github/workflows/ci.yml`). Rien n'a été exécuté pour cette documentation.
 - [Écart] Le design du sprint 7 range `ResultLimitPolicy` et `SearchDocument` dans un même package feuille. Impossible : `SearchDocument` dépend de `CodeSymbol` et `FileCategory` (`index`), que `index` ne peut pas importer en retour. `SearchDocument` est donc dans `index` et `ResultLimitPolicy` dans `config`.
 - [Écart] Le design du sprint 7 laissait le package du port sémantique « à fixer » ; le port `SemanticIndexing` est dans `index`, avec `SearchDocument` qu'il manipule.
-- [Écart] La baseline n'a pas été supprimée : le fichier reste, vide, et la règle `cycles-baseline` l'applique ; la spec du changement dit « sans baseline de cycles tolérés ». Ajouter une ligne contredit [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) et se voit dans le diff.
+- Limite : le fichier de baseline reste, vide, et la règle `cycles-baseline` l'applique. Ajouter une ligne fait échouer `CoreArchitectureTest#cycleBaselineIsEmpty`, contredit [ARCH-0076](../architecture/adr/ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md) et se voit dans le diff.
 - Limite : l'extraction des noms qualifiés est textuelle. Elle retient tout jeton qui commence par un préfixe surveillé et le rattache au plus long package connu ; elle ne résout pas les types ni les membres.
 - Limite : la baseline est une égalité d'ensembles, pas un plafond. Ajouter une arête dans une composante qui contient déjà ses deux extrémités échoue aussi.
 - Limite : la matrice contrôle les packages (une arête autorisée vaut pour tous les types du package), pas les types ; quatre arêtes sont autorisées nommément, `context ─► index`, `index.jdt ─► index.scan`, `index.minos ─► index.scan` et `search.semantic.lucene ─► search.lucene` (voir ARCH-0092 ; `CoreDependencyMatrix.NAMED_EDGES`). `CoreDependencyMatrix` et le tableau de l'ADR doivent rester égaux (test dédié) ; un nouveau package se range dans la matrice avant d'être référencé.
@@ -492,7 +553,6 @@ Aucune flèche ne remonte : ni `application` ni `cli` ne sont référencés par 
 ### Propositions et questions ouvertes
 
 - [Question] Faut-il une garde dédiée pour la politique d'exposition hors de `security` ? (`security` sans `context` est couvert par la matrice.)
-- [Question] Faut-il supprimer le fichier de baseline et la règle `cycles-baseline` au profit d'une règle d'acyclicité sans baseline, comme l'énonce la spec du sprint 7 ?
 
 ## OpenSpec user-facing-error-language
 

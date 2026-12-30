@@ -3,10 +3,10 @@ package com.nexus.search;
 import com.nexus.application.NexusApplication;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -63,7 +63,7 @@ class FederatedSearchServiceIntegrationTest {
         ProjectIndexingService indexingService = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 searchIndex);
         indexingService.index(projectA.id());
@@ -73,9 +73,9 @@ class FederatedSearchServiceIntegrationTest {
                 List.of(
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
-        FederatedSearchService federatedSearchService = new FederatedSearchService(searchService);
+        FederatedSearchService federatedSearchService = FederatedSearchServices.of(searchService);
 
         List<FederatedSearchHit> results = federatedSearchService.search(
                 List.of(projectRegistry.get(projectA.id()), projectRegistry.get(projectB.id())),
@@ -145,7 +145,7 @@ class FederatedSearchServiceIntegrationTest {
                 List.of(),
                 List.of(),
                 new DeterministicContextRanker());
-        FederatedSearchService federatedSearchService = new FederatedSearchService(searchService);
+        FederatedSearchService federatedSearchService = FederatedSearchServices.of(searchService);
 
         IllegalArgumentException exception = org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class,

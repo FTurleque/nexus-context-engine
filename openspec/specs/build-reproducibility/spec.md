@@ -53,3 +53,15 @@ Le build SHALL refuser une version de Maven inférieure à celle que fixe le wra
 - **GIVEN** un dossier de sortie vide ou dont la sortie précédente peut être supprimée
 - **WHEN** on lance l'un des deux scripts
 - **THEN** la suppression ne fait pas échouer le script et la construction se poursuit
+
+### Requirement: L'API SLF4J et son fournisseur ont la même version
+Le build SHALL résoudre `slf4j-api` et `slf4j-jdk14` à la même version dans les modules qui embarquent le fournisseur, et SHALL échouer si une dépendance exige une API plus récente que cette version.
+
+#### Scenario: Versions résolues
+- **WHEN** on lit l'arbre des dépendances de `core` et de `adapters/mcp-java`
+- **THEN** `slf4j-api` et `slf4j-jdk14` y portent la même version
+
+#### Scenario: API plus récente exigée
+- **GIVEN** une dépendance qui exige `slf4j-api` au-dessus de la version gérée
+- **WHEN** le build s'exécute
+- **THEN** l'enforcer le fait échouer en nommant `org.slf4j:slf4j-api`

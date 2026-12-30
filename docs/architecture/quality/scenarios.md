@@ -8,7 +8,7 @@ Ce fichier complète la Section 10 de l'arc42 avec les scénarios de qualité **
 |---|---|---|---|
 | QS-01 — Déterminisme ranking | Usage | tests contexte/ranking | Couvert |
 | QS-02 — Confinement filesystem | Défaillance | tests traversal/symlink / `SafeFileIO` / `ProjectPathGuard` | Couvert |
-| QS-03 — Permissions stockage POSIX | Sécurité | `NexusPaths` + tests filesystem | Couvert |
+| QS-03 — Permissions stockage POSIX | Sécurité | `PrivateStoragePolicy` + tests filesystem | Couvert |
 | QS-04 — Exclusion mutuelle inter-processus | Défaillance | mutex JVM + `FileLock` | Couvert |
 | QS-05 — Budget contexte/découverte | Usage | `BudgetedContextSelector`, `ContextDiscoveryLimits`, benchmark 1 000 skills | Couvert |
 | QS-06 — Provider/importer timeout | Défaillance | `ExternalTaskRunner` | Couvert |
@@ -23,14 +23,17 @@ Ce fichier complète la Section 10 de l'arc42 avec les scénarios de qualité **
 | QS-15 — REST distant | Sécurité | auth + roots + transport effectif | Couvert |
 | QS-16 — Management REST isolé | Sécurité/Opérabilité | test 404 app listener + health/metrics management | Couvert |
 | QS-17 — Ollama distant | Sécurité | HTTPS par défaut, HTTP distant opt-in, credentials URI refusés | Couvert |
-| QS-18 — Secrets avant embeddings/contexte | Sécurité | `SensitiveContentRedactorTest`, `SecretRedactionProbeTest` + profil `content-v14` | Couvert |
+| QS-18 — Secrets avant embeddings/contexte | Sécurité | `SensitiveContentRedactorTest`, `SecretRedactionProbeTest` + [profil sémantique](../../developer/semantic-search.md#protection-des-secrets) | Couvert |
 | QS-19 — SQLite invariants | Correctness | V004/V005 + tests fresh/upgrade/invalid INSERT | Couvert |
 | QS-20 — Supply-chain reactor | Sécurité | JaCoCo + OSV + CodeQL + notices/SBOM + ancres | Couvert |
 | QS-21 — Supply-chain Docker | Sécurité | Trivy + SBOM + image exacte qualifiée | Couvert |
 | QS-22 — Dérive documentaire | Gouvernance/Correctness | `test-operational-doc-contracts.sh` dans NEXUS CI | Couvert |
 | QS-23 — `main` protégée | Gouvernance | ruleset `Protect main` | Satisfait |
-| QS-24 — Recovery sémantique physique | Défaillance | runbook/fixtures à renforcer | Watch item #54 |
-| QS-25 — Filesystem hostile/réseau | Défaillance | matrice dédiée requise | Watch item #52 |
+| QS-24 — Recovery sémantique physique | Défaillance | [procédure de reprise](../../developer/semantic-search.md#dégradation-et-récupération), `LuceneSemanticSearchIndexTest` | Couvert |
+| QS-25 — Filesystem hostile/réseau | Défaillance | matrice Linux/Windows locale et SMB loopback ([frontière](../../developer/filesystem-support.md)) | Hors support au-delà du local (SEC-0082) |
+| QS-26 — Démarrage/distribution | Usage | self-smoke, « Windows Installer », « Docker Distribution » | Couvert |
+| QS-27 — Ajout d'un provider | Modifiabilité | règles d'architecture (ARCH-0076, ARCH-0080) | Couvert |
+| QS-28 — Métadonnées Code Intelligence bornées | Résilience | `CodeIntelligenceMetadataPolicyTest` | Couvert |
 
 ## Bornes actives à surveiller
 
@@ -64,16 +67,10 @@ Une modification de ces valeurs doit mettre à jour code, tests, documentation e
 - image publiée depuis `main` ⇒ image exacte qualifiée, SBOM et provenance sur le digest ;
 - dérive des contrats documentaires machine-vérifiables ⇒ NEXUS CI en échec.
 
-Les minima JaCoCo bloquants restent 70 % lignes / 50 % branches. Une mesure historique plus élevée n'est pas une preuve de l'état courant.
-
 ## Scénarios volontairement ouverts
 
-- **#50** lifecycle Lucene persistant : benchmark avant changement ;
-- **#51** provider externe non coopératif : fixture/cas réel avant isolation processus plus forte ;
-- **#52** filesystem hostile/réseau : matrice et qualification dédiée ;
-- **#53** cache Git persistant : mesures cold/warm + modèle d'invalidation ;
-- **#54** recovery Ollama/Lucene physique ;
 - **#55** nouvelle dépendance à licence inhabituelle : revue explicite ;
+- provider externe non coopératif : isolation processus seulement si un cas réel remplit les [conditions de réouverture](../risks/register.md).
 
 ## Baselines historiques
 

@@ -21,7 +21,7 @@ Les règles du projet sont dans `AGENTS.md`, importé en première ligne : dès 
 | Valider une itération | `/nx-validate [quick\|full]`, skill `nexus-validate` |
 | Relire un changement | `/nx-review [PR]`, agents `nexus-reviewer`, `nexus-security-auditor` |
 | Concevoir une évolution | `/nx-feature <description>`, agent `nexus-architect`, skill `nexus-new-capability` |
-| Spécifier un changement | plugin `openspec`, schéma `detailed-uml` (`docs/developer/openspec.md`) |
+| Spécifier un changement | skills `openspec-*` du poste, schéma `detailed-uml` (`docs/developer/openspec.md`) |
 | Écrire des tests | agent `nexus-test-engineer` |
 | CI rouge | `/nx-triage <PR>`, agent et skill `nexus-ci-triage` |
 | Dépendances / Dependabot | `/nx-deps`, agent `nexus-dependency-steward`, skill `nexus-dependency-bump` |

@@ -64,10 +64,10 @@ final class SqliteGraphQueries {
             CROSS JOIN indexed_files f
             WHERE s.qualified_name = q.qualified_name AND f.id = s.file_id
               AND f.project_id = ?
-              AND s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')
+              AND s.kind IN %s
             GROUP BY s.qualified_name
             ORDER BY s.qualified_name
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     // Equality and prefix lookups are separated so SQLite can constrain target_ref
     // through idx_symbol_relations_project_kind_target in both branches.
@@ -82,7 +82,7 @@ final class SqliteGraphQueries {
                 CROSS JOIN symbols s
                 WHERE f.project_id = ?2 AND f.relative_path = q.path
                   AND s.file_id = f.id
-                  AND s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')
+                  AND s.kind IN %s
             ),
             incoming(seed_path, neighbor_path) AS (
                 SELECT rt.relative_path, r.source_ref
@@ -104,7 +104,7 @@ final class SqliteGraphQueries {
             FROM incoming
             ORDER BY seed_path, neighbor_path
             LIMIT ?5
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     // One file and one kind at a time, read to the end by a single cursor: a query restarted for each page
     // would read and sort the relations of the file again. The bearer is file_id: source_ref is a symbol
@@ -143,7 +143,8 @@ final class SqliteGraphQueries {
 
     // Same split between equality and prefix lookups as INCOMING_GRAPH_SQL. A call may target a
     // member that no provider defined as a symbol: '.' and '#' prefixes attach it to its type.
-    // The definitions of the reached targets are read once, whatever the number of relations.
+    // The definitions of the reached targets are read once, whatever the number of relations, then sought by
+    // both columns: NOT IN on a row value would read the whole list for each relation.
     static final String STRUCTURAL_INCOMING_SQL = """
             WITH requested(path) AS (
                 SELECT value FROM json_each(?1)
@@ -153,7 +154,7 @@ final class SqliteGraphQueries {
             ),
             requested_symbols AS MATERIALIZED (
                 SELECT DISTINCT s.qualified_name, f.relative_path, f.id AS file_id,
-                       s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE') AS is_type
+                       s.kind IN %s AS is_type
                 FROM requested q
                 CROSS JOIN indexed_files f
                 CROSS JOIN symbols s
@@ -188,19 +189,23 @@ final class SqliteGraphQueries {
                   AND r.target_ref >= rs.qualified_name || '#'
                   AND r.target_ref < rs.qualified_name || '$'
                   AND r.file_id <> rs.file_id
+            ),
+            own_targets(file_id, qualified_name) AS MATERIALIZED (
+                SELECT own.file_id, own.qualified_name
+                FROM (SELECT DISTINCT target_ref FROM incoming) t
+                CROSS JOIN symbols own INDEXED BY idx_symbols_qualified_name
+                WHERE own.qualified_name = t.target_ref
             )
             SELECT DISTINCT i.seed_path, bearer.relative_path AS neighbor_path
             FROM incoming i
             CROSS JOIN indexed_files bearer
             WHERE bearer.id = i.bearer_id AND bearer.project_id = ?2
-              AND (i.bearer_id, i.target_ref) NOT IN (
-                  SELECT own.file_id, own.qualified_name
-                  FROM (SELECT DISTINCT target_ref FROM incoming) t
-                  CROSS JOIN symbols own INDEXED BY idx_symbols_qualified_name
-                  WHERE own.qualified_name = t.target_ref)
+              AND NOT EXISTS (
+                  SELECT 1 FROM own_targets o
+                  WHERE o.file_id = i.bearer_id AND o.qualified_name = i.target_ref)
             ORDER BY i.seed_path, bearer.relative_path
             LIMIT ?4
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     private final SqliteDatabase database;
 

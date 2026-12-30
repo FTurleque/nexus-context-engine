@@ -66,6 +66,8 @@ jobs:
             core/src/main/java/com/nexus/ranking/graph/**
             core/src/main/java/com/nexus/context/**
             core/src/test/java/com/nexus/benchmark/**
+            core/src/test/java/com/nexus/persistence/sqlite/SqliteVirtualMachineSteps.java
+            core/src/test/java/com/nexus/persistence/sqlite/StructuralGraphWorkBenchmarkTest.java
             core/pom.xml
             scripts/measure-scale-regression.ps1
             scripts/verify-scale-budgets.py
@@ -111,7 +113,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '21.0.13+100000002.0.LTS'
 
       - name: Restore verified Maven Wrapper
         if: steps.changes.outputs.measure == 'true'
@@ -141,7 +143,7 @@ jobs:
         run: |
           chmod +x ./mvnw
           ./mvnw -B -pl core \
-            -Dtest=ScaleRegressionBenchmarkTest,GraphScaleRegressionBenchmarkTest,FederatedContextBudgetScaleBenchmarkTest,NativeContextDiscoveryBudgetBenchmarkTest \
+            -Dtest=ScaleRegressionBenchmarkTest,GraphScaleRegressionBenchmarkTest,FederatedContextBudgetScaleBenchmarkTest,NativeContextDiscoveryBudgetBenchmarkTest,StructuralGraphWorkBenchmarkTest,SemanticSegmentScaleBenchmarkTest \
             -Djunit.jupiter.execution.timeout.test.method.default=20m \
             -Dnexus.scale.benchmark.enabled=true \
             -Dnexus.scale.benchmark.profile="$BENCHMARK_PROFILE" \
@@ -149,6 +151,8 @@ jobs:
             -Dnexus.graph.scale.benchmark.output=target/graph-scale-benchmark.json \
             -Dnexus.federated.scale.benchmark.output=target/federated-budget-scale-benchmark.json \
             -Dnexus.native.discovery.scale.benchmark.output=target/native-discovery-scale-benchmark.json \
+            -Dnexus.structural.graph.benchmark.output=target/structural-graph-work-benchmark.json \
+            -Dnexus.semantic.segment.benchmark.output=target/semantic-segment-benchmark.json \
             test
 
       - name: Run full SQLite scale curve for pull request
@@ -228,6 +232,8 @@ jobs:
           test -s target/graph-scale-benchmark.json
           test -s target/federated-budget-scale-benchmark.json
           test -s target/native-discovery-scale-benchmark.json
+          test -s target/structural-graph-work-benchmark.json
+          test -s target/semantic-segment-benchmark.json
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             test -s target/scale-benchmark-base.json
             test -s target/scale-benchmark-sqlite-full.json
@@ -253,3 +259,5 @@ jobs:
             target/graph-scale-benchmark.json
             target/federated-budget-scale-benchmark.json
             target/native-discovery-scale-benchmark.json
+            target/structural-graph-work-benchmark.json
+            target/semantic-segment-benchmark.json

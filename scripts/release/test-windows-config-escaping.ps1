@@ -369,7 +369,8 @@ try {
     # ContainsUnsafeConfigChars refuses only what breaks a generated format: CR and LF end the
     # line, a double quote closes set "...". A caret is literal in both config\nexus-native.env.cmd
     # (quoted SET, delayed expansion off) and docker\.env (single-quoted value), and a Windows
-    # profile may contain one (AUD-QUA-29). Replay of the Pos terms from the hardened source.
+    # profile may contain one (AUD-QUA-29). The Ollama URL has its own rule, OllamaUrlRefusal, which
+    # refuses a caret as java.net.URI does (test-ollama-endpoint-policy.ps1). Replay of the Pos terms from the hardened source.
     $unsafeMatch = [regex]::Match($hardened,
         '(?s)function ContainsUnsafeConfigChars\(Value: String\): Boolean;\s*begin\s*Result := (?<expr>.*?);\s*end;')
     if (-not $unsafeMatch.Success) { throw 'ContainsUnsafeConfigChars not found in the hardened installer source.' }
@@ -382,7 +383,7 @@ try {
     function Test-UnsafeConfigValue([string]$Value) {
         return @($unsafeChars | Where-Object { $Value.Contains($_) }).Count -gt 0
     }
-    foreach ($accepted in @('C:\Users\a^b', 'C:\Users\a^b\.nexus', 'http://127.0.0.1:11434/a^b', 'tok^en')) {
+    foreach ($accepted in @('C:\Users\a^b', 'C:\Users\a^b\.nexus', 'D:\projets\a^b', 'tok^en')) {
         if (Test-UnsafeConfigValue $accepted) { throw "ContainsUnsafeConfigChars must accept a caret: $accepted" }
     }
     foreach ($refused in @('C:\Users\a"b', "C:\Users\a`rb", "C:\Users\a`nb")) {
@@ -556,6 +557,60 @@ try {
     if ($noEarlyExit -ceq $hardened) { throw 'Box contract mutation did not apply: early exit of StartDockerDesktopAfterInstall.' }
     if (@(Get-DockerDesktopNoticeViolations $noEarlyExit).Count -eq 0) {
         throw 'Docker Desktop notice contract is vacuous: the early exit removed must be reported.'
+    }
+
+    # Ollama URL (AUD-DEP-08): checked on its page and on the Ready page, which a skipped page and a
+    # silent install both reach; the HTTP exception is written with the URL to the three generated
+    # configurations, and only behind OllamaInsecureExceptionNeeded. test-windows-installer.ps1 runs
+    # the native half, test-ollama-endpoint-policy.ps1 the verdicts.
+    function Get-OllamaPolicyViolations([string]$Source) {
+        $violations = New-Object System.Collections.Generic.List[string]
+        $gate = '(?s)function NextButtonClick\(CurPageID: Integer\): Boolean;.*?' +
+            'if \(\(CurPageID = OllamaPage\.ID\) or \(CurPageID = wpReady\)\) and OllamaEnabled\(\) then\s*begin\s*' +
+            'OllamaPage\.Values\[0\] := Trim\(OllamaPage\.Values\[0\]\);\s*' +
+            'Refusal := OllamaUrlRefusal\(OllamaPage\.Values\[0\], InsecureRemoteOllamaAllowed\(\)\);\s*if Refusal <> '''' then'
+        if ($Source -notmatch $gate) { $violations.Add('NextButtonClick must check the Ollama URL on the Ollama and Ready pages') }
+        $fallback = '(?s)function NextButtonClick\(CurPageID: Integer\): Boolean;.*?' +
+            'if \(CurPageID = wpReady\) and \(not OllamaEnabled\(\)\) and ' +
+            "\(OllamaUrlRefusal\(OllamaPage\.Values\[0\], False\) <> ''\) then begin Log\('(?<message>(?:[^']|'')*)'\); OllamaPage\.Values\[0\] := 'http://127\.0\.0\.1:11434'; end;"
+        if ($Source -notmatch $fallback) { $violations.Add('NextButtonClick must drop a refused URL when Ollama is off, and log it without the URL') }
+        # The Ready page alone covers the URL with Ollama on and off: any other check of NextButtonClick
+        # would stop an install that does not use Ollama.
+        $routine = [regex]::Match($Source, '(?s)\r?\nfunction NextButtonClick\b.*?\r?\nend;').Value
+        if ([regex]::Matches($routine, 'ContainsUnsafeConfigChars\(OllamaPage').Count -ne 0) {
+            $violations.Add('NextButtonClick must leave the Ollama URL to its own page and to the Ready page')
+        }
+        $needed = 'function OllamaInsecureExceptionNeeded\(\): Boolean;\s*begin\s*' +
+            'Result := OllamaEnabled\(\) and InsecureRemoteOllamaAllowed\(\) and\s*' +
+            "\(OllamaUrlRefusal\(OllamaPage\.Values\[0\], True\) = ''\) and\s*" +
+            "\(OllamaUrlRefusal\(OllamaPage\.Values\[0\], False\) <> ''\);\s*end;"
+        if ($Source -notmatch $needed) { $violations.Add('OllamaInsecureExceptionNeeded must hold only for an accepted URL that needs the exception') }
+        foreach ($target in @(
+            @('WriteNativeConfiguration', "Content := Content \+ 'set `"NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`"' \+ #13#10;\s*SaveUtf8TextFile\("),
+            @('WriteDockerConfiguration', "EnvContent := EnvContent \+ 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true' \+ #13#10;\s*SaveUtf8TextFile\("),
+            @('NativeMcpEnvironment', "begin\s*Names\[Count\] := 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA';\s*Values\[Count\] := 'true';\s*Count := Count \+ 1;\s*end;")
+        )) {
+            $routine = [regex]::Match($Source, "(?s)\r?\nprocedure $($target[0])\b.*?\r?\nend;").Value
+            if ($routine -notmatch "if OllamaInsecureExceptionNeeded\(\) then\s*$($target[1])") {
+                $violations.Add("$($target[0]) must write the exception, behind OllamaInsecureExceptionNeeded only")
+            }
+        }
+        return $violations
+    }
+    $ollamaViolations = @(Get-OllamaPolicyViolations $hardened)
+    if ($ollamaViolations.Count -gt 0) { throw "Ollama URL contract of the wizard:`n$($ollamaViolations -join "`n")" }
+    # Negative controls: the Ready page dropped, with Ollama on then off, its check limited to the
+    # native mode, the URL checked again on the Docker page, and an exception written without its condition.
+    foreach ($mutation in @(
+        $hardened.Replace(' or (CurPageID = wpReady)) and OllamaEnabled()', ') and OllamaEnabled()'),
+        $hardened.Replace('if (CurPageID = wpReady) and (not OllamaEnabled())', 'if False and (not OllamaEnabled())'),
+        $hardened.Replace('if (CurPageID = wpReady) and (not OllamaEnabled())', 'if (CurPageID = wpReady) and InstallNative() and (not OllamaEnabled())'),
+        $hardened.Replace('ContainsUnsafeConfigChars(DockerPage.Values[5]) then', "ContainsUnsafeConfigChars(DockerPage.Values[5]) or`r`n       ContainsUnsafeConfigChars(OllamaPage.Values[0]) then"),
+        $hardened.Replace("if OllamaInsecureExceptionNeeded() then`r`n    EnvContent", "if OllamaEnabled() then`r`n    EnvContent"),
+        $hardened.Replace("if OllamaInsecureExceptionNeeded() then`r`n    Content", "if OllamaEnabled() then`r`n    Content")
+    )) {
+        if ($mutation -ceq $hardened) { throw 'Ollama contract mutation did not apply.' }
+        if (@(Get-OllamaPolicyViolations $mutation).Count -ne 1) { throw 'Ollama contract is vacuous: a mutation must be reported once.' }
     }
 
     Write-Host 'NEXUS Windows cmd and PowerShell escaping, client JSON helper, REST auth, Docker forward and native-access contract PASS' -ForegroundColor Green

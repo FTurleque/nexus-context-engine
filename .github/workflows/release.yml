@@ -93,6 +93,20 @@ jobs:
     permissions:
       contents: read
 
+  indexing-heap-benchmark:
+    name: Indexing heap peak release gate
+    needs: validate-release
+    uses: ./.github/workflows/indexing-heap-benchmark.yml
+    permissions:
+      contents: read
+
+  redaction-throughput-benchmark:
+    name: Redaction throughput release gate
+    needs: validate-release
+    uses: ./.github/workflows/redaction-throughput-benchmark.yml
+    permissions:
+      contents: read
+
   runtime-flags:
     name: Runtime flags release gate
     needs: validate-release
@@ -159,6 +173,8 @@ jobs:
       - docker-distribution
       - scale-benchmark
       - scanner-corpus-benchmark
+      - indexing-heap-benchmark
+      - redaction-throughput-benchmark
       - runtime-flags
       - filesystem-semantics
       - smb-filesystem

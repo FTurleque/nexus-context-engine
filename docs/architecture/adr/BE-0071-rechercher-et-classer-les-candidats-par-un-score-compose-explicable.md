@@ -125,6 +125,10 @@ Les poids et signaux changent sans migration ; changer de stockage demande une r
 
 - La revue vérifie les bornes `[0,1]`, la centralisation des poids et la résolution des imports, qu'aucun contrôle ne fige.
 
+### Écarts constatés
+
+- Constat du 2026-12-29 : la décision ne prévoit que des raisons produites par le ranker à partir des composantes. Les raisons de score viennent bien du ranker ; celle d'un repli lexical ou d'un signal absent (sémantique, récence Git) vient de la stratégie ou de l'enrichisseur, par le canal `SearchExplanations`, et `SearchService` l'ajoute après le classement. Elle ne modifie ni score, ni composante, ni ordre, et aucun LLM ne la produit.
+
 ## References
 
 - Changement OpenSpec : aucun.

@@ -255,7 +255,8 @@ class NexusProjectLifecycleResourceTest {
     @Test
     void theEndpointsAreExactlyTheDeclaredOperations() {
         List<String> endpoints = new ArrayList<>();
-        for (Class<?> resource : List.of(NexusResource.class, FederatedResource.class)) {
+        for (Class<?> resource : List.of(NexusResource.class, FederatedResource.class,
+                ContextComparisonResource.class)) {
             String base = resource.getAnnotation(jakarta.ws.rs.Path.class).value();
             for (Method method : resource.getDeclaredMethods()) {
                 jakarta.ws.rs.Path path = method.getAnnotation(jakarta.ws.rs.Path.class);

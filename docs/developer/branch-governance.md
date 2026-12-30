@@ -51,10 +51,10 @@ Il impose actuellement :
 
 À côté du ruleset des branches, [SEC-0068](../architecture/adr/SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) exige pour les tags de version `refs/tags/v*` deux rulesets de cible `tag` :
 
-- « Immutable version tags » : règles `update`, `deletion` et `non_fast_forward`, aucun acteur de contournement ;
+- « Immutable version tags » (id 27049344) : règles `update`, `deletion` et `non_fast_forward`, aucun acteur de contournement ;
 - « Protect tags » (id 26777159) : règle `creation`, contournement par le rôle `Repository admin`.
 
-**[Existant vérifié]** Lecture du 2026-11-11 : seul « Protect tags » existe ; il porte les quatre règles `creation`, `update`, `deletion` et `non_fast_forward`, avec le contournement admin en mode `always`. La séparation en deux rulesets est un geste du mainteneur, consigné avec ses lectures `gh api` dans [le relevé du 2026-11-11](../project/history/releases-immuables-et-tags-2026-11-11.md) et dans les relevés qui le suivent. La lecture et la procédure de reprise d'une release sans recréer son tag sont décrites dans [immutable-release-publishing.md](immutable-release-publishing.md#politique-de-publication-cible-sec-0068-proposée) et [release-and-recovery.md](release-and-recovery.md#reprise-dune-release-échouée).
+**[Existant vérifié]** Les deux rulesets sont actifs, avec ces règles et ces contournements ([relevé du 2026-11-11](../project/history/releases-immuables-et-tags-reglages-2026-11-11.md)). La lecture et la procédure de reprise d'une release sans recréer son tag sont décrites dans [immutable-release-publishing.md](immutable-release-publishing.md#politique-de-publication-sec-0068) et [release-and-recovery.md](release-and-recovery.md#reprise-dune-release-échouée).
 
 ## Méthode d'intégration : merge commit uniquement
 
@@ -109,7 +109,7 @@ Les workflows versionnés qualifient aussi chaque push sur `main`, ce qui couvre
 - `NEXUS CI`, `CodeQL` et `OSV-Scanner` écoutent directement les pushes `main` ;
 - `Docker Distribution` écoute les pushes `main` sur ses chemins ;
 - Scale Benchmark, Scanner Corpus Benchmark et Windows Installer disposent de callers `Main Push ...` (`main-push-*.yml`) qui réutilisent les workflows qualifiants via `workflow_call` avec les mêmes périmètres de fichiers ;
-- la qualification sémantique réelle exécute le corpus `full` (le dépôt sans documents datés, archives d'ADR ni tests) sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), complété par [BE-0091](../architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md)).
+- la qualification sémantique réelle exécute le corpus `full` (le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle) sur les pushes `main` qui touchent ses chemins ([BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md), complété par [BE-0091](../architecture/adr/BE-0091-borner-le-corpus-full-de-la-qualification-semantique-reelle.md) et [BE-0099](../architecture/adr/BE-0099-exclure-les-sources-de-controle-du-corpus-full.md)).
 
 Ces qualifications interviennent **après** l'arrivée du commit sur `main`. Elles ne remplacent pas le ruleset GitHub exigeant une pull request et les checks applicables avant merge.
 
@@ -140,9 +140,13 @@ Le dépôt public est surveillé en continu, indépendamment des PR : les gates 
 ### Comportement existant vérifié
 
 - **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine --jq '.security_and_analysis'` renvoie `dependabot_security_updates`, `secret_scanning` et `secret_scanning_push_protection` à `enabled`, et `gh api repos/FTurleque/nexus-context-engine/vulnerability-alerts -i` répond `204` (lecture du 2026-11-05). Aucune alerte Dependabot ni secret scanning n'est ouverte à cette date.
-- **[Existant vérifié]** La procédure de traitement (délai de 7 jours, triage, fermeture `used_in_tests` d'une fixture de redaction avec son chemin) vit dans [`SECURITY.md`](../../SECURITY.md#traitement-des-alertes-de-sécurité) ; `scripts/release/operational_doc_contracts.py:514-525` exige ses sections, le motif `used_in_tests` et l'existence de la fixture citée.
+- **[Existant vérifié]** La procédure de traitement (délai de 7 jours, triage, fermeture `used_in_tests` d'une fixture de redaction avec son chemin) vit dans [`SECURITY.md`](../../SECURITY.md#traitement-des-alertes-de-sécurité) ; `scripts/release/operational_doc_contracts.py` exige ses sections, le motif `used_in_tests` et l'existence de la fixture citée.
 
-- **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py:541-548`.
+- **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py`.
+
+- **[Existant vérifié]** Dependabot suit les images de base : l'entrée `docker` de `.github/dependabot.yml` vise `/packaging/docker` et ignore les montées majeures d'`eclipse-temurin`, car NEXUS livre Java 21 ([GEN-0002](../architecture/adr/GEN-0002-compiler-le-coeur-en-java-21.md)). `scripts/release/docker_contracts.py` échoue si l'une ou l'autre manque. Une PR de cette entrée ne met à jour que l'image : la reprendre avec le skill `nexus-dependency-bump`, section « JDK livré ».
+
+- **[Existant vérifié]** Les marketplaces de plugins Claude Code de `.claude/settings.json` sont épinglés par le SHA complet d'un commit relu, hooks compris : ces hooks s'exécutent sur le poste du mainteneur. `scripts/release/plugin_marketplace_contracts.py`, lancé par `scripts/release/test-tool-integrity-anchors.sh`, nomme un marketplace sans `ref`, sur une branche, un tag ou un SHA abrégé, et un plugin activé sans marketplace déclaré. Montée : skill `nexus-dependency-bump`, section « Marketplace de plugins Claude Code ».
 
 ### Vues (repository-security-settings)
 
@@ -168,11 +172,13 @@ flowchart TD
 
 `SECURITY.md` reste la procédure de référence ; la vue n'en donne que les aiguillages.
 
-Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`.
+Exigences : `repository-security-settings › Les dépendances fusionnées sont surveillées en continu`, `repository-security-settings › Les secrets poussés sont bloqués ou signalés`, `repository-security-settings › Le traitement des alertes est documenté`, `repository-security-settings › Un canal privé de signalement est ouvert et documenté`, `repository-security-settings › Dependabot suit les images de base dans la ligne Java 21`. L'exigence `repository-security-settings › Les marketplaces de plugins du dépôt sont épinglés par commit` n'a pas de vue : le contrat ci-dessus la porte.
 
 ### Écarts et limites
 
+- **[Limite]** Le marketplace `archgate` ne publie qu'un commit sans historique. Si une nouvelle publication rend le SHA épinglé inaccessible, Claude Code ne charge plus ce plugin : relire le contenu publié et monter le `ref`. Le contrat contrôle la forme du SHA, pas son accessibilité.
 - **[Limite]** Les réglages sont modifiés à la main par le mainteneur ; aucun contrôle automatique du dépôt ne détecte leur désactivation. La vérification reste la lecture `gh api` ci-dessus.
+- **[Limite]** Que Dependabot reconnaisse les trois images ne se lit que dans son journal GitHub (Insights, Dependency graph, Dependabot) ; le contrôle hebdomadaire `java-upstream` ([Java livré](ci-and-supply-chain.md#java-livré)) n'en dépend pas.
 
 ## OpenSpec repository-governance
 
@@ -184,7 +190,7 @@ Cette section reprend les règles des sections « Méthode d'intégration : merg
 
 - **[Existant vérifié]** Lecture du 2026-11-09 : `allowed_merge_methods` du ruleset 20503835 vaut `["merge"]` et `[allow_squash_merge, allow_rebase_merge]` vaut `[false,false]`.
 - **[Existant vérifié]** Lecture du 2026-11-12 : le ruleset 20503835 s'appelle « Protect main » et ne cible que `~DEFAULT_BRANCH`.
-- **[Existant vérifié]** `scripts/release/operational_doc_contracts.py:527-568` exige la politique merge commit dans cette page et dans le skill `nexus-pr-workflow`, et un propriétaire pour chaque chemin sensible de `.github/CODEOWNERS`.
+- **[Existant vérifié]** `scripts/release/operational_doc_contracts.py` exige la politique merge commit dans cette page et dans le skill `nexus-pr-workflow`, et un propriétaire pour chaque chemin sensible de `.github/CODEOWNERS`.
 
 ### Vues (repository-governance)
 

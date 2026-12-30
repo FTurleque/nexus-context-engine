@@ -3,6 +3,7 @@ package com.nexus.scan.rules;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.security.ProjectPathGuard;
+import com.nexus.security.ProjectReadException;
 import com.nexus.security.SafeFileIO;
 import org.eclipse.jgit.ignore.IgnoreNode;
 
@@ -14,9 +15,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -96,6 +99,7 @@ public final class ProjectIgnoreMatcher {
     private final List<ScopedIgnoreNode> gitScopes = new ArrayList<>();
     private final List<ScopedIgnoreNode> nexusScopes = new ArrayList<>();
     private final Set<Path> loadedDirectories = new HashSet<>();
+    private final Map<Path, Path> realDirectories = new HashMap<>();
     private final long maxIgnoreFileBytes;
     private final long maxIgnoreTotalBytes;
     private final IgnoreFileBudget externalBudget;
@@ -137,9 +141,16 @@ public final class ProjectIgnoreMatcher {
         if (!normalizedDirectory.startsWith(projectRoot) || !loadedDirectories.add(normalizedDirectory)) {
             return;
         }
-        Path safeDirectory = pathGuard.requireDirectory(normalizedDirectory);
-        loadIgnoreFile(safeDirectory, ".gitignore", gitScopes);
-        loadIgnoreFile(safeDirectory, ".nexusignore", nexusScopes);
+        Path safeDirectory;
+        try {
+            safeDirectory = pathGuard.requireDirectory(normalizedDirectory);
+        } catch (IOException failure) {
+            throw normalizedDirectory.equals(projectRoot)
+                    ? new IOException("Racine du projet illisible", failure)
+                    : ProjectReadException.named(pathGuard.repositoryPath(normalizedDirectory), failure);
+        }
+        loadIgnoreFile(normalizedDirectory, safeDirectory, ".gitignore", gitScopes);
+        loadIgnoreFile(normalizedDirectory, safeDirectory, ".nexusignore", nexusScopes);
     }
 
     /** Décision d'exclusion d'un chemin. */
@@ -150,7 +161,9 @@ public final class ProjectIgnoreMatcher {
         /** Écarté parce que son chemin est celui d'un fichier sensible. */
         SENSITIVE,
         /** Écarté parce que son nom est celui d'un fichier généré et qu'aucune règle ne le réinclut. */
-        GENERATED
+        GENERATED,
+        /** Répertoire redirigé hors du projet, ou vers un répertoire en cours de parcours. */
+        UNSAFE
     }
 
     public boolean isIgnored(Path path, boolean directory) {
@@ -177,23 +190,80 @@ public final class ProjectIgnoreMatcher {
         return isIgnored(file, false);
     }
 
+    /** Vrai pour un répertoire exclu, faux pour un répertoire refusé ; charge les règles d'un répertoire gardé. */
+    public boolean excludes(Path directory) throws IOException {
+        Decision decision = decide(directory, true);
+        if (decision == Decision.KEPT && !Files.isSymbolicLink(directory) && Files.isDirectory(directory)) {
+            registerDirectory(directory);
+        }
+        return decision != Decision.KEPT && decision != Decision.UNSAFE;
+    }
+
+    public boolean excludesWithParents(Path directory) throws IOException {
+        Path current = projectRoot;
+        for (Path segment : projectRoot.relativize(directory)) {
+            current = current.resolve(segment);
+            if (excludes(current)) {
+                return true;
+            }
+            if (Files.isSymbolicLink(current)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** Charge les règles de chaque répertoire, de la racine à {@code directory} compris. */
+    public void registerWithParents(Path directory) throws IOException {
+        Path current = projectRoot;
+        for (Path segment : projectRoot.relativize(directory)) {
+            current = current.resolve(segment);
+            registerDirectory(current);
+        }
+    }
+
+    /**
+     * Les exclusions intégrées et les fichiers sensibles se jugent sur le chemin parcouru et sur le chemin
+     * réel ; les règles du projet, sur le seul chemin parcouru.
+     */
     public Decision decide(Path path, boolean directory) {
         Path normalizedPath = path.toAbsolutePath().normalize();
         if (!normalizedPath.startsWith(projectRoot)) {
             throw new IllegalArgumentException("Le chemin n'appartient pas au projet : " + normalizedPath);
         }
-
-        Path relativePath = projectRoot.relativize(normalizedPath);
-        if (relativePath.toString().isEmpty()) {
+        if (normalizedPath.equals(projectRoot)) {
             return Decision.KEPT;
         }
 
+        Path relativePath = projectRoot.relativize(normalizedPath);
+        Decision builtIn = builtInDecision(relativePath, directory);
+        if (builtIn != Decision.KEPT) {
+            return builtIn;
+        }
+        Path realPath = directory
+                ? realDirectory(normalizedPath)
+                : realDirectory(normalizedPath.getParent()).resolve(normalizedPath.getFileName());
+        boolean redirected = !realPath.equals(normalizedPath);
+        if (redirected && realPath.startsWith(projectRoot) && !realPath.equals(projectRoot)) {
+            builtIn = builtInDecision(projectRoot.relativize(realPath), directory);
+            if (builtIn != Decision.KEPT) {
+                return builtIn;
+            }
+        }
+        Decision decision = projectDecision(normalizedPath, relativePath, directory);
+        return decision == Decision.KEPT && directory && redirected && isUnsafe(normalizedPath, realPath)
+                ? Decision.UNSAFE
+                : decision;
+    }
+
+    private static Decision builtInDecision(Path relativePath, boolean directory) {
         if (isBuiltInDirectory(relativePath, directory)) {
             return Decision.EXCLUDED;
         }
-        if (!directory && SensitiveFiles.contains(relativePath)) {
-            return Decision.SENSITIVE;
-        }
+        return !directory && SensitiveFiles.contains(relativePath) ? Decision.SENSITIVE : Decision.KEPT;
+    }
+
+    private Decision projectDecision(Path normalizedPath, Path relativePath, boolean directory) {
         if (evaluate(gitScopes, normalizedPath, directory).orElse(false)) {
             return Decision.EXCLUDED;
         }
@@ -202,29 +272,77 @@ public final class ProjectIgnoreMatcher {
                 .orElseGet(() -> !directory && isGenerated(relativePath) ? Decision.GENERATED : Decision.KEPT);
     }
 
+    /** Le parcours sortirait du projet, ou repasserait par un répertoire qui le contient. */
+    private boolean isUnsafe(Path directory, Path realPath) {
+        if (!realPath.startsWith(projectRoot)) {
+            return true;
+        }
+        for (Path ancestor = directory.getParent(); ancestor.startsWith(projectRoot); ancestor = ancestor.getParent()) {
+            if (realDirectory(ancestor).startsWith(realPath)) {
+                return true;
+            }
+            if (ancestor.equals(projectRoot)) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Chemin réel d'un répertoire parcouru, qui ne diffère que derrière une jonction Windows : le parcours ne
+     * traverse aucun lien symbolique. Un répertoire absent ou illisible garde son nom sous son parent ; son
+     * chargement signale l'erreur.
+     */
+    private Path realDirectory(Path directory) {
+        if (directory.equals(projectRoot)) {
+            return projectRoot;
+        }
+        Path known = realDirectories.get(directory);
+        if (known != null) {
+            return known;
+        }
+        Path real = realDirectory(directory.getParent()).resolve(directory.getFileName());
+        if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                real = directory.toRealPath();
+            } catch (IOException unresolved) {
+                return real;
+            }
+        }
+        realDirectories.put(directory, real);
+        return real;
+    }
+
+    /** Les règles portent sur le chemin parcouru ; seul le chemin réel contrôlé est lu. */
     private void loadIgnoreFile(
-            Path directory,
+            Path traversedDirectory,
+            Path safeDirectory,
             String fileName,
             List<ScopedIgnoreNode> scopes) throws IOException {
-        Path ignoreFile = directory.resolve(fileName);
+        Path ignoreFile = safeDirectory.resolve(fileName);
+        String repositoryPath = pathGuard.repositoryPath(traversedDirectory.resolve(fileName));
         if (Files.isSymbolicLink(ignoreFile)
                 || !Files.isRegularFile(ignoreFile, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
 
-        Path safeIgnoreFile = pathGuard.requireRegularFile(ignoreFile);
-        BasicFileAttributes attributes = Files.readAttributes(
-                safeIgnoreFile,
-                BasicFileAttributes.class,
-                LinkOption.NOFOLLOW_LINKS);
+        Path safeIgnoreFile;
+        BasicFileAttributes attributes;
+        try {
+            safeIgnoreFile = pathGuard.requireRegularFile(ignoreFile);
+            attributes = Files.readAttributes(
+                    safeIgnoreFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException failure) {
+            throw ProjectReadException.named(repositoryPath, failure);
+        }
         if (!attributes.isRegularFile()) {
-            throw new IOException("Fichier d'ignore devenu non régulier avant lecture : " + safeIgnoreFile);
+            throw ProjectReadException.refused(
+                    "Fichier d'ignore devenu non régulier avant lecture", repositoryPath, null);
         }
         long declaredSize = attributes.size();
         if (declaredSize > maxIgnoreFileBytes) {
-            throw new IOException(
-                    "Fichier d'ignore trop volumineux : " + safeIgnoreFile
-                            + " (maximum " + maxIgnoreFileBytes + " octets)");
+            throw ProjectReadException.refused("Fichier d'ignore trop volumineux", repositoryPath,
+                    "maximum " + maxIgnoreFileBytes + " octets");
         }
 
         // Réserve le budget avant ouverture : un budget global volontairement
@@ -234,7 +352,13 @@ public final class ProjectIgnoreMatcher {
         // supplémentaire au lieu de sous-compter silencieusement la mutation.
         consumeIgnoreBytes(safeIgnoreFile, declaredSize);
         long readLimit = Math.max(1L, declaredSize);
-        byte[] content = SafeFileIO.readBytesNoFollow(safeIgnoreFile, readLimit);
+        byte[] content;
+        try {
+            content = SafeFileIO.readBytesNoFollow(safeIgnoreFile, readLimit);
+        } catch (IOException failure) {
+            // Sans ses règles, le scan pourrait indexer un fichier que le projet exclut.
+            throw ProjectReadException.named(repositoryPath, failure);
+        }
         long additionalObservedBytes = additionalObservedBytes(declaredSize, content.length);
         if (additionalObservedBytes > 0L) {
             consumeIgnoreBytes(safeIgnoreFile, additionalObservedBytes);
@@ -244,7 +368,7 @@ public final class ProjectIgnoreMatcher {
         try (InputStream input = new ByteArrayInputStream(content)) {
             node.parse(input);
         }
-        scopes.add(new ScopedIgnoreNode(directory, node));
+        scopes.add(new ScopedIgnoreNode(traversedDirectory, node));
     }
 
     static long additionalObservedBytes(long declaredSize, long actualBytes) {

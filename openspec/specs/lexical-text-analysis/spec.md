@@ -66,6 +66,12 @@ Avec `explain=true`, un résultat obtenu par le repli à un terme SHALL porter u
 - **WHEN** la recherche est exécutée avec `explain=true`
 - **THEN** aucun résultat ne porte la raison de repli
 
+#### Scenario: Repli lexical et symbole trouvé dans la même recherche
+- **GIVEN** une requête dont la recherche lexicale passe par le repli et dont un symbole d'un autre fichier correspond aussi
+- **WHEN** la recherche est exécutée avec `explain=true`
+- **THEN** le résultat lexical porte la raison de repli
+- **AND** le résultat trouvé par le seul symbole ne la porte pas
+
 ### Requirement: Un projet indexé avec une autre version d'analyse n'est pas servi
 Un projet dont l'index lexical a été construit avec une version d'analyse différente de la version courante SHALL NOT être servi en recherche ni en contexte tant qu'il n'a pas été réindexé, et l'indexation suivante SHALL reconstruire entièrement son index lexical.
 

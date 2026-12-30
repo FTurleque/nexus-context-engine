@@ -46,8 +46,11 @@ class RealSemanticSearchBenchmarkTest {
         Path snapshotRoot = snapshotRoot();
         assertTrue(Files.isDirectory(snapshotRoot), "Le snapshot NEXUS doit exister : " + snapshotRoot);
         RealSemanticBenchmarkCorpus.Kind corpus = RealSemanticBenchmarkCorpus.Kind.fromSystemProperties();
+        RealSemanticBenchmarkCorpus.QuerySet querySet = RealSemanticBenchmarkCorpus.QuerySet.fromSystemProperties();
+        List<QueryCase> queries = querySet.cases();
         Path corpusRoot = RealSemanticBenchmarkCorpus.materialize(
                 corpus,
+                queries,
                 snapshotRoot,
                 temporaryDirectory.resolve("corpus-" + corpus.id()));
 
@@ -68,7 +71,7 @@ class RealSemanticSearchBenchmarkTest {
         NexusApplication.IndexOperation semanticIndex = semantic.index(semanticProject.id(), true, false);
 
         List<QueryMeasurement> measurements = new ArrayList<>();
-        for (QueryCase queryCase : RealSemanticBenchmarkCorpus.queries()) {
+        for (QueryCase queryCase : queries) {
             RetrievalMeasurement baselineResult = runQuery(baseline, baselineProject, corpusRoot, queryCase);
             RetrievalMeasurement semanticResult = runQuery(semantic, semanticProject, corpusRoot, queryCase);
             measurements.add(new QueryMeasurement(queryCase, baselineResult, semanticResult));
@@ -90,7 +93,8 @@ class RealSemanticSearchBenchmarkTest {
         report.put("semanticSegments", segmentCount(semanticPaths.projectSemanticLuceneIndex(semanticProject.id())));
         report.put("corpusSymbols", baselineIndex.report().statistics().symbols());
         report.put("corpusRelations", baselineIndex.report().statistics().relations());
-        report.put("queries", RealSemanticBenchmarkCorpus.queries().size());
+        report.put("querySet", querySet.id());
+        report.put("queries", queries.size());
         report.put("baseline", measurementSummary(
                 baselineIndex.report().duration().toMillis(),
                 0L,
@@ -110,8 +114,9 @@ class RealSemanticSearchBenchmarkTest {
 
         System.out.printf(
                 Locale.ROOT,
-                "NEXUS real semantic benchmark (corpus %s): baseline mrr@3=%.4f recall@3=%.4f, semantic mrr@3=%.4f recall@3=%.4f, output=%s%n",
+                "NEXUS real semantic benchmark (corpus %s, requêtes %s): baseline mrr@3=%.4f recall@3=%.4f, semantic mrr@3=%.4f recall@3=%.4f, output=%s%n",
                 corpus.id(),
+                querySet.id(),
                 baselineAggregate.mrrAt3(),
                 baselineAggregate.recallAt3(),
                 semanticAggregate.mrrAt3(),

@@ -11,7 +11,7 @@ final class NoopSemanticIndexing implements SemanticIndexing {
 
     private static final Session NOOP_SESSION = new Session() {
         @Override
-        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths) {
+        public List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths) {
             // Indexation sémantique désactivée : les changements ne produisent aucun index dérivé.
             return List.of();
         }

@@ -2,7 +2,7 @@ package com.nexus.index;
 
 import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.config.NexusPaths;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -54,7 +54,7 @@ class ProjectIndexingBatchingTest {
         ProjectIndexingService service = ProjectIndexingServices.withBatching(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(),
                 searchIndex,
                 List.of(),
@@ -91,7 +91,7 @@ class ProjectIndexingBatchingTest {
         ProjectIndexingService service = ProjectIndexingServices.withBatching(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(),
                 searchIndex,
                 List.of(),

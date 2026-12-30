@@ -1,7 +1,7 @@
 package com.nexus.context;
 
+import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
 import java.io.ByteArrayOutputStream;
@@ -19,6 +19,9 @@ import java.util.function.LongSupplier;
  * and elapsed materialization time. When the byte budget is exactly exhausted,
  * one sentinel byte may be read to distinguish EOF from overflow; that byte is
  * never admitted into the returned content.</p>
+ *
+ * <p>Le délai ne compte que la matérialisation : {@link #pause()} suspend l'horloge pendant la recherche et la
+ * découverte native, qui ont leurs propres bornes.</p>
  */
 public final class ContextMaterializationBudget {
 
@@ -28,6 +31,9 @@ public final class ContextMaterializationBudget {
     private final ContextMaterializationLimits limits;
     private final LongSupplier nanoClock;
     private final long startedAtNanos;
+    private int openPauses;
+    private long pausedAtNanos;
+    private long pausedNanos;
     private int openedFiles;
     private long cumulativeBytes;
     private int unredactedFragments;
@@ -40,6 +46,20 @@ public final class ContextMaterializationBudget {
         this.limits = Objects.requireNonNull(limits, "limits");
         this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
         this.startedAtNanos = nanoClock.getAsLong();
+    }
+
+    /** Suspend l'horloge jusqu'à la fermeture ; les suspensions s'imbriquent. */
+    synchronized ContextDiscoveryBudget.Pause pause() {
+        if (openPauses++ == 0) {
+            pausedAtNanos = nanoClock.getAsLong();
+        }
+        return this::resume;
+    }
+
+    private synchronized void resume() {
+        if (--openPauses == 0) {
+            pausedNanos += nanoClock.getAsLong() - pausedAtNanos;
+        }
     }
 
     /**
@@ -98,11 +118,11 @@ public final class ContextMaterializationBudget {
     }
 
     public synchronized long elapsedMillis() {
-        return elapsedMillis(nanoClock.getAsLong());
+        return activeMillis();
     }
 
     public synchronized Snapshot snapshot() {
-        long elapsed = elapsedMillis(nanoClock.getAsLong());
+        long elapsed = activeMillis();
         return new Snapshot(
                 openedFiles,
                 cumulativeBytes,
@@ -124,7 +144,7 @@ public final class ContextMaterializationBudget {
 
     /** Refuse la suite du travail sur {@code path} quand le délai de matérialisation est écoulé. */
     synchronized void checkpoint(Path path) throws ContextMaterializationLimitExceededException {
-        long elapsed = elapsedMillis(nanoClock.getAsLong());
+        long elapsed = activeMillis();
         if (elapsed >= limits.maxDurationMillis()) {
             throw new ContextMaterializationLimitExceededException(
                     "Budget de matérialisation du contexte dépassé: maximum "
@@ -133,7 +153,7 @@ public final class ContextMaterializationBudget {
     }
 
     synchronized boolean isTimeExhausted() {
-        return elapsedMillis(nanoClock.getAsLong()) >= limits.maxDurationMillis();
+        return activeMillis() >= limits.maxDurationMillis();
     }
 
     /** Compte des fragments écartés de la sélection, faute de temps pour leur redaction. */
@@ -148,8 +168,9 @@ public final class ContextMaterializationBudget {
         return drained;
     }
 
-    private long elapsedMillis(long nowNanos) {
-        long elapsedNanos = nowNanos - startedAtNanos;
+    private long activeMillis() {
+        long now = openPauses > 0 ? pausedAtNanos : nanoClock.getAsLong();
+        long elapsedNanos = now - startedAtNanos - pausedNanos;
         if (elapsedNanos <= 0L) {
             return 0L;
         }
@@ -168,6 +189,6 @@ public final class ContextMaterializationBudget {
             long remainingBytes,
             int remainingFiles,
             long elapsedMillis,
-            long remainingDurationMillis) implements PublicCounterSnapshot {
+            long remainingDurationMillis) {
     }
 }

@@ -1,5 +1,7 @@
 # Démarrage rapide
 
+> Cette page décrit `main`, qui peut contenir des fonctions non encore publiées. Pour une version installée, lire le dépôt à son tag : `https://github.com/FTurleque/nexus-context-engine/tree/vX.Y.Z`.
+
 Cette page mène d'une machine sans NEXUS à un premier résultat de recherche, un premier contexte et un assistant branché. NEXUS lit le projet indexé sans le modifier ; ses index restent sur le poste.
 
 ## 1. Obtenir NEXUS
@@ -45,7 +47,7 @@ nexus inspect mon-app
 
 `index` annonce le nombre de fichiers, de symboles et de relations. `inspect` affiche l'état du projet : `READY` signifie que la recherche et le contexte sont disponibles. `nexus project list` liste les projets enregistrés.
 
-Tout fichier texte est indexé, quel que soit son langage ; `inspect` donne le nombre de fichiers par langage. Les fichiers de secrets connus (`.env`, clés, états Terraform) et les fichiers générés (verrous de dépendances, `*.min.js`) sont écartés. NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même syntaxe, écarte en plus ce qui ne sert pas au contexte, par exemple des archives, ou réinclut un fichier généré : `!package-lock.json`.
+Tout fichier texte est indexé, quel que soit son langage ; `inspect` donne le nombre de fichiers par langage. Les fichiers de secrets connus (`.env`, clés, états Terraform) et les fichiers générés (verrous de dépendances, `*.min.js`) sont écartés. Un fichier dont l'accès est refusé (ou, sous Windows, ouvert en exclusivité par un autre programme) et un fichier Java à la syntaxe invalide sont signalés dans le rapport sans arrêter l'indexation ; une autre erreur de lecture l'arrête. NEXUS applique le `.gitignore` du projet. Un fichier `.nexusignore`, de même syntaxe, écarte en plus ce qui ne sert pas au contexte, par exemple des archives, ou réinclut un fichier généré : `!package-lock.json`.
 
 ## 3. Chercher
 
@@ -72,6 +74,16 @@ nexus context mon-app "corriger l'arrondi du total de la facture" --budget 2000 
 ```
 
 `--json`, accepté par toutes les commandes, produit une sortie exploitable par un script.
+
+Pour comprendre pourquoi un contexte a changé, enregistrer deux sorties puis les comparer :
+
+```text
+nexus context mon-app "corriger l'arrondi du total de la facture" --explain --json > avant.json
+nexus context mon-app "corriger l'arrondi du total de la facture" --explain --json > apres.json
+nexus context-compare avant.json apres.json
+```
+
+La commande liste les fragments ajoutés (`+`), retirés (`-`) et modifiés (`~`), avec l'écart de chaque composante de score.
 
 ## 5. Brancher un assistant par MCP
 
@@ -105,12 +117,14 @@ L'indexation est incrémentale : seuls les fichiers modifiés ou supprimés sont
 
 ### Après une mise à jour de NEXUS
 
-Une nouvelle version peut changer la façon dont les index sont construits. À son premier lancement, elle remet alors les projets à l'état `NOT_INDEXED` : la recherche et le contexte sont refusés jusqu'à la réindexation. C'est le cas de la version qui rend la recherche insensible aux accents. Lister les projets, puis relancer l'indexation de chacun :
+Une nouvelle version peut changer la façon dont les index sont construits. À son premier lancement, elle remet alors les projets à l'état `NOT_INDEXED` : la recherche et le contexte sont refusés jusqu'à la réindexation. Les [notes de version](notes-de-version.md) le disent, avec la sauvegarde à faire avant d'installer. Lister les projets, puis relancer l'indexation de chacun :
 
 ```text
 nexus project list
 nexus index mon-app
 ```
+
+Cette réindexation efface les analyses JDT LS et MINOS : relancer ensuite `nexus index mon-app --deep-java`, puis réimporter l'export par `nexus minos-import`, si le projet s'en servait. Un index SCIP présent dans le projet est relu seul.
 
 Le projet reste enregistré et ses fichiers ne sont pas modifiés. Si une commande répond que l'index d'un projet `READY` vient d'une autre version de NEXUS, par exemple après la restauration d'une sauvegarde, la même commande `nexus index` le remet en service.
 

@@ -39,15 +39,15 @@ class JdtSymbolRangeValidationTest {
         Path project = Files.createDirectories(temporaryDirectory.resolve("project-" + startLine + "-" + endLine));
         Files.writeString(project.resolve("Fixture.java"), content);
 
-        JdtLanguageServerCodeIntelligenceProvider.Configuration configuration =
-                new JdtLanguageServerCodeIntelligenceProvider.Configuration(
+        JdtConfiguration configuration =
+                JdtProviders.configuration(
                         temporaryDirectory.resolve("jdtls"),
                         temporaryDirectory.resolve("workspaces"),
                         "java",
                         Duration.ofSeconds(1),
                         10);
         JdtLanguageServerCodeIntelligenceProvider provider =
-                new JdtLanguageServerCodeIntelligenceProvider(
+                JdtProviders.of(
                         configuration,
                         (ignored, root) -> new RangeSession(startLine, endLine, selectionLine),
                         JSON);
@@ -56,7 +56,7 @@ class JdtSymbolRangeValidationTest {
     }
 
     private record RangeSession(int startLine, int endLine, int selectionLine)
-            implements JdtLanguageServerCodeIntelligenceProvider.Session {
+            implements JdtSession {
 
         @Override
         public void initialize() {

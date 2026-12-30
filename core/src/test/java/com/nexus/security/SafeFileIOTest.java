@@ -4,6 +4,7 @@ import com.nexus.testsupport.SymbolicLinks;
 import com.nexus.testsupport.WindowsJunctions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,11 +18,13 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.ByteBuffer;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SafeFileIOTest {
@@ -290,6 +293,20 @@ class SafeFileIOTest {
         SymbolicLinks.createOrSkip(link, target.toAbsolutePath());
 
         assertThrows(IOException.class, () -> SafeFileIO.readStringNoFollow(link));
+    }
+
+    /** Un tube nommé sans écrivain bloque l'ouverture : son type doit être refusé avant elle. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void refusesANamedPipeWithoutWaitingForAWriter() throws Exception {
+        Path pipe = temporaryDirectory.resolve("pipe");
+        assertEquals(0, new ProcessBuilder("/usr/bin/mkfifo", pipe.toString()).start().waitFor());
+
+        IOException refusal = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> assertThrows(
+                IOException.class, () -> SafeFileIO.readStringNoFollow(pipe)));
+
+        assertEquals("Fichier régulier attendu pendant la lecture : pipe", refusal.getMessage());
+        assertThrows(IOException.class, () -> SafeFileIO.readStringNoFollow(temporaryDirectory));
     }
 
     @Test

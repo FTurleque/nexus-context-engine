@@ -2,16 +2,9 @@
 
 Les tâches « Mainteneur » demandent son accord explicite au moment de l'action. Aucune n'est couverte par l'accord donné pour une autre.
 
-## 1. Documentation durable (AUD-DOC-01)
-
-- [ ] 1.1 Créer `docs/user/notes-de-version.md` avec la section 0.4.0 décrite dans `design.md`, et la lier depuis `docs/user/README.md` et `docs/user/quickstart.md` ; relire la liste des migrations et des PR depuis `v0.3.1` ; couvre `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` ; vérifier : chaque PR `feat` et `fix` visible par l'utilisateur, S1 et S2 compris, a sa ligne ou un motif d'omission dans la PR
-- [ ] 1.2 Ajouter la mention « décrit `main` » à `README.md`, `docs/user/README.md`, `docs/user/quickstart.md` et `docs/developer/cli.md`, et son contrôle à `scripts/release/operational_doc_contracts.py` ; couvre `› Les pages d'entrée signalent qu'elles décrivent la branche main` ; vérifier : contrat vert, puis rouge sur une copie sans la mention
-- [ ] 1.3 Ajouter au même script le contrôle de la section de version, pré-version comprise ; couvre `› Chaque version finale a sa section dans les notes de version` ; vérifier : cas 0.4.0 sans section rejeté, cas 0.4.0-rc.1 accepté
-- [ ] 1.4 Mettre à jour la section `operational-documentation-contracts` de `docs/developer/ci-and-supply-chain.md`, la procédure de `docs/developer/release-and-recovery.md` (notes de version) et `docs/developer/openspec-traceability.md` ; vérifier : `bash .claude/scripts/contracts.sh`
-
 ## 2. Conditions de départ
 
-- [ ] 2.1 Vérifier que tous les changes S1 et S2 sont fusionnés et qu'aucune PR prévue pour la 0.4.0 n'est ouverte ; vérifier : `gh pr list --base main --state open` et `openspec list`
+- [ ] 2.1 Vérifier que tous les changes S1 et S2 et `notes-de-version-0-4-0` sont fusionnés et qu'aucune PR prévue pour la 0.4.0 n'est ouverte ; vérifier : `gh pr list --base main --state open` et `openspec list`
 - [ ] 2.2 Vérifier les runs du HEAD de `main`, dont la qualification sémantique `full` et le contrôle de fraîcheur de Java ; vérifier : `gh run list --branch main` sans run rouge ni en cours sur ce HEAD
 
 ## 3. Pré-version 0.4.0-rc.1
@@ -29,6 +22,7 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 ## 4. Version finale 0.4.0
 
 - [ ] 4.1 Préparer la PR de version : cinq `pom.xml`, `outputTimestamp`, et tous les documents courants à la version, sur le modèle du commit `3ddccc5b`, avec `docs/developer/claude-code.md` ; vérifier : `git grep -n "0\.3\.1"` hors `docs/project/`, archives, tests et faits datés ne rend rien, et contrats verts
+- [ ] 4.9 Retirer la marque « non publiée » de la section 0.4.0 de `docs/user/notes-de-version.md` dans la même PR ; vérifier : `bash .claude/scripts/contracts.sh`
 - [ ] 4.2 Prouver la reproductibilité ; vérifier : comme 3.2
 - [ ] 4.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes
 - [ ] 4.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts, dont la qualification sémantique `full`
@@ -41,7 +35,6 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 
 - [ ] 5.1 Écrire le relevé daté de la 0.4.0 dans `docs/project/history/`, sur le modèle de `release-0.3.1-immuable-2026-12-24.md`, et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh`
 - [ ] 5.2 Mettre à jour `docs/project/governance/ROADMAP.md` : version publiée, étape 7 livrée, limite de l'étape 5 retirée, décision n° 2 retirée, ligne dans « Livré » ; vérifier : `bash .claude/scripts/contracts.sh`
-- [ ] 5.3 Passer AUD-DOC-01 à « fermé » dans `docs/project/audits/2026-12-27/findings.json` et `findings.md`, et noter la version publiée sur AUD-DEP-01 ; vérifier : les deux fichiers donnent le même statut
 
 ## 6. Validation complète
 

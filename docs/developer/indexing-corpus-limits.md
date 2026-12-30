@@ -4,15 +4,15 @@ NEXUS borne séparément le parcours, le volume lu et les documents retenus en m
 
 ## Limites par défaut
 
-| Limite | Défaut | Portée |
-|---|---:|---|
-| `NEXUS_MAX_INDEX_FILES` | `100000` | nombre d'entrées non racine rencontrées par le walk : fichiers, répertoires et entrées ensuite ignorées |
-| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | octets lus dans les fichiers retenus par les contrôles |
-| `NEXUS_MAX_FILE_SIZE_BYTES` | `8388608` (8 MiB) | taille maximale d'un fichier individuel, plafond configurable 256 MiB |
-| batch index dérivé | `128` documents | nombre maximal de contenus source retenus simultanément avant flush Lucene |
-| batch index dérivé | `16777216` octets (16 MiB) | volume source maximal retenu simultanément avant flush Lucene |
+| Limite | Défaut | Maximum | Portée |
+|---|---:|---:|---|
+| `NEXUS_MAX_INDEX_FILES` | `100000` | `1000000` | nombre d'entrées non racine rencontrées par le walk : fichiers, répertoires et entrées ensuite ignorées |
+| `NEXUS_MAX_INDEX_TOTAL_BYTES` | `2147483648` (2 GiB) | `17179869184` (16 GiB) | octets lus dans les fichiers retenus par les contrôles |
+| `NEXUS_MAX_FILE_SIZE_BYTES` | `8388608` (8 MiB) | `268435456` (256 MiB) | taille maximale d'un fichier individuel |
+| batch index dérivé | `128` documents | non réglable | nombre maximal de contenus source retenus simultanément avant flush Lucene |
+| batch index dérivé | `16777216` octets (16 MiB) | non réglable | volume source maximal retenu simultanément avant flush Lucene |
 
-Une valeur nulle, négative ou illisible est une erreur.
+Une valeur nulle, négative, illisible ou au-delà du maximum est une erreur.
 
 ## Parcours et volume
 
@@ -30,7 +30,7 @@ L'indexation n'a pas d'échéance. La redaction en est la part dominante sur de 
 
 ## Diagnostics
 
-Les binaires, les fichiers générés, les fichiers sensibles et les fichiers décodés en ISO-8859-1 donnent chacun un nombre, sans chemin. Un fichier trop gros, un lien symbolique ou une entrée non régulière donne un diagnostic à son nom : leur nombre n'est borné que par celui des entrées.
+Les binaires, les fichiers générés, les fichiers sensibles et les fichiers décodés en ISO-8859-1 donnent chacun un nombre, sans chemin. Un fichier trop gros, un lien symbolique, une entrée non régulière ou illisible et un fichier refusé par son analyseur donnent chacun un diagnostic à leur nom. Un rapport en borne le détail par code et compte les autres ([règle et valeur](indexing-pipeline.md#diagnostics-dindexation)).
 
 ## Mémoire
 
@@ -43,6 +43,7 @@ Les documents partent vers Lucene et les embeddings par lots, vidés avant 128 d
 - profil PR `ci` : 2 000 petits fichiers ;
 - profil manuel `full` : 10 000 ;
 - le rapport `target/scanner-corpus-benchmark.json` vérifie le nombre de fichiers et le volume exact ; `scripts/verify-benchmark-thresholds.py scanner` y applique le budget de scan de `ci` : 5 000 ms, `full` : 30 000 ms. Le budget `ci` vaut plus de dix fois le pire scan relevé sur `ubuntu-24.04` (452 ms), le budget `full` reste celui d'avant faute de relevé du profil sur ce runner ; voir [le relevé daté](../project/history/performance-benchmark-thresholds-measures-2026-12-17.md) ;
+- un corpus mixte du même nombre de fichiers, à parts égales de YAML, JSON, Markdown et scripts, suit le même budget de durée ; le contrôle échoue si un fichier généré n'est pas retenu, en nommant le type et les deux nombres ;
 - il rapporte aussi, sans budget, la part du hachage dans le scan initial et dans le scan final (`hashingSmallFiles`, `hashingMediumFiles`) ; voir [indexing-pipeline.md](indexing-pipeline.md#double-hachage).
 
 `ProjectScannerCorpusLimitTest` et `ProjectScannerTest` couvrent chaque borne à N et N+1.

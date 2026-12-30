@@ -3,6 +3,7 @@ package com.nexus.index.minos;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -146,7 +147,7 @@ class MinosProjectPathGuardTest {
         // Déclaration après les faits : le préflight doit la vérifier avant toute lecture source.
         if (componentFormat) document.put("repositoryPathFormat", "repository-components-v2");
 
-        return new MinosCodeIndexImporter().importPayload(
+        return new MinosCodeIndexImporter(ProjectScanners.withDefaults()).importPayload(
                 canonicalRoot,
                 indexedProjectFiles,
                 JSON.writeValueAsString(document));

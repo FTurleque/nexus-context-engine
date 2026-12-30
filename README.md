@@ -1,5 +1,7 @@
 # NEXUS Context Engine
 
+> Cette page décrit `main`, qui peut contenir des fonctions non encore publiées. Pour une version installée, lire le dépôt à son tag : `https://github.com/FTurleque/nexus-context-engine/tree/vX.Y.Z`.
+
 > Moteur local d'intelligence de contexte pour projets logiciels : recherche hybride, ranking explicable et construction de contexte sous budget.
 
 NEXUS n'est ni un chatbot, ni un LLM, ni un orchestrateur d'agents. Il se place entre les repositories et les consommateurs IA afin de sélectionner un contexte technique pertinent, borné et traçable.
@@ -107,16 +109,7 @@ Le détail, canal par canal, est dans [`docs/user/quickstart.md`](docs/user/quic
 
 `NEXUS_MAX_FILE_SIZE_BYTES` vaut 8 MiB par défaut et possède un plafond dur de **256 MiB**. Les artefacts SCIP sont bornés séparément à **256 MiB maximum pour l'index complet** et **16 MiB maximum par message Protobuf**. `NEXUS_MAX_SCIP_INDEX_BYTES` et `NEXUS_MAX_SCIP_MESSAGE_BYTES` peuvent uniquement réduire ces plafonds, jamais les augmenter.
 
-La découverte native partage un budget avant sélection de tokens :
-
-```text
-NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES
-NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES
-NEXUS_CONTEXT_DISCOVERY_MAX_BYTES
-NEXUS_CONTEXT_DISCOVERY_MAX_MILLIS
-```
-
-Les défauts sont respectivement 100000 entrées, 5000 candidats, 32 MiB et 15 s. Un dépassement est fail-closed.
+La découverte native partage un budget avant sélection de tokens ([`NEXUS_CONTEXT_DISCOVERY_*`](docs/user/environment-variables.md#contexte-et-plusieurs-projets)). Un dépassement est fail-closed.
 
 Sur POSIX, `NEXUS_HOME`, `indexes` et `locks` sont rendus privés (`0700`) et le fichier SQLite est durci en `0600`. Les chemins persistants NEXUS sont créés et revalidés composant par composant avec `NOFOLLOW_LINKS` : un symlink enfant précréé sous `indexes`, `locks` ou `jdtls-workspaces` est refusé. Sur Windows/filesystems sans vue POSIX, les ACL natives ne sont pas réécrites destructivement ; chaque chemin sensible créé/durci est inspecté lorsqu'une vue ACL existe, avec comparaison exacte du principal utilisateur et des principaux Windows attendus. `NEXUS_REQUIRE_PRIVATE_STORAGE=true` transforme une ACL sensible inattendue, un échec d'inspection ou l'impossibilité de démontrer la confidentialité via POSIX/ACL en échec fermé.
 
@@ -144,7 +137,7 @@ L'import MINOS conserve une limite de transport de **128 MiB** et le JSON est tr
 
 ### REST et observabilité
 
-Le listener applicatif reste local-first sur `127.0.0.1:8080`. Health et métriques vivent sur un listener de management distinct, loopback-only :
+Le listener applicatif reste local-first sur `127.0.0.1:8080` et exige un token, même en local, sauf `NEXUS_REST_TRUST_LOCAL=true`. Health et métriques vivent sur un listener de management distinct, loopback-only :
 
 ```text
 127.0.0.1:9000/q/health
@@ -164,7 +157,7 @@ Le sémantique reste désactivé par défaut. Une URL Ollama distante doit utili
 NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true
 ```
 
-Les credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` sont refusés. Les secrets à forte confiance sont redigés avant embeddings et à la frontière finale de chaque `ContextBundle`, y compris pour instructions natives, skills et diff Git. Les clés JSON/JavaScript entre guillemets, les assignments contenant des espaces, les assignments sensibles cités ou scalaires non cités, y compris les valeurs courtes, ainsi que les clés composées usuelles (`DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`, `MY_CLIENT_SECRET`, `database.password`), les clés camelCase qui se terminent par un composant sensible (`dbPassword`, `jwtSecret`), les clés `AccountKey` et `SharedAccessKey`, les clés placées en tête d'une chaîne citée (`"POSTGRES_PASSWORD=…"`), les indices cités (`config["password"] =`), les appels `put`, `putIfAbsent`, `setProperty`, `setenv` et `Map.entry`, y compris à clé constante (`PASSWORD_KEY`), les paires `to`, les littéraux SQL (`IDENTIFIED BY`, `PASSWORD`, `SET PASSWORD FOR`), les valeurs triple-quotées, concaténées ou parenthésées et le mot de passe d'une URL dès 1 caractère, même sans utilisateur, sont pris en charge. Le sont aussi les formes des fichiers de configuration, de déploiement et de script : paires nom et valeur (YAML, JSON, attributs XML), scalaires YAML de bloc, heredocs, continuations de ligne, `ENV`, `ARG`, `#define`, `?=`, `default` d'une `variable` Terraform, `curl -u` et `ConvertTo-SecureString`. Les composants `token`, `auth`, `pwd`, `credentials`, `private_key`, `access_key`, `secretKey` et `Authorization`, les en-têtes `Bearer`, les jetons `sk-`, `sk_live_`, `xoxb-`, `AIza`, `glpat-`, `npm_`, `hf_`, `SG.` et `ya29.`, le chemin d'un webhook Slack, les lignes privées d'une clé PuTTY, un jeton dans la partie utilisateur d'une URL, les blocs `PGP PRIVATE KEY BLOCK`, la balise `<password>` et les éléments XML au nom composé (`<db-password>`, `<db_password>`), l'option `--password` et les options au nom composé (`--api-key`, `--db-password`) sont aussi redigés (politique `secret-redaction-v14`). Les clés privées reconnues mais tronquées sont redigées jusqu'à la fin du contenu ; un bloc de clé privée reste redigé derrière un marqueur `-----BEGIN ` qui n'ouvre pas de clé, seul un marqueur dont les tirets de fin sont sur sa ligne ouvre une clé, et ses mots se lisent sans tenir compte de la casse, toute suite d'espaces, de tabulations ou d'espaces insécables valant un blanc ; un `-----END` placé après d'autres caractères ferme le bloc à la fin de sa ligne. Un fichier dont une valeur sensible dépasse 4 096 caractères est exclu seul des index et des contextes, avec un diagnostic public. Le profil sémantique courant est `content-v14`, ce qui force le rebuild d'un ancien index incompatible.
+Les credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` sont refusés. Les secrets à forte confiance sont redigés avant embeddings et à la frontière finale de chaque `ContextBundle`, y compris pour instructions natives, skills et diff Git. Les clés JSON/JavaScript entre guillemets, les assignments contenant des espaces, les assignments sensibles cités ou scalaires non cités, y compris les valeurs courtes, ainsi que les clés composées usuelles (`DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`, `MY_CLIENT_SECRET`, `database.password`), les clés camelCase qui se terminent par un composant sensible (`dbPassword`, `jwtSecret`), les clés `AccountKey` et `SharedAccessKey`, les clés placées en tête d'une chaîne citée (`"POSTGRES_PASSWORD=…"`), les indices cités (`config["password"] =`), les appels `put`, `putIfAbsent`, `setProperty`, `setenv` et `Map.entry`, y compris à clé constante (`PASSWORD_KEY`), les paires `to`, les littéraux SQL (`IDENTIFIED BY`, `PASSWORD`, `SET PASSWORD FOR`), les valeurs triple-quotées, concaténées ou parenthésées et le mot de passe d'une URL dès 1 caractère, même sans utilisateur, sont pris en charge. Le sont aussi les formes des fichiers de configuration, de déploiement et de script : paires nom et valeur (YAML, JSON, attributs XML), scalaires YAML de bloc, heredocs, continuations de ligne, `ENV`, `ARG`, `#define`, `?=`, `default` d'une `variable` Terraform, `curl -u` et `ConvertTo-SecureString`. Les composants `token`, `auth`, `pwd`, `credentials`, `private_key`, `access_key`, `secretKey` et `Authorization`, les en-têtes `Bearer`, les jetons `sk-`, `sk_live_`, `xoxb-`, `AIza`, `glpat-`, `npm_`, `hf_`, `SG.` et `ya29.`, le chemin d'un webhook Slack, les lignes privées d'une clé PuTTY, un jeton dans la partie utilisateur d'une URL, les blocs `PGP PRIVATE KEY BLOCK`, la balise `<password>` et les éléments XML au nom composé (`<db-password>`, `<db_password>`), l'option `--password` et les options au nom composé (`--api-key`, `--db-password`) sont aussi redigés (politique `secret-redaction-v14`). Les clés privées reconnues mais tronquées sont redigées jusqu'à la fin du contenu ; un bloc de clé privée reste redigé derrière un marqueur `-----BEGIN ` qui n'ouvre pas de clé, seul un marqueur dont les tirets de fin sont sur sa ligne ouvre une clé, et ses mots se lisent sans tenir compte de la casse, toute suite d'espaces, de tabulations ou d'espaces insécables valant un blanc ; un `-----END` placé après d'autres caractères ferme le bloc à la fin de sa ligne. Un fichier dont une valeur sensible dépasse 4 096 caractères est exclu seul des index et des contextes, avec un diagnostic public. Un index sémantique d'un autre [profil](docs/developer/semantic-search.md#protection-des-secrets) est reconstruit.
 
 La configuration Ollama est bornée à **1 024 dimensions** et **600 s** de timeout maximum afin qu'une variable d'environnement ne puisse pas neutraliser les protections de ressources.
 
@@ -219,6 +212,7 @@ search
 search-federated
 context
 context-federated
+context-compare
 inspect
 freshness
 symbols
@@ -248,11 +242,12 @@ La distribution Windows x64 ajoute le ZIP self-contained et le setup EXE avec le
 
 Les gates comprennent :
 
-- **NEXUS CI** : Windows et Linux (`ubuntu-24.04`) Java 21.0.12 épinglé, tests, distribution, JaCoCo, SBOM/notices, ancres d'intégrité et contrats documentaires ;
+- **NEXUS CI** : Windows et Linux (`ubuntu-24.04`) sur le Java 21 livré, tests, distribution, JaCoCo, SBOM/notices, ancres d'intégrité et contrats documentaires ;
 - **Windows Installer** ;
 - **Docker Distribution** : smokes CLI/MCP/REST, Trivy, SBOM image et gate de vulnérabilités ;
-- **Scale Benchmark** : SQLite, graphe, fédération et découverte native filesystem ;
+- **Scale Benchmark** : SQLite, graphe, fédération, découverte native filesystem et segments vectorisés ;
 - **Scanner Corpus Benchmark** ;
+- **Indexing Heap Benchmark** et **Redaction Throughput Benchmark** : mémoire d'une indexation et débit de masquage des secrets ;
 - **CodeQL** exact-head ;
 - **OSV-Scanner** : delta PR + SBOM agrégé ;
 - **SonarCloud** : Quality Gate sur les changements de PR ;
@@ -270,36 +265,12 @@ Les tags version et SHA sont immuables. Le préflight GHCR échoue fermé sur le
 
 ## Configuration importante
 
-```text
-NEXUS_HOME
-NEXUS_REQUIRE_PRIVATE_STORAGE
-NEXUS_MAX_FILE_SIZE_BYTES
-NEXUS_MAX_SCIP_INDEX_BYTES
-NEXUS_MAX_SCIP_MESSAGE_BYTES
-NEXUS_CODE_INTELLIGENCE_TIMEOUT_SECONDS
-NEXUS_MAX_CONCURRENT_INDEXING
-NEXUS_JDTLS_HOME
-NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS
-NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES
-NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES
-NEXUS_CONTEXT_DISCOVERY_MAX_BYTES
-NEXUS_CONTEXT_DISCOVERY_MAX_MILLIS
-NEXUS_SEMANTIC_PROVIDER
-NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE
-NEXUS_OLLAMA_BASE_URL
-NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA
-NEXUS_OLLAMA_EMBEDDING_MODEL
-NEXUS_OLLAMA_EMBEDDING_DIMENSIONS
-NEXUS_OLLAMA_TIMEOUT_SECONDS
-NEXUS_REST_API_TOKEN
-NEXUS_REST_ALLOWED_PROJECT_ROOTS
-NEXUS_REST_EXPOSURE_MODE
-NEXUS_RUNTIME
-```
+Variables lues par NEXUS, défauts et bornes : [`docs/user/environment-variables.md`](docs/user/environment-variables.md).
 
 ## Documentation
 
 - démarrage rapide : [`docs/user/quickstart.md`](docs/user/quickstart.md) ;
+- notes de version : [`docs/user/notes-de-version.md`](docs/user/notes-de-version.md) ;
 - architecture : [`docs/architecture/overview.md`](docs/architecture/overview.md) ;
 - CI/supply-chain : [`docs/developer/ci-and-supply-chain.md`](docs/developer/ci-and-supply-chain.md) ;
 - release/recovery : [`docs/developer/release-and-recovery.md`](docs/developer/release-and-recovery.md) ;

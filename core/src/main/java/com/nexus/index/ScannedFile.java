@@ -25,4 +25,12 @@ public record ScannedFile(
         Objects.requireNonNull(category, "category");
         absolutePath = absolutePath.toAbsolutePath().normalize();
     }
+
+    /**
+     * Chemin parcouru par le scan, celui de {@link #relativePath()}. {@link #absolutePath()} est le chemin réel
+     * contrôlé, qui sert aux lectures : il diffère derrière une jonction Windows.
+     */
+    public Path traversedPath(Path projectRoot) {
+        return new RepositoryPath(relativePath).resolve(projectRoot);
+    }
 }

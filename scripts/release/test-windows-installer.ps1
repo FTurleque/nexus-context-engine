@@ -696,6 +696,87 @@ try {
     Assert-TextContains -Text $refusedText -Needle 'absent de la page de code ANSI de Windows' `
         -Description 'install-folder refusal names the ANSI code page limit'
 
+    Write-Host '[smoke] a remote HTTP Ollama URL of the previous installation is refused, or written with its exception'
+    # The smoke installer restores the provider and the URL from its own key: the Ollama page is
+    # skipped, as in a silent reinstall of the recommended profile.
+    $smokeKey = 'HKCU:\Software\FTurleque\NEXUS-Smoke'
+    $savedInsecureOllama = $env:NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA
+    function Install-WithOllamaUrl([string]$Folder, [string]$Url, [string]$Exception, [string]$Provider = 'ollama') {
+        if (-not (Test-Path -LiteralPath $smokeKey)) { New-Item -Path $smokeKey -Force | Out-Null }
+        Set-ItemProperty -LiteralPath $smokeKey -Name 'SemanticProvider' -Value $Provider
+        Set-ItemProperty -LiteralPath $smokeKey -Name 'OllamaBaseUrl' -Value $Url
+        [Environment]::SetEnvironmentVariable('NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA', $Exception, 'Process')
+        $log = Join-Path $root 'ollama-setup.log'
+        $setupProcess = Start-Process -FilePath $Setup -PassThru -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES',
+            '/NORESTART', '/CURRENTUSER', "/DIR=`"$Folder`"", "/LOG=`"$log`"")
+        $null = $setupProcess.Handle  # keeps ExitCode readable under Windows PowerShell 5.1
+        if (-not $setupProcess.WaitForExit(300000)) {
+            & taskkill.exe /PID $setupProcess.Id /T /F | Out-Null
+            throw 'Setup did not exit within 300 s with an Ollama URL (modal box in a silent install?).'
+        }
+        return [PSCustomObject]@{ ExitCode = $setupProcess.ExitCode; Log = [IO.File]::ReadAllText($log) }
+    }
+    # The three files of a native install that carry the Ollama settings, each in its own syntax: the
+    # URL is there, and the exception is there with the value true, or absent.
+    function Assert-OllamaSettings([string]$Folder, [string]$Url, [bool]$Exception) {
+        foreach ($file in @(
+            @('config\nexus-native.env.cmd', 'set "{0}={1}"'),
+            @('integrations\codex-desktop.mcp.toml', '{0} = "{1}"'),
+            @('integrations\generic-mcp.json', '"{0}": "{1}"')
+        )) {
+            $text = [IO.File]::ReadAllText((Join-Path $Folder $file[0]))
+            Assert-TextContains -Text $text -Needle ($file[1] -f 'NEXUS_OLLAMA_BASE_URL', $Url) -Description "Ollama URL $Url in $($file[0])"
+            if ($Exception) {
+                Assert-TextContains -Text $text -Needle ($file[1] -f 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA', 'true') `
+                    -Description "Ollama exception in $($file[0])"
+            }
+            elseif ($text.Contains('NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA')) { throw "The Ollama exception is written for $Url in $($file[0])." }
+        }
+    }
+    try {
+        $remoteUrl = 'http://192.168.1.20:11434'
+        $ollamaRefused = Join-Path $root 'ollama-refused'
+        $refusal = Install-WithOllamaUrl $ollamaRefused $remoteUrl ''
+        if ($refusal.ExitCode -eq 0 -or (Test-Path -LiteralPath $ollamaRefused)) {
+            throw "Setup accepted a remote HTTP Ollama URL without the exception (exit $($refusal.ExitCode))."
+        }
+        Assert-TextContains -Text $refusal.Log -Needle 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true' `
+            -Description 'Ollama refusal logged with the name of the exception'
+        if ($refusal.Log.Contains($remoteUrl)) { throw 'The Ollama refusal repeats the URL in the setup log.' }
+
+        $ollamaInstall = Join-Path $root 'ollama-accepted'
+        if ((Install-WithOllamaUrl $ollamaInstall $remoteUrl 'true').ExitCode -ne 0) {
+            throw 'Setup refused a remote HTTP Ollama URL although the exception is set.'
+        }
+        Assert-OllamaSettings $ollamaInstall $remoteUrl $true
+        # The exception stays set in the environment: a loopback URL does not need it.
+        if ((Install-WithOllamaUrl $ollamaInstall 'http://127.0.0.1:11434' 'true').ExitCode -ne 0) {
+            throw 'Setup refused a loopback Ollama URL.'
+        }
+        Assert-OllamaSettings $ollamaInstall 'http://127.0.0.1:11434' $false
+
+        # Ollama off: the URL is not used, but a refused one would still reach the files, where a double
+        # quote closes set "..." and runs a command at each launch.
+        foreach ($unsafeUrl in @('http://localhost:11434" & echo NEXUS-INJECTED & rem "', $remoteUrl)) {
+            $replaced = Install-WithOllamaUrl $ollamaInstall $unsafeUrl '' ''
+            if ($replaced.ExitCode -ne 0) { throw 'Setup with Ollama off must not stop on the URL of the previous installation.' }
+            Assert-TextContains -Text $replaced.Log -Needle 'par l''URL locale par d' -Description 'replaced Ollama URL logged'
+            if ($replaced.Log.Contains($unsafeUrl)) { throw 'The replacement of the Ollama URL repeats it in the setup log.' }
+            Assert-OllamaSettings $ollamaInstall 'http://127.0.0.1:11434' $false
+            $storedUrl = (Get-ItemProperty -LiteralPath $smokeKey).OllamaBaseUrl
+            if ($storedUrl -cne 'http://127.0.0.1:11434') { throw "A refused Ollama URL is kept in the registry: $storedUrl" }
+        }
+
+        $ollamaUninstaller = Get-ChildItem -LiteralPath $ollamaInstall -Filter 'unins*.exe' -File | Select-Object -First 1
+        $removal = Start-Process -FilePath $ollamaUninstaller.FullName -Wait -PassThru `
+            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+        if ($removal.ExitCode -ne 0) { throw "Uninstall of the Ollama smoke failed with exit code $($removal.ExitCode)" }
+    }
+    finally {
+        [Environment]::SetEnvironmentVariable('NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA', $savedInsecureOllama, 'Process')
+        Remove-ItemProperty -LiteralPath $smokeKey -Name 'SemanticProvider', 'OllamaBaseUrl' -ErrorAction SilentlyContinue
+    }
+
     $arguments = @(
         '/VERYSILENT',
         '/SUPPRESSMSGBOXES',

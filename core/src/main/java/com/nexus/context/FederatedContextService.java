@@ -1,8 +1,12 @@
 package com.nexus.context;
 
+import com.nexus.context.FederatedContextMetadata.ProjectBudgets;
+import com.nexus.context.FederatedContextMetadata.RefillTotals;
 import com.nexus.context.model.ContextItem;
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimits;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.FederationDeadline;
 import com.nexus.project.FederationDeadlinePolicy;
@@ -16,7 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -47,25 +54,29 @@ public final class FederatedContextService {
     private final FederationDeadlinePolicy deadlinePolicy;
     private final ContextMaterializationLimits materializationLimits;
     private final ContextDiscoveryLimits discoveryLimits;
+    private final LongSupplier materializationClock;
 
-    public FederatedContextService(ContextBuilder contextBuilder) {
-        this(contextBuilder, FederationDeadlinePolicy.defaults());
-    }
-
-    public FederatedContextService(ContextBuilder contextBuilder, FederationDeadlinePolicy deadlinePolicy) {
-        this(contextBuilder, deadlinePolicy, ContextMaterializationLimits.defaults(), ContextDiscoveryLimits.defaults());
-    }
-
-    /** Composition de production : bornes globales de la requête fédérée résolues par la composition root. */
+    /** Bornes globales de la requête fédérée résolues par la composition root. */
     public FederatedContextService(
             ContextBuilder contextBuilder,
             FederationDeadlinePolicy deadlinePolicy,
             ContextMaterializationLimits materializationLimits,
             ContextDiscoveryLimits discoveryLimits) {
+        this(contextBuilder, deadlinePolicy, materializationLimits, discoveryLimits, System::nanoTime);
+    }
+
+    /** Variante pour les tests : horloge du délai de matérialisation injectée. */
+    FederatedContextService(
+            ContextBuilder contextBuilder,
+            FederationDeadlinePolicy deadlinePolicy,
+            ContextMaterializationLimits materializationLimits,
+            ContextDiscoveryLimits discoveryLimits,
+            LongSupplier materializationClock) {
         this.contextBuilder = Objects.requireNonNull(contextBuilder, "contextBuilder");
         this.deadlinePolicy = Objects.requireNonNull(deadlinePolicy, "deadlinePolicy");
         this.materializationLimits = Objects.requireNonNull(materializationLimits, "materializationLimits");
         this.discoveryLimits = Objects.requireNonNull(discoveryLimits, "discoveryLimits");
+        this.materializationClock = Objects.requireNonNull(materializationClock, "materializationClock");
     }
 
     public FederatedContextBundle build(
@@ -77,7 +88,7 @@ public final class FederatedContextService {
             boolean explain) {
         List<ProjectDescriptor> scope = validate(projects, query, tokenBudget, requestedSources, constraints);
         ContextMaterializationBudget materializationBudget =
-                materializationLimits.newBudget();
+                new ContextMaterializationBudget(materializationLimits, materializationClock);
         ContextDiscoveryBudget discoveryBudget =
                 discoveryLimits.newBudget();
 
@@ -86,7 +97,7 @@ public final class FederatedContextService {
                 scope, query, tokenBudget, requestedSources, constraints, explain,
                 materializationBudget, discoveryBudget, excluded);
         Selection selection = select(scope, collection, tokenBudget, explain, excluded);
-        Map<String, Object> metadata = buildMetadata(
+        FederatedContextMetadata metadata = buildMetadata(
                 scope, collection, selection, tokenBudget, discoveryBudget, materializationBudget);
 
         return new FederatedContextBundle(
@@ -138,10 +149,10 @@ public final class FederatedContextService {
         int baseBudget = tokenBudget / scope.size();
         int remainder = tokenBudget % scope.size();
         List<List<FederatedContextItem>> perProjectItems = new ArrayList<>();
-        Map<String, Integer> allocatedByProject = new LinkedHashMap<>();
-        Map<String, Integer> candidateBudgetByProject = new LinkedHashMap<>();
-        Map<String, Integer> localTokensByProject = new LinkedHashMap<>();
-        Map<String, Integer> localItemsByProject = new LinkedHashMap<>();
+        SortedMap<String, Integer> allocatedByProject = new TreeMap<>();
+        SortedMap<String, Integer> candidateBudgetByProject = new TreeMap<>();
+        SortedMap<String, Integer> localTokensByProject = new TreeMap<>();
+        SortedMap<String, Integer> localItemsByProject = new TreeMap<>();
         // Contexte de requête unique : le vecteur de requête est calculé au plus une
         // fois pour tous les projets du scope (AUD-PRF-02).
         FederationDeadline deadline = deadlinePolicy.start();
@@ -149,7 +160,7 @@ public final class FederatedContextService {
         List<ProjectDescriptor> unservedProjects = new ArrayList<>();
         // Compteurs du cache de contexte Git : partagés par tous les projets, donc le dernier
         // relevé du parcours est le plus récent (BE-0070).
-        Object gitContextCache = null;
+        GitCacheStatistics gitContextCache = null;
 
         for (int index = 0; index < scope.size(); index++) {
             ProjectDescriptor project = scope.get(index);
@@ -188,7 +199,8 @@ public final class FederatedContextService {
             localItemsByProject.put(project.id().toString(), local.items().size());
             if (explain) {
                 local.excluded().forEach(reason -> excluded.add(project.name() + ": " + reason));
-                Object projectGitCache = local.metadata().get("gitContextCache");
+                addReadDiagnostics(project, local, IndexingDiagnostic.MAX_DETAILED_PER_CODE / scope.size(), excluded);
+                GitCacheStatistics projectGitCache = local.metadata().git().cache();
                 if (projectGitCache != null) {
                     gitContextCache = projectGitCache;
                 }
@@ -202,6 +214,22 @@ public final class FederatedContextService {
                 localItemsByProject,
                 unservedProjects,
                 gitContextCache);
+    }
+
+    /**
+     * Reprend les diagnostics de lecture d'un contexte local, que la réponse fédérée ne porte pas ailleurs. Au-delà de
+     * {@code limit}, les derniers sont gardés : ils donnent le nombre de candidats non lus.
+     */
+    private static void addReadDiagnostics(
+            ProjectDescriptor project, ContextBundle local, int limit, List<String> excluded) {
+        List<String> diagnostics = local.metadata().materializationDiagnostics();
+        int omitted = Math.max(0, diagnostics.size() - limit);
+        if (omitted > 0) {
+            excluded.add(project.name() + ": " + omitted
+                    + " diagnostic(s) de lecture précédent(s), non détaillé(s)");
+        }
+        diagnostics.subList(omitted, diagnostics.size())
+                .forEach(diagnostic -> excluded.add(project.name() + ": " + diagnostic));
     }
 
     /** Étape 3 : sélection sous budget (fair floor, déduplication, redistribution globale). */
@@ -304,8 +332,8 @@ public final class FederatedContextService {
     private static final class SelectionAccumulator {
         private final List<FederatedContextItem> selected = new ArrayList<>();
         private final Map<ContentKey, UUID> seen = new LinkedHashMap<>();
-        private final Map<String, Integer> selectedTokensByProject = new LinkedHashMap<>();
-        private final Map<String, Integer> selectedItemsByProject = new LinkedHashMap<>();
+        private final SortedMap<String, Integer> selectedTokensByProject = new TreeMap<>();
+        private final SortedMap<String, Integer> selectedItemsByProject = new TreeMap<>();
         private final int[] crossProjectDuplicates = {0};
         private final boolean explain;
         private final List<String> excluded;
@@ -335,7 +363,7 @@ public final class FederatedContextService {
     }
 
     /** Étape 4 : métadonnées de la réponse fédérée. */
-    private static Map<String, Object> buildMetadata(
+    private static FederatedContextMetadata buildMetadata(
             List<ProjectDescriptor> scope,
             ProjectCollection collection,
             Selection selection,
@@ -348,34 +376,24 @@ public final class FederatedContextService {
                 .map(ProjectDescriptor::name)
                 .toList();
 
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("projectCount", scope.size());
-        metadata.put("projectIds", scope.stream().map(project -> project.id().toString()).toList());
-        metadata.put("allocationByProject", Map.copyOf(collection.allocatedByProject()));
-        metadata.put("candidateBudgetByProject", Map.copyOf(collection.candidateBudgetByProject()));
-        metadata.put("candidateBudgetTotal",
-                collection.candidateBudgetByProject().values().stream().mapToInt(Integer::intValue).sum());
-        metadata.put("candidateBudgetOverfetchFactor", LOCAL_OVERFETCH_FACTOR);
-        metadata.put("localTokensByProject", Map.copyOf(collection.localTokensByProject()));
-        metadata.put("localItemsByProject", Map.copyOf(collection.localItemsByProject()));
-        metadata.put("selectedTokensByProject", Map.copyOf(selection.selectedTokensByProject()));
-        metadata.put("selectedItemsByProject", Map.copyOf(selection.selectedItemsByProject()));
-        metadata.put("refillTokens", selection.refillTokens());
-        metadata.put("refillItems", selection.refillItems());
-        metadata.put("unusedTokens", tokenBudget - selection.selectedTokens());
-        metadata.put("starvedProjects", starvedProjects);
-        metadata.put("starvedProjectCount", starvedProjects.size());
-        metadata.put("crossProjectDeduplicatedItems", selection.crossProjectDuplicates());
-        metadata.put("mergePolicy", "fair-floor-bounded-overfetch-global-refill");
-        metadata.put("nativeSourceScope", "project-local");
-        metadata.put("nativeDiscoveryLimits", discoveryBudget.limits());
-        metadata.put("nativeDiscoveryWork", discoveryBudget.snapshot());
-        metadata.put("taskMaterializationLimits", materializationBudget.limits());
-        metadata.put("taskMaterializationWork", materializationBudget.snapshot());
-        if (collection.gitContextCache() != null) {
-            metadata.put("gitContextCache", collection.gitContextCache());
-        }
-        return metadata;
+        return new FederatedContextMetadata(
+                scope.stream().map(project -> project.id().toString()).toList(),
+                new ProjectBudgets(
+                        collection.allocatedByProject(),
+                        collection.candidateBudgetByProject(),
+                        LOCAL_OVERFETCH_FACTOR,
+                        collection.localTokensByProject(),
+                        collection.localItemsByProject(),
+                        selection.selectedTokensByProject(),
+                        selection.selectedItemsByProject()),
+                new RefillTotals(
+                        selection.refillTokens(), selection.refillItems(), tokenBudget - selection.selectedTokens()),
+                starvedProjects,
+                selection.crossProjectDuplicates(),
+                "fair-floor-bounded-overfetch-global-refill",
+                "project-local",
+                ContextWork.of(discoveryBudget, materializationBudget),
+                collection.gitContextCache());
     }
 
     private static boolean retainUnique(
@@ -409,19 +427,19 @@ public final class FederatedContextService {
 
     private record ProjectCollection(
             List<List<FederatedContextItem>> perProjectItems,
-            Map<String, Integer> allocatedByProject,
-            Map<String, Integer> candidateBudgetByProject,
-            Map<String, Integer> localTokensByProject,
-            Map<String, Integer> localItemsByProject,
+            SortedMap<String, Integer> allocatedByProject,
+            SortedMap<String, Integer> candidateBudgetByProject,
+            SortedMap<String, Integer> localTokensByProject,
+            SortedMap<String, Integer> localItemsByProject,
             List<ProjectDescriptor> unservedProjects,
-            Object gitContextCache) {
+            GitCacheStatistics gitContextCache) {
     }
 
     private record Selection(
             List<FederatedContextItem> selected,
             int selectedTokens,
-            Map<String, Integer> selectedTokensByProject,
-            Map<String, Integer> selectedItemsByProject,
+            SortedMap<String, Integer> selectedTokensByProject,
+            SortedMap<String, Integer> selectedItemsByProject,
             int refillTokens,
             int refillItems,
             int crossProjectDuplicates) {

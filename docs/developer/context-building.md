@@ -80,7 +80,7 @@ Décision : [BE-0072](../architecture/adr/BE-0072-construire-le-contextbundle-so
 
 ## Recherche sémantique
 
-Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Le profil `content-v14` force la reconstruction d'un index d'un autre profil. Un candidat sémantique porte la plage de lignes de son meilleur segment ; quand aucune ligne du fichier ne contient un terme de la requête, le fragment part de la première ligne de cette plage et s'arrête à sa part de budget, sans garantie d'atteindre le sujet ([limite](semantic-search.md#openspec-semantic-embedding-indexing)).
+Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Un index d'un autre [profil](semantic-search.md#protection-des-secrets) est reconstruit. Un candidat sémantique porte la plage de lignes de son meilleur segment ; quand aucune ligne du fichier ne contient un terme de la requête, le fragment part de la première ligne de cette plage et s'arrête à sa part de budget, sans garantie d'atteindre le sujet ([limite](semantic-search.md#openspec-semantic-embedding-indexing)).
 
 Voir [`semantic-search.md`](semantic-search.md).
 
@@ -150,11 +150,15 @@ NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS  30000 par défaut    300000 maximum
 
 Le plafond de fichiers est consommé avant chaque ouverture physique, y compris pour un fichier vide. La deadline est contrôlée avant l'ouverture, pendant la lecture par blocs et à chaque ligne notée pour le choix des fenêtres ; elle borne donc le travail cumulé et empêche qu'un grand nombre de petits fichiers échappe au seul budget d'octets.
 
+Ce délai compte la lecture, la notation, la redaction et la sélection des fragments. `ContextMaterializationBudget.pause()` le suspend pendant la recherche et la découverte des instructions, skills et personnalisations, qui ont leurs propres bornes. `taskMaterializationWork.elapsedMillis` donne ce seul temps.
+
 Un candidat plus gros que le reste du budget d'octets est passé sans être ouvert, et le suivant est essayé. Le délai ou le nombre d'ouvertures épuisé arrête la lecture. Dans les deux cas, `taskMaterializationDiagnostics` donne le nombre de candidats non lus.
 
 La sélection contrôle le même délai avant chaque redaction, dans l'ordre du score. Écoulé, il laisse le fragment le mieux classé de chaque catégorie et ceux déjà traités ; `CONTEXT_SELECTION_TIME_LIMIT` donne le nombre des autres.
 
 En contexte fédéré, une seule instance de `ContextMaterializationBudget` est partagée par tous les projets : augmenter le nombre de projets ne multiplie ni le volume maximal lu, ni le nombre maximal d'ouvertures, ni la durée de matérialisation autorisée.
+
+Quand la matérialisation d'un projet épuise ce budget, les fichiers des projets suivants ne sont pas ouverts. Avec `explain=true`, `excluded` reprend les diagnostics de lecture de chaque projet, précédés de son nom et dans l'ordre de la portée ; 1 000 diagnostics détaillés au plus, à parts égales entre les projets, les derniers de chacun étant gardés et les autres comptés. Sans `explain`, la réponse ne dit pas pourquoi : un projet sans aucun élément retenu figure dans `starvedProjects`, et `taskMaterializationWork` donne le travail consommé.
 
 ## OpenSpec context-file-fragments
 
@@ -169,10 +173,11 @@ Cette section décrit quelles lignes d'un fichier entrent dans un contexte quand
 - **[Existant vérifié]** Sans correspondance, si un candidat du fichier porte la plage d'un segment sémantique (`SearchCandidate.semanticRange`), ce seul fragment est servi, à la place des 40 premières lignes. Une plage qui dépasse le contenu courant est ignorée, avec un avertissement dans le journal. La plage passe par les mêmes bornes : `BudgetedContextSelector` tronque ligne à ligne un segment plus grand que sa part de budget, en gardant son début (`aSegmentLargerThanTheBudgetIsTruncatedInsteadOfBeingDropped`). Un segment court couvre tout le fichier : c'est alors le fichier, tronqué au budget, qui est servi.
 - **[Existant vérifié]** Ligne et termes passent par `DiacriticFolding.fold`, la règle de l'index lexical ([search-ranking.md](search-ranking.md#openspec-lexical-text-analysis)) : `redaction` ouvre une fenêtre sur `rédaction`, et l'inverse. Les mots vides sont écartés avant ce pliage : `sûr` reste un terme. Le fragment garde le texte d'origine.
 - **[Existant vérifié]** Une ligne est comparée aux 128 premiers termes distincts de la requête (`QueryWindowSelector.MAX_SCORED_TERMS`). Au-delà, `taskMaterializationDiagnostics` porte `CONTEXT_QUERY_TERM_LIMIT` et le nombre de termes ignorés, sans les citer. Un délai de matérialisation écoulé pendant la notation écarte le fichier (`CONTEXT_READ_REFUSED`).
-- **[Existant vérifié]** `QueryWindowSelector.queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus. Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL.
+- **[Existant vérifié]** `QueryWindowSelector.queryTerms` ignore les termes de moins de 2 caractères et passe les autres à `QueryStopWords.retainedTerms`, qui retire les mots de sa liste fermée ; quand tous les termes sont des mots vides, ils sont tous retenus. Un mot vide est comparé au terme entier : `deploy` n'est pas écarté par `de`. La liste ne contient aucun mot réservé de Java, Kotlin, TypeScript, JavaScript, Python ou SQL. `comment`, mot de code autant que mot français, n'est un mot vide que si la requête contient un autre mot vide français ; parmi les élisions, seules `l'` et `d'` comptent. Limite : `I'd` fait donc passer une requête anglaise pour française.
 - **[Existant vérifié]** `windowReasons` ajoute aux fragments issus d'une fenêtre le nombre de lignes retenues et le nombre de lignes correspondantes, sans terme de la requête ni extrait ; `BudgetedContextSelector` ne sert les raisons qu'avec `explain=true`.
 - **[Existant vérifié]** `QueryWindowSelector.mergeRanges` fusionne deux fenêtres dont la seconde commence au plus une ligne après la fin de la première : `range.startLine() <= last.endLine() + 1`.
-- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (36 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment`. `QueryStopWordsTest` couvre la liste de mots vides.
+- **[Existant vérifié]** Une recherche ou une découverte plus longue que le délai de matérialisation n'empêche pas de lire les candidats ; 29 999 ms de matérialisation passent, 30 000 ms arrêtent la lecture (`DefaultContextBuilderIntegrationTest#aSearchAndADiscoveryLongerThanTheMaterializationDeadlineDoNotConsumeIt`, `ContextMaterializationBudgetTest#theSuspendedTimeDoesNotCountUpToTheExactDeadline`). En contexte fédéré, le délai cumule la matérialisation de tous les projets (`FederatedContextServiceTest#theSearchesOfEveryProjectDoNotConsumeTheSharedMaterializationDeadline`, `#theMaterializationOfOneProjectClosesTheReadingOfTheNext`, `#withoutExplainAProjectLeftUnreadIsOnlySeenAsStarved`, `#theReadDiagnosticsOfAProjectAreBoundedAndKeepTheLastOnes`).
+- **[Existant vérifié]** `ContextFragmentFactoryFileWindowsTest` (38 tests, fichiers générés dans un `@TempDir`, un token par caractère et un budget de 1 000 tokens, soit un seuil de 250) couvre chaque scénario ; remplacer `last.endLine() + 1` par `last.endLine()` fait échouer `contiguousWindowsAreMergedIntoOneFragment`. `QueryStopWordsTest` couvre la liste de mots vides.
 
 ### Vues
 
@@ -269,3 +274,171 @@ Exigences : `context-file-fragments › Un fichier sous le seuil plein est servi
 ## OpenSpec context-content-provenance
 
 Le contenu servi vient du dépôt indexé, y compris `AGENTS.md`, `CLAUDE.md`, `SKILL.md` et fichiers référencés. Chaque élément porte `origin` = `repository` et `trust` = `untrusted` ([SEC-0094](../architecture/adr/SEC-0094-marquer-le-contenu-de-contexte-issu-du-depot-comme-non-fiable.md)), posés par `PublicOutputProjection` sans filtrer le contenu. Bornes existantes, limites et conduite attendue : [SECURITY.md](../../SECURITY.md). Preuve : `ContextContentProvenanceTest`.
+
+## OpenSpec context-comparison
+
+`context-compare` (CLI), `POST /api/v1/context/compare` (REST) et `compare_contexts` (MCP) comparent deux sorties JSON de contexte fournies par l'appelant, `before` et `after`, toutes deux simples ou toutes deux fédérées. L'opération est sans état : ni index, ni registre, ni `NEXUS_HOME`, ni fichier de projet. Spec : [`context-comparison`](../../openspec/specs/context-comparison/spec.md).
+
+### Règles
+
+- **Document** : `items`, le projet (`project` ou `projects`), et `type` et `path` de chaque élément sont obligatoires ; une valeur hors du type du contrat ou un chemin non relatif est refusé. Le message nomme le document et le champ, jamais une valeur ; REST garde « Requête invalide ». Un nombre dont la valeur absolue dépasse la moitié du plus grand `double` est refusé. Une clé JSON répétée garde sa dernière valeur.
+- **Bornes** : 1 048 576 octets pour les deux documents ensemble, contrôlés avant désérialisation (CLI : les deux fichiers ; REST et MCP : le corps ou la trame, enveloppe comprise), puis 16 niveaux, racine comprise, et 100 000 valeurs par document (`ContextDocument`).
+- **Listes** : raisons, exclusions et listes de métadonnées se comparent sans leur ordre, répétitions comptées.
+- **`notCompared`** : champ facultatif et comparé absent d'un document (`items.origin`, `metadata.x.y`), et `items.reasons`, `excluded`, `metadata.excludedItems` quand `explain` ne permet pas de les comparer. Un champ inconnu est compté dans `unknownFields`, sans être nommé.
+- **Jamais comparés** (`ContextComparator.NEVER_COMPARED`) : `durationMs`, `metadata.gitContextCache`, `metadata.nativeDiscoveryWork` (réduit par le cache Git), `metadata.query` (déjà rendue), les durées de `taskMaterializationWork`, et les champs d'un projet autres que son identifiant.
+- **Texte rendu** : aucun contenu, seulement deux empreintes SHA-256. Les autres textes passent par la redaction et, sauf la requête et les chemins, par le filtre des chemins internes. Ils restent des données non fiables.
+
+### Vues
+
+Composants (organigramme à sous-graphes) — qui lit, compare et projette ?
+
+```mermaid
+flowchart LR
+    subgraph adaptateurs["Adaptateurs"]
+        rest["ContextComparisonResource"]
+        mcp["NexusMcpTools"]
+    end
+    subgraph composition["Composition et CLI"]
+        cli["NexusCli, ContextCompareCommand"]
+        app["NexusApplication.compareContexts"]
+    end
+    subgraph sortie["com.nexus.exposure"]
+        document["ContextDocument"]
+        comparator["ContextComparator, ContextItemPairing"]
+        projection["ContextComparisonProjection"]
+        records["PublicOutput"]
+    end
+    rest -->|arbre JSON| app
+    mcp -->|arbre JSON| app
+    cli -->|arbre JSON| app
+    app --> document
+    document --> comparator
+    comparator -->|écarts bruts| projection
+    document -->|composantes attendues| records
+    projection -->|textes masqués| records
+```
+
+Vue UML de séquence — où une demande est-elle refusée ?
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Surface as CLI / REST / MCP
+    participant App as NexusApplication
+    participant Exposure as com.nexus.exposure
+    Client->>Surface: before, after
+    alt plus de 1 048 576 octets
+        Surface-->>Client: refus avant désérialisation (CLI 2, REST 413, MCP fin de session)
+    else dans la borne
+        Surface->>App: compareContexts(arbres)
+        App->>Exposure: bornes de structure, puis lecture
+        alt document hors borne, invalide ou d'une autre nature
+            Exposure-->>Surface: IllegalArgumentException
+            Surface-->>Client: CLI 2, REST 400, MCP nexus_tool_error
+        else documents valides
+            Exposure->>Exposure: appariement, écarts, masquage
+            Exposure-->>Surface: ContextComparison
+            Surface-->>Client: JSON ou rendu humain
+        end
+    end
+```
+
+Vue UML de domaine — quelles clés porte la réponse ?
+
+```mermaid
+classDiagram
+    class ContextComparison {
+        +String kind
+        +boolean changed
+        +int unchangedItems
+        +List~String~ addedExclusions
+        +List~String~ removedExclusions
+        +List~String~ notCompared
+    }
+    class ComparedContext {
+        +String query
+        +Boolean explain
+        +Integer tokenBudget
+        +Integer estimatedTokens
+        +int items
+        +int unknownFields
+    }
+    class ComparedItem {
+        +int rank
+        +String type
+        +String path
+        +String symbol
+        +Integer startLine
+        +Integer endLine
+        +Double score
+        +Integer estimatedTokens
+        +Boolean truncated
+        +String origin
+        +String trust
+    }
+    class ComparedProject {
+        +String id
+        +String name
+    }
+    class ItemChange {
+        +Double scoreDelta
+        +List~String~ addedReasons
+        +List~String~ removedReasons
+    }
+    class ScoreComponentChange {
+        +String component
+        +Double before
+        +Double after
+        +Double delta
+    }
+    class ContentChange {
+        +String beforeSha256
+        +String afterSha256
+    }
+    class MetadataChange {
+        +String key
+        +String before
+        +String after
+        +List~String~ added
+        +List~String~ removed
+    }
+    ContextComparison --> "2" ComparedContext : before, after
+    ContextComparison --> "*" ComparedProject : addedProjects, removedProjects
+    ContextComparison --> "*" ComparedItem : addedItems, removedItems
+    ContextComparison --> "*" ItemChange : changedItems
+    ContextComparison --> "*" MetadataChange : metadata
+    ComparedContext --> "*" ComparedProject : unservedProjects
+    ComparedItem --> "0..1" ComparedProject : project
+    ItemChange --> "2" ComparedItem : before, after
+    ItemChange --> "*" ScoreComponentChange : scoreComponents
+    ItemChange --> "0..1" ContentChange : content
+```
+
+`addedItems + changedItems + unchangedItems` égale `after.items`, et `removedItems + changedItems + unchangedItems` égale `before.items`. Une valeur absente du document vaut `null`.
+
+Activité (organigramme, adaptation UML) — comment un élément est-il apparié ?
+
+```mermaid
+flowchart TD
+    debut(["éléments restants du même chemin, et du même projet si fédéré"]) --> e1{"même type, symbole et plage ?"}
+    e1 -- oui --> paire["appariés"]
+    e1 -- non --> e2{"même symbole non vide ?"}
+    e2 -- oui --> paire
+    e2 -- non --> e3{"contenus présents et égaux ?"}
+    e3 -- oui --> paire
+    e3 -- non --> e4{"plages qui se chevauchent ?"}
+    e4 -- oui --> paire
+    e4 -- non --> seul["ajouté ou retiré"]
+    paire --> diff{"un champ comparé ou le rang diffère ?"}
+    diff -- oui --> modifie["modifié"]
+    diff -- non --> egal["inchangé"]
+```
+
+Chaque étape traite tous les éléments restants avant la suivante, dans l'ordre ligne de début, ligne de fin, rang : le coût reste celui du tri.
+
+### Limites
+
+- Une insertion en tête décale tous les rangs : les éléments suivants sortent modifiés, avec leurs seuls rangs différents.
+- Deux versions de NEXUS dont la redaction diffère peuvent rendre un contenu « modifié » sans que le fichier ait changé.
+- Une empreinte permet à qui la reçoit de confirmer un contenu court qu'il devine.
+- Deux contextes trop gros pour la borne se comparent après retrait de la clé `content` de leurs éléments.

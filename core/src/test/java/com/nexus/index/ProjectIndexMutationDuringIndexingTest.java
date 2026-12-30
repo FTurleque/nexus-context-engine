@@ -1,7 +1,7 @@
 package com.nexus.index;
 
 import com.nexus.config.NexusPaths;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -61,7 +61,7 @@ class ProjectIndexMutationDuringIndexingTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projects,
                 new SqliteIndexRepository(database),
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(mutatingAnalyzer),
                 new LuceneSearchIndex(paths));
 

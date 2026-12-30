@@ -1,5 +1,7 @@
 package com.nexus.index.minos;
 
+import com.nexus.index.ExternalIndexTooLargeException;
+import com.nexus.testsupport.GeneratedInputStream;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -32,6 +34,15 @@ class MinosPayloadTransportBoundTest {
         IOException failure = assertThrows(IOException.class,
                 () -> MinosPayloadReader.readPayload(streamOf(bound + 1L), bound));
         assertTrue(failure.getMessage().contains("limite de transport de 128 Mio"), failure.getMessage());
+    }
+
+    @Test
+    void anExportOfTheTransportBoundIsReadAndOneByteMoreIsRefusedByItsType() throws IOException {
+        assertEquals(134_217_728, MinosPayloadReader.readPayload(new GeneratedInputStream(134_217_728L)).length());
+
+        ExternalIndexTooLargeException failure = assertThrows(ExternalIndexTooLargeException.class,
+                () -> MinosPayloadReader.readPayload(new GeneratedInputStream(134_217_729L)));
+        assertEquals("L'export MINOS dépasse la limite de transport de 128 Mio", failure.getMessage());
     }
 
     @Test

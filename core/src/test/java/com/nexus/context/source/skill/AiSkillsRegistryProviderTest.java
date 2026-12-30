@@ -118,11 +118,11 @@ class AiSkillsRegistryProviderTest {
         Path registry = Files.createDirectories(projectRoot.resolve(".nexus/registry"));
         SymbolicLinks.createOrSkip(registry.resolve("skills"), outside);
 
-        SkillProviderResult result = new AiSkillsRegistryProvider().discover(
-                new SkillSourceQuery(project(), true));
+        SkillSourceQuery query = new SkillSourceQuery(project(), true);
+        SkillProviderResult result = new AiSkillsRegistryProvider().discover(query);
 
         assertTrue(result.skills().isEmpty());
-        assertFalse(result.diagnostics().isEmpty());
+        assertEquals(1, query.discoveryBudget().drainRefusals().size());
     }
 
     @Test
@@ -139,11 +139,11 @@ class AiSkillsRegistryProviderTest {
                 projectRoot.resolve(".nexus/registry/skills/shared/java/escaped-final"));
         SymbolicLinks.createOrSkip(skillDirectory.resolve("SKILL.md"), outside);
 
-        SkillProviderResult result = new AiSkillsRegistryProvider().discover(
-                new SkillSourceQuery(project(), true));
+        SkillSourceQuery query = new SkillSourceQuery(project(), true);
+        SkillProviderResult result = new AiSkillsRegistryProvider().discover(query);
 
         assertTrue(result.skills().isEmpty());
-        assertFalse(result.diagnostics().isEmpty());
+        assertEquals(1, query.discoveryBudget().drainRefusals().size());
     }
 
     private ProjectDescriptor project() {

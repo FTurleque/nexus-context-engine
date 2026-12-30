@@ -2,7 +2,6 @@ package com.nexus.persistence.sqlite;
 
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedFile;
-import com.nexus.index.IndexedSymbol;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -70,47 +69,6 @@ final class SqliteFileQueries {
             return readFiles(statement);
         } catch (SQLException exception) {
             throw persistence("Impossible de lire les fichiers ciblés du projet " + projectId, exception);
-        }
-    }
-
-    List<IndexedSymbol> findSymbols(UUID projectId) {
-        try (Connection connection = database.openConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT f.relative_path, s.kind, s.name, s.qualified_name,
-                            s.signature, s.start_line, s.end_line, s.source_provider
-                     FROM symbols s
-                     JOIN indexed_files f ON f.id = s.file_id
-                     WHERE f.project_id = ?
-                     ORDER BY f.relative_path, s.start_line, s.name, s.source_provider
-                     """)) {
-            statement.setString(1, projectId.toString());
-            return readSymbols(statement);
-        } catch (SQLException exception) {
-            throw persistence("Impossible de lire les symboles du projet " + projectId, exception);
-        }
-    }
-
-    Map<String, String> findTypeOwners(UUID projectId) {
-        try (Connection connection = database.openConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT s.qualified_name, MIN(f.relative_path) AS relative_path
-                     FROM symbols s
-                     JOIN indexed_files f ON f.id = s.file_id
-                     WHERE f.project_id = ?
-                       AND s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')
-                     GROUP BY s.qualified_name
-                     ORDER BY s.qualified_name
-                     """)) {
-            statement.setString(1, projectId.toString());
-            try (ResultSet resultSet = statement.executeQuery()) {
-                Map<String, String> owners = new LinkedHashMap<>();
-                while (resultSet.next()) {
-                    owners.put(resultSet.getString(QUALIFIED_NAME_COLUMN), resultSet.getString(RELATIVE_PATH_COLUMN));
-                }
-                return Map.copyOf(owners);
-            }
-        } catch (SQLException exception) {
-            throw persistence("Impossible de projeter les propriétaires de types du projet " + projectId, exception);
         }
     }
 

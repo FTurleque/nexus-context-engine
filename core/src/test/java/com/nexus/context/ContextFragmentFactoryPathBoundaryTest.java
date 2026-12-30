@@ -191,7 +191,7 @@ class ContextFragmentFactoryPathBoundaryTest {
                 1_000,
                 selection.selectedEstimatedTokens(),
                 excluded,
-                Map.of());
+                ContextMetadataFixtures.neutral());
         return bundle.items().stream()
                 .map(ContextItem::content)
                 .collect(Collectors.joining("\n"));

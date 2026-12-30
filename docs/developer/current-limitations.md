@@ -15,7 +15,8 @@ Ce registre décrit l'état courant après les campagnes **NXA3 + NXA4** et les 
 - tout fichier texte non exclu est indexé ([multi-language.md](multi-language.md)) ; les fichiers sensibles sont écartés par leur chemin, sur une liste fermée dont les limites sont dans [indexing-pipeline.md](indexing-pipeline.md#fichiers-sensibles) ;
 - `NEXUS_MAX_INDEX_FILES` conserve son nom historique mais borne toutes les entrées non racine rencontrées par le walk, y compris les répertoires et entrées ensuite ignorées ;
 - les rebuilds d'index dérivés ne conservent plus le corpus source complet en heap : les documents sont flushés par batches bornés à 128 fichiers / 16 MiB ;
-- l'analyse Java locale refuse plus de **20 000 symboles** ou **10 000 imports** par fichier avant matérialisation des collections de faits. Un supertype ne fait pas refuser un fichier : au-delà de 10 000 relations (imports et supertypes ensemble), de 1 048 576 caractères de supertypes, ou quand sa référence est trop longue, il est omis avec le diagnostic `INDEX_SUPERTYPE_LIMIT` ;
+- l'analyse Java locale refuse un fichier de plus de **20 000 symboles** ou **10 000 imports**, avant matérialisation des collections de faits, un fichier à la syntaxe invalide ou à l'imbrication trop profonde : il reste trouvable par son texte, sans symboles, avec le diagnostic `INDEX_ANALYSIS_REFUSED`. Un supertype ne fait pas refuser un fichier : au-delà de 10 000 relations (imports et supertypes ensemble), de 1 048 576 caractères de supertypes, ou quand sa référence est trop longue, il est omis avec le diagnostic `INDEX_SUPERTYPE_LIMIT` ;
+- un fichier ou un répertoire que le compte NEXUS ne peut pas lire est écarté avec `INDEX_ENTRY_UNREADABLE`, et retiré de l'index s'il y était. Sous Windows, une région verrouillée d'un fichier fait échouer l'indexation : le message nomme le fichier, à écarter par `.nexusignore` ([détail](indexing-pipeline.md#refus-danalyse-et-entrées-illisibles)) ;
 - `NEXUS_HOME`, `indexes` et `locks` sont forcés à `0700` sur POSIX ; le fichier SQLite est forcé à `0600` ;
 - les chemins persistants NEXUS durcis concernés sont refusés lorsqu'ils sont symboliques ;
 - sur les filesystems exposant une vue ACL, chaque répertoire/fichier sensible créé ou durci est inspecté, pas seulement la racine `NEXUS_HOME` ;
@@ -52,6 +53,7 @@ Limite résiduelle : sur les providers Java ne fournissant pas `SecureDirectoryS
 - la recherche fuzzy de symboles réutilise une seule projection bornée à **8 termes** de **128 caractères maximum** pour la collecte, le scoring exact/fuzzy et le score de chemin ;
 - REST/MCP conservent des readers/searchers Lucene bornés entre requêtes, avec writers toujours operation-scoped afin de préserver les verrous inter-processus ;
 - un projet retiré par un autre processus n'est plus servi, mais un serveur REST/MCP qui a déjà interrogé ce projet garde son lecteur Lucene en cache jusqu'à son éviction ou l'arrêt du serveur ; sous Windows, ses fichiers restent verrouillés et le retrait signale le répertoire à supprimer.
+- la comparaison de deux contextes est bornée à 1 048 576 octets pour les deux documents : deux contextes proches du budget maximal ne se comparent qu'après retrait de leurs contenus ([limites](context-building.md#limites)).
 
 Le champ `constraints` existe encore dans certains contrats DTO/records pour compatibilité, mais aucune sémantique n'est implémentée : une map non vide est rejetée explicitement.
 
@@ -70,7 +72,7 @@ Le champ `constraints` existe encore dans certains contrats DTO/records pour com
 - un snapshot est refusé au-delà de **100 000 symboles**, **250 000 relations** ou **64 MiB de métadonnées UTF-8 cumulées**, et ces bornes sont contrôlées avant la canonicalisation/déduplication secondaire ;
 - `index.scip` reste borné à **256 MiB** et un message protobuf à **16 MiB** ; les variables `NEXUS_MAX_SCIP_INDEX_BYTES` / `NEXUS_MAX_SCIP_MESSAGE_BYTES` peuvent uniquement réduire ces ceilings, jamais les agrandir.
 
-La composition de production courante n'expose pas un provider Java tiers arbitraire : SCIP est importé localement et JDT LS est déjà isolé dans un subprocess. `ExternalTaskRunner` conserve néanmoins une défense générique pour les intégrations in-process : timeout, interruption, maximum 8 workers réels, maintien du slot jusqu'à terminaison et circuit-breaker. Une isolation processus générique ne sera introduite que si un provider concret démontre qu'il ignore durablement l'interruption ; ce n'est pas un défaut actif du runtime actuel.
+La composition de production courante n'expose pas un provider Java tiers arbitraire : SCIP est importé localement et JDT LS est déjà isolé dans un subprocess. `ExternalTaskRunner` conserve néanmoins une défense générique pour les intégrations in-process : timeout, interruption, maximum 8 workers réels, maintien du slot jusqu'à terminaison et circuit-breaker. Une isolation processus générique ne sera introduite que si un cas réel remplit les conditions du [registre des risques](../architecture/risks/register.md) ; ce n'est pas un défaut actif du runtime actuel.
 
 La politique de confiance JDT réduit explicitement la surface d'exécution sur dépôt non fiable, mais elle n'est pas une sandbox. Une racine déclarée fiable reste exécutée avec les droits du compte NEXUS ; seuls des repositories effectivement approuvés doivent donc être ajoutés à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`.
 
@@ -110,14 +112,14 @@ Le listener de management est volontairement loopback-only et ne doit pas être 
 - credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` refusés ;
 - secrets à forte confiance redigés avant embeddings et avant restitution des fragments de contexte ;
 - les troncatures embedding/excerpt ne coupent plus une paire surrogate UTF-16 ;
-- le profil sémantique est `content-v14`, ce qui force le rebuild d'un index d'un autre profil ;
+- un index sémantique d'un autre [profil](semantic-search.md#protection-des-secrets) est reconstruit ;
 - un fichier donne au plus 32 vecteurs, un par segment de 12 000 caractères (`NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE`, 256 au plus) ; au-delà, la fin du fichier n'est pas dans l'index sémantique et le rapport d'indexation porte `INDEX_SEMANTIC_SEGMENT_LIMIT` ; l'index lexical couvre tout le fichier ;
 - une recherche sémantique interroge l'index vectoriel au plus 16 fois ; si quelques fichiers très découpés occupent toutes ces requêtes, elle rend moins de fichiers que demandé ; seul le journal le signale, la sortie de recherche CLI, REST et MCP n'ayant pas de champ de diagnostic ;
 - le segment d'un candidat sémantique est servi depuis sa première ligne, dans la moitié du budget de tâche : avec le budget par défaut de 2 000 tokens, un sujet placé après les 3 500 premiers caractères environ d'un segment n'est pas dans le contexte ([budget nécessaire](semantic-search.md#openspec-semantic-embedding-indexing)) ;
 - le nombre de segments est borné par fichier, sans borne globale par projet ;
 - un fichier dont une valeur sensible dépasse 4 096 caractères est exclu des index lexical et sémantique et des contextes (diagnostics `INDEX_REDACTION_LIMIT` et `CONTEXT_REDACTION_LIMIT`) ; il reste dans l'index structurel ;
 - une indisponibilité provider dégrade la recherche de façon sûre ; un commit sémantique corrompu est reconstruit dans une génération publiée atomiquement, en conservant les anciens fichiers tant que des lecteurs externes peuvent les utiliser (voir DATA-0074 et la procédure de quarantaine) ;
-- `.github/workflows/semantic-search-qualification.yml` exécute le vrai benchmark (corpus réduit sur PR, corpus `full` sur `main` après fusion, c'est-à-dire le dépôt sans documents datés, archives d'ADR ni tests, manuel et mensuel) avec Ollama `0.33.3` vérifié par SHA-256 repository-pinned et `qwen3-embedding:0.6b`, puis applique des seuils de qualité/non-régression et conserve le rapport comme artefact.
+- `.github/workflows/semantic-search-qualification.yml` exécute le vrai benchmark (corpus réduit sur PR, corpus `full` sur `main` après fusion, c'est-à-dire le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle, manuel et mensuel) avec Ollama `0.33.3` vérifié par SHA-256 repository-pinned et `qwen3-embedding:0.6b`, puis applique des seuils de qualité/non-régression et conserve le rapport comme artefact.
 
 La redaction conservatrice réduit les fuites accidentelles mais ne remplace pas un scanner de secrets spécialisé.
 

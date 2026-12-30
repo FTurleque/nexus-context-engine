@@ -8,6 +8,7 @@ import com.nexus.index.lock.ProjectIndexLockManager;
 import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.index.minos.MinosCodeIndexImporter;
 import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.project.ProjectRepository;
 import com.nexus.search.SearchIndex;
 import com.nexus.index.SemanticIndexing;
@@ -121,7 +122,7 @@ public final class ProjectIndexingServices {
             long indexDocumentBatchBytes) {
         return new ProjectIndexingService(projectRepository, indexRepository, scanner, analyzers, searchIndex,
                 codeIndexImporters, codeIntelligenceProviders, semanticIndexingService,
-                new MinosCodeIndexImporter(), providerTimeout, projectIndexLockManager,
+                new MinosCodeIndexImporter(ProjectScanners.withDefaults()), providerTimeout, projectIndexLockManager,
                 indexDocumentBatchFiles, indexDocumentBatchBytes);
     }
 }

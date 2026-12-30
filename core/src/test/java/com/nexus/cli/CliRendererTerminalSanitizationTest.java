@@ -1,6 +1,7 @@
 package com.nexus.cli;
 
 import com.nexus.context.ContextBundle;
+import com.nexus.context.ContextMetadataFixtures;
 import com.nexus.context.model.ContextItem;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
@@ -34,7 +35,7 @@ class CliRendererTerminalSanitizationTest {
                 renderer.renderProject(project);
                 renderer.renderError("Absent " + root.resolve("cache") + " password=12345678", 1);
                 var bundle = new ContextBundle(List.of(), 100, 0, List.of(),
-                        Map.of("nested", List.of(Map.of("diagnostics", root.resolve("file").toString()))));
+                        ContextMetadataFixtures.withEveryText("needle", root.resolve("file").toString()));
                 renderer.renderContext(project, "needle", true, 0, bundle);
             }
             String payload = bytes.toString(StandardCharsets.UTF_8);
@@ -71,7 +72,7 @@ class CliRendererTerminalSanitizationTest {
                     10,
                     false);
             ContextBundle bundle = new ContextBundle(
-                    List.of(item), 100, 10, List.of("excluded" + escape + "[H"), Map.of());
+                    List.of(item), 100, 10, List.of("excluded" + escape + "[H"), ContextMetadataFixtures.neutral());
 
             renderer.renderContext(project, "query" + escape + "[2J", true, 1L, bundle);
         }

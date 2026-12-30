@@ -24,6 +24,7 @@ class RealSemanticBenchmarkCorpusTest {
     void clearCorpusProperty() {
         System.clearProperty(RealSemanticBenchmarkCorpus.CORPUS_PROPERTY);
         System.clearProperty(RealSemanticBenchmarkCorpus.SEGMENTS_PROPERTY);
+        System.clearProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY);
     }
 
     @Test
@@ -50,6 +51,57 @@ class RealSemanticBenchmarkCorpusTest {
                 IllegalArgumentException.class,
                 RealSemanticBenchmarkCorpus.Kind::fromSystemProperties);
         assertTrue(rejected.getMessage().contains("partial"));
+    }
+
+    @Test
+    void querySetDefaultsToTheQualificationQueriesAndAcceptsOnlyDefaultOrLate() {
+        RealSemanticBenchmarkCorpus.QuerySet byDefault = RealSemanticBenchmarkCorpus.QuerySet.fromSystemProperties();
+        assertEquals("default", byDefault.id());
+        assertEquals(RealSemanticBenchmarkCorpus.queries(), byDefault.cases());
+        assertEquals(6, byDefault.cases().size());
+
+        System.setProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY, "late");
+        RealSemanticBenchmarkCorpus.QuerySet late = RealSemanticBenchmarkCorpus.QuerySet.fromSystemProperties();
+        assertEquals("late", late.id());
+        assertEquals(RealSemanticBenchmarkCorpus.lateQueries().size(), late.cases().size());
+        assertTrue(late.cases().stream().noneMatch(byDefault.cases()::contains));
+
+        System.setProperty(RealSemanticBenchmarkCorpus.QUERIES_PROPERTY, "tardif");
+        IllegalArgumentException rejected = assertThrows(
+                IllegalArgumentException.class,
+                RealSemanticBenchmarkCorpus.QuerySet::fromSystemProperties);
+        assertTrue(rejected.getMessage().contains("default ou late : tardif"), rejected.getMessage());
+    }
+
+    // Lit le dépôt NEXUS lui-même : une page raccourcie ferait entrer un passage tardif dans la première fenêtre.
+    @Test
+    void repositoryLateQueriesTargetPassagesBeyondTheFirstWindowOfAPrCorpusFile() throws IOException {
+        Path repositoryRoot = repositoryRoot();
+
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(
+                RealSemanticBenchmarkCorpus.prCorpusFiles(repositoryRoot),
+                RealSemanticBenchmarkCorpus.QuerySet.LATE.cases()));
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.misplacedPassages(
+                repositoryRoot, RealSemanticBenchmarkCorpus.lateQueries()));
+    }
+
+    @Test
+    void latePassageIsRefusedAtTheEndOfTheWindowAndAcceptedOneCharacterLater() throws IOException {
+        Path root = Files.createDirectories(temporaryDirectory.resolve("tardif"));
+        List<RealSemanticBenchmarkCorpus.LateQuery> queries =
+                List.of(new RealSemanticBenchmarkCorpus.LateQuery("sujet", "page.md", "TEMOIN"));
+
+        Files.writeString(root.resolve("page.md"), "é\r\n".repeat(5_999) + "xTEMOIN");
+        List<String> misplaced = RealSemanticBenchmarkCorpus.misplacedPassages(root, queries);
+        assertEquals(1, misplaced.size());
+        assertTrue(misplaced.getFirst().startsWith("page.md : "), misplaced.getFirst());
+        assertTrue(misplaced.getFirst().contains("au caractère 12000,"), misplaced.getFirst());
+
+        Files.writeString(root.resolve("page.md"), "é\r\n".repeat(6_000) + "TEMOIN");
+        assertEquals(List.of(), RealSemanticBenchmarkCorpus.misplacedPassages(root, queries));
+
+        Files.writeString(root.resolve("page.md"), "é".repeat(20_000));
+        assertTrue(RealSemanticBenchmarkCorpus.misplacedPassages(root, queries).getFirst().contains("passage absent"));
     }
 
     @Test
@@ -203,6 +255,27 @@ class RealSemanticBenchmarkCorpusTest {
     }
 
     @Test
+    void fullCorpusDropsControlSourcesAndKeepsTheirNeighbours() throws IOException {
+        Path root = fixtureWithEveryRelevantPath();
+        write(root, "docs/architecture/adr/BE-0072-budget.md");
+        write(root, "docs/architecture/adr/BE-0072-budget.rules.ts");
+        write(root, "scripts/release/docker_contracts.py");
+        write(root, "scripts/release/workflow_hygiene.py");
+        write(root, "client/src/rules.ts");
+        write(root, "client/src/nexus.rules.tsx");
+
+        Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(root);
+
+        assertTrue(files.contains("docs/architecture/adr/BE-0072-budget.md"));
+        assertTrue(files.contains("scripts/release/workflow_hygiene.py"));
+        assertTrue(files.contains("client/src/rules.ts"));
+        assertTrue(files.contains("client/src/nexus.rules.tsx"));
+        assertEquals(List.of(), files.stream()
+                .filter(file -> file.endsWith(".rules.ts") || file.endsWith("_contracts.py"))
+                .toList());
+    }
+
+    @Test
     void materializedFullCorpusCopiesSelectedFilesAndRefusesAMissingRelevantPath() throws IOException {
         Path root = fixtureWithEveryRelevantPath();
         write(root, "docs/project/history/hors-corpus.md");
@@ -262,6 +335,8 @@ class RealSemanticBenchmarkCorpusTest {
         Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(repositoryRoot);
         long chars = RealSemanticBenchmarkCorpus.embeddingChars(repositoryRoot, files);
 
+        // La marge s'affiche aussi sur un build vert : elle s'use sans bruit sinon.
+        System.out.println(RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(chars));
         assertEquals(List.of(), RealSemanticBenchmarkCorpus.missingRelevantPaths(files));
         assertTrue(RealSemanticBenchmarkCorpus.withinFullEmbeddingBudget(chars),
                 () -> RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(chars));
@@ -291,7 +366,18 @@ class RealSemanticBenchmarkCorpusTest {
         String message = RealSemanticBenchmarkCorpus.fullEmbeddingBudgetMessage(limit + 1);
         assertTrue(message.contains(Long.toString(limit + 1)));
         assertTrue(message.contains(Long.toString(limit)));
+        assertTrue(message.contains("dépassement 1 caractère"), message);
         assertTrue(message.contains("FULL_EXCLUDED_PREFIXES"));
+    }
+
+    @Test
+    void budgetReportGivesVolumeLimitAndMarginInCharactersAndPercent() {
+        assertEquals("Corpus full : 2755000 caractères, plafond 2900000, marge 145000 caractères (5,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_755_000L));
+        assertEquals("Corpus full : 2900000 caractères, plafond 2900000, marge 0 caractère (0,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_900_000L));
+        assertEquals("Corpus full : 2900001 caractères, plafond 2900000, dépassement 1 caractère (0,00 %)",
+                RealSemanticBenchmarkCorpus.fullEmbeddingBudgetReport(2_900_001L));
     }
 
     @Test

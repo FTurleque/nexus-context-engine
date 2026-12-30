@@ -7,7 +7,7 @@ NEXUS Context Engine est un processus local qui :
 - **reçoit** des requêtes de contexte ou de recherche (CLI, REST, MCP) ;
 - **lit** des repositories de code enregistrés localement ;
 - **écrit** dans `NEXUS_HOME` (SQLite + Lucene) ;
-- **appelle optionnellement** des services locaux externes (Ollama, JDT LS) ou consomme
+- **appelle optionnellement** des services externes (Ollama, JDT LS) ou consomme
   des fichiers locaux fournis par des outils tiers (MINOS JSON, SCIP).
 
 NEXUS ne :
@@ -15,7 +15,7 @@ NEXUS ne :
 - génère pas de réponses textuelles ;
 - route pas de modèles de langage ;
 - exécute pas de code utilisateur, de hooks ou de scripts ;
-- accède pas à Internet.
+- utilise pas lui-même le réseau, sauf un serveur Ollama distant que l'utilisateur configure ; JDT LS, s'il est lancé, peut télécharger les dépendances du projet.
 
 ## 3.2 Diagramme C4 Niveau 1 — Contexte du système
 
@@ -29,7 +29,7 @@ C4Context
     System(nexus, "NEXUS Context Engine", "«Software System»\nMoteur local d'intelligence de contexte.\nConstruit un ContextBundle pertinent, explicable\net borné depuis des repositories locaux.")
 
     System_Ext(copilot, "GitHub Copilot / Claude / Gemini", "«Software System»\nAssistants IA consommateurs du ContextBundle\nvia MCP ou configuration d'agent")
-    System_Ext(ollama, "Ollama", "«Software System»\nServeur local d'embeddings vectoriels\n(opt-in, /api/embed)")
+    System_Ext(ollama, "Ollama", "«Software System»\nServeur d'embeddings vectoriels, local par défaut\n(opt-in, /api/embed)")
     System_Ext(jdtls, "JDT Language Server", "«Software System»\nProvider Java profond opt-in,\nanalyse approfondie des symboles")
     System_Ext(minos, "MINOS", "«Software System»\nOutil d'intelligence de code externe,\nconsommé via un contrat JSON local versionné")
     System_Ext(scip, "SCIP (index)", "«Software System»\nIndex de code enrichi importé opportunistement\n(fichier local généré par un outil tiers)")
@@ -60,7 +60,7 @@ C4Context
 |---------|----------|-----------|-----------|
 | Repository Git local | Fort (source de données) | Filesystem | Non |
 | GitHub Copilot / Claude / autres assistants | Faible (consommateur) | MCP STDIO ou REST HTTP | Oui |
-| Ollama | Faible | HTTP `/api/embed` (batches) | Oui — `NEXUS_SEMANTIC_PROVIDER=ollama` |
+| Ollama | Faible | `/api/embed` par lots : HTTP en loopback, HTTPS à distance | Oui — `NEXUS_SEMANTIC_PROVIDER=ollama` |
 | JDT Language Server | Faible | Processus local sous timeout | Oui — `NEXUS_JDTLS_HOME` |
 | MINOS | Très faible | Lecture JSON local | Oui — contrat versionné |
 | SCIP | Très faible | Lecture fichier local | Oui — import opportuniste |
@@ -70,7 +70,7 @@ C4Context
 | Interface | Protocole | Endpoint / Point d'entrée | Authentification |
 |-----------|-----------|---------------------------|-----------------|
 | CLI | Processus JVM | `com.nexus.cli.NexusCli` (fat JAR) | N/A |
-| REST API | HTTP/1.1 JSON | `127.0.0.1:8080/api/v1/` | Bearer token optionnel (H6) |
+| REST API | HTTP/1.1 JSON | `127.0.0.1:8080/api/v1/` | Bearer token exigé, même en loopback, sauf `NEXUS_REST_TRUST_LOCAL=true` |
 | MCP STDIO | JSON-RPC 2.0 sur stdin/stdout | `com.nexus.mcp.NexusMcpServer` | N/A (transport local) |
-| Métriques | HTTP Prometheus | `/q/metrics` (Quarkus) | N/A |
-| Health | HTTP | `/q/health/live`, `/q/health/ready` | N/A |
+| Métriques | HTTP Prometheus | `127.0.0.1:9000/q/metrics` (management) | Aucune, loopback seulement |
+| Health | HTTP | `127.0.0.1:9000/q/health/live`, `/q/health/ready` (management) | Aucune, loopback seulement |

@@ -8,6 +8,7 @@ import com.nexus.index.ExternalCodeIntelligencePayloadImporter;
 import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.LanguageAnalyzer;
 import com.nexus.index.lock.ProjectIndexBusyException;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -237,10 +239,14 @@ public final class ProjectIndexingService {
             }
 
             ProjectScanResult scanResult = scanner.scanWithDiagnostics(project.rootPath());
-            List<String> diagnostics = new ArrayList<>(scanResult.diagnostics());
+            List<IndexingDiagnostic> diagnostics = new ArrayList<>(scanResult.diagnostics());
             ScanDiff diff = diffAgainstIndex(projectId, scanResult);
+            reportUnreadableRemovals(scanResult.unreadablePaths(), diff.removedPaths(), diagnostics);
+            // L'index sémantique décrit encore l'état canonique précédent : le comparer au nouveau scan le
+            // reconstruirait à chaque changement. La nouvelle empreinte est publiée à son commit.
             boolean semanticFullRebuild = semanticIndexingService.enabled()
-                    && (fullRebuild || !semanticIndexingService.isCompatible(projectId, diff.canonicalFingerprint()));
+                    && (fullRebuild || !semanticIndexingService.isCompatible(projectId,
+                            CanonicalIndexFingerprint.fromIndexedFiles(diff.existingFiles())));
 
             PublicationOutcome publication = publishDocuments(
                     projectId, project, diff, fullRebuild, semanticFullRebuild, diagnostics);
@@ -254,9 +260,9 @@ public final class ProjectIndexingService {
             return recordStatus(
                     projectId, project, startedAt, scanResult, diff, publication, fullRebuild,
                     diagnostics, providerDurationsMs);
-        } catch (IOException | RuntimeException exception) {
-            markFailed(project, exception);
-            throw exception;
+        } catch (IOException | RuntimeException | Error failure) {
+            markFailed(project, failure);
+            throw failure;
         }
     }
 
@@ -273,11 +279,32 @@ public final class ProjectIndexingService {
         removedPaths.removeAll(scannedPaths);
         Set<String> searchRemovedPaths = new HashSet<>(removedPaths);
         scannedFiles.stream()
-                .filter(file -> !IndexDocumentPublisher.isGenericSearchEligible(file.category()))
+                .filter(file -> !file.category().genericSearchEligible())
                 .map(ScannedFile::relativePath)
                 .forEach(searchRemovedPaths::add);
         return new ScanDiff(
                 scannedFiles, canonicalFingerprint, existingFiles, scannedPaths, removedPaths, searchRemovedPaths);
+    }
+
+    /**
+     * Nomme chaque entrée illisible qui couvre des fichiers déjà indexés, avec leur nombre : la publication
+     * les retire comme des fichiers supprimés.
+     */
+    private static void reportUnreadableRemovals(
+            List<String> unreadablePaths, Set<String> removedPaths, List<IndexingDiagnostic> diagnostics) {
+        if (unreadablePaths.isEmpty() || removedPaths.isEmpty()) {
+            return;
+        }
+        TreeSet<String> sortedRemovals = new TreeSet<>(removedPaths);
+        for (String unreadable : unreadablePaths) {
+            // '0' suit '/' : l'intervalle contient les seuls chemins placés sous ce répertoire.
+            int removed = sortedRemovals.subSet(unreadable + "/", unreadable + "0").size()
+                    + (sortedRemovals.contains(unreadable) ? 1 : 0);
+            if (removed > 0) {
+                diagnostics.add(new IndexingDiagnostic("INDEX_UNREADABLE_REMOVED",
+                        "fichiers indexés retirés, entrée illisible", unreadable, removed + " fichier(s)"));
+            }
+        }
     }
 
     /**
@@ -292,7 +319,7 @@ public final class ProjectIndexingService {
             ScanDiff diff,
             boolean fullRebuild,
             boolean semanticFullRebuild,
-            List<String> diagnostics) throws IOException {
+            List<IndexingDiagnostic> diagnostics) throws IOException {
         try (IndexPublication publication = documentPublisher.openPublication(
                 projectId, diff.canonicalFingerprint(), fullRebuild, semanticFullRebuild)) {
             documentPublisher.prepareDerivedIndexes(
@@ -322,12 +349,13 @@ public final class ProjectIndexingService {
             ScanDiff diff,
             PublicationOutcome publication,
             boolean includeCodeIntelligenceProviders,
-            List<String> diagnostics,
+            List<IndexingDiagnostic> diagnostics,
             Map<String, Long> providerDurationsMs) throws IOException {
         if (!publication.staleExternalProviders().isEmpty()) {
             externalRefresher.purgeExternalCodeIntelligence(projectId, publication.staleExternalProviders());
-            diagnostics.add("external code intelligence invalidated: "
-                    + String.join(", ", publication.staleExternalProviders()));
+            diagnostics.add(new IndexingDiagnostic("INDEX_EXTERNAL_INVALIDATED",
+                    "intelligence de code externe invalidée : "
+                            + String.join(", ", publication.staleExternalProviders())));
         }
 
         externalRefresher.refreshImportedCodeIntelligence(
@@ -364,7 +392,7 @@ public final class ProjectIndexingService {
             ScanDiff diff,
             PublicationOutcome publication,
             boolean fullRebuild,
-            List<String> diagnostics,
+            List<IndexingDiagnostic> diagnostics,
             Map<String, Long> providerDurationsMs) {
         Set<String> languages = diff.scannedFiles().stream()
                 .map(ScannedFile::language)
@@ -406,15 +434,18 @@ public final class ProjectIndexingService {
         return stale;
     }
 
-    private void markFailed(ProjectDescriptor project, Exception originalFailure) {
+    /** Au mieux : une erreur de la JVM peut aussi empêcher cette écriture ; l'échec d'origine est toujours relancé. */
+    private void markFailed(ProjectDescriptor project, Throwable originalFailure) {
         try {
             projectRepository.save(withState(
                     project,
                     IndexStatus.FAILED,
                     project.lastIndexedAt(),
                     project.languages()));
-        } catch (RuntimeException persistenceFailure) {
-            originalFailure.addSuppressed(persistenceFailure);
+        } catch (RuntimeException | Error persistenceFailure) {
+            if (persistenceFailure != originalFailure) {
+                originalFailure.addSuppressed(persistenceFailure);
+            }
         }
     }
 

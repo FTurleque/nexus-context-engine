@@ -4,6 +4,9 @@ name: Action pin upstream tags
 # son commentaire `# vX.Y.Z` (git ls-remote, tag annoté déréférencé). Contrôle
 # réseau, hors des checks obligatoires : le contrôle local `pins` reste dans les
 # contrats hors réseau. Contrat : scripts/release/test-tool-integrity-anchors.sh.
+# Le job java-upstream compare la version Java déclarée à la dernière Temurin 21
+# publiée ; il ne tourne jamais sur une pull request, qu'une publication d'Adoptium
+# ne doit pas rendre rouge.
 on:
   schedule:
     - cron: '17 5 * * 1'
@@ -37,3 +40,18 @@ jobs:
       - name: Compare pins with upstream tags
         shell: bash
         run: python3 scripts/release/workflow_hygiene.py upstream .github/workflows .github/actions
+
+  java-upstream:
+    name: Declared Java is the latest Temurin 21
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the declared Java with Adoptium
+        shell: bash
+        run: python3 scripts/release/workflow_hygiene.py java-upstream

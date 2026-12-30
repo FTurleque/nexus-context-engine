@@ -8,5 +8,13 @@ public enum FileCategory {
     INSTRUCTION,
     AGENT_PROFILE,
     SKILL,
-    OTHER
+    OTHER;
+
+    /** Une instruction, un profil d'agent ou un skill ne sort que par son propre parcours, jamais par la recherche. */
+    public boolean genericSearchEligible() {
+        return switch (this) {
+            case SOURCE, TEST, RESOURCE, DOCUMENTATION, OTHER -> true;
+            case INSTRUCTION, AGENT_PROFILE, SKILL -> false;
+        };
+    }
 }

@@ -2,17 +2,27 @@ package com.nexus.security;
 
 import com.nexus.paths.RepositoryPath;
 import com.nexus.testsupport.SymbolicLinks;
+import com.nexus.testsupport.UnreadableEntries;
+import com.nexus.testsupport.WindowsJunctions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.FileSystems;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,6 +53,111 @@ class ProjectPathGuardTest {
 
     private Path app() {
         return guard.root().resolve("src").resolve("main").resolve("App.java");
+    }
+
+    /** Une jonction n'est pas un lien symbolique : seul le chemin réel montre qu'elle sort du projet. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void rejectsARealPathOutsideTheRootBehindAJunction() throws IOException {
+        Path junction = guard.root().resolve("jonction");
+        WindowsJunctions.create(junction, outside);
+        try {
+            assertRealPathOutside(() -> guard.requireRegularFile(junction.resolve("secret.txt")));
+            assertRealPathOutside(() -> guard.requireDirectory(junction.resolve("sub")));
+            assertRealPathOutside(() -> guard.requireDirectory(junction));
+        } finally {
+            Files.delete(junction);
+        }
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void refusesToFollowAJunctionThatLeavesTheProjectOrReachesAnAncestor() throws IOException {
+        Path parent = Files.createDirectories(guard.root().resolve("parent"));
+        Path leaving = guard.root().resolve("externe");
+        Path looping = parent.resolve("boucle");
+        Path dangling = guard.root().resolve("morte");
+        Path target = Files.createDirectory(guard.root().resolve("disparu"));
+        try {
+            WindowsJunctions.create(leaving, outside);
+            WindowsJunctions.create(looping, parent);
+            WindowsJunctions.create(dangling, target);
+            Files.delete(target);
+
+            guard.requireTraversable(parent);
+            for (Path refused : new Path[] {leaving, looping}) {
+                assertEquals(ProjectPathGuard.UNSAFE_DIRECTORY, assertThrows(UnsafeProjectPathException.class,
+                        () -> guard.requireTraversable(refused)).getMessage());
+                assertFalse(ProjectPathGuard.isDanglingJunction(refused));
+            }
+            IOException failure = new IOException("panne");
+            assertEquals(ProjectPathGuard.DANGLING_JUNCTION, assertThrows(UnsafeProjectPathException.class,
+                    () -> guard.requireTraversable(dangling)).getMessage());
+            ProjectPathGuard.requireDanglingJunction(dangling, failure);
+            assertSame(failure, assertThrows(IOException.class,
+                    () -> ProjectPathGuard.requireDanglingJunction(parent, failure)));
+        } finally {
+            Files.deleteIfExists(leaving);
+            Files.deleteIfExists(looping);
+            Files.deleteIfExists(dangling);
+        }
+    }
+
+    /** La racine d'un lecteur n'a pas de parent : la remontée des ancêtres s'arrête à elle. */
+    @Test
+    void followsAnInternalRedirectionWhenTheProjectIsAFileSystemRoot() throws IOException {
+        Path parent = guard.root().resolve("src");
+        SymbolicLinks.createOrSkip(parent.resolve("lien"), Files.createDirectories(guard.root().resolve("voisin")));
+
+        assertDoesNotThrow(() -> new ProjectPathGuard(guard.root().getRoot()).requireTraversable(parent.resolve("lien")));
+    }
+
+    /** Une cible qui existe sans se laisser lire n'est pas une cible absente : l'erreur d'origine reste. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aJunctionToAnInaccessibleDirectoryIsNotDangling() throws IOException {
+        Path target = Files.createDirectories(outside.resolve("prive/cible"));
+        Path junction = guard.root().resolve("refusee");
+        WindowsJunctions.create(junction, target);
+        try (UnreadableEntries deniedTarget = UnreadableEntries.denyAttributes(target);
+             UnreadableEntries deniedParent = UnreadableEntries.deny(target.getParent())) {
+            assertThrows(AccessDeniedException.class,
+                    () -> Files.readAttributes(junction, BasicFileAttributes.class));
+
+            assertFalse(ProjectPathGuard.isDanglingJunction(junction));
+            IOException failure = new IOException("panne");
+            assertSame(failure, assertThrows(IOException.class,
+                    () -> ProjectPathGuard.requireDanglingJunction(junction, failure)));
+        } finally {
+            Files.delete(junction);
+        }
+    }
+
+    /** Même contrôle par un lien symbolique, sur tous les systèmes : seul le chemin réel compte. */
+    @Test
+    void refusesToFollowADirectoryWhoseRealPathLeavesTheProjectOrReachesAnAncestor() throws IOException {
+        Path parent = Files.createDirectories(guard.root().resolve("parent"));
+        Path sibling = Files.createDirectories(guard.root().resolve("voisin"));
+        Path leaving = parent.resolve("externe");
+        Path looping = parent.resolve("boucle");
+        Path inside = parent.resolve("interne");
+        SymbolicLinks.createOrSkip(leaving, outside);
+        SymbolicLinks.createOrSkip(looping, guard.root());
+        SymbolicLinks.createOrSkip(inside, sibling);
+        IOException failure = new IOException("panne");
+
+        guard.requireTraversable(inside);
+        for (Path refused : new Path[] {leaving, looping}) {
+            assertEquals(ProjectPathGuard.UNSAFE_DIRECTORY, assertThrows(UnsafeProjectPathException.class,
+                    () -> guard.requireTraversable(refused)).getMessage());
+        }
+        assertSame(failure, assertThrows(IOException.class,
+                () -> ProjectPathGuard.requireDanglingJunction(guard.root().resolve("absent"), failure)));
+    }
+
+    private static void assertRealPathOutside(Executable access) {
+        UnsafeProjectPathException refusal = assertThrows(UnsafeProjectPathException.class, access);
+        assertTrue(refusal.getMessage().startsWith("Chemin réel hors repository : "), refusal.getMessage());
     }
 
     // --- constructeur / racine ---
@@ -319,5 +434,15 @@ class ProjectPathGuardTest {
     void masksAPathOutsideTheRoot() throws IOException {
         assertEquals("[INTERNAL_PATH]", guard.repositoryPath(outside.toRealPath().resolve("secret.txt")));
         assertEquals("[INTERNAL_PATH]", guard.repositoryPath(guard.root().resolve("..").resolve("outside")));
+    }
+
+    @Test
+    void aRefusalOfThePolicyIsNotAnInputOutputError() throws IOException {
+        Path root = Files.createDirectory(temporaryDirectory.resolve("typed"));
+        ProjectPathGuard guard = new ProjectPathGuard(root);
+
+        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(temporaryDirectory.resolve("x")));
+        assertThrows(UnsafeProjectPathException.class, () -> guard.requireRegularFile(root));
+        assertThrows(NoSuchFileException.class, () -> guard.requireRegularFile(guard.root().resolve("absent")));
     }
 }

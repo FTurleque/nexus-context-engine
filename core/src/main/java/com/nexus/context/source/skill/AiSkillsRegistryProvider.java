@@ -1,14 +1,13 @@
 package com.nexus.context.source.skill;
 
 import com.nexus.context.source.ContextDiscoveryLimitExceededException;
+import com.nexus.context.source.GuardedDirectoryVisitor;
 import com.nexus.security.ProjectPathGuard;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -44,25 +43,12 @@ public final class AiSkillsRegistryProvider implements SkillSourceProvider {
         try {
             skillsRoot = pathGuard.requireDirectory(candidate);
         } catch (IOException missingOrUnsafe) {
-            if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(candidate)) {
-                diagnostics.add(repositoryPath(REGISTRY_SKILLS) + " ignoré : " + missingOrUnsafe.getMessage());
-            }
+            query.discoveryBudget().refuseDirectory(pathGuard, candidate, missingOrUnsafe, directory -> false);
             return new SkillProviderResult(skills, diagnostics);
         }
 
-        Files.walkFileTree(skillsRoot, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
-                    throws IOException {
-                query.discoveryBudget().visit(directory);
-                if (attributes.isSymbolicLink() || Files.isSymbolicLink(directory)) {
-                    diagnostics.add(repositoryPath(projectRoot.relativize(directory))
-                            + " ignoré : lien symbolique interdit");
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(skillsRoot, new GuardedDirectoryVisitor(
+                skillsRoot, pathGuard, query.discoveryBudget(), directory -> false) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 query.discoveryBudget().visit(file);
@@ -75,34 +61,13 @@ public final class AiSkillsRegistryProvider implements SkillSourceProvider {
                         projectRoot,
                         file,
                         attributes,
-                        query.discoveryBudget(),
-                        diagnostics);
+                        query.discoveryBudget());
                 if (safeFile == null) {
                     return FileVisitResult.CONTINUE;
                 }
 
                 try {
-                    SkillFrontmatter frontmatter = parser.parse(safeFile, query.discoveryBudget());
-                    Path absoluteSkillRoot = safeFile.getParent();
-                    Path relativeSkillRoot = projectRoot.relativize(absoluteSkillRoot);
-                    Path relativeDefinition = projectRoot.relativize(safeFile);
-                    skills.add(new SkillDescriptor(
-                            id() + ":" + repositoryPath(relativeDefinition),
-                            id(),
-                            frontmatter.name(),
-                            frontmatter.description(),
-                            relativeSkillRoot,
-                            relativeDefinition,
-                            frontmatter.license(),
-                            frontmatter.compatibility(),
-                            frontmatter.metadata(),
-                            frontmatter.allowedTools(),
-                            List.of(),
-                            PRIORITY,
-                            List.of(
-                                    "Agent Skill découvert dans AI Skills Registry",
-                                    "découverte progressive : frontmatter uniquement",
-                                    "priorité registre inférieure aux skills locaux du projet")));
+                    skills.add(describe(projectRoot, safeFile, parser.parse(safeFile, query.discoveryBudget())));
                 } catch (ContextDiscoveryLimitExceededException limitExceeded) {
                     throw limitExceeded;
                 } catch (IllegalArgumentException | IOException exception) {
@@ -117,5 +82,26 @@ public final class AiSkillsRegistryProvider implements SkillSourceProvider {
                 .comparing(SkillDescriptor::name)
                 .thenComparing(skill -> repositoryPath(skill.definitionPath())));
         return new SkillProviderResult(skills, diagnostics);
+    }
+
+    private SkillDescriptor describe(Path projectRoot, Path definition, SkillFrontmatter frontmatter) {
+        Path relativeDefinition = projectRoot.relativize(definition);
+        return new SkillDescriptor(
+                id() + ":" + repositoryPath(relativeDefinition),
+                id(),
+                frontmatter.name(),
+                frontmatter.description(),
+                projectRoot.relativize(definition.getParent()),
+                relativeDefinition,
+                frontmatter.license(),
+                frontmatter.compatibility(),
+                frontmatter.metadata(),
+                frontmatter.allowedTools(),
+                List.of(),
+                PRIORITY,
+                List.of(
+                        "Agent Skill découvert dans AI Skills Registry",
+                        "découverte progressive : frontmatter uniquement",
+                        "priorité registre inférieure aux skills locaux du projet"));
     }
 }

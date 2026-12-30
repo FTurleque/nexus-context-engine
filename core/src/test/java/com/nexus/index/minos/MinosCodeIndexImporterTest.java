@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
+import com.nexus.index.scan.ProjectScanners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,7 +25,7 @@ class MinosCodeIndexImporterTest {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode document = baseDocument(mapper, project);
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter()
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
                 .importPayload(project, mapper.writeValueAsString(document));
 
         assertEquals("minos", snapshot.sourceProvider());
@@ -52,7 +53,8 @@ class MinosCodeIndexImporterTest {
         ObjectMapper mapper = new ObjectMapper();
         String payload = payload(mapper, project, false);
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter().importPayload(project, payload);
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
+                .importPayload(project, payload);
 
         assertEquals("minos", snapshot.sourceProvider());
         assertEquals(3, snapshot.symbols().size());
@@ -89,7 +91,7 @@ class MinosCodeIndexImporterTest {
 
         symbols.add(noArg.deepCopy());
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter()
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
                 .importPayload(project, mapper.writeValueAsString(document));
 
         assertEquals(2, snapshot.symbols().size(),
@@ -104,7 +106,7 @@ class MinosCodeIndexImporterTest {
         Path project = Files.createDirectories(temp.resolve("project"));
         Path other = Files.createDirectories(temp.resolve("other"));
         ObjectMapper mapper = new ObjectMapper();
-        MinosCodeIndexImporter importer = new MinosCodeIndexImporter();
+        MinosCodeIndexImporter importer = new MinosCodeIndexImporter(ProjectScanners.withDefaults());
 
         ObjectNode wrongVersion = baseDocument(mapper, project);
         wrongVersion.put("contractVersion", "2");
@@ -124,7 +126,7 @@ class MinosCodeIndexImporterTest {
     @Test
     void rejectsNullAndNonObjectJsonDocuments(@TempDir Path temp) throws Exception {
         Path project = Files.createDirectories(temp.resolve("project"));
-        MinosCodeIndexImporter importer = new MinosCodeIndexImporter();
+        MinosCodeIndexImporter importer = new MinosCodeIndexImporter(ProjectScanners.withDefaults());
 
         assertThrows(java.io.IOException.class, () -> importer.importPayload(project, "null"));
         assertThrows(java.io.IOException.class, () -> importer.importPayload(project, "[]"));
@@ -148,7 +150,7 @@ class MinosCodeIndexImporterTest {
                 """);
         ObjectMapper mapper = new ObjectMapper();
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter()
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
                 .importPayload(project, payload(mapper, project, true));
 
         assertEquals(2, snapshot.symbols().size());
@@ -166,7 +168,7 @@ class MinosCodeIndexImporterTest {
         Files.writeString(source.resolve("GreetingPort.ts"), "export interface GreetingPort {}\n");
         Files.writeString(source.resolve("Greeter.ts"), "export class Greeter {}\n");
         ObjectMapper mapper = new ObjectMapper();
-        MinosCodeIndexImporter importer = new MinosCodeIndexImporter();
+        MinosCodeIndexImporter importer = new MinosCodeIndexImporter(ProjectScanners.withDefaults());
 
         ObjectNode malformed = baseDocument(mapper, project);
         ObjectNode malformedRelation = malformed.withArray("relations").addObject();

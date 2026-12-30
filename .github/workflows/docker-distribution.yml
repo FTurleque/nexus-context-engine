@@ -38,6 +38,7 @@ on:
       - 'config/tool-integrity.properties'
       - 'scripts/release/verify-pinned-checksum.sh'
       - 'scripts/release/ToolArchiveVerifier.java'
+      - 'scripts/release/verify-image-java.sh'
       - '.github/workflows/docker-distribution.yml'
       - '.github/workflows/release.yml'
   push:
@@ -63,6 +64,7 @@ on:
       - 'config/tool-integrity.properties'
       - 'scripts/release/verify-pinned-checksum.sh'
       - 'scripts/release/ToolArchiveVerifier.java'
+      - 'scripts/release/verify-image-java.sh'
       - '.github/workflows/docker-distribution.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -136,6 +138,7 @@ jobs:
             --build-arg NEXUS_IMAGE_REVISION="$NEXUS_HEAD_SHA" \
             --build-arg NEXUS_IMAGE_VERSION="$NEXUS_IMAGE_VERSION" \
             --tag nexus-context-engine:${NEXUS_HEAD_SHA} .
+          bash scripts/release/verify-image-java.sh "nexus-context-engine:${NEXUS_HEAD_SHA}"
 
       - name: Assert image immutability notices labels and healthcheck
         shell: bash
@@ -367,6 +370,7 @@ jobs:
             --build-arg NEXUS_IMAGE_REVISION="$NEXUS_HEAD_SHA" \
             --build-arg NEXUS_IMAGE_VERSION="$NEXUS_IMAGE_VERSION" \
             --tag "$FALLBACK_IMAGE" "$STAGE"
+          bash scripts/release/verify-image-java.sh "$FALLBACK_IMAGE"
           docker run --rm --entrypoint /bin/sh "$FALLBACK_IMAGE" -c '
             set -e
             test ! -w /opt/nexus/lib/nexus-cli.jar

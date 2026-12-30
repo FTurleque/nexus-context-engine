@@ -1,6 +1,7 @@
 package com.nexus.index.scan;
 
 import com.nexus.index.FileCategory;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.ScannedFile;
 import com.nexus.testsupport.SymbolicLinks;
 import org.junit.jupiter.api.Test;
@@ -8,11 +9,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,7 +103,7 @@ class ProjectScannerTest {
         write(".github/skills/testing/SKILL.md", "skill");
         write(".github/skills/testing/references/testing-guide.md", "skill reference");
 
-        Map<String, FileCategory> categories = new ProjectScanner().scan(temporaryDirectory).stream()
+        Map<String, FileCategory> categories = ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
                 .collect(Collectors.toMap(ScannedFile::relativePath, ScannedFile::category));
 
         assertEquals(FileCategory.DOCUMENTATION, categories.get("README.md"));
@@ -122,7 +126,7 @@ class ProjectScannerTest {
         write("scripts/tool.js", "export function tool() {}");
         write("legacy.rb", "puts 'legacy'");
 
-        Map<String, ScannedFile> files = new ProjectScanner().scan(temporaryDirectory).stream()
+        Map<String, ScannedFile> files = ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
                 .collect(Collectors.toMap(ScannedFile::relativePath, file -> file));
 
         assertEquals("kotlin", files.get("src/main/kotlin/demo/App.kt").language());
@@ -138,6 +142,42 @@ class ProjectScannerTest {
         assertEquals(9, files.size());
     }
 
+    /** Noms hors des répertoires de test : seule la règle du langage décide (BE-0096). */
+    @Test
+    void recognizesTestFilesByTheNamingRuleOfTheirLanguage() throws Exception {
+        List<String> tests = List.of(
+                "src/main/java/demo/OrderTest.java", "src/main/java/demo/OrderTests.java",
+                "src/main/java/demo/OrderIT.java",
+                "src/main/kotlin/demo/OrderTest.kt", "src/main/kotlin/demo/OrderTests.kt",
+                "src/main/kotlin/demo/OrderIT.kt", "src/main/kotlin/demo/OrderTest.kts",
+                "py/test_order.py", "py/order_test.py", "py/Test_Upper.py", "py/UPPER_TEST.py",
+                "web/a.test.js", "web/a.spec.js", "web/a.test.jsx", "web/a.spec.jsx",
+                "web/c.test.mjs", "web/c.spec.mjs", "web/d.test.cjs", "web/d.spec.cjs",
+                "web/a.test.ts", "web/a.spec.ts", "web/a.test.tsx", "web/a.spec.tsx",
+                "web/a.test.mts", "web/a.spec.mts", "web/b.test.cts", "web/b.spec.cts",
+                "web/Upper.TEST.TS");
+        List<String> sources = List.of(
+                "src/main/java/demo/Audit.java", "src/main/java/demo/Latest.java", "src/main/java/demo/TestOrder.java",
+                "src/main/kotlin/demo/Credit.kt", "src/main/kotlin/demo/Contest.kt",
+                "py/contest.py", "py/testing.py", "py/order_test.pyi", "py/test_order.pyw",
+                "web/latest.mts", "web/test.ts", "web/a.tests.js", "web/spec.cjs", "web/a-test.mjs",
+                "pkg/order_test.go", "pkg/OrderTest.cs", "pkg/order.test.vue");
+        for (String path : tests) {
+            write(path, "contenu\n");
+        }
+        for (String path : sources) {
+            write(path, "contenu\n");
+        }
+
+        Map<FileCategory, List<String>> byCategory = ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
+                .collect(Collectors.groupingBy(ScannedFile::category,
+                        Collectors.mapping(ScannedFile::relativePath, Collectors.toList())));
+
+        assertEquals(tests.stream().sorted().toList(), byCategory.get(FileCategory.TEST).stream().sorted().toList());
+        assertEquals(sources.stream().sorted().toList(), byCategory.get(FileCategory.SOURCE).stream().sorted().toList());
+        assertEquals(Set.of(FileCategory.TEST, FileCategory.SOURCE), byCategory.keySet());
+    }
+
     @Test
     void rejectsSymbolicLinksInsteadOfReadingTargetsOutsideTheRepository() throws Exception {
         Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("symlink-project"));
@@ -147,12 +187,12 @@ class ProjectScannerTest {
 
         SymbolicLinks.createOrSkip(link, outside.toAbsolutePath());
 
-        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(projectRoot);
+        ProjectScanResult result = ProjectScanners.withDefaults().scanWithDiagnostics(projectRoot);
 
         assertTrue(result.files().isEmpty());
         assertEquals(1, result.skippedFiles());
-        assertTrue(result.diagnostics().stream().anyMatch(message ->
-                message.contains("LinkedSecret.java") && message.contains("lien symbolique")));
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_ENTRY_SYMLINK",
+                "entrée ignorée, lien symbolique interdit", "LinkedSecret.java", null)), result.diagnostics());
     }
 
     @Test
@@ -165,7 +205,7 @@ class ProjectScannerTest {
 
         IOException failure = assertThrows(
                 IOException.class,
-                () -> new ProjectScanner(1024L, 3, 1024L).scan(projectRoot));
+                () -> ProjectScanners.withLimits(1024L, 3, 1024L).scan(projectRoot));
 
         assertTrue(failure.getMessage().contains("4 entrées visitées > limite 3"));
     }
@@ -185,7 +225,7 @@ class ProjectScannerTest {
         write("cmd/server/main.go", "package main\n");
         write("tests/server_check.go", "package tests\n");
 
-        Map<String, ScannedFile> files = new ProjectScanner().scan(temporaryDirectory).stream()
+        Map<String, ScannedFile> files = ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
                 .collect(Collectors.toMap(ScannedFile::relativePath, file -> file));
 
         assertEquals(Map.ofEntries(
@@ -212,11 +252,11 @@ class ProjectScannerTest {
         writeBytes("lib/tool", new byte[]{'t', 'e', 'x', 't', 0});
         writeBytes("data.csv", new byte[]{0, 'a'});
 
-        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+        ProjectScanResult result = ProjectScanners.withDefaults().scanWithDiagnostics(temporaryDirectory);
 
         assertEquals(List.of("App.java"), result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(3, result.skippedFiles());
-        assertEquals(List.of("fichiers binaires non indexés : 3"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_BINARY", "fichiers binaires non indexés : 3")), result.diagnostics());
     }
 
     @Test
@@ -225,7 +265,7 @@ class ProjectScannerTest {
         writeBytes("b.bin", new byte[300_000]);
         write("z.txt", "x".repeat(1_000));
 
-        ProjectScanResult result = new ProjectScanner(1_000_000L, 10, 400_000L)
+        ProjectScanResult result = ProjectScanners.withLimits(1_000_000L, 10, 400_000L)
                 .scanWithDiagnostics(temporaryDirectory);
 
         assertEquals(1, result.files().size());
@@ -238,11 +278,12 @@ class ProjectScannerTest {
         writeBytes("latin1.properties", "clé=été\n".getBytes(StandardCharsets.ISO_8859_1));
         writeBytes("latin2.properties", "où=là\n".getBytes(StandardCharsets.ISO_8859_1));
 
-        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+        ProjectScanResult result = ProjectScanners.withDefaults().scanWithDiagnostics(temporaryDirectory);
 
         assertEquals(List.of("latin1.properties", "latin2.properties", "utf16.txt"),
                 result.files().stream().map(ScannedFile::relativePath).toList());
-        assertEquals(List.of("fichiers hors UTF-8 décodés en ISO-8859-1 : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_LATIN1",
+                "fichiers hors UTF-8 décodés en ISO-8859-1 : 2")), result.diagnostics());
         assertEquals(0, result.skippedFiles());
     }
 
@@ -269,8 +310,10 @@ class ProjectScannerTest {
                 result.files().stream().map(ScannedFile::relativePath).toList());
         assertEquals(List.of(".nexusignore", "limite.txt", "voisin.txt"), opened.stream().sorted().toList());
         assertEquals(
-                List.of("depasse.txt ignoré : 21 octets > limite 20 octets", "fichiers générés non indexés : 1",
-                        "fichiers sensibles non indexés : 3"),
+                List.of(new IndexingDiagnostic("INDEX_FILE_TOO_LARGE", "fichier ignoré", "depasse.txt",
+                                "21 octets > limite 20 octets"),
+                        new IndexingDiagnostic("INDEX_FILES_GENERATED", "fichiers générés non indexés : 1"),
+                        new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 3")),
                 result.diagnostics());
     }
 
@@ -282,9 +325,10 @@ class ProjectScannerTest {
         write(".gitignore", "ignored/yarn.lock\n");
         write("voisin.txt", "voisin");
 
-        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+        ProjectScanResult result = ProjectScanners.withDefaults().scanWithDiagnostics(temporaryDirectory);
 
-        assertEquals(List.of("fichiers générés non indexés : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_GENERATED", "fichiers générés non indexés : 2")),
+                result.diagnostics());
         assertEquals(2, result.skippedFiles());
     }
 
@@ -295,9 +339,10 @@ class ProjectScannerTest {
         write("node_modules/.npmrc", "jamais visité");
         write("voisin.txt", "voisin");
 
-        ProjectScanResult result = new ProjectScanner().scanWithDiagnostics(temporaryDirectory);
+        ProjectScanResult result = ProjectScanners.withDefaults().scanWithDiagnostics(temporaryDirectory);
 
-        assertEquals(List.of("fichiers sensibles non indexés : 2"), result.diagnostics());
+        assertEquals(List.of(new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 2")),
+                result.diagnostics());
         assertEquals(2, result.skippedFiles());
     }
 
@@ -306,8 +351,9 @@ class ProjectScannerTest {
         writeBytes("logo.png", new byte[300_000]);
         int block = 16 * 1024;
 
-        assertEquals(1, new ProjectScanner(1_000_000L, 10, block).scanWithDiagnostics(temporaryDirectory).skippedFiles());
-        ProjectScanner tooSmall = new ProjectScanner(1_000_000L, 10, block - 1L);
+        assertEquals(1,
+                ProjectScanners.withLimits(1_000_000L, 10, block).scanWithDiagnostics(temporaryDirectory).skippedFiles());
+        ProjectScanner tooSmall = ProjectScanners.withLimits(1_000_000L, 10, block - 1L);
         IOException failure = assertThrows(IOException.class, () -> tooSmall.scan(temporaryDirectory));
         assertTrue(failure.getMessage().contains(block + " octets indexables > limite " + (block - 1)),
                 failure.getMessage());
@@ -324,8 +370,60 @@ class ProjectScannerTest {
         assertEquals(List.of(".nexusignore", "package-lock.json"), scanPaths());
     }
 
+    @Test
+    void aReadErrorStopsTheScanAndNamesOnlyTheRelativePath() throws Exception {
+        write("docs/A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new IOException("Input/output error"));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : docs/A.txt (Input/output error)", failure.getMessage());
+    }
+
+    @Test
+    void anAbsolutePathInTheCauseIsLeftOutOfTheMessage() throws Exception {
+        write("A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new IOException("Fichier trop volumineux : " + file));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : A.txt", failure.getMessage());
+        assertTrue(failure.getCause().getMessage().contains("trop volumineux"));
+    }
+
+    @Test
+    void aDeniedAncestorOfTheProjectStopsTheScanInsteadOfEmptyingIt() throws Exception {
+        write("A.txt", "a");
+        ProjectScanner scanner = failingOn("A.txt", file -> new AccessDeniedException("home"));
+
+        IOException failure = assertThrows(IOException.class, () -> scanner.scan(temporaryDirectory));
+
+        assertEquals("Lecture impossible dans le projet : A.txt (accès refusé)", failure.getMessage());
+    }
+
+    @Test
+    void aDeniedFileIsSkippedAloneAndDiagnosticsAreSortedByPath() throws Exception {
+        write("b/denied.txt", "x");
+        write("a.txt", "x".repeat(21));
+        write("z.txt", "x");
+        ProjectScanner scanner = failingOn("denied.txt", file -> new AccessDeniedException(file.toString()));
+
+        ProjectScanResult result = scanner.scanWithDiagnostics(temporaryDirectory);
+
+        assertEquals(List.of("z.txt"), result.files().stream().map(ScannedFile::relativePath).toList());
+        assertEquals(2, result.skippedFiles());
+        assertEquals(List.of("INDEX_FILE_TOO_LARGE a.txt", "INDEX_ENTRY_UNREADABLE b/denied.txt"),
+                result.diagnostics().stream().map(found -> found.code() + " " + found.repositoryPath()).toList());
+        assertEquals(List.of("b/denied.txt"), result.unreadablePaths());
+    }
+
+    /** Scanner borné à 20 octets par fichier, dont la lecture du fichier {@code name} échoue. */
+    private static ProjectScanner failingOn(String name, Function<Path, IOException> failure) {
+        return ProjectScanners.failingOn(name, 20L, failure);
+    }
+
     private List<String> scanPaths() throws Exception {
-        return new ProjectScanner().scan(temporaryDirectory).stream()
+        return ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
                 .map(ScannedFile::relativePath)
                 .toList();
     }

@@ -31,5 +31,8 @@ Résultats d'itération, de benchmark et de qualification, figés à leur date. 
 | seuils des bancs de redaction, de heap, Lucene, Git et scanner (2026-12-17) | [Seuils des bancs de performance secondaires](performance-benchmark-thresholds-measures-2026-12-17.md) |
 | redaction unique à l'indexation, avant et après (2026-12-22) | [Redaction unique à l'indexation](redaction-unique-indexation-measures-2026-12-22.md) |
 | découpage sémantique par segments : qualité, durée, taille d'index et budget de contexte (2026-12-26) | [Découpage sémantique par segments](decoupage-semantique-mesures-2026-12-26.md) |
+| travail du graphe, segments de fichiers longs, formats hors Java, coût de deux tailles et pic de mémoire (2026-12-29) | [Bancs du graphe, des segments et des formats hors Java](bancs-code-neuf-mesures-2026-12-29.md) |
+| sujets traités tard dans un fichier, à un puis 32 segments (2026-12-29) | [Sujets tardifs](sujets-tardifs-mesures-2026-12-29.md) |
+| usages d'un nom de deux caractères et part de la redaction dans un contexte (2026-12-30) | [Usages courts et redaction de contexte](usages-courts-et-redaction-de-contexte-2026-12-30.md) |
 | branche unique `main` : suppression de `develop` et ruleset « Protect main » (2026-11-12) | [Branche unique main](flux-sur-main-seule-2026-11-12.md) |
 | décisions d'architecture remplacées, rejetées ou reclassées | [ADR archivés](adr/README.md) |

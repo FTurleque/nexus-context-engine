@@ -1,6 +1,6 @@
 ---
 name: nexus-dependency-bump
-description: Monter une dépendance, un outil épinglé ou une action GitHub dans NEXUS sans casser les ancres d'intégrité ni les contrats documentaires — propriétés Maven du pom, wrapper Maven, Quarkus et SDK MCP, actions épinglées par SHA, CodeQL. Utiliser pour une montée de version manuelle ou pour corriger une PR Dependabot.
+description: Monter une dépendance, un outil épinglé ou une action GitHub dans NEXUS sans casser les ancres d'intégrité ni les contrats documentaires — propriétés Maven du pom, wrapper Maven, Quarkus et SDK MCP, actions épinglées par SHA, CodeQL, marketplaces de plugins Claude Code. Utiliser pour une montée de version manuelle ou pour corriger une PR Dependabot.
 argument-hint: "<dépendance> <version>"
 ---
 
@@ -62,10 +62,48 @@ Les wrappers `mvnw`/`mvnw.cmd` sont **durcis** (ancre SHA-512 versionnée, véri
 - Vérifier que le nom des jobs portant des checks obligatoires ne change pas.
 - Le workflow `Action pin upstream tags` (`.github/workflows/action-pin-upstream.yml`) compare chaque SHA au commit du tag amont de son commentaire ; en local : `python scripts/release/workflow_hygiene.py upstream .github/workflows .github/actions` (réseau).
 
+## JDK livré
+
+`config/tool-integrity.properties` porte `java.runtime.version` (version réelle) et `java.setup-java.version` (nom attendu par `actions/setup-java`). Un run rouge du job `java-upstream` (`Action pin upstream tags`) ou une PR Dependabot sur `eclipse-temurin` annonce une montée.
+
+1. Lire les deux valeurs de la dernière version chez Adoptium, champs `openjdk_version` et `semver` ; ne jamais calculer l'une depuis l'autre :
+   ```bash
+   curl -sf 'https://api.adoptium.net/v3/info/release_versions?version=%5B21%2C22%29&release_type=ga&vendor=eclipse&sort_order=DESC&page_size=1'
+   ```
+   Une version d'urgence ajoute un composant `.N` (`21.0.13.1+2-LTS`) : prendre la plus haute, même si Dependabot propose le tag sans `.N`.
+2. Relever le digest de l'index multi-architecture. Le tag est la version réelle sans `-LTS`, `+` remplacé par `_` ; il est réécrit quand sa base est mise à jour, donc relever le digest le jour de la montée :
+   ```bash
+   docker buildx imagetools inspect eclipse-temurin:21.0.13.1_2-jre-ubi10-minimal
+   ```
+3. Changer ensemble les deux clés, les `java-version` 21 de `.github/workflows/` et le `FROM` d'exécution de `packaging/docker/Dockerfile` et de `packaging/docker/Dockerfile.runtime` (même tag, même digest). Ne pas toucher aux étapes Java 24.
+4. Contrôler, puis construire les deux images et lire leur Java :
+   ```bash
+   python scripts/release/workflow_hygiene.py java-runtime .github/workflows .github/actions
+   python scripts/release/workflow_hygiene.py java-upstream
+   bash scripts/release/verify-image-java.sh <image>
+   ```
+5. PR Dependabot sur ces images : elle ne change que les Dockerfiles et reste rouge. Reprendre sa version dans une PR qui suit les étapes 1 à 4. Si elle ne change que le digest d'un même tag, les deux Dockerfiles doivent le prendre ensemble.
+
 ## Archgate
 
 Version `archgate.version` et ancre `archgate.<v>.linux-x64.sha256` dans `config/tool-integrity.properties`, à changer ensemble. Relever l'empreinte sur deux sources au moins : `gh release view v<v> -R archgate/cli --json assets` (champ `digest`) et le fichier `archgate-linux-x64.tar.gz.sha256` de la release, puis `sha256sum` sur l'archive téléchargée. Lancer `archgate check` avec la nouvelle version avant la PR.
 
+## Marketplace de plugins Claude Code
+
+`.claude/settings.json` épingle chaque marketplace par le SHA complet d'un commit relu (`ref`). Les plugins y sont en chemin relatif : ce SHA fixe aussi leurs hooks, qui s'exécutent sur le poste.
+
+1. Relever la tête courante, puis cloner le marketplace sans extraire ses fichiers, dans un dossier temporaire :
+   ```bash
+   git ls-remote <url> HEAD
+   git clone --no-checkout <url> <dossier-temporaire>
+   ```
+2. Lire le diff entre le SHA épinglé et le nouveau (`git diff <ancien> <nouveau>`), les hooks d'abord (`hooks/`, champ `hooks` des manifestes), puis les scripts qu'ils lancent, les commandes, les serveurs MCP, les réglages et les skills. Le marketplace `archgate` ne publie qu'un commit sans historique : si l'ancien SHA n'y existe plus, relire tout le contenu.
+3. Un contenu suspect arrête la montée. Sinon, changer `ref` et citer dans la PR les deux SHA et ce que font les hooks.
+4. Un plugin retiré du marketplace se retire de `enabledPlugins`.
+5. `bash scripts/release/test-tool-integrity-anchors.sh` refuse un `ref` absent, mobile ou abrégé, et un plugin sans marketplace déclaré.
+
 ## Vulnérabilités
+
+Monter `osv-scanner-action` exige d'aligner `docs/developer/ci-and-supply-chain.md` (contrat).
 
 OSV (`osv-scanner`) et Trivy (job Docker) échouent sur une CVE High : identifier la version corrigée dans le rapport (`GHSA-…`, colonne « Fixed Version ») et prioriser cette montée avant les autres PR.

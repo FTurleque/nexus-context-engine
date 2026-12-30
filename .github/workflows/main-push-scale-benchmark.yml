@@ -17,6 +17,8 @@ on:
       - 'core/src/main/java/com/nexus/ranking/graph/**'
       - 'core/src/main/java/com/nexus/context/**'
       - 'core/src/test/java/com/nexus/benchmark/**'
+      - 'core/src/test/java/com/nexus/persistence/sqlite/SqliteVirtualMachineSteps.java'
+      - 'core/src/test/java/com/nexus/persistence/sqlite/StructuralGraphWorkBenchmarkTest.java'
       - 'core/pom.xml'
       - 'scripts/measure-scale-regression.ps1'
       - 'scripts/verify-scale-budgets.py'

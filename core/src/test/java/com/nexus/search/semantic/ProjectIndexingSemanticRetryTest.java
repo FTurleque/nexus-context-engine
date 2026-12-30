@@ -9,7 +9,7 @@ import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.LanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -41,7 +41,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -199,7 +198,7 @@ class ProjectIndexingSemanticRetryTest {
                 EmbeddingRetryPolicy.DEFAULT, pauses::add);
         LuceneSearchIndex lucene = new LuceneSearchIndex(paths);
         ProjectIndexingService service = ProjectIndexingServices.withSemantic(
-                projectRepository, indexRepository, new ProjectScanner(),
+                projectRepository, indexRepository, ProjectScanners.withDefaults(),
                 List.of(new MarkdownAnalyzer()), lucene, List.of(), List.of(), semantic);
         return new Fixture(root, registry, project, indexRepository, lucene, semantic, service, requests, script, pauses);
     }
@@ -263,7 +262,8 @@ class ProjectIndexingSemanticRetryTest {
     }
 
     private static String fingerprint(Fixture fixture) throws IOException {
-        return CanonicalIndexFingerprint.fromScannedFiles(new ProjectScanner().scanWithDiagnostics(fixture.root).files());
+        return CanonicalIndexFingerprint.fromScannedFiles(
+                ProjectScanners.withDefaults().scanWithDiagnostics(fixture.root).files());
     }
 
     private static Path writeDocuments(Path root, String marker) throws IOException {

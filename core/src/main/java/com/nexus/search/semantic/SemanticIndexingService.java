@@ -1,11 +1,12 @@
 package com.nexus.search.semantic;
 
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.index.SearchDocument;
 import com.nexus.search.semantic.DocumentSegmenter.DocumentSegment;
 import com.nexus.search.semantic.DocumentSegmenter.Segmentation;
-import com.nexus.security.OversizedSecretException;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -26,6 +27,11 @@ public final class SemanticIndexingService implements SemanticIndexing {
     public static final int DEFAULT_MAX_EMBEDDING_CHARS = 12_000;
     public static final int DEFAULT_EXCERPT_CHARS = 320;
     public static final int DEFAULT_BATCH_SIZE = 32;
+    /**
+     * Version du texte vectorisé. Tout changement de ce texte l'incrémente : décodage du fichier, redaction, symboles
+     * extraits, en-tête, découpage. Une indexation incrémentale garde les vecteurs des fichiers inchangés : sans
+     * incrément, l'index mêlerait deux préparations.
+     */
     private static final int CONTENT_PROFILE_VERSION = 14;
 
     private final EmbeddingProvider embeddingProvider;
@@ -39,28 +45,6 @@ public final class SemanticIndexingService implements SemanticIndexing {
 
     /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS : espace, \t, \n, VT, \f, \r. */
     private static final String COLLAPSIBLE_WHITESPACE = " \t\n\u000B\f\r";
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex) {
-        this(embeddingProvider, semanticSearchIndex, DEFAULT_MAX_EMBEDDING_CHARS, DEFAULT_BATCH_SIZE);
-    }
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            int maxEmbeddingChars) {
-        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, DEFAULT_BATCH_SIZE);
-    }
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            int maxEmbeddingChars,
-            int batchSize) {
-        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, batchSize,
-                SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE);
-    }
 
     public SemanticIndexingService(
             EmbeddingProvider embeddingProvider,
@@ -150,9 +134,9 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
 
         @Override
-        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
-            List<String> diagnostics = new ArrayList<>();
+            List<IndexingDiagnostic> diagnostics = new ArrayList<>();
             delegate.applyChanges(vectorize(documents, diagnostics), removedRelativePaths);
             return List.copyOf(diagnostics);
         }
@@ -172,7 +156,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
          * deux segments avant d'être masquée, et embedding et extrait partent de ce texte. Un document que la
          * redaction refuse est écarté seul.
          */
-        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents, List<String> diagnostics)
+        private List<SemanticVectorDocument> vectorize(List<SearchDocument> documents, List<IndexingDiagnostic> diagnostics)
                 throws IOException {
             Objects.requireNonNull(documents, "documents");
             List<SemanticVectorDocument> vectors = new ArrayList<>(documents.size());
@@ -203,10 +187,10 @@ public final class SemanticIndexingService implements SemanticIndexing {
         }
 
         /** Diagnostic interne : la projection publique du rapport le filtre en sortie (CLI, REST, MCP). */
-        private String segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
-            return "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : " + document.relativePath()
-                    + " (borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
-                    + uncoveredLines + " ligne(s) non couverte(s))";
+        private IndexingDiagnostic segmentLimitDiagnostic(SearchDocument document, long uncoveredLines) {
+            return new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet",
+                    document.relativePath(), "borne de " + maxSegmentsPerFile + " segment(s) par fichier, "
+                    + uncoveredLines + " ligne(s) non couverte(s)");
         }
 
         /** Segments d'une requête au fournisseur : au plus {@code batchSize}, et une fenêtre de texte cumulé. */

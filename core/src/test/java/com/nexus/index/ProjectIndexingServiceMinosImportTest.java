@@ -5,7 +5,7 @@ import com.nexus.index.lock.ProjectIndexLockManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.config.NexusPaths;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -121,7 +121,7 @@ class ProjectIndexingServiceMinosImportTest {
         ProjectIndexingService service = ProjectIndexingServices.withLockManager(
                 projects,
                 new SqliteIndexRepository(database),
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(analyzer),
                 new LuceneSearchIndex(paths),
                 List.of(),

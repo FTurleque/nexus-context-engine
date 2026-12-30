@@ -154,11 +154,11 @@ class UniversalTextIndexingIntegrationTest {
         assertTrue(served.contains("class BillingGateway"), served);
         assertFalse(served.contains("valeur-exclue"), served);
         assertFalse(served.contains("\0"), served);
-        String diagnostics = bundle.metadata().get("taskMaterializationDiagnostics").toString();
+        String diagnostics = bundle.metadata().materializationDiagnostics().toString();
         assertTrue(diagnostics.contains("AGENTS.md"), diagnostics);
         assertTrue(diagnostics.contains("docs/rules.md") || diagnostics.contains("docs\\rules.md"), diagnostics);
         assertFalse(diagnostics.contains(root.toString()), diagnostics);
-        String skillDiagnostics = bundle.metadata().get("skillDiagnostics").toString();
+        String skillDiagnostics = bundle.metadata().skills().diagnostics().toString();
         assertTrue(skillDiagnostics.contains("billing non chargé : Contenu binaire"), skillDiagnostics);
     }
 

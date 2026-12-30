@@ -1,6 +1,5 @@
 package com.nexus.context;
 
-import com.nexus.security.PublicCounterSnapshot;
 import java.util.Map;
 import java.util.Objects;
 
@@ -8,7 +7,7 @@ import java.util.Objects;
 public record ContextMaterializationLimits(
         long maxCumulativeBytes,
         int maxOpenedFiles,
-        long maxDurationMillis) implements PublicCounterSnapshot {
+        long maxDurationMillis) {
 
     public static final String MAX_CUMULATIVE_BYTES_ENVIRONMENT_VARIABLE =
             "NEXUS_MAX_CONTEXT_MATERIALIZATION_BYTES";
@@ -42,7 +41,7 @@ public record ContextMaterializationLimits(
         if (maxDurationMillis <= 0L || maxDurationMillis > MAX_CONFIGURABLE_DURATION_MILLIS) {
             throw new IllegalArgumentException(
                     "maxDurationMillis doit être compris entre 1 et "
-                            + MAX_CONFIGURABLE_DURATION_MILLIS + " milliseconds");
+                            + MAX_CONFIGURABLE_DURATION_MILLIS + " millisecondes");
         }
     }
 

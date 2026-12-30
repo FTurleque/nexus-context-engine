@@ -1,15 +1,29 @@
 package com.nexus.context;
 
 import com.nexus.context.model.ContextItem;
+import com.nexus.context.model.GitCacheStatistics;
+import com.nexus.context.source.ContextDiscoveryLimits;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.FederationDeadlinePolicy;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
+import com.nexus.project.ProjectRepository;
 import com.nexus.project.ProjectSourceType;
+import com.nexus.ranking.DeterministicContextRanker;
+import com.nexus.search.SearchService;
+import com.nexus.search.SearchStrategy;
 import com.nexus.search.candidate.CandidateType;
+import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchSignals;
+import com.nexus.token.HeuristicTokenEstimator;
+import com.nexus.token.TokenEstimator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,11 +32,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,10 +63,10 @@ class FederatedContextServiceTest {
                     request.tokenBudget(),
                     100,
                     List.of(),
-                    Map.of("project", project.name()));
+                    ContextMetadataFixtures.neutral());
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 List.of(first, second),
                 "task",
                 200,
@@ -60,8 +77,8 @@ class FederatedContextServiceTest {
         assertEquals(3, bundle.items().size());
         assertEquals(140, bundle.estimatedTokens());
         assertTrue(bundle.estimatedTokens() <= bundle.tokenBudget());
-        assertEquals(1, bundle.metadata().get("crossProjectDeduplicatedItems"));
-        assertEquals(0, bundle.metadata().get("starvedProjectCount"));
+        assertEquals(1, bundle.metadata().crossProjectDeduplicatedItems());
+        assertEquals(0, bundle.metadata().starvedProjects().size());
         assertEquals(
                 Set.of(first.id(), second.id()),
                 bundle.items().stream().map(item -> item.project().id()).collect(java.util.stream.Collectors.toSet()));
@@ -86,7 +103,7 @@ class FederatedContextServiceTest {
                             item(rich.rootPath().resolve("C.java"), "C", 50)));
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 List.of(sparse, rich),
                 "task",
                 200,
@@ -96,10 +113,10 @@ class FederatedContextServiceTest {
 
         assertEquals(170, bundle.estimatedTokens());
         assertEquals(4, bundle.items().size());
-        assertEquals(50, bundle.metadata().get("refillTokens"));
-        assertEquals(1, bundle.metadata().get("refillItems"));
-        assertEquals(30, bundle.metadata().get("unusedTokens"));
-        assertEquals("fair-floor-bounded-overfetch-global-refill", bundle.metadata().get("mergePolicy"));
+        assertEquals(50, bundle.metadata().refill().tokens());
+        assertEquals(1, bundle.metadata().refill().items());
+        assertEquals(30, bundle.metadata().refill().unusedTokens());
+        assertEquals("fair-floor-bounded-overfetch-global-refill", bundle.metadata().mergePolicy());
     }
 
     @Test
@@ -120,7 +137,7 @@ class FederatedContextServiceTest {
                             item(rich.rootPath().resolve("Low.java"), "lower-ranked", 30)));
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 List.of(sparse, rich),
                 "task",
                 200,
@@ -132,8 +149,8 @@ class FederatedContextServiceTest {
         assertEquals("sparse", bundle.items().get(0).item().content());
         assertEquals("high-ranked", bundle.items().get(1).item().content());
         assertEquals("lower-ranked", bundle.items().get(2).item().content());
-        assertEquals(150, bundle.metadata().get("refillTokens"));
-        assertEquals(2, bundle.metadata().get("refillItems"));
+        assertEquals(150, bundle.metadata().refill().tokens());
+        assertEquals(2, bundle.metadata().refill().items());
     }
 
     @Test
@@ -145,21 +162,21 @@ class FederatedContextServiceTest {
         AtomicInteger candidateBudgetTotal = new AtomicInteger();
         ContextBuilder builder = request -> {
             candidateBudgetTotal.addAndGet(request.tokenBudget());
-            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), Map.of());
+            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), ContextMetadataFixtures.neutral());
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 projects, "task", 1_000, Set.of(), Map.of(), false);
 
         assertEquals(3_000, candidateBudgetTotal.get());
-        assertEquals(3_000, bundle.metadata().get("candidateBudgetTotal"));
+        assertEquals(3_000, bundle.metadata().budgets().candidateTotal());
 
         List<ProjectDescriptor> tooMany = new ArrayList<>();
         for (int index = 0; index <= FederatedScopePolicy.MAX_PROJECTS; index++) {
             tooMany.add(project("too-many-" + index, root.resolve("too-many-" + index)));
         }
         assertThrows(IllegalArgumentException.class, () ->
-                new FederatedContextService(builder).build(
+                FederatedContextServices.of(builder).build(
                         tooMany, "task", 1_000, Set.of(), Map.of(), false));
     }
 
@@ -180,20 +197,19 @@ class FederatedContextServiceTest {
                     ContextRequest request,
                     ContextMaterializationBudget materializationBudget) {
                 observedBudgets.add(materializationBudget);
-                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), Map.of());
+                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), ContextMetadataFixtures.neutral());
             }
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 List.of(first, second), "task", 200, Set.of(), Map.of(), false);
 
         assertEquals(2, observedBudgets.size());
         assertSame(observedBudgets.get(0), observedBudgets.get(1));
-        assertEquals(observedBudgets.get(0).limits(), bundle.metadata().get("taskMaterializationLimits"));
+        assertEquals(observedBudgets.get(0).limits(), bundle.metadata().work().materializationLimits());
         // The reported work is captured before this later snapshot: counters must
         // match exactly, while wall-clock fields may only have advanced since.
-        ContextMaterializationBudget.Snapshot reported = assertInstanceOf(
-                ContextMaterializationBudget.Snapshot.class, bundle.metadata().get("taskMaterializationWork"));
+        ContextMaterializationBudget.Snapshot reported = bundle.metadata().work().materializationWork();
         ContextMaterializationBudget.Snapshot later = observedBudgets.get(0).snapshot();
         assertEquals(later.openedFiles(), reported.openedFiles());
         assertEquals(later.cumulativeBytes(), reported.cumulativeBytes());
@@ -218,7 +234,7 @@ class FederatedContextServiceTest {
         };
         FederationDeadlinePolicy policy = new FederationDeadlinePolicy(Duration.ofSeconds(15), now::get);
 
-        FederatedContextBundle bundle = new FederatedContextService(builder, policy).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder, policy).build(
                 scope, "task", 500, Set.of(), Map.of(), true);
 
         assertEquals(List.of(scope.get(0).id(), scope.get(1).id()), built);
@@ -242,10 +258,10 @@ class FederatedContextServiceTest {
                     List.of(item(project.rootPath().resolve("A.java"), project.name(), 10)));
         };
 
-        FederatedContextBundle withDeadline = new FederatedContextService(
+        FederatedContextBundle withDeadline = FederatedContextServices.of(
                 builder, new FederationDeadlinePolicy(Duration.ofSeconds(15), now::get))
                 .build(scope, "task", 500, Set.of(), Map.of(), false);
-        FederatedContextBundle withoutClockProgress = new FederatedContextService(builder).build(
+        FederatedContextBundle withoutClockProgress = FederatedContextServices.of(builder).build(
                 scope, "task", 500, Set.of(), Map.of(), false);
 
         assertTrue(withDeadline.unservedProjects().isEmpty());
@@ -259,15 +275,148 @@ class FederatedContextServiceTest {
         AtomicInteger calls = new AtomicInteger();
         ContextBuilder builder = request -> new ContextBundle(
                 List.of(), request.tokenBudget(), 0, List.of(),
-                Map.of("gitContextCache", Map.of("hits", calls.incrementAndGet())));
+                ContextMetadataFixtures.withGitCache(new GitCacheStatistics(4, 1, 0, calls.incrementAndGet(), 1)));
 
-        FederatedContextBundle explained = new FederatedContextService(builder).build(
+        FederatedContextBundle explained = FederatedContextServices.of(builder).build(
                 scope, "task", 200, Set.of(), Map.of(), true);
-        FederatedContextBundle plain = new FederatedContextService(builder).build(
+        FederatedContextBundle plain = FederatedContextServices.of(builder).build(
                 scope, "task", 200, Set.of(), Map.of(), false);
 
-        assertEquals(Map.of("hits", 2), explained.metadata().get("gitContextCache"));
-        assertTrue(!plain.metadata().containsKey("gitContextCache"));
+        assertEquals(new GitCacheStatistics(4, 1, 0, 2, 1), explained.metadata().gitContextCache());
+        assertNull(plain.metadata().gitContextCache());
+    }
+
+    @Test
+    void theSearchesOfEveryProjectDoNotConsumeTheSharedMaterializationDeadline() throws Exception {
+        TimedFederation federation = new TimedFederation(20_000L, 0L);
+
+        FederatedContextBundle bundle = federation.build(true);
+
+        assertEquals(40_000L, federation.elapsedMillis());
+        assertEquals(List.of("first", "second"), bundle.items().stream().map(item -> item.project().name()).toList());
+        ContextMaterializationBudget.Snapshot work = work(bundle);
+        assertEquals(2, work.openedFiles());
+        assertEquals(0L, work.elapsedMillis());
+        assertEquals(List.of(), bundle.excluded());
+    }
+
+    @Test
+    void theMaterializationOfOneProjectClosesTheReadingOfTheNext() throws Exception {
+        TimedFederation federation = new TimedFederation(20_000L, 30_000L);
+
+        FederatedContextBundle bundle = federation.build(true);
+
+        assertEquals(List.of("first"), bundle.items().stream().map(item -> item.project().name()).toList());
+        ContextMaterializationBudget.Snapshot work = work(bundle);
+        assertEquals(1, work.openedFiles(), "aucun fichier du second projet n'est ouvert");
+        assertEquals(30_000L, work.elapsedMillis());
+        assertEquals(1, bundle.excluded().size(), bundle.excluded().toString());
+        String diagnostic = bundle.excluded().getFirst();
+        assertTrue(diagnostic.startsWith("second: CONTEXT_READ_REFUSED: "), diagnostic);
+        assertTrue(diagnostic.contains("1 candidat(s) non lu(s)"), diagnostic);
+        assertTrue(diagnostic.contains("maximum 30000 millisecondes"), diagnostic);
+        assertTrue(diagnostic.contains(" : A.txt "), diagnostic);
+    }
+
+    @Test
+    void withoutExplainAProjectLeftUnreadIsOnlySeenAsStarved() throws Exception {
+        FederatedContextBundle bundle = new TimedFederation(0L, 30_000L).build(false);
+
+        assertEquals(List.of(), bundle.excluded());
+        assertEquals(List.of("second"), bundle.metadata().starvedProjects());
+        assertEquals(30_000L, work(bundle).elapsedMillis());
+    }
+
+    @Test
+    void theReadDiagnosticsOfAProjectAreBoundedAndKeepTheLastOnes() {
+        List<ProjectDescriptor> scope = fiveProjects().subList(0, 2);
+        int limit = IndexingDiagnostic.MAX_DETAILED_PER_CODE / scope.size();
+        ContextBuilder builder = request -> {
+            int count = request.projectId().equals(scope.getFirst().id()) ? limit : limit + 1;
+            List<String> diagnostics = IntStream.rangeClosed(1, count).mapToObj(number -> "D" + number).toList();
+            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(),
+                    ContextMetadataFixtures.withReadDiagnostics(diagnostics));
+        };
+
+        List<String> excluded = FederatedContextServices.of(builder)
+                .build(scope, "task", 200, Set.of(), Map.of(), true).excluded();
+
+        assertEquals(2 * limit + 1, excluded.size());
+        assertEquals("a: D1", excluded.getFirst());
+        assertEquals("a: D" + limit, excluded.get(limit - 1));
+        assertEquals("b: 1 diagnostic(s) de lecture précédent(s), non détaillé(s)", excluded.get(limit));
+        assertEquals("b: D2", excluded.get(limit + 1));
+        assertEquals("b: D" + (limit + 1), excluded.getLast());
+    }
+
+    private static ContextMaterializationBudget.Snapshot work(FederatedContextBundle bundle) {
+        return bundle.metadata().work().materializationWork();
+    }
+
+    /**
+     * Deux projets d'un fichier et le constructeur de contexte réel, sur une horloge que seules avancent
+     * chaque recherche et la première matérialisation.
+     */
+    private final class TimedFederation {
+        private final AtomicLong nanos = new AtomicLong();
+        private final List<ProjectDescriptor> scope =
+                List.of(
+                        project("first", root.toRealPath().resolve("first")),
+                        project("second", root.toRealPath().resolve("second")));
+        private final FederatedContextService service;
+
+        private TimedFederation(long searchMillis, long firstMaterializationMillis) throws IOException {
+            for (ProjectDescriptor project : scope) {
+                Files.createDirectories(project.rootPath());
+                Files.writeString(project.rootPath().resolve("A.txt"), "contenu de " + project.name() + "\n");
+            }
+            SearchStrategy search = (project, query, limit) -> {
+                advance(searchMillis);
+                return List.of(new SearchCandidate("file:A.txt", CandidateType.FILE,
+                        project.rootPath().resolve("A.txt"), null, "", Map.of(SearchSignals.LEXICAL, 1.0d)));
+            };
+            AtomicBoolean materialized = new AtomicBoolean();
+            TokenEstimator estimator = text -> {
+                if (materialized.compareAndSet(false, true)) {
+                    advance(firstMaterializationMillis);
+                }
+                return new HeuristicTokenEstimator().estimate(text);
+            };
+            ContextBuilder local = ContextBuilders.of(
+                    projects(),
+                    new SearchService(List.of(search), List.of(), new DeterministicContextRanker()),
+                    new ContextFragmentFactory(estimator),
+                    new FragmentMerger(),
+                    new BudgetedContextSelector(estimator),
+                    estimator);
+            service = new FederatedContextService(
+                    local, FederationDeadlinePolicy.defaults(), ContextMaterializationLimits.defaults(),
+                    ContextDiscoveryLimits.defaults(), nanos::get);
+        }
+
+        private FederatedContextBundle build(boolean explain) {
+            return service.build(scope, "contenu", 400, Set.of(), Map.of(), explain);
+        }
+
+        private void advance(long millis) {
+            nanos.addAndGet(millis * 1_000_000L);
+        }
+
+        private long elapsedMillis() {
+            return nanos.get() / 1_000_000L;
+        }
+
+        private ProjectRepository projects() {
+            return (ProjectRepository) Proxy.newProxyInstance(
+                    FederatedContextServiceTest.class.getClassLoader(),
+                    new Class<?>[] {ProjectRepository.class},
+                    (proxy, method, arguments) -> {
+                        if (!method.getName().equals("findById")) {
+                            throw new UnsupportedOperationException(method.getName());
+                        }
+                        return scope.stream().filter(project -> project.id().equals(arguments[0])).findFirst();
+                    });
+        }
     }
 
     private List<ProjectDescriptor> fiveProjects() {
@@ -285,7 +434,7 @@ class FederatedContextServiceTest {
                 tokens += candidate.estimatedTokens();
             }
         }
-        return new ContextBundle(selected, tokenBudget, tokens, List.of(), Map.of());
+        return new ContextBundle(selected, tokenBudget, tokens, List.of(), ContextMetadataFixtures.neutral());
     }
 
     private static ProjectDescriptor project(String name, Path path) {

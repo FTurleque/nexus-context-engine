@@ -42,7 +42,7 @@ class FederatedSearchServicePolicyTest {
 
     @Test
     void rejectsPublicLimitAbovePolicyBeforeAnyProjectSearch() {
-        FederatedSearchService federated = new FederatedSearchService(searchService);
+        FederatedSearchService federated = FederatedSearchServices.of(searchService);
 
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> federated.search(
                 List.of(project),
@@ -56,7 +56,7 @@ class FederatedSearchServicePolicyTest {
 
     @Test
     void rejectsOversizedQueryAtFederatedServiceBoundary() {
-        FederatedSearchService federated = new FederatedSearchService(searchService);
+        FederatedSearchService federated = FederatedSearchServices.of(searchService);
         String oversized = "x".repeat(QueryPolicy.MAX_QUERY_UTF8_BYTES + 1);
 
         IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> federated.search(
@@ -96,7 +96,7 @@ class FederatedSearchServicePolicyTest {
         FederatedSearchService withDeadline = new FederatedSearchService(
                 searchServiceAdvancing(new AtomicReference<>(frozen.get()), new ArrayList<>()),
                 new FederationDeadlinePolicy(Duration.ofSeconds(15), frozen::get));
-        FederatedSearchService withoutDeadline = new FederatedSearchService(
+        FederatedSearchService withoutDeadline = FederatedSearchServices.of(
                 searchServiceAdvancing(new AtomicReference<>(frozen.get()), new ArrayList<>()));
 
         FederatedSearchOutcome outcome = withDeadline.searchWithDiagnostics(scope, "needle", 10, false);

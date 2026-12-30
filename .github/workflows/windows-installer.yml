@@ -71,7 +71,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21.0.12+101.0.LTS'
+          java-version: '21.0.13+100000002.0.LTS'
 
       - name: Restore verified Maven Wrapper
         # Un build signé ne lit aucun cache partagé.
@@ -83,6 +83,12 @@ jobs:
         run: |
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           .\scripts\release\test-windows-config-escaping.ps1
+
+      - name: Compare the Ollama URL rule of the wizard with the runtime
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          .\scripts\release\test-ollama-endpoint-policy.ps1
 
       - name: Qualify Windows SBOM augmentation on Windows PowerShell
         shell: powershell

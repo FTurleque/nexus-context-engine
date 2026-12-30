@@ -2,6 +2,7 @@ package com.nexus.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexus.context.ContextMetadataFixtures;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputProjection;
@@ -16,7 +17,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,7 +45,7 @@ class FederatedUnservedProjectsDiagnosticTest {
                 scope, "q", 5, false, 1, List.of(), unserved);
         PublicOutput.FederatedContext context = PublicOutputProjection.federatedContext(
                 scope, "q", false, 1,
-                new FederatedContextBundle(List.of(), 100, 0, List.of(), Map.of(), unserved));
+                new FederatedContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutralFederated(), unserved));
 
         assertEquals(expected, search.unservedProjects().stream().map(PublicOutput.Project::id).toList());
         assertEquals(expected, context.unservedProjects().stream().map(PublicOutput.Project::id).toList());

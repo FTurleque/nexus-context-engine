@@ -1,24 +1,35 @@
 package com.nexus.search.semantic;
 
+import com.nexus.index.CanonicalIndexFingerprint;
 import com.nexus.index.FileCategory;
 import com.nexus.config.NexusPaths;
+import com.nexus.index.IndexRepository;
 import com.nexus.index.SearchDocument;
 import com.nexus.index.SemanticIndexing;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
+import com.nexus.search.FederatedSearchService;
+import com.nexus.search.FederatedSearchServices;
+import com.nexus.search.SearchQueryContext;
+import com.nexus.search.SearchService;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.LineRange;
 import com.nexus.search.candidate.SearchCandidate;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
+import com.nexus.testsupport.RecordedExplanations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,7 +67,7 @@ class SemanticSearchStrategyTest {
                         1,
                         1)));
 
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index);
         List<SearchCandidate> candidates = strategy.search(project(), "séparer le domaine de l'infrastructure", 5);
 
         assertEquals(1, candidates.size());
@@ -101,18 +112,19 @@ class SemanticSearchStrategyTest {
         UUID projectId = UUID.randomUUID();
         SemanticSearchIndex index = new LuceneSemanticSearchIndex(
                 new NexusPaths(temporaryDirectory.resolve("home")), 2);
-        List<SearchDocument> documents = new java.util.ArrayList<>();
+        List<SearchDocument> documents = new ArrayList<>();
         for (int number = 0; number < 20; number++) {
             documents.add(new SearchDocument("other" + number + ".txt", "text", FileCategory.SOURCE, "autre", List.of()));
         }
         documents.add(new SearchDocument("subject.txt", "text", FileCategory.SOURCE, content, List.of()));
         try (SemanticIndexing.Session session =
-                new SemanticIndexingService(provider, index).openSession(projectId, "fp", true)) {
+                SemanticIndexingServices.of(provider, index).openSession(
+                        projectId, CanonicalIndexFingerprint.fromIndexedFiles(Map.of()), true)) {
             session.applyChanges(documents, Set.of());
             session.commit();
         }
 
-        SearchCandidate first = new SemanticSearchStrategy(provider, index)
+        SearchCandidate first = SemanticSearchStrategies.withoutFiles(provider, index)
                 .search(project(projectId), "rotation des jetons", 5).getFirst();
         assertEquals("file:subject.txt", first.id());
         return first.semanticRange();
@@ -138,7 +150,7 @@ class SemanticSearchStrategyTest {
                 return new float[]{1.0f, 0.0f, 0.0f};
             }
         };
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index(3, List.of()));
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index(3, List.of()));
         String secret = "ghp_abcdefghijklmnopqrstuvwxyz123456";
 
         strategy.search(project(), "debug authentication token=" + secret, 5);
@@ -166,20 +178,23 @@ class SemanticSearchStrategyTest {
             }
         };
         AtomicReference<String> diagnostic = new AtomicReference<>();
+        RecordedExplanations explanations = new RecordedExplanations();
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 index(3, List.of()),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
-        List<SearchCandidate> candidates = strategy.search(project(FIXED_PROJECT_ID), "query", 5);
+        List<SearchCandidate> candidates = strategy.search(
+                project(FIXED_PROJECT_ID), "query", 5, SearchQueryContext.create(), explanations);
 
         assertEquals(List.of(), candidates);
         assertEquals(
                 "semantic-search degraded: code=embedding_provider_unavailable project=" + FIXED_PROJECT_ID
                         + " provider=ollama/fixture; fallback=lexical-symbolic; retry=automatic",
                 diagnostic.get());
+        assertEquals(List.of(SemanticSearchStrategy.PROVIDER_UNAVAILABLE_REASON), explanations.results());
     }
 
     @Test
@@ -204,7 +219,7 @@ class SemanticSearchStrategyTest {
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 index(3, List.of()),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
@@ -226,6 +241,11 @@ class SemanticSearchStrategyTest {
             }
 
             @Override
+            public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) {
+                return true;
+            }
+
+            @Override
             public void delete(UUID projectId) {
                 throw new UnsupportedOperationException("Suppression non attendue dans ce test");
             }
@@ -244,14 +264,16 @@ class SemanticSearchStrategyTest {
             }
         };
         AtomicReference<String> diagnostic = new AtomicReference<>();
+        RecordedExplanations explanations = new RecordedExplanations();
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 unavailableIndex,
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
-        List<SearchCandidate> candidates = strategy.search(project(FIXED_PROJECT_ID), "query", 5);
+        List<SearchCandidate> candidates = strategy.search(
+                project(FIXED_PROJECT_ID), "query", 5, SearchQueryContext.create(), explanations);
 
         assertEquals(List.of(), candidates);
         assertEquals(
@@ -259,6 +281,111 @@ class SemanticSearchStrategyTest {
                         + "; fallback=lexical-symbolic; recovery=\"nexus index "
                         + FIXED_PROJECT_ID + " --rebuild\"",
                 diagnostic.get());
+        assertEquals(List.of(SemanticSearchStrategy.INDEX_UNREADABLE_REASON), explanations.results());
+    }
+
+    @Test
+    void anIncompatibleIndexIsExplainedAndReportedOncePerGenerationWithoutPathNorQuery() throws Exception {
+        Map<UUID, Long> generations = new HashMap<>(Map.of(FIXED_PROJECT_ID, 4L));
+        List<String> reports = new ArrayList<>();
+        SemanticSearchStrategy strategy = overIncompatibleIndex(generations, reports);
+        RecordedExplanations explanations = new RecordedExplanations();
+
+        for (int search = 0; search < 2; search++) {
+            assertEquals(List.of(), strategy.search(project(FIXED_PROJECT_ID), "requête confidentielle", 5,
+                    SearchQueryContext.create(), explanations));
+        }
+
+        assertEquals(List.of(SemanticSearchStrategy.INDEX_INCOMPATIBLE_REASON,
+                SemanticSearchStrategy.INDEX_INCOMPATIBLE_REASON), explanations.results(), "chaque recherche l'explique");
+        String warning = "semantic-search degraded: code=semantic_index_incompatible project=" + FIXED_PROJECT_ID
+                + "; fallback=lexical-symbolic; recovery=\"nexus index " + FIXED_PROJECT_ID + "\"";
+        assertEquals(List.of(warning), reports);
+
+        generations.put(FIXED_PROJECT_ID, 5L);
+        strategy.search(project(FIXED_PROJECT_ID), "requête confidentielle", 5);
+        strategy.search(project(FIXED_PROJECT_ID), "requête confidentielle", 5);
+
+        assertEquals(List.of(warning, warning), reports, "un avertissement par génération");
+    }
+
+    @Test
+    void aFederatedSearchReportsEachProjectWithAnIncompatibleIndex() throws Exception {
+        ProjectDescriptor first = project(FIXED_PROJECT_ID);
+        ProjectDescriptor second = project(UUID.randomUUID());
+        List<String> reports = new ArrayList<>();
+        SemanticSearchStrategy strategy = overIncompatibleIndex(Map.of(first.id(), 1L, second.id(), 1L), reports);
+        FederatedSearchService federated = FederatedSearchServices.of(
+                new SearchService(List.of(strategy), List.of(), (request, candidates) -> List.of()));
+
+        federated.search(List.of(first, second), "query", 5, false);
+        federated.search(List.of(first, second), "query", 5, false);
+
+        assertEquals(2, reports.size(), reports.toString());
+        for (ProjectDescriptor project : List.of(first, second)) {
+            assertEquals(1, reports.stream().filter(report -> report.contains("project=" + project.id())).count());
+        }
+    }
+
+    @Test
+    void anUnreadableCommitIsExplainedAsAnUnreadableIndex() throws Exception {
+        List<String> reports = new ArrayList<>();
+        SemanticSearchStrategy strategy = strategy(Map.of(FIXED_PROJECT_ID, 1L), reports, () -> {
+            throw new IOException("corrupt commit fixture");
+        });
+        RecordedExplanations explanations = new RecordedExplanations();
+
+        assertEquals(List.of(), strategy.search(
+                project(FIXED_PROJECT_ID), "query", 5, SearchQueryContext.create(), explanations));
+
+        assertEquals(List.of(SemanticSearchStrategy.INDEX_UNREADABLE_REASON), explanations.results());
+        assertEquals(1, reports.size());
+        assertTrue(reports.getFirst().contains("code=semantic_index_unavailable"), reports.getFirst());
+    }
+
+    @Test
+    void anAvailableSignalGivesNeitherReasonNorReport() throws Exception {
+        List<String> reports = new ArrayList<>();
+        SemanticSearchStrategy strategy = strategy(Map.of(FIXED_PROJECT_ID, 1L), reports, () -> true);
+        RecordedExplanations explanations = new RecordedExplanations();
+
+        List<SearchCandidate> candidates = strategy.search(
+                project(FIXED_PROJECT_ID), "query", 5, SearchQueryContext.create(), explanations);
+
+        assertEquals(1, candidates.size());
+        assertEquals(List.of(), explanations.results());
+        assertEquals(Map.of(), explanations.candidates());
+        assertEquals(List.of(), reports);
+    }
+
+    private static SemanticSearchStrategy overIncompatibleIndex(Map<UUID, Long> generations, List<String> reports) {
+        return strategy(generations, reports, () -> false);
+    }
+
+    /** Stratégie dont le projet a un fichier dans l'index et dont {@code compatibility} décide de son usage. */
+    private static SemanticSearchStrategy strategy(
+            Map<UUID, Long> generations, List<String> reports, Compatibility compatibility) {
+        IndexRepository repository = (IndexRepository) Proxy.newProxyInstance(
+                SemanticSearchStrategyTest.class.getClassLoader(),
+                new Class<?>[] {IndexRepository.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "generation" -> generations.get((UUID) arguments[0]);
+                    case "findFiles" -> Map.of();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        List<SemanticSearchHit> hits = List.of(
+                new SemanticSearchHit("docs/a.md", FileCategory.DOCUMENTATION, "extrait", 0.9d, 1, 1));
+        return new SemanticSearchStrategy(
+                provider(3, new float[]{1.0f, 0.0f, 0.0f}),
+                index(3, hits, compatibility),
+                repository,
+                SemanticIndexingService.defaultProfileId(),
+                (message, failure) -> reports.add(message));
+    }
+
+    @FunctionalInterface
+    private interface Compatibility {
+        boolean check() throws IOException;
     }
 
     @Test
@@ -266,14 +393,25 @@ class SemanticSearchStrategyTest {
         EmbeddingProvider provider = provider(3, new float[]{1.0f, 0.0f, 0.0f});
         SemanticSearchIndex index = index(4, List.of());
 
-        assertThrows(IllegalArgumentException.class, () -> new SemanticSearchStrategy(provider, index));
+        assertThrows(IllegalArgumentException.class, () -> SemanticSearchStrategies.withoutFiles(provider, index));
+    }
+
+    @Test
+    void refusesAMissingCanonicalIndexAtCompositionTime() {
+        NullPointerException refusal = assertThrows(NullPointerException.class, () -> new SemanticSearchStrategy(
+                provider(3, new float[]{1.0f, 0.0f, 0.0f}),
+                index(3, List.of()),
+                null,
+                SemanticIndexingService.defaultProfileId()));
+
+        assertEquals("indexRepository", refusal.getMessage());
     }
 
     @Test
     void rejectsUnexpectedVectorDimensionReturnedByProvider() {
         EmbeddingProvider provider = provider(3, new float[]{1.0f, 0.0f});
         SemanticSearchIndex index = index(3, List.of());
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index);
 
         assertThrows(IOException.class, () -> strategy.search(project(), "query", 5));
     }
@@ -314,7 +452,17 @@ class SemanticSearchStrategyTest {
     }
 
     private static SemanticSearchIndex index(int dimensions, List<SemanticSearchHit> hits) {
+        return index(dimensions, hits, () -> true);
+    }
+
+    private static SemanticSearchIndex index(
+            int dimensions, List<SemanticSearchHit> hits, Compatibility compatibility) {
         return new SemanticSearchIndex() {
+            @Override
+            public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) throws IOException {
+                return compatibility.check();
+            }
+
             @Override
             public int dimensions() {
                 return dimensions;

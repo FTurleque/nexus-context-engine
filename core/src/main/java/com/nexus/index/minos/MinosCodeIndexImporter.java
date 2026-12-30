@@ -43,11 +43,7 @@ public final class MinosCodeIndexImporter implements ExternalCodeIntelligencePay
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ProjectScanner scanner;
 
-    public MinosCodeIndexImporter() {
-        this(new ProjectScanner());
-    }
-
-    /** Composition de production : le scanner porte les bornes de scan résolues par la composition root. */
+    /** Le scanner porte les bornes de scan résolues par la composition root. */
     public MinosCodeIndexImporter(ProjectScanner scanner) {
         this.scanner = Objects.requireNonNull(scanner, "scanner");
     }

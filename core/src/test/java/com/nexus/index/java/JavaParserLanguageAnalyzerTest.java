@@ -1,10 +1,12 @@
 package com.nexus.index.java;
 
 import com.nexus.index.AnalysisLimits;
+import com.nexus.index.AnalysisRefusedException;
 import com.nexus.index.AnalysisResult;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
 import com.nexus.index.SymbolRelation;
+import com.nexus.testsupport.DeeplyNestedJava;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -91,6 +93,34 @@ class JavaParserLanguageAnalyzerTest {
         JavaParserLanguageAnalyzer analyzer = new JavaParserLanguageAnalyzer();
 
         assertThrows(IOException.class, () -> analyzer.analyze(tempDir, source));
+    }
+
+    @Test
+    void refusalsCarryAReasonWithoutPath() {
+        AnalysisLimits limits = new AnalysisLimits(1, 1);
+        assertEquals("syntaxe Java 21 invalide, 1 problème(s)", refusal(limits, "class Job { void run( }\n"));
+        assertEquals("plus de 1 symboles par fichier", refusal(limits, "class Job {} class Other {}\n"));
+        assertEquals("plus de 1 relations par fichier",
+                refusal(limits, "import java.util.List;\nimport java.util.Map;\nclass Job {}\n"));
+    }
+
+    @Test
+    void acceptsSymbolsAndImportsAtTheConfiguredLimits() throws IOException {
+        AnalysisResult result = analyze(new AnalysisLimits(1, 1), "import java.util.List;\nclass Job {}\n");
+
+        assertEquals(1, result.symbols().size());
+        assertEquals(1, result.relations().size());
+    }
+
+    @Test
+    void anExhaustedStackIsARefusalOfTheFile() throws IOException {
+        assertEquals("imbrication trop profonde pour l'analyseur Java",
+                refusal(AnalysisLimits.defaults(), DeeplyNestedJava.source("Deep")));
+        assertEquals(1, analyze(AnalysisLimits.defaults(), "class Job {}\n").symbols().size());
+    }
+
+    private String refusal(AnalysisLimits limits, String source) {
+        return assertThrows(AnalysisRefusedException.class, () -> analyze(limits, source)).reason();
     }
 
     @Test

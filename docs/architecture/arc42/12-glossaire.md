@@ -13,6 +13,7 @@
 | **Provenance** | Attribution d'un ContextItem à son projet d'origine dans un ContextBundle fédéré |
 | **Score composé** | Score de ranking calculé à partir de signaux normalisés (BM25, symboles, graphe, récence Git, sémantique) agrégés de façon déterministe |
 | **Divulgation progressive** | Stratégie des Agent Skills : découverte légère sur frontmatter seul, puis chargement complet uniquement si le skill est sélectionné |
+| **Fraîcheur** | Écart entre les fichiers courants d'un projet et son index, en nombres de fichiers ajoutés, modifiés et retirés |
 | **Fair floor** | Budget minimal garanti par projet dans une fédération, avant redistribution des tokens non consommés |
 
 ## Termes techniques
@@ -32,6 +33,7 @@
 | **HeuristicTokenEstimator** | Estimateur local de tokens, déterministe et remplaçable (BE-0072) |
 | **DeterministicContextRanker** | Implémentation par défaut du ranking, sans appel réseau |
 | **SemanticHybridContextRanker** | Ranker opt-in combinant signaux lexicaux et vectoriels (Ollama) |
+| **Segment** | Portion d'un fichier qui a son propre vecteur dans l'index sémantique |
 | **RRF** | Reciprocal Rank Fusion — méthode de fusion des rangs lexicaux et sémantiques |
 | **BM25** | Algorithme de ranking probabiliste utilisé par Lucene pour les requêtes textuelles |
 | **SCIP** | Semantic Code Intelligence Protocol — format d'index de code externe importé opportunistement |

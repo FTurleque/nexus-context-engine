@@ -107,9 +107,4 @@ Contrats locaux pour les documents, double build pour la reproductibilité, puis
 
 ## Traçabilité
 
-| Exigence (`capacité › titre`) | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
-|---|---|---|---|---|
-| `operational-documentation-contracts › Les pages d'entrée signalent qu'elles décrivent la branche main` | Pages du dépôt | Composants et responsabilités | 1.2 | test non écrit : `operational_doc_contracts.py` |
-| `operational-documentation-contracts › Les pages d'entrée signalent qu'elles décrivent la branche main` | Mention retirée | Composants et responsabilités | 1.2 | test non écrit : `operational_doc_contracts.py` |
-| `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` | Version finale sans notes | Composants et responsabilités | 1.1, 1.3 | test non écrit : `operational_doc_contracts.py` |
-| `operational-documentation-contracts › Chaque version finale a sa section dans les notes de version` | Pré-version | Composants et responsabilités | 1.1, 1.3 | test non écrit : `operational_doc_contracts.py` |
+Aucune exigence dans ce change (`skip_specs: true`) : les tâches portent leur propre preuve.

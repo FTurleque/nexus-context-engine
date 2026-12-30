@@ -48,7 +48,7 @@ class ScanWideningIncrementalIndexingTest {
         ProjectIndexingService javaOnly = service(projects, index, searchIndex, new ProjectScanner(
                 ProjectFileLimits.DEFAULT_MAX_FILE_SIZE_BYTES, ProjectScanLimits.defaults(),
                 ScanWideningIncrementalIndexingTest::readJavaOnly));
-        ProjectIndexingService delivered = service(projects, index, searchIndex, new ProjectScanner());
+        ProjectIndexingService delivered = service(projects, index, searchIndex, ProjectScanners.withDefaults());
 
         assertEquals("{java=1}", javaOnly.index(project.id()).statistics().filesByLanguage().toString());
 
@@ -83,7 +83,7 @@ class ScanWideningIncrementalIndexingTest {
                     ScannedContent content = ProjectScanner.readContent(file, maxBytes, debit);
                     return new ScannedContent(content.kind(), content.sha256(), "");
                 }));
-        ProjectIndexingService delivered = service(projects, index, searchIndex, new ProjectScanner());
+        ProjectIndexingService delivered = service(projects, index, searchIndex, ProjectScanners.withDefaults());
         assertEquals(Set.of("text"), withoutShebang.index(project.id()).statistics().filesByLanguage().keySet());
 
         assertEquals("{python=1}", delivered.index(project.id()).statistics().filesByLanguage().toString());

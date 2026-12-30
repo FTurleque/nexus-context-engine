@@ -427,6 +427,112 @@ public final class PublicOutput {
     public record GitContextCache(int capacity, int entries, int evictions, int hits, int misses) {
     }
 
+    /**
+     * Écarts entre deux sorties de contexte fournies par l'appelant. {@code kind} est le nom de l'opération qui
+     * les produit, {@code notCompared} nomme les champs du contrat qui n'ont pas pu être comparés. Les éléments
+     * ajoutés et modifiés suivent leur rang dans {@code after}, les éléments retirés leur rang dans
+     * {@code before}. Aucun contenu n'est réaffiché.
+     */
+    public record ContextComparison(
+            String kind,
+            boolean changed,
+            ComparedContext before,
+            ComparedContext after,
+            List<ComparedProject> addedProjects,
+            List<ComparedProject> removedProjects,
+            int unchangedItems,
+            List<ComparedItem> addedItems,
+            List<ComparedItem> removedItems,
+            List<ItemChange> changedItems,
+            List<String> addedExclusions,
+            List<String> removedExclusions,
+            List<MetadataChange> metadata,
+            List<String> notCompared) {
+        public ContextComparison {
+            addedProjects = List.copyOf(addedProjects);
+            removedProjects = List.copyOf(removedProjects);
+            addedItems = List.copyOf(addedItems);
+            removedItems = List.copyOf(removedItems);
+            changedItems = List.copyOf(changedItems);
+            addedExclusions = List.copyOf(addedExclusions);
+            removedExclusions = List.copyOf(removedExclusions);
+            metadata = List.copyOf(metadata);
+            notCompared = List.copyOf(notCompared);
+        }
+    }
+
+    /**
+     * Demande et budget d'un contexte comparé ; une valeur absente du document vaut {@code null}.
+     * {@code unknownFields} compte les champs que le contrat courant ne connaît pas, sans les nommer.
+     */
+    public record ComparedContext(
+            String query,
+            Boolean explain,
+            Integer tokenBudget,
+            Integer estimatedTokens,
+            int items,
+            int unknownFields,
+            List<ComparedProject> unservedProjects) {
+        public ComparedContext {
+            unservedProjects = List.copyOf(unservedProjects);
+        }
+    }
+
+    /** Projet cité par un document comparé ; il peut ne plus être enregistré. */
+    public record ComparedProject(String id, String name) {
+    }
+
+    /**
+     * État d'un élément comparé, sans son contenu ; {@code project} vaut {@code null} dans un contexte simple,
+     * et une valeur absente du document vaut {@code null}.
+     */
+    public record ComparedItem(
+            ComparedProject project,
+            int rank,
+            String type,
+            String path,
+            String symbol,
+            Integer startLine,
+            Integer endLine,
+            Double score,
+            Integer estimatedTokens,
+            Boolean truncated,
+            String origin,
+            String trust) {
+    }
+
+    /** Élément présent des deux côtés dont un champ comparé diffère ; {@code content} vaut {@code null} sans écart. */
+    public record ItemChange(
+            ComparedItem before,
+            ComparedItem after,
+            Double scoreDelta,
+            List<ScoreComponentChange> scoreComponents,
+            List<String> addedReasons,
+            List<String> removedReasons,
+            ContentChange content) {
+        public ItemChange {
+            scoreComponents = List.copyOf(scoreComponents);
+            addedReasons = List.copyOf(addedReasons);
+            removedReasons = List.copyOf(removedReasons);
+        }
+    }
+
+    /** Composante de score qui diffère ; présente d'un seul côté, elle n'a ni valeur de l'autre ni écart. */
+    public record ScoreComponentChange(String component, Double before, Double after, Double delta) {
+    }
+
+    /** Empreintes de deux contenus différents : elles relient deux comparaisons sans réafficher le texte. */
+    public record ContentChange(String beforeSha256, String afterSha256) {
+    }
+
+    /** Métadonnée qui diffère : {@code before} et {@code after} pour une valeur, les deux listes pour une liste. */
+    public record MetadataChange(String key, String before, String after, List<String> added, List<String> removed) {
+        public MetadataChange {
+            added = List.copyOf(added);
+            removed = List.copyOf(removed);
+        }
+    }
+
     /** Symbole indexé, retourné par {@code find_symbol}. */
     public record IndexedSymbol(String path, Symbol symbol) {
     }

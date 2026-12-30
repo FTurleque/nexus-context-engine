@@ -16,7 +16,7 @@ Commande de test ciblé, notée `TEST(<classes>)` : `./mvnw -B -ntp -pl core tes
 - [ ] 2.1 Écrire `ImportResolverTest`, puis une règle par langage couvert. Couvre `multi-language-import-relations › Un import résolu vers un seul fichier du projet crée une relation` et `› Un import non résolu ne crée aucune relation`. Vérifier : `TEST(ImportResolverTest)` ; le nombre de langages testés est celui des langages couverts ; chaque refus est apparié à un import voisin qui se résout.
 - [ ] 2.2 Transmettre les chemins du scan à l'analyseur et enregistrer les relations, sans doublon. Couvre les mêmes exigences et `› Aucune autre relation n'est déduite sans les types`. Vérifier : `TEST(GrammarImportRelationsTest,MultiLanguageIndexingIntegrationTest,CoreArchitectureTest)`, sous Windows et Linux.
 - [ ] 2.3 Compter les imports ambigus et produire un diagnostic par langage, trié par langage. Couvre `› Un import ambigu est signalé sans créer de relation`. Vérifier : `TEST(GrammarImportRelationsTest)`.
-- [ ] 2.4 Appliquer la borne de relations avec une `AnalysisLimits` réduite injectée, et donner aux diagnostics d'import leur propre libellé (`IndexDocumentPublisher.java:125` les nommerait « héritage incomplet »). Couvre `› Les imports d'un fichier sont bornés`. Vérifier : `TEST(GrammarImportRelationsTest)` à `R` et `R + 1`.
+- [ ] 2.4 Appliquer la borne de relations avec une `AnalysisLimits` réduite injectée, et donner aux diagnostics d'import leur propre libellé (`IndexDocumentPublisher.java:129` les nommerait « héritage incomplet »). Couvre `› Les imports d'un fichier sont bornés`. Vérifier : `TEST(GrammarImportRelationsTest)` à `R` et `R + 1`.
 
 ## 3. Incrémental (`core`, `IndexDocumentPublisher`)
 

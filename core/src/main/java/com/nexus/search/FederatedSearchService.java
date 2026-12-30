@@ -41,10 +41,6 @@ public final class FederatedSearchService {
     private final SearchService searchService;
     private final FederationDeadlinePolicy deadlinePolicy;
 
-    public FederatedSearchService(SearchService searchService) {
-        this(searchService, FederationDeadlinePolicy.defaults());
-    }
-
     public FederatedSearchService(SearchService searchService, FederationDeadlinePolicy deadlinePolicy) {
         this.searchService = Objects.requireNonNull(searchService, "searchService");
         this.deadlinePolicy = Objects.requireNonNull(deadlinePolicy, "deadlinePolicy");

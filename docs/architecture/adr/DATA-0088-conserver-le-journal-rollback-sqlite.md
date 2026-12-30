@@ -25,7 +25,7 @@ Alternative étudiée à l'époque (2026-11-09) : WAL, plus rapide en écriture 
 
 ## Decision
 
-**Statut : proposée (2026-11-09).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-28).** Responsable : propriétaire du dépôt.
 
 La base canonique garde le journal rollback (`delete`), mode par défaut de SQLite. Le gain de lecture attendu de WAL n'est pas reproduit, et `delete` ne laisse qu'un fichier persistant à protéger.
 

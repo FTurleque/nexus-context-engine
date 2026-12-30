@@ -56,17 +56,18 @@ function Write-FakeMaven {
 function Write-FakeJava {
     param(
         [Parameter(Mandatory = $true)][string]$Directory,
-        [Parameter(Mandatory = $true)][int]$ExitCode
+        [Parameter(Mandatory = $true)][int]$ExitCode,
+        [string]$Setting = 'java.vendor = Example'
     )
 
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
     if ($isWindowsHost) {
-        $lines = @('@echo off', 'echo openjdk version "21.0.4" 2024-07-16 1>&2', "exit /b $ExitCode")
+        $lines = @('@echo off', "echo     $Setting 1>&2", 'echo openjdk version "21.0.4" 2024-07-16 1>&2', "exit /b $ExitCode")
         $file = Join-Path $Directory 'java.cmd'
         [System.IO.File]::WriteAllText($file, (($lines -join "`r`n") + "`r`n"), [System.Text.Encoding]::ASCII)
     }
     else {
-        $lines = @('#!/bin/sh', 'echo "openjdk version \"21.0.4\" 2024-07-16" 1>&2', "exit $ExitCode")
+        $lines = @('#!/bin/sh', "echo '    $Setting' 1>&2", 'echo "openjdk version \"21.0.4\" 2024-07-16" 1>&2', "exit $ExitCode")
         $file = Join-Path $Directory 'java'
         [System.IO.File]::WriteAllText($file, (($lines -join "`n") + "`n"), [System.Text.Encoding]::ASCII)
         & chmod +x $file
@@ -322,6 +323,31 @@ try {
         $pattern = '^[0-9a-f]{64}$'
         foreach ($key in @('docker-desktop.236216.windows.sha256', 'ollama.0.33.3.windows-setup.sha256')) {
             [void](Get-NexusToolIntegrityValue -Key $key -Pattern $pattern)
+        }
+    }
+
+    Invoke-TestCase 'Assert-NexusBundledJava : version declaree acceptee, autre version refusee en CI, avertie sur le poste' {
+        $directory = Join-Path $workRoot 'bundled-java'
+        New-Item -ItemType Directory -Force -Path $directory | Out-Null
+        $integrity = Join-Path $directory 'tool-integrity.properties'
+        Set-Content -LiteralPath $integrity -Value 'java.runtime.version=21.0.13.1+2-LTS'
+        $declared = Write-FakeJava -Directory (Join-Path $directory 'declared') -ExitCode 0 -Setting 'java.runtime.version = 21.0.13.1+2-LTS'
+        $other = Write-FakeJava -Directory (Join-Path $directory 'other') -ExitCode 0 -Setting 'java.runtime.version = 21.0.12.1+1-LTS'
+        $silent = Write-FakeJava -Directory (Join-Path $directory 'silent') -ExitCode 0
+
+        Set-ContinuousIntegration $true
+        Assert-NexusBundledJava -JavaExecutable $declared -IntegrityPath $integrity
+        Assert-Throws -MessagePattern 'Bundled Java is 21\.0\.12\.1\+1-LTS, expected 21\.0\.13\.1\+2-LTS' -Body {
+            Assert-NexusBundledJava -JavaExecutable $other -IntegrityPath $integrity
+        }
+        Assert-Throws -MessagePattern 'java\.runtime\.version not exposed by' -Body {
+            Assert-NexusBundledJava -JavaExecutable $silent -IntegrityPath $integrity
+        }
+
+        Set-ContinuousIntegration $false
+        $warnings = @(Assert-NexusBundledJava -JavaExecutable $other -IntegrityPath $integrity 3>&1)
+        if ($warnings.Count -ne 1 -or "$($warnings[0])" -notmatch 'Bundled Java is 21\.0\.12\.1\+1-LTS') {
+            throw 'avertissement attendu hors CI'
         }
     }
 

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.nexus.index.FileHasher;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -31,6 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * corpus. Elle ne dépend pas de la vitesse absolue de la machine. Deux corpus sont mesurés : des
  * fichiers de quelques dizaines d'octets (coût dominé par l'ouverture) et des fichiers de 16 Kio
  * (taille de sources courantes).</p>
+ *
+ * <p>Un corpus mixte du même nombre de fichiers, à parts égales des formats de {@link NonJavaCorpus}, mesure
+ * le scan hors de Java. Le rapport donne le nombre généré et retenu par type ;
+ * {@code scripts/verify-benchmark-thresholds.py} les compare.</p>
  */
 @EnabledIfSystemProperty(named = "nexus.scale.benchmark.enabled", matches = "true")
 class ProjectScannerCorpusBudgetBenchmarkTest {
@@ -65,7 +70,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
         long creationMs = elapsedMillis(creationStarted);
 
         long expectedBytes = Math.multiplyExact(bytesPerFile, fileCount);
-        ProjectScanner scanner = new ProjectScanner(1024L, fileCount, expectedBytes);
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, fileCount, expectedBytes);
         long scanStarted = System.nanoTime();
         List<ScannedFile> files = scanner.scan(root);
         long scanMs = elapsedMillis(scanStarted);
@@ -78,12 +83,15 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
         int mediumFileCount = full ? 5_000 : 1_000;
         Path mediumRoot = Files.createDirectory(temporaryDirectory.resolve("scanner-medium-corpus"));
         long mediumBytes = createMediumCorpus(mediumRoot, mediumFileCount);
-        ProjectScanner mediumScanner = new ProjectScanner(
+        ProjectScanner mediumScanner = ProjectScanners.withLimits(
                 MEDIUM_MAX_FILE_SIZE_BYTES, mediumFileCount + MEDIUM_DIRECTORIES, mediumBytes);
         Map<String, Object> mediumHashing = measureHashShare(mediumScanner, mediumRoot, mediumFileCount);
         mediumHashing.put("files", mediumFileCount);
         mediumHashing.put("bytesPerFile", MEDIUM_FILE_BYTES);
         mediumHashing.put("totalBytes", mediumBytes);
+
+        Map<String, Object> mixedCorpus = measureMixedCorpus(
+                Files.createDirectory(temporaryDirectory.resolve("scanner-mixed-corpus")), fileCount);
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("generatedAt", Instant.now().toString());
@@ -97,6 +105,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
         report.put("maxTotalBytes", scanner.maxTotalBytes());
         report.put("hashingSmallFiles", smallHashing);
         report.put("hashingMediumFiles", mediumHashing);
+        report.put("mixedCorpus", mixedCorpus);
 
         Path output = Path.of(System.getProperty(
                         "nexus.scanner.scale.benchmark.output",
@@ -112,7 +121,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
                 Locale.ROOT,
                 "NEXUS scanner corpus benchmark: profile=%s, files=%d, bytes=%d, scan=%dms, "
                         + "hashShareInitial(small)=%.3f, hashShareFinal(small)=%.3f, "
-                        + "hashShareInitial(16KiB)=%.3f, hashShareFinal(16KiB)=%.3f, output=%s%n",
+                        + "hashShareInitial(16KiB)=%.3f, hashShareFinal(16KiB)=%.3f, mixed=%s, output=%s%n",
                 profile,
                 fileCount,
                 expectedBytes,
@@ -121,7 +130,41 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
                 share(smallHashing, "finalScan"),
                 share(mediumHashing, "initialScan"),
                 share(mediumHashing, "finalScan"),
+                mixedCorpus,
                 output);
+    }
+
+    /** Scanne {@code fileCount} fichiers à parts égales de chaque format, et compte les fichiers retenus par type. */
+    private static Map<String, Object> measureMixedCorpus(Path root, int fileCount) throws IOException {
+        NonJavaCorpus[] types = NonJavaCorpus.values();
+        Map<String, Integer> generated = new LinkedHashMap<>();
+        long totalBytes = 0L;
+        for (int index = 0; index < fileCount; index++) {
+            NonJavaCorpus type = types[index % types.length];
+            byte[] content = type.document(index, 1).getBytes(StandardCharsets.UTF_8);
+            Files.write(root.resolve("mixte-%05d.%s".formatted(index, type.extension())), content);
+            generated.merge(type.id(), 1, Integer::sum);
+            totalBytes += content.length;
+        }
+
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, fileCount, totalBytes);
+        long scanStarted = System.nanoTime();
+        List<ScannedFile> files = scanner.scan(root);
+        long scanMs = elapsedMillis(scanStarted);
+
+        Map<String, Object> filesByType = new LinkedHashMap<>();
+        for (NonJavaCorpus type : types) {
+            long retained = files.stream()
+                    .filter(file -> file.absolutePath().toString().endsWith("." + type.extension()))
+                    .count();
+            filesByType.put(type.id(), Map.of("generated", generated.get(type.id()), "retained", retained));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("files", fileCount);
+        result.put("totalBytes", totalBytes);
+        result.put("scanMs", scanMs);
+        result.put("filesByType", filesByType);
+        return result;
     }
 
     /**

@@ -31,7 +31,7 @@ en recherche classée ou en contexte minimal, pertinent, explicable et borné.
 15. Health/metrics ne sont pas servis par le listener applicatif : le management Quarkus reste sur `127.0.0.1:9000` par défaut.
 16. La recherche sémantique reste opt-in ; Ollama distant exige HTTPS sauf opt-in administratif explicite pour HTTP.
 17. Les secrets à forte confiance sont redigés avant embeddings et avant restitution des fragments de contexte.
-18. Le profil sémantique `content-v14` invalide/reconstruit les anciens vecteurs incompatibles.
+18. Le [profil sémantique](../developer/semantic-search.md#protection-des-secrets) invalide/reconstruit les anciens vecteurs incompatibles.
 19. `NEXUS_HOME`/SQLite sont durcis en permissions privées sur POSIX ; les ACL Windows natives ne sont pas remplacées destructivement et peuvent être exigées fail-closed via `NEXUS_REQUIRE_PRIVATE_STORAGE=true`.
 20. Lorsque `SecureDirectoryStream` n'est pas disponible, `SafeFileIO` capture et revalide chemin réel + identité filesystem autour de l'ouverture finale afin de détecter les substitutions visibles.
 21. Les snapshots Code Intelligence sont bornés en champs UTF-8, cardinalité et volume cumulé avant canonicalisation.
@@ -72,6 +72,8 @@ Lucene lexical dérivé
   └─ Lucene sémantique dérivé si opt-in
 ```
 
+Tout fichier texte non exclu est indexé, quel que soit son langage ([indexation universelle](../developer/multi-language.md#openspec-universal-text-indexing)). La sémantique garde un vecteur par [segment](../developer/semantic-search.md#découpage-en-segments) de fichier ; le classement suit les imports, l'héritage, les implémentations et les appels résolus ([graphe étendu](../developer/search-ranking.md#openspec-structural-relation-graph)). Fraîcheur et retrait d'un projet : [cycle de vie](../developer/indexing-pipeline.md#openspec-project-lifecycle-operations).
+
 V004 invalide les index historiques dont les plages de symboles sont incompatibles avec le domaine. V005 reconstruit `symbols` avec :
 
 ```text
@@ -100,7 +102,7 @@ Les contenus à forte probabilité de secret sont redigés avant les embeddings 
 
 Ollama HTTP est accepté sans opt-in uniquement sur loopback. Une URI distante doit utiliser HTTPS ; HTTP distant exige `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`. Les credentials intégrés à l'URI sont refusés.
 
-La qualité du chemin sémantique réel est qualifiée sur les PR qui touchent la recherche sémantique (corpus réduit), sur `main` après fusion (corpus `full` : le dépôt sans documents datés, archives d'ADR ni tests, BE-0090 complété par BE-0091), manuellement et chaque mois, avec un runtime Ollama épinglé et vérifié par SHA-256, `qwen3-embedding:0.6b`, le vrai corpus NEXUS et des seuils explicites de qualité/non-régression. Ce workflow reste séparé des PR ordinaires en raison du coût du runtime et du modèle, et la release ne l'exige pas.
+La qualité du chemin sémantique réel est qualifiée sur les PR qui touchent la recherche sémantique (corpus réduit), sur `main` après fusion (corpus `full` : le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle, BE-0090 complété par BE-0091 et BE-0099), manuellement et chaque mois, avec un runtime Ollama épinglé et vérifié par SHA-256, `qwen3-embedding:0.6b`, le vrai corpus NEXUS et des seuils explicites de qualité/non-régression. Ce workflow reste séparé des PR ordinaires en raison du coût du runtime et du modèle, et la release ne l'exige pas.
 
 ## Code Intelligence externe
 

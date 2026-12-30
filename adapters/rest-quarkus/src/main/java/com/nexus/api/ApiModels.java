@@ -47,6 +47,10 @@ public final class ApiModels {
             Boolean explain) {
     }
 
+    /** Deux sorties JSON de contexte ; leur structure est contrôlée par le cœur. */
+    public record ContextComparisonRequest(Object before, Object after) {
+    }
+
     /**
      * Corps d'erreur public. {@code correlationId} n'est renseigné que pour une erreur interne
      * journalisée côté serveur ; il est omis du JSON sinon.

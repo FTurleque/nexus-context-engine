@@ -10,7 +10,6 @@ import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -90,17 +89,7 @@ public final class NativeProjectCustomizationDetector {
         }
 
         List<String> found = new ArrayList<>();
-        Files.walkFileTree(directory, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path current, BasicFileAttributes attributes)
-                    throws IOException {
-                budget.visit(current);
-                if (attributes.isSymbolicLink() || Files.isSymbolicLink(current)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(directory, new GuardedDirectoryVisitor(directory, pathGuard, budget, nested -> false) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 budget.visit(file);

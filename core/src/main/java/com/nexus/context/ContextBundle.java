@@ -1,13 +1,12 @@
 package com.nexus.context;
 
 import com.nexus.context.model.ContextItem;
-import com.nexus.security.OversizedSecretException;
 import com.nexus.security.PublicDiagnosticPolicy;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 public record ContextBundle(
@@ -15,7 +14,7 @@ public record ContextBundle(
         int tokenBudget,
         int estimatedTokens,
         List<String> excluded,
-        Map<String, Object> metadata) {
+        ContextMetadata metadata) {
 
     public ContextBundle {
         Objects.requireNonNull(items, "items");
@@ -32,7 +31,6 @@ public record ContextBundle(
         }
         items = List.copyOf(redacted);
         excluded = PublicDiagnosticPolicy.internal().texts(exclusions);
-        metadata = Map.copyOf(metadata);
         if (tokenBudget <= 0) {
             throw new IllegalArgumentException("tokenBudget must be greater than zero");
         }

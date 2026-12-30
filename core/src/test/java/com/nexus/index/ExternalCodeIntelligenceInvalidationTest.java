@@ -1,11 +1,13 @@
 package com.nexus.index;
 
 import com.nexus.config.NexusPaths;
+import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
+import com.nexus.persistence.sqlite.SqliteIndexReader;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
 import com.nexus.project.ProjectDescriptor;
@@ -45,7 +47,7 @@ class ExternalCodeIntelligenceInvalidationTest {
         IndexRepository repository = new SqliteIndexRepository(database);
         ProjectDescriptor project = new ProjectRegistry(projectRepository).register(projectRoot, "demo");
         ProjectIndexingService service = ProjectIndexingServices.of(
-                projectRepository, repository, new ProjectScanner(),
+                projectRepository, repository, ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths));
         service.index(project.id());
         persistExternalSnapshot(repository, project, "jdtls");
@@ -56,26 +58,47 @@ class ExternalCodeIntelligenceInvalidationTest {
         Files.writeString(projectRoot.resolve("build.sh"), "echo b\n");
         Files.writeString(projectRoot.resolve("Dockerfile"), "FROM scratch AS b\n");
         assertEquals(2, service.index(project.id()).changedFiles());
-        assertTrue(hasProvider(repository, project, "jdtls"));
-        assertTrue(hasProvider(repository, project, "minos"));
+        assertTrue(hasProvider(database, project, "jdtls"));
+        assertTrue(hasProvider(database, project, "minos"));
 
         Files.delete(projectRoot.resolve("build.sh"));
         service.index(project.id());
-        assertTrue(hasProvider(repository, project, "jdtls"));
+        assertTrue(hasProvider(database, project, "jdtls"));
 
         Files.writeString(projectRoot.resolve("tool.py"), "print('b')\n");
         service.index(project.id());
-        assertTrue(hasProvider(repository, project, "jdtls"));
-        assertFalse(hasProvider(repository, project, "minos"));
+        assertTrue(hasProvider(database, project, "jdtls"));
+        assertFalse(hasProvider(database, project, "minos"));
 
         Files.writeString(source.resolveSibling("Other.java"), "package demo; class Other {}\n");
         service.index(project.id());
-        assertFalse(hasProvider(repository, project, "jdtls"));
+        assertFalse(hasProvider(database, project, "jdtls"));
 
         persistExternalSnapshot(repository, project, "jdtls");
         Files.delete(source.resolveSibling("Other.java"));
         service.index(project.id());
-        assertFalse(hasProvider(repository, project, "jdtls"));
+        assertFalse(hasProvider(database, project, "jdtls"));
+    }
+
+    @Test
+    void aRebuildNamesTheInvalidatedProviderInFrench() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("project"));
+        Path source = projectRoot.resolve("src/main/java/demo/App.java");
+        Files.createDirectories(source.getParent());
+        Files.writeString(source, "package demo; class App { void run() {} }\n");
+        NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
+        SqliteDatabase database = new SqliteDatabase(paths);
+        ProjectRepository projectRepository = new SqliteProjectRepository(database);
+        IndexRepository repository = new SqliteIndexRepository(database);
+        ProjectDescriptor project = new ProjectRegistry(projectRepository).register(projectRoot, "demo");
+        ProjectIndexingService service = ProjectIndexingServices.of(
+                projectRepository, repository, ProjectScanners.withDefaults(),
+                List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths));
+        service.index(project.id());
+        persistExternalSnapshot(repository, project, "minos");
+
+        assertEquals(List.of("INDEX_EXTERNAL_INVALIDATED: intelligence de code externe invalidée : minos"),
+                PublicOutputProjection.index(project, service.rebuild(project.id())).report().diagnostics());
     }
 
     @Test
@@ -94,7 +117,7 @@ class ExternalCodeIntelligenceInvalidationTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths));
         service.index(project.id());
@@ -102,8 +125,8 @@ class ExternalCodeIntelligenceInvalidationTest {
         persistExternalSnapshot(indexRepository, project, "jdtls-stale");
         persistExternalSnapshot(indexRepository, project, "minos-stale");
 
-        assertTrue(hasProvider(indexRepository, project, "jdtls-stale"));
-        assertTrue(hasProvider(indexRepository, project, "minos-stale"));
+        assertTrue(hasProvider(database, project, "jdtls-stale"));
+        assertTrue(hasProvider(database, project, "minos-stale"));
 
         // Aucun provider n'est configuré dans ce service : les snapshots
         // représentent donc un runtime précédent (JDT) ou un import explicite
@@ -111,8 +134,8 @@ class ExternalCodeIntelligenceInvalidationTest {
         Files.writeString(source, "package demo; class App { void run() {} void stop() {} }\n");
         service.index(project.id());
 
-        assertTrue(!hasProvider(indexRepository, project, "jdtls-stale"));
-        assertTrue(!hasProvider(indexRepository, project, "minos-stale"));
+        assertTrue(!hasProvider(database, project, "jdtls-stale"));
+        assertTrue(!hasProvider(database, project, "minos-stale"));
     }
 
     private static void persistExternalSnapshot(
@@ -152,12 +175,12 @@ class ExternalCodeIntelligenceInvalidationTest {
     }
 
     private static boolean hasProvider(
-            IndexRepository repository,
+            SqliteDatabase database,
             ProjectDescriptor project,
             String provider) {
-        return repository.findSymbols(project.id()).stream()
+        return SqliteIndexReader.symbols(database, project.id()).stream()
                         .anyMatch(symbol -> provider.equals(symbol.symbol().sourceProvider()))
-                || repository.findRelations(project.id()).stream()
+                || SqliteIndexReader.relations(database, project.id()).stream()
                         .anyMatch(relation -> provider.equals(relation.sourceProvider()));
     }
 }

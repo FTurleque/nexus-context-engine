@@ -67,9 +67,9 @@ class FederatedContextScopePolicyTest {
     private FederatedContextService service(AtomicInteger calls) {
         ContextBuilder builder = request -> {
             calls.incrementAndGet();
-            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), Map.of());
+            return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), ContextMetadataFixtures.neutral());
         };
-        return new FederatedContextService(builder);
+        return FederatedContextServices.of(builder);
     }
 
     private List<ProjectDescriptor> projects(int count) {

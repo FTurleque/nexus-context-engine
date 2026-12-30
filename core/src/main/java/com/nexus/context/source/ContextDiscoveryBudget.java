@@ -1,9 +1,10 @@
 package com.nexus.context.source;
 
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.PublicDiagnosticPolicy;
+import com.nexus.security.ProjectPathGuard;
 import com.nexus.security.SafeFileIO;
+import com.nexus.security.UnsafeProjectPathException;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -12,12 +13,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.LongSupplier;
 
 /**
@@ -34,7 +37,7 @@ public final class ContextDiscoveryBudget {
     private final ContextDiscoveryLimits limits;
     private final LongSupplier nanoClock;
     private final long startedAtNanos;
-    private final Set<String> refusals = new LinkedHashSet<>();
+    private final Set<String> refusals = new TreeSet<>();
     private int openPauses;
     private long pausedAtNanos;
     private long pausedNanos;
@@ -139,18 +142,47 @@ public final class ContextDiscoveryBudget {
         } catch (ContextDiscoveryLimitExceededException limitExceeded) {
             throw limitExceeded;
         } catch (IOException unreadable) {
-            PublicDiagnosticPolicy policy = new PublicDiagnosticPolicy(List.of(root));
-            synchronized (this) {
-                refusals.add(policy.render(new PublicDiagnosticPolicy.Diagnostic(
-                        "CONTEXT_READ_REFUSED",
-                        "Source native exclue : " + policy.text(unreadable.getMessage()),
-                        path, unreadable.getClass().getSimpleName()), root));
-            }
+            refuse(root, path, unreadable);
             return Optional.empty();
         }
     }
 
-    /** Refus distincts consignés depuis le dernier appel, dans l'ordre. */
+    /** Consigne une exclusion, publiée dans les diagnostics du contexte. */
+    public synchronized void refuse(Path root, Path path, IOException reason) {
+        PublicDiagnosticPolicy policy = new PublicDiagnosticPolicy(List.of(root));
+        refusals.add(policy.render(new PublicDiagnosticPolicy.Diagnostic(
+                "CONTEXT_READ_REFUSED",
+                "Source native exclue : " + policy.text(reason.getMessage()),
+                path, reason.getClass().getSimpleName()), root));
+    }
+
+    public void refuse(Path root, Path path, String reason) {
+        refuse(root, path, new UnsafeProjectPathException(reason));
+    }
+
+    /** Refus d'un répertoire présent et non exclu, ou de la jonction qui en est la cause. */
+    public void refuseDirectory(
+            ProjectPathGuard pathGuard, Path directory, IOException failure, GuardedDirectoryVisitor.Exclusions exclusions)
+            throws IOException {
+        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS) || exclusions.excludes(directory)) {
+            return;
+        }
+        Path refused = pathGuard.root();
+        try {
+            for (Path segment : refused.relativize(directory)) {
+                refused = refused.resolve(segment);
+                if (Files.isSymbolicLink(refused)) {
+                    break;
+                }
+                pathGuard.requireTraversable(refused);
+            }
+            refuse(pathGuard.root(), directory, failure);
+        } catch (IOException unsafe) {
+            refuse(pathGuard.root(), refused, unsafe);
+        }
+    }
+
+    /** Refus distincts consignés depuis le dernier appel, triés. */
     public synchronized List<String> drainRefusals() {
         List<String> drained = List.copyOf(refusals);
         refusals.clear();
@@ -281,6 +313,6 @@ public final class ContextDiscoveryBudget {
             int visitedEntries,
             int candidateResources,
             long cumulativeBytes,
-            long elapsedMillis) implements PublicCounterSnapshot {
+            long elapsedMillis) {
     }
 }

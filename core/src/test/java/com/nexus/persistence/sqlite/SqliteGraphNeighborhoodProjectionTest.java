@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.sqlite.ProgressHandler;
 
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -20,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -588,6 +589,32 @@ class SqliteGraphNeighborhoodProjectionTest {
     }
 
     @Test
+    void theWorkStaysProportionalWithManyRequestedImplementations() throws SQLException {
+        // Chaque implémentation appelle dix membres définis par la suivante : une exclusion relue par relation
+        // coûterait le carré du nombre de fichiers demandés.
+        addImplementations(0, 100);
+        long small = virtualMachineSteps(2_000, contractAndImplementations(100));
+        addImplementations(100, 200);
+        long doubled = virtualMachineSteps(2_000, contractAndImplementations(200));
+
+        assertTrue(doubled < 3 * small, small + " puis " + doubled);
+        assertEquals(200, neighbors(2_000, contractAndImplementations(200)).get(CONTRACT).size());
+    }
+
+    @Test
+    void aCallerThatDefinesTheNameItselfIsLinkedOnlyByItsOtherCalls() throws SQLException {
+        String shared = "pay.Shared#run()";
+        symbol(structuralProjectId, WRITER, METHOD, shared);
+        symbol(structuralProjectId, CALLER, METHOD, shared);
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, shared);
+        assertEquals(Map.of(), neighbors(10, WRITER));
+
+        symbol(structuralProjectId, WRITER, METHOD, "pay.OnlyInTheWriter#run()");
+        relation(structuralProjectId, CALLER, RelationKind.CALLS, CALLER_METHOD, "pay.OnlyInTheWriter#run()");
+        assertEquals(Map.of(WRITER, Set.of(CALLER)), neighbors(10, WRITER));
+    }
+
+    @Test
     void callsThatRepeatAnImportAreReadOnce() throws SQLException {
         // Aucun de ces appels ne donne d'arête nouvelle : la borne n'arrête pas la lecture.
         relation(structuralProjectId, CALLER, RelationKind.IMPORTS, CALLER, WRITER_TYPE);
@@ -618,6 +645,31 @@ class SqliteGraphNeighborhoodProjectionTest {
         structuralConnection.setAutoCommit(true);
     }
 
+    private void addImplementations(int from, int until) throws SQLException {
+        structuralConnection.setAutoCommit(false);
+        for (int index = from; index < until; index++) {
+            String path = implementation(index);
+            file(structuralProjectId, path);
+            relation(structuralProjectId, path, RelationKind.IMPLEMENTS, "pay.Impl" + index, CONTRACT_TYPE);
+            for (int member = 0; member < 10; member++) {
+                symbol(structuralProjectId, path, METHOD, "pay.Impl" + index + "#run" + member + "()");
+                relation(structuralProjectId, path, RelationKind.CALLS, "pay.Impl" + index,
+                        "pay.Impl" + (index + 1) + "#run" + member + "()");
+            }
+        }
+        structuralConnection.setAutoCommit(true);
+    }
+
+    private static String[] contractAndImplementations(int count) {
+        return Stream.concat(Stream.of(CONTRACT),
+                IntStream.range(0, count).mapToObj(SqliteGraphNeighborhoodProjectionTest::implementation))
+                .toArray(String[]::new);
+    }
+
+    private static String implementation(int index) {
+        return "src/Impl%04d.java".formatted(index);
+    }
+
     private void addCallsToTheWriter(int from, int until) throws SQLException {
         structuralConnection.setAutoCommit(false);
         for (int index = from; index < until; index++) {
@@ -627,22 +679,9 @@ class SqliteGraphNeighborhoodProjectionTest {
         structuralConnection.setAutoCommit(true);
     }
 
-    /** Travail de SQLite en pas de sa machine virtuelle : un compte qui ne dépend pas du poste. */
     private long virtualMachineSteps(int maxEdges, String... paths) throws SQLException {
-        long[] calls = new long[1];
-        ProgressHandler.setHandler(structuralConnection, 10, new ProgressHandler() {
-            @Override
-            protected int progress() {
-                calls[0]++;
-                return 0;
-            }
-        });
-        try {
-            SqliteGraphQueries.projectNeighbors(structuralConnection, structuralProjectId, Set.of(paths), maxEdges);
-        } finally {
-            ProgressHandler.clearHandler(structuralConnection);
-        }
-        return calls[0];
+        return SqliteVirtualMachineSteps.count(structuralConnection, () -> SqliteGraphQueries.projectNeighbors(
+                structuralConnection, structuralProjectId, Set.of(paths), maxEdges));
     }
 
     private Map<String, Set<String>> neighbors(int maxEdges, String... paths) {

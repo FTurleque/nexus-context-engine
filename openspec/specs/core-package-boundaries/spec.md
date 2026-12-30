@@ -1,7 +1,7 @@
 # core-package-boundaries Specification
 
 ## Purpose
-Définit les frontières technologiques du cœur `com.nexus` et la baseline de cycles de packages, vérifiées par le test d'architecture de la suite par défaut.
+Définit les frontières technologiques du cœur `com.nexus`, vérifiées par le test d'architecture de la suite par défaut.
 Documentation durable : docs/developer/architecture-implementation.md#openspec-core-package-boundaries
 
 ## Requirements
@@ -56,17 +56,6 @@ Le package `com.nexus.project` SHALL NOT importer de type d'un autre package `co
 #### Scenario: Dépendance montante
 - **WHEN** une classe de `com.nexus.project` importe un type de `com.nexus.index`
 - **THEN** le test d'architecture échoue sur la règle `project-feuille`
-
-### Requirement: Les cycles de packages ne peuvent que décroître
-Le test d'architecture SHALL comparer les arêtes de cycle du graphe des packages du cœur à une baseline versionnée : une arête de cycle absente de la baseline SHALL faire échouer le test, et une entrée de baseline qui n'est plus une arête de cycle SHALL aussi le faire échouer.
-
-#### Scenario: Nouveau cycle
-- **WHEN** une modification introduit une dépendance qui crée un cycle absent de la baseline
-- **THEN** le test d'architecture échoue et nomme les packages du cycle
-
-#### Scenario: Cycle cassé sans mise à jour de la baseline
-- **WHEN** une modification casse un cycle listé dans la baseline sans retirer l'entrée
-- **THEN** le test d'architecture échoue et demande de retirer l'entrée
 
 ### Requirement: La politique de sortie ne dépend pas du package security
 La politique d'exposition des contextes SHALL résider hors du package `com.nexus.security`, et ce package SHALL NOT importer de type du package `com.nexus.context`.
@@ -259,7 +248,7 @@ Le code de production du cœur SHALL NOT exposer publiquement de fabrique de ver
 - **THEN** la compilation échoue, ou la méthode n'existe plus
 
 ### Requirement: Les méthodes du cœur restent sous 80 lignes hors baseline décroissante
-Le test d'architecture SHALL mesurer chaque méthode et constructeur du code de production du cœur, de sa ligne de déclaration à son accolade fermante incluse. Une méthode de 80 lignes ou plus absente d'une baseline versionnée SHALL faire échouer le test, comme une entrée de baseline qui n'atteint plus 80 lignes ou n'existe plus. Le seuil vient du critère de sortie du sprint 7 de l'audit du 16/11/2026.
+Le test d'architecture SHALL mesurer chaque méthode et constructeur du code de production du cœur, de sa déclaration à son accolade fermante incluse. SHALL faire échouer le test : une méthode de 80 lignes ou plus absente de la baseline versionnée ; une entrée qui n'atteint plus 80 lignes ou n'existe plus ; une entrée dont la longueur mesurée diffère de la longueur enregistrée ; une baseline de plus de trois entrées. Le seuil de 80 vient du sprint 7 de l'audit du 16/11/2026.
 
 #### Scenario: Nouvelle méthode longue
 - **GIVEN** une méthode du code de production du cœur absente de la baseline
@@ -281,3 +270,56 @@ Le test d'architecture SHALL mesurer chaque méthode et constructeur du code de 
 - **GIVEN** une déclaration de record de plus de 80 lignes dont chaque méthode mesure moins de 80 lignes
 - **WHEN** le test d'architecture s'exécute
 - **THEN** il ne signale pas ce record
+
+#### Scenario: Méthode de la baseline à sa longueur enregistrée
+- **GIVEN** une méthode enregistrée à `N` lignes et mesurée à `N` lignes
+- **WHEN** le test d'architecture s'exécute
+- **THEN** il ne signale pas cette méthode
+
+#### Scenario: Méthode de la baseline qui grossit
+- **GIVEN** une méthode enregistrée à `N` lignes et mesurée à `N + 1` lignes
+- **WHEN** le test d'architecture s'exécute
+- **THEN** il échoue et donne la méthode, `N` et `N + 1`
+
+#### Scenario: Méthode de la baseline qui raccourcit
+- **GIVEN** une méthode enregistrée à `N` lignes, mesurée à `N - 1` lignes et encore à 80 lignes ou plus
+- **WHEN** le test d'architecture s'exécute
+- **THEN** il échoue et demande d'enregistrer `N - 1`
+
+#### Scenario: Scan sorti de la baseline
+- **WHEN** le test d'architecture s'exécute sur le code de production du cœur
+- **THEN** aucune méthode de `ProjectScanner` n'atteint 80 lignes ni ne figure dans la baseline, qui compte trois entrées au plus
+
+### Requirement: La redaction des secrets forme un package fermé
+Les classes qui détectent et masquent les secrets SHALL être dans `com.nexus.security.redaction`. Ce package SHALL NOT référencer un autre package `com.nexus` que `com.nexus.paths`, et SHALL n'exposer publiquement que le redacteur, le texte redigé marqué et l'erreur de secret trop long.
+
+#### Scenario: Dépendance sortante
+- **GIVEN** une classe de `com.nexus.security.redaction` qui référence `com.nexus.config.NexusConfiguration`
+- **WHEN** le test d'architecture analyse ce code
+- **THEN** il échoue en nommant la règle de `com.nexus.security.redaction`, la classe et le type
+
+#### Scenario: Scanner interne
+- **WHEN** une classe hors du package référence `SecretAssignmentScanner`
+- **THEN** la compilation échoue
+
+#### Scenario: Déplacement sans effet
+- **WHEN** les tests de redaction s'exécutent après le déplacement, avec leurs valeurs attendues inchangées
+- **THEN** ils réussissent
+- **AND** `SensitiveContentRedactor.POLICY_VERSION` est la même qu'avant le déplacement
+
+### Requirement: Les services du cœur n'ont qu'un constructeur public
+Le constructeur de contexte, le contexte et la recherche fédérés, la recherche, la recherche et l'indexation sémantiques, le scanner de projet, l'importeur MINOS et le fournisseur JDT LS SHALL exposer un seul constructeur public, celui de la composition. Ce constructeur SHALL refuser une dépendance obligatoire nulle ; un test qui veut des valeurs par défaut SHALL les obtenir d'une fabrique de test.
+
+#### Scenario: Constructeur ajouté pour un test
+- **GIVEN** un second constructeur public ajouté à `SearchService`
+- **WHEN** la suite par défaut s'exécute
+- **THEN** elle échoue en nommant `SearchService`
+
+#### Scenario: Dépôt d'index absent
+- **WHEN** `SemanticSearchStrategy` est construit sans dépôt d'index
+- **THEN** la construction échoue en nommant la dépendance absente
+- **AND** aucune recherche sémantique ne s'exécute sans contrôle de provenance
+
+#### Scenario: Composition de production
+- **WHEN** `NexusApplicationFactory` construit l'application
+- **THEN** les neuf classes sont construites et la recherche répond

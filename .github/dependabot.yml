@@ -36,3 +36,7 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # NEXUS livre Java 21 (GEN-0002).
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]

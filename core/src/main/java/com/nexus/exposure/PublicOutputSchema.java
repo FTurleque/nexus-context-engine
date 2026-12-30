@@ -71,7 +71,8 @@ public final class PublicOutputSchema {
             operation("context", List.of(POST + PROJECT + "/context", POST + PROJECT + "/explain/context"),
                     List.of("build_context", "explain_context")),
             operation("context-federated", List.of(POST + "/api/v1/federated/context"),
-                    List.of("build_context_across_projects", "explain_context_across_projects")));
+                    List.of("build_context_across_projects", "explain_context_across_projects")),
+            operation("context-compare", List.of(POST + "/api/v1/context/compare"), List.of("compare_contexts")));
 
     /** Opérations exposées par MCP seul : aucune, un outil MCP a toujours un équivalent CLI et REST. */
     public static final List<String> MCP_ONLY_OPERATIONS = List.of();

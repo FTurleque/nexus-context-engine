@@ -7,14 +7,16 @@ import com.nexus.index.CodeSymbol;
 import com.nexus.index.IndexFreshness;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.SymbolRelation;
+import com.nexus.paths.RepositoryPath;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.FederatedSearchHit;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.PublicProjectPathPolicy;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -158,7 +160,7 @@ public final class PublicOutputProjection {
             boolean explain,
             long durationMs,
             FederatedContextBundle bundle) {
-        FederatedContextBundle exposed = PublicContextPolicy.expose(projects, bundle, query);
+        FederatedContextBundle exposed = PublicContextPolicy.expose(projects, bundle);
         return new PublicOutput.FederatedContext(
                 projects(projects),
                 query,
@@ -173,6 +175,17 @@ public final class PublicOutputProjection {
                 exposed.excluded(),
                 ContextMetadataProjection.federated(exposed.metadata()),
                 projects(exposed.unservedProjects()));
+    }
+
+    /**
+     * Écarts entre deux sorties JSON de contexte désérialisées, simples ou fédérées, d'un canal quelconque.
+     * L'opération est sans état : elle ne lit ni index, ni registre, ni fichier.
+     *
+     * @throws IllegalArgumentException si un document dépasse une borne ou n'est pas une sortie de contexte
+     */
+    public static PublicOutput.ContextComparison contextComparison(Object before, Object after) {
+        return ContextComparisonProjection.project(ContextComparator.compare(
+                ContextDocument.read("before", before), ContextDocument.read("after", after)));
     }
 
     public static PublicOutput.SymbolSearch symbolSearch(
@@ -224,10 +237,30 @@ public final class PublicOutputProjection {
                 report.changedFiles(),
                 report.removedFiles(),
                 report.skippedFiles(),
-                diagnostics(project).texts(report.diagnostics()),
+                indexingDiagnostics(project, report.diagnostics()),
                 report.fullSearchRebuild(),
                 report.duration().toMillis(),
                 statistics(report.statistics())));
+    }
+
+    /**
+     * Rendu unique des diagnostics d'indexation :
+     * {@code <code>: <message>[ : <chemin relatif>][ (<détail>)]}. {@link PublicDiagnosticPolicy} filtre le
+     * message et le détail, qui sont du texte libre ; le chemin, déjà relatif, suit
+     * {@link PublicProjectPathPolicy}, comme tout chemin public.
+     */
+    private static List<String> indexingDiagnostics(ProjectDescriptor project, List<IndexingDiagnostic> diagnostics) {
+        PublicDiagnosticPolicy policy = diagnostics(project);
+        List<String> messages = policy.texts(diagnostics.stream().map(IndexingDiagnostic::message).toList());
+        List<String> rendered = new ArrayList<>(messages.size());
+        for (int index = 0; index < messages.size(); index++) {
+            IndexingDiagnostic diagnostic = diagnostics.get(index);
+            rendered.add(diagnostic.code() + ": " + messages.get(index)
+                    + (diagnostic.repositoryPath() == null ? "" : " : "
+                            + PublicProjectPathPolicy.expose(new RepositoryPath(diagnostic.repositoryPath())))
+                    + (diagnostic.detail() == null ? "" : " (" + policy.text(diagnostic.detail()) + ")"));
+        }
+        return List.copyOf(rendered);
     }
 
     private static PublicOutput.ContextItem contextItem(ProjectDescriptor project, ContextItem item) {

@@ -24,8 +24,10 @@ sequenceDiagram
     Index->>Scanner: scanWithDiagnostics(root)
     Scanner->>Guard: valider les chemins sensibles
     Scanner-->>Index: fichiers + fingerprint canonique
-    Index->>SQLite: applyChanges transactionnels
-    Index->>Lucene: applyChanges/rebuild
+    Index->>SQLite: analyses mises en attente, invisibles
+    Index->>Lucene: commit des index dérivés
+    Index->>SQLite: publication canonique (faits et génération)
+    Index->>Index: imports et providers externes
     Index->>Scanner: scan final + fingerprint
     alt repository inchangé
         Index->>SQLite: project = READY
@@ -38,6 +40,8 @@ sequenceDiagram
 ```
 
 Un projet n'est jamais publié `READY` si le fingerprint canonique final diffère de celui ayant servi à construire les index.
+
+Les index dérivés sont committés avant SQLite : qui suit la génération canonique lit un Lucene déjà committé. Un échec, avant ou après ce commit, laisse le projet hors `READY` : `FAILED`, ou `INDEXING` après un arrêt brutal. Rien n'est servi, et l'indexation suivante reconstruit tout ([ordre de publication](../../developer/indexing-pipeline.md#ordre-de-la-barrière-de-publication)).
 
 ## 6.2 Contexte mono-projet et `constraints`
 
@@ -132,7 +136,7 @@ sequenceDiagram
     end
 ```
 
-Contrairement à une ancienne version de cette documentation, un timeout du provider explicitement demandé n'est **pas** transformé en succès dégradé `READY`. `ProjectIndexingService` marque l'indexation `FAILED` et propage l'erreur. La prochaine indexation d'un état non-READY force le chemin de reconstruction approprié.
+Un timeout du provider explicitement demandé n'est **pas** transformé en succès dégradé `READY`. `ProjectIndexingService` marque l'indexation `FAILED` et propage l'erreur.
 
 Le framing JDT applique avant allocation :
 
@@ -224,3 +228,28 @@ sequenceDiagram
 ```
 
 `stdout` reste réservé au framing MCP JSON-RPC ; les diagnostics utilisent `stderr`.
+
+## 6.9 Fraîcheur et retrait d'un projet
+
+```mermaid
+sequenceDiagram
+    actor User as Développeur
+    participant App as NexusApplication
+    participant Lock as ProjectIndexLockManager
+    participant Scanner as ProjectScanner
+    participant SQLite as SQLite
+    participant Disk as Index dérivés
+
+    User->>App: freshness(projectId)
+    App->>Lock: verrou de lecture, projet READY
+    App->>Scanner: scan des fichiers courants
+    App->>SQLite: lire les fichiers indexés
+    App-->>User: nombres de fichiers ajoutés, modifiés, retirés
+    User->>App: removeProject(projectId)
+    App->>Lock: verrou exclusif, sans attente
+    App->>SQLite: supprimer le projet
+    App->>Disk: supprimer ses répertoires d'index
+    App-->>User: projet retiré
+```
+
+La fraîcheur n'écrit rien. Le retrait ne touche jamais le repository ; interrompu, il ne laisse que des répertoires sans effet, signalés au démarrage suivant. Détail : [cycle de vie des projets](../../developer/indexing-pipeline.md#openspec-project-lifecycle-operations).

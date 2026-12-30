@@ -3,6 +3,7 @@ package com.nexus.application;
 import com.nexus.config.NexusPaths;
 import com.nexus.context.ContextBundle;
 import com.nexus.context.model.ContextItem;
+import com.nexus.exposure.PublicOutputProjection;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.LineRange;
@@ -195,7 +196,8 @@ class SemanticSegmentationIntegrationTest {
 
     private static List<String> segmentDiagnostics(NexusApplication application, ProjectDescriptor project)
             throws IOException {
-        return application.index(project.id(), true, false).report().diagnostics().stream()
+        return PublicOutputProjection.index(project, application.index(project.id(), true, false).report())
+                .report().diagnostics().stream()
                 .filter(diagnostic -> diagnostic.startsWith("INDEX_SEMANTIC")).toList();
     }
 

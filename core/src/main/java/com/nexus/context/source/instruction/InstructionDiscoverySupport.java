@@ -4,6 +4,7 @@ import com.nexus.paths.RepositoryPath;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimits;
+import com.nexus.context.source.GuardedDirectoryVisitor;
 import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.security.ProjectPathGuard;
@@ -12,7 +13,6 @@ import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,18 +43,7 @@ final class InstructionDiscoverySupport {
                 .collect(Collectors.toUnmodifiableSet());
         List<Path> matches = new ArrayList<>();
 
-        Files.walkFileTree(root, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
-                    throws IOException {
-                budget.visit(directory);
-                if (!directory.equals(root) && ignoreMatcher.isIgnored(directory, true)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                ignoreMatcher.registerDirectory(directory);
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(root, new GuardedDirectoryVisitor(root, pathGuard, budget, ignoreMatcher::excludes) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 budget.visit(file);
@@ -70,6 +59,7 @@ final class InstructionDiscoverySupport {
                     try {
                         safeFile = pathGuard.requireRegularFile(file);
                     } catch (IOException unsafePath) {
+                        budget.refuse(root, file, unsafePath);
                         return FileVisitResult.CONTINUE;
                     }
                     budget.candidate(safeFile);
@@ -99,33 +89,27 @@ final class InstructionDiscoverySupport {
             ContextDiscoveryBudget budget) throws IOException {
         ProjectPathGuard pathGuard = new ProjectPathGuard(project.rootPath());
         Path root = pathGuard.root();
+        ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(root, budget::bytes);
         Path directory;
         try {
             directory = pathGuard.requireDirectory(pathGuard.resolve(relativeDirectory));
         } catch (IOException missingOrUnsafeDirectory) {
+            budget.refuseDirectory(pathGuard, root.resolve(relativeDirectory), missingOrUnsafeDirectory,
+                    ignoreMatcher::excludesWithParents);
             return List.of();
         }
 
-        ProjectIgnoreMatcher ignoreMatcher = new ProjectIgnoreMatcher(root, budget::bytes);
-        registerParentScopes(root, directory.getParent(), ignoreMatcher);
-        if (!directory.equals(root) && ignoreMatcher.isIgnored(directory, true)) {
-            return List.of();
+        if (!directory.equals(root)) {
+            ignoreMatcher.registerWithParents(directory.getParent());
+            if (ignoreMatcher.isIgnored(directory, true)) {
+                return List.of();
+            }
         }
         ignoreMatcher.registerDirectory(directory);
 
         List<Path> matches = new ArrayList<>();
-        Files.walkFileTree(directory, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path current, BasicFileAttributes attributes)
-                    throws IOException {
-                budget.visit(current);
-                if (!current.equals(directory) && ignoreMatcher.isIgnored(current, true)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                ignoreMatcher.registerDirectory(current);
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(directory, new GuardedDirectoryVisitor(
+                directory, pathGuard, budget, ignoreMatcher::excludes) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 budget.visit(file);
@@ -141,6 +125,7 @@ final class InstructionDiscoverySupport {
                     try {
                         safeFile = pathGuard.requireRegularFile(file);
                     } catch (IOException unsafePath) {
+                        budget.refuse(root, file, unsafePath);
                         return FileVisitResult.CONTINUE;
                     }
                     budget.candidate(safeFile);
@@ -189,19 +174,5 @@ final class InstructionDiscoverySupport {
 
     static String repositoryPath(Path path) {
         return RepositoryPath.encode(path);
-    }
-
-    private static void registerParentScopes(
-            Path root,
-            Path targetParent,
-            ProjectIgnoreMatcher ignoreMatcher) throws IOException {
-        if (targetParent == null || !targetParent.startsWith(root)) {
-            return;
-        }
-        Path current = root;
-        for (Path segment : root.relativize(targetParent)) {
-            current = current.resolve(segment);
-            ignoreMatcher.registerDirectory(current);
-        }
     }
 }

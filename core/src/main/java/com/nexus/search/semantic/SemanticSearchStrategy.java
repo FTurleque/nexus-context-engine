@@ -3,15 +3,15 @@ package com.nexus.search.semantic;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.CanonicalIndexFingerprint;
-import com.nexus.index.FileCategory;
 import com.nexus.index.IndexRepository;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.candidate.CandidateType;
 import com.nexus.search.candidate.SearchCandidate;
+import com.nexus.search.candidate.SearchExplanations;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.SearchStrategy;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -34,33 +34,21 @@ public final class SemanticSearchStrategy implements SearchStrategy {
 
     private static final System.Logger LOGGER = System.getLogger(SemanticSearchStrategy.class.getName());
 
+    static final String INDEX_INCOMPATIBLE_REASON =
+            "signal sémantique absent : index sémantique absent ou incompatible, réindexez le projet";
+    static final String INDEX_UNREADABLE_REASON =
+            "signal sémantique absent : index sémantique illisible, reconstruisez l'index du projet";
+    static final String PROVIDER_UNAVAILABLE_REASON =
+            "signal sémantique absent : fournisseur d'embeddings indisponible";
+
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;
     private final IndexRepository indexRepository;
     private final String contentProfile;
     private final BiConsumer<String, Throwable> degradationReporter;
-    private final ConcurrentMap<UUID, CachedFingerprint> fingerprints = new ConcurrentHashMap<>();
-
-    public SemanticSearchStrategy(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex) {
-        this(
-                embeddingProvider,
-                semanticSearchIndex,
-                null,
-                SemanticIndexingService.defaultProfileId());
-    }
-
-    public SemanticSearchStrategy(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            IndexRepository indexRepository) {
-        this(
-                embeddingProvider,
-                semanticSearchIndex,
-                indexRepository,
-                SemanticIndexingService.defaultProfileId());
-    }
+    private final ConcurrentMap<UUID, CanonicalState> fingerprints = new ConcurrentHashMap<>();
+    /** Dernière génération de chaque projet dont l'index incompatible est journalisé. */
+    private final ConcurrentMap<UUID, Long> reportedGenerations = new ConcurrentHashMap<>();
 
     public SemanticSearchStrategy(
             EmbeddingProvider embeddingProvider,
@@ -83,7 +71,7 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             BiConsumer<String, Throwable> degradationReporter) {
         this.embeddingProvider = Objects.requireNonNull(embeddingProvider, "embeddingProvider");
         this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
-        this.indexRepository = indexRepository;
+        this.indexRepository = Objects.requireNonNull(indexRepository, "indexRepository");
         this.contentProfile = requireText(contentProfile, "contentProfile");
         this.degradationReporter = Objects.requireNonNull(degradationReporter, "degradationReporter");
         if (embeddingProvider.dimensions() <= 0) {
@@ -97,7 +85,7 @@ public final class SemanticSearchStrategy implements SearchStrategy {
 
     @Override
     public List<SearchCandidate> search(ProjectDescriptor project, String query, int limit) throws IOException {
-        return search(project, query, limit, SearchQueryContext.create());
+        return search(project, query, limit, SearchQueryContext.create(), SearchExplanations.none());
     }
 
     /**
@@ -111,10 +99,12 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             ProjectDescriptor project,
             String query,
             int limit,
-            SearchQueryContext queryContext) throws IOException {
+            SearchQueryContext queryContext,
+            SearchExplanations explanations) throws IOException {
         Objects.requireNonNull(project, "project");
         Objects.requireNonNull(query, "query");
         Objects.requireNonNull(queryContext, "queryContext");
+        Objects.requireNonNull(explanations, "explanations");
         if (query.isBlank()) {
             throw new IllegalArgumentException("La requête ne peut pas être vide");
         }
@@ -122,28 +112,26 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             throw new IllegalArgumentException("limit doit être strictement positif");
         }
 
-        if (indexRepository != null) {
-            String canonicalFingerprint = canonicalFingerprint(project);
-            SemanticIndexProvenance expected = SemanticIndexProvenance.current(
-                    canonicalFingerprint,
-                    embeddingProvider,
-                    contentProfile);
-            final boolean compatible;
-            try {
-                compatible = semanticSearchIndex.isCompatible(project.id(), expected);
-            } catch (IOException exception) {
-                return degradedIndex(project, exception);
-            }
-            if (!compatible) {
-                return List.of();
-            }
+        CanonicalState canonical = canonicalState(project);
+        SemanticIndexProvenance expected = SemanticIndexProvenance.current(
+                canonical.fingerprint(),
+                embeddingProvider,
+                contentProfile);
+        final boolean compatible;
+        try {
+            compatible = semanticSearchIndex.isCompatible(project.id(), expected);
+        } catch (IOException exception) {
+            return degradedIndex(project, exception, explanations);
+        }
+        if (!compatible) {
+            return incompatibleIndex(project, canonical.generation(), explanations);
         }
 
         String embeddingQuery = SensitiveContentRedactor.redact(query);
         QueryVector shared = queryContext.shared(
                 queryVectorKey(embeddingQuery), QueryVector.class, () -> embedQuery(embeddingQuery, queryContext));
         if (shared.unavailable() != null) {
-            return degradedProvider(project, shared.unavailable());
+            return degradedProvider(project, shared.unavailable(), explanations);
         }
         final float[] queryVector = shared.vector();
         if (queryVector.length != embeddingProvider.dimensions()) {
@@ -157,7 +145,7 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         try {
             hits = semanticSearchIndex.search(project.id(), queryVector, limit);
         } catch (IOException exception) {
-            return degradedIndex(project, exception);
+            return degradedIndex(project, exception, explanations);
         }
         return toCandidates(project, hits, limit);
     }
@@ -167,14 +155,14 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             ProjectDescriptor project, List<SemanticSearchHit> hits, int limit) {
         List<SearchCandidate> candidates = new ArrayList<>(hits.size());
         for (SemanticSearchHit hit : hits) {
-            if (!isGenericSearchEligible(hit.category()) || hit.score() <= 0.0d) {
+            if (!hit.category().genericSearchEligible() || hit.score() <= 0.0d) {
                 continue;
             }
             Map<String, Double> signals = new LinkedHashMap<>();
             signals.put(SearchSignals.SEMANTIC, hit.score());
             candidates.add(new SearchCandidate(
                     "file:" + hit.relativePath(),
-                    candidateType(hit.category()),
+                    CandidateType.of(hit.category()),
                     new RepositoryPath(hit.relativePath()).resolve(project.rootPath()),
                     null,
                     hit.excerpt(),
@@ -213,7 +201,9 @@ public final class SemanticSearchStrategy implements SearchStrategy {
 
     private List<SearchCandidate> degradedProvider(
             ProjectDescriptor project,
-            EmbeddingProviderUnavailableException failure) {
+            EmbeddingProviderUnavailableException failure,
+            SearchExplanations explanations) {
+        explanations.result(PROVIDER_UNAVAILABLE_REASON);
         degradationReporter.accept(
                 "semantic-search degraded: code=embedding_provider_unavailable project=" + project.id()
                         + " provider=" + embeddingProvider.modelId()
@@ -222,7 +212,9 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         return List.of();
     }
 
-    private List<SearchCandidate> degradedIndex(ProjectDescriptor project, IOException failure) {
+    private List<SearchCandidate> degradedIndex(
+            ProjectDescriptor project, IOException failure, SearchExplanations explanations) {
+        explanations.result(INDEX_UNREADABLE_REASON);
         degradationReporter.accept(
                 "semantic-search degraded: code=semantic_index_unavailable project=" + project.id()
                         + "; fallback=lexical-symbolic; recovery=\"nexus index "
@@ -231,17 +223,32 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         return List.of();
     }
 
-    private String canonicalFingerprint(ProjectDescriptor project) {
+    /** Un index absent ou incompatible le reste jusqu'à la réindexation : un avertissement par génération suffit. */
+    private List<SearchCandidate> incompatibleIndex(
+            ProjectDescriptor project, long generation, SearchExplanations explanations) {
+        explanations.result(INDEX_INCOMPATIBLE_REASON);
+        Long reported = reportedGenerations.put(project.id(), generation);
+        if (reported == null || reported != generation) {
+            degradationReporter.accept(
+                    "semantic-search degraded: code=semantic_index_incompatible project=" + project.id()
+                            + "; fallback=lexical-symbolic; recovery=\"nexus index " + project.id() + "\"",
+                    null);
+        }
+        return List.of();
+    }
+
+    private CanonicalState canonicalState(ProjectDescriptor project) {
         long generation = indexRepository.generation(project.id());
-        CachedFingerprint cached = fingerprints.get(project.id());
+        CanonicalState cached = fingerprints.get(project.id());
         if (generation > 0L && cached != null && cached.generation() == generation) {
-            return cached.fingerprint();
+            return cached;
         }
-        String fingerprint = CanonicalIndexFingerprint.fromIndexedFiles(indexRepository.findFiles(project.id()));
+        CanonicalState current = new CanonicalState(generation,
+                CanonicalIndexFingerprint.fromIndexedFiles(indexRepository.findFiles(project.id())));
         if (generation > 0L) {
-            fingerprints.put(project.id(), new CachedFingerprint(generation, fingerprint));
+            fingerprints.put(project.id(), current);
         }
-        return fingerprint;
+        return current;
     }
 
     private static String requireText(String value, String name) {
@@ -251,20 +258,6 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             throw new IllegalArgumentException(name + " must not be blank");
         }
         return normalized;
-    }
-
-    private static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
-    }
-
-    private static CandidateType candidateType(FileCategory category) {
-        return switch (category) {
-            case TEST -> CandidateType.TEST;
-            case DOCUMENTATION -> CandidateType.DOCUMENTATION;
-            default -> CandidateType.FILE;
-        };
     }
 
     /**
@@ -289,6 +282,6 @@ public final class SemanticSearchStrategy implements SearchStrategy {
         }
     }
 
-    private record CachedFingerprint(long generation, String fingerprint) {
+    private record CanonicalState(long generation, String fingerprint) {
     }
 }

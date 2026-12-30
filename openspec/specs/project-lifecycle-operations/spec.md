@@ -51,7 +51,7 @@ MCP SHALL exposer un outil qui rend les statistiques d'index d'un projet `READY`
 - **THEN** le résultat est une erreur de code `project_not_ready`
 
 ### Requirement: La fraîcheur d'un index se vérifie à la demande sans écriture
-Les trois canaux SHALL exposer une vérification de fraîcheur qui compare l'état courant des fichiers d'un projet `READY` à son index et rend si l'index est périmé, avec le nombre de fichiers ajoutés, modifiés et supprimés et la date de dernière indexation. La vérification SHALL NOT modifier l'index ni l'état du projet.
+Les trois canaux SHALL exposer une vérification de fraîcheur d'un projet `READY` qui rend si l'index est périmé, les nombres de fichiers ajoutés, modifiés et supprimés et la date de dernière indexation. Un fichier SHALL être modifié selon la règle de l'indexation incrémentale : contenu, langage ou catégorie différent. Un fichier indexé devenu illisible SHALL compter comme supprimé. La vérification SHALL NOT modifier l'index ni l'état du projet.
 
 #### Scenario: Index à jour
 - **GIVEN** un projet `READY` dont aucun fichier n'a changé depuis l'indexation
@@ -79,6 +79,17 @@ Les trois canaux SHALL exposer une vérification de fraîcheur qui compare l'ét
 - **WHEN** la fraîcheur est vérifiée
 - **THEN** la vérification échoue avec le message de corpus trop volumineux du scan
 - **AND** l'index n'est pas modifié
+
+#### Scenario: Langage ou catégorie seul différent
+- **GIVEN** un projet `READY` où le contenu de deux fichiers est inchangé, mais où l'index porte un autre langage pour l'un et une autre catégorie pour l'autre
+- **WHEN** la fraîcheur est vérifiée, puis le projet indexé en incrémental
+- **THEN** la vérification compte 2 fichiers modifiés et l'indexation en met 2 à jour
+
+#### Scenario: Fichier indexé devenu illisible
+- **GIVEN** un projet `READY` dont un fichier indexé est devenu illisible
+- **WHEN** la fraîcheur est vérifiée, puis de nouveau après une indexation
+- **THEN** la première vérification réussit et compte 1 fichier supprimé
+- **AND** la seconde indique un index à jour
 
 ### Requirement: Les vérifications de fraîcheur simultanées sont bornées
 Un processus NEXUS SHALL exécuter au plus deux vérifications de fraîcheur à la fois, et une seule par projet, sans consommer de place d'indexation. Une vérification au-delà de cette borne SHALL être refusée sans attente par l'erreur de capacité d'indexation existante.

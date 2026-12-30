@@ -57,17 +57,6 @@ class GraphNeighborhoodProjectionTest {
         public Map<String, IndexedFile> findFiles(UUID ignored) { return Map.of(); }
 
         @Override
-        public List<IndexedSymbol> findSymbols(UUID ignored) {
-            throw new AssertionError("Graph must not materialize every symbol");
-        }
-
-        @Override
-        public List<SymbolRelation> findRelations(UUID ignored) {
-            throw new AssertionError("Graph must not materialize every relation");
-        }
-
-
-        @Override
         public com.nexus.index.IndexWriteSession openWriteSession(UUID ignored) {
             throw new UnsupportedOperationException("Mutation is outside this read-only graph projection fixture.");
         }
@@ -91,11 +80,6 @@ class GraphNeighborhoodProjectionTest {
         }
 
         @Override
-        public Map<String, String> findTypeOwners(UUID ignored) {
-            throw new AssertionError("Graph must not materialize type owners");
-        }
-
-        @Override
         public List<IndexedSymbol> searchSymbols(UUID ignored, String query, int limit) {
             throw new AssertionError("Graph must not search symbols");
         }
@@ -103,11 +87,6 @@ class GraphNeighborhoodProjectionTest {
         @Override
         public List<IndexedSymbol> searchSymbols(UUID ignored, List<String> queries, int limit) {
             throw new AssertionError("Graph must not search symbols");
-        }
-
-        @Override
-        public List<SymbolRelation> findImportRelations(UUID ignored) {
-            throw new AssertionError("Graph must not materialize every import");
         }
 
         @Override

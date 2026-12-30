@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.config.NexusPaths;
 import com.nexus.search.QueryPolicy;
+import com.nexus.testsupport.GeneratedInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -156,6 +158,44 @@ class NexusCliTest {
         JsonNode inspectPayload = JSON.readTree(inspect.stdout());
         assertEquals("READY", inspectPayload.path("project").path("indexStatus").asText());
         assertTrue(inspectPayload.path("index").path("files").asInt() >= 2);
+    }
+
+    @Test
+    void anExportBeyondTheTransportBoundIsAUsageErrorAndLeavesTheIndexUnchanged() throws Exception {
+        indexSmallProject();
+        String before = execute("inspect", "small", "--json").stdout();
+
+        CliExecution refused = executeWithStream(new GeneratedInputStream(134_217_729L), "minos-import", "small", "--json");
+
+        assertEquals(NexusCli.EXIT_USAGE_ERROR, refused.exitCode());
+        JsonNode error = JSON.readTree(refused.stderr());
+        assertEquals(NexusCli.EXIT_USAGE_ERROR, error.path("exitCode").asInt());
+        assertEquals("L'export MINOS dépasse la limite de transport de 128 Mio", error.path("message").asText());
+        assertEquals(before, execute("inspect", "small", "--json").stdout());
+    }
+
+    @Test
+    void aFailedReadOfTheExportKeepsTheRuntimeErrorCode() throws Exception {
+        indexSmallProject();
+        InputStream failing = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("lecture interrompue");
+            }
+        };
+
+        CliExecution failed = executeWithStream(failing, "minos-import", "small", "--json");
+
+        assertEquals(NexusCli.EXIT_RUNTIME_ERROR, failed.exitCode());
+        assertTrue(JSON.readTree(failed.stderr()).path("message").asText().contains("lecture interrompue"));
+    }
+
+    private void indexSmallProject() throws Exception {
+        Path root = Files.createDirectories(temporaryDirectory.resolve("small"));
+        write(root, "Small.java", "class Small {}\n");
+        configureNexusHome(temporaryDirectory.resolve("small-home"));
+        assertEquals(NexusCli.EXIT_SUCCESS, execute("project", "add", root.toString(), "small", "--json").exitCode());
+        assertEquals(NexusCli.EXIT_SUCCESS, execute("index", "small", "--json").exitCode());
     }
 
     private static String minosPayload(Path projectRoot) throws Exception {

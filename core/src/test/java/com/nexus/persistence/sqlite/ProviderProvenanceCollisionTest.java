@@ -8,11 +8,11 @@ import com.nexus.index.IndexedRelation;
 import com.nexus.index.IndexedSymbol;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.SymbolRelation;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectRegistry;
 import com.nexus.project.ProjectRepository;
@@ -42,6 +42,7 @@ class ProviderProvenanceCollisionTest {
     @TempDir
     Path temporaryDirectory;
 
+    private SqliteDatabase database;
     private IndexRepository repository;
     private ProjectDescriptor project;
 
@@ -53,7 +54,7 @@ class ProviderProvenanceCollisionTest {
         Files.writeString(source, "package demo; class App { void run() {} }\n");
 
         NexusPaths paths = new NexusPaths(temporaryDirectory.resolve("nexus-home"));
-        SqliteDatabase database = new SqliteDatabase(paths);
+        database = new SqliteDatabase(paths);
         ProjectRepository projectRepository = new SqliteProjectRepository(database);
         repository = new SqliteIndexRepository(database);
         project = new ProjectRegistry(projectRepository).register(projectRoot, "demo");
@@ -61,7 +62,7 @@ class ProviderProvenanceCollisionTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projectRepository,
                 repository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths));
         service.index(project.id());
@@ -245,33 +246,33 @@ class ProviderProvenanceCollisionTest {
     }
 
     private long countSymbolsFrom(String provider) {
-        return repository.findSymbols(project.id()).stream()
+        return SqliteIndexReader.symbols(database, project.id()).stream()
                 .filter(symbol -> "SharedType".equals(symbol.symbol().name()))
                 .filter(symbol -> provider.equals(symbol.symbol().sourceProvider()))
                 .count();
     }
 
     private long countSymbolsNamedFrom(String name, String provider) {
-        return repository.findSymbols(project.id()).stream()
+        return SqliteIndexReader.symbols(database, project.id()).stream()
                 .filter(symbol -> name.equals(symbol.symbol().name()))
                 .filter(symbol -> provider.equals(symbol.symbol().sourceProvider()))
                 .count();
     }
 
     private long countEquivalentSymbols() {
-        return repository.findSymbols(project.id()).stream()
+        return SqliteIndexReader.symbols(database, project.id()).stream()
                 .filter(symbol -> "SharedType".equals(symbol.symbol().name()))
                 .count();
     }
 
     private boolean hasRelationFrom(String provider) {
-        return repository.findRelations(project.id()).stream()
+        return SqliteIndexReader.relations(database, project.id()).stream()
                 .anyMatch(relation -> provider.equals(relation.sourceProvider())
                         && "demo.SharedType".equals(relation.target()));
     }
 
     private long countEquivalentRelations() {
-        return repository.findRelations(project.id()).stream()
+        return SqliteIndexReader.relations(database, project.id()).stream()
                 .filter(relation -> "demo.SharedType".equals(relation.target()))
                 .count();
     }

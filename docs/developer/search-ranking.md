@@ -38,7 +38,7 @@ Les surfaces applicatives passent par `NexusApplication` et exigent `IndexStatus
 
 L'index et la requête passent par le même analyseur, `NexusTextAnalyzer` : découpage Unicode, minuscules, puis retrait des signes diacritiques. Une requête de plusieurs termes exige deux termes par document et retombe sur un seul quand aucun document n'en contient deux. Détail, vues et limites : [ci-dessous](#openspec-lexical-text-analysis).
 
-Le lifecycle Lucene par opération est conservé tant qu'un benchmark de runtime persistant ne démontre pas qu'un `SearcherManager`/writer partagé améliore matériellement p95/heap.
+En REST et en MCP, les lectures partagent un `SearcherManager` par projet, gardé ouvert par `BoundedLuceneSearcherCache` ([DATA-0074](../architecture/adr/DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md)). Quand sa capacité est atteinte, la recherche ouvre un reader le temps de l'opération, comme le fait toujours la CLI. Le cache ne possède aucun `IndexWriter`.
 
 ## Recherche symbole bornée
 
@@ -71,7 +71,7 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 ## Usages bornés
 
-`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes d'un ou deux points de code gardent une recherche `LIKE` par sous-chaîne sur les relations du projet, bornée en résultats, qui peut nécessiter un scan.
+`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Une requête d'un ou deux points de code ne trouve que les usages des symboles du projet [de ce nom exact](large-scale-search.md#openspec-symbol-search-scoping), par index.
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 
@@ -94,7 +94,7 @@ premier saut = seedScore × 0.65
 second saut  = seedScore × 0.35
 ```
 
-Les fichiers `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` ne reçoivent pas de signal de graphe.
+Les fichiers `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` ne reçoivent pas de signal de graphe. Un voisin garde le type que la recherche lexicale donne à sa catégorie : `TEST`, `DOCUMENTATION`, ou `FILE` pour les autres. `FileCategory` porte la règle d'éligibilité et `CandidateType.of` la correspondance, une fois pour toutes les stratégies. Un voisin `DOCUMENTATION` est donc retenu quand `requestedSources` demande ce type, écarté quand il se limite à `FILE`, et compté par `documentationCandidates`.
 
 ## Récence Git
 
@@ -114,7 +114,7 @@ Poids historiques principaux :
 
 Chaque signal est borné dans `[0,1]` avant pondération ; un candidat de score nul est écarté. Les signaux optionnels s'ajoutent par la même formule : `semanticScore` (poids par défaut 0.15, entre 0 et 1) et `gitRecencyScore` (poids par défaut 0.05, au plus 0.20).
 
-À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution` ; un résultat du repli lexical porte en plus `repli lexical : un seul terme de la requête trouvé`, sans effet sur le score.
+À score égal, l'ordre est stable : type (`SYMBOL`, `TEST`, `FILE`, `DOCUMENTATION`, `INSTRUCTION`, `SKILL`, `GIT`), puis chemin, puis identifiant. Avec `explain=true`, chaque composante non nulle produit une raison de la forme `libellé: valeur normalisée -> +contribution`. Les raisons qui ne viennent pas d'un score (repli lexical, signal sémantique ou récence Git absents) passent par `SearchExplanations` ; `SearchService` les ajoute à la suite, sans effet sur le score.
 
 Décision : [BE-0071](../architecture/adr/BE-0071-rechercher-et-classer-les-candidats-par-un-score-compose-explicable.md).
 
@@ -169,7 +169,7 @@ MRR@K
 p50 / p95
 ```
 
-La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des planchers globaux sur un projet de démonstration, à chaque build ; le corpus de référence mesure le dépôt NEXUS famille par famille, à la demande ([ci-dessous](#openspec-search-quality-reference-corpus)).
+La qualité est gardée par deux corpus : `GoldenSearchCorpusTest` exige des seuils par famille sur un projet de démonstration, à chaque build ; le corpus de référence mesure le dépôt NEXUS famille par famille, sur toute PR de recherche et à la demande ([ci-dessous](#openspec-search-quality-reference-corpus)).
 
 La Phase 6 ne remplace pas Lucene par Zoekt/OpenGrok/OpenSearch : les optimisations locales sont appliquées d'abord et doivent être re-mesurées avant toute décision d'infrastructure.
 
@@ -189,7 +189,8 @@ Cette section décrit l'analyse du texte de l'index lexical et de la requête, l
 | [Existant vérifié] | Le pliage reçoit un contenu déjà redigé. | `SearchDocument.safeContent()` |
 | [Existant vérifié] | Une requête garde au plus 128 termes analysés uniques, comptés après pliage, pour la requête coordonnée comme pour le repli. | `LuceneSearchIndex.MAX_ANALYZED_QUERY_TERMS` ; `LuceneSearchIndexTest#theFallbackKeepsTheBoundOnQueryTerms` |
 | [Existant vérifié] | La seconde requête n'est exécutée que si la première ne rend rien et que la requête a plusieurs termes. Le lecteur en cache des serveurs passe par le même code. | `LuceneSearchIndex.search` ; `LuceneSearchIndexTest#theCachedReaderAppliesTheSameAnalysisAndFallback` |
-| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'au signal de candidat `SearchSignals.LEXICAL_FALLBACK`, qui n'a pas de poids. Avec `explain=true`, le ranker en fait une raison sans citer la requête ; la fusion sémantique la conserve, préfixée par `baseline:`. | `LuceneFileSearchStrategy`, `DeterministicContextRanker` ; `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `SemanticHybridContextRankerTest#theLexicalFallbackStaysExplainedAfterTheFusion` |
+| [Existant vérifié] | `LexicalSearchHit.singleTermFallback` porte le repli jusqu'à `LuceneFileSearchStrategy`, qui en donne la raison, `repli lexical : un seul terme de la requête trouvé`, au canal `SearchExplanations`. Aucun signal de candidat ne marque le repli : ni score, ni composante n'en dépend. | `SearchServiceIntegrationTest#explainsTheFallbackToASingleTerm`, `#theFallbackStaysExplainedAfterTheSemanticFusion` |
+| [Existant vérifié] | `SearchExplanations` reçoit une raison pour un candidat (`candidate`) ou pour chaque résultat (`result`). `SearchService` les ajoute après le classement, celles du candidat d'abord, sans doublon, et seulement avec `explain=true`. Un symbole trouvé à côté d'un repli ne porte pas sa raison. | `SearchServiceExplanationReasonTest#appendsACandidateReasonToThatCandidateOnlyBeforeTheResultReasons`, `#leavesReasonsEmptyWithoutExplanation` ; `SearchServiceIntegrationTest#aSymbolFoundBesideASingleTermFallbackDoesNotCarryItsReason` |
 | [Existant vérifié] | Les résultats lexicaux sont triés par score, puis par chemin, dans Lucene même (`path_order`) : quand la limite coupe une égalité, elle garde les premiers chemins, quel que soit l'ordre d'indexation. | `LuceneSearchIndexTest#theLimitCutsATieByPathWhateverTheIndexingOrder`, `#tiedFallbackHitsAreOrderedByPath` |
 | [Existant vérifié] | Le commit Lucene porte la version d'analyse (`nexus.lexical.analysis`) à côté de la politique de redaction. `isPresent` exige les deux : une version absente ou différente impose une reconstruction complète à l'indexation suivante. | `LuceneSearchIndex.hasCurrentVersions` ; `ProjectIndexingPublicationTest#anIndexRestoredWithoutAnalysisVersionIsRebuiltByAnIncrementalIndexing` |
 | [Existant vérifié] | Chaque recherche lexicale lit ces deux versions dans le lecteur déjà ouvert. Si l'une diffère, elle lève `ProjectNotReadyException`, même pour un projet `READY` : recherche, contexte et fédération sont refusés jusqu'à la réindexation. | `LuceneSearchIndex.search` ; `NexusApplicationLexicalVersionTest` |
@@ -274,6 +275,57 @@ flowchart TD
     I --> J["résultats marqués repli, ou liste vide"]
 ```
 
+Vue de composants (organigramme à sous-graphes) — qui donne une raison d'explication, et qui l'ajoute au résultat ?
+
+```mermaid
+flowchart LR
+    subgraph recherche["Recherche et classement"]
+        service["SearchService"]
+        lexical["LuceneFileSearchStrategy"]
+        semantic["SemanticSearchStrategy"]
+        canal["SearchExplanations"]
+        ranker["ContextRanker"]
+    end
+    subgraph contexte["Contexte"]
+        git["GitRecencyCandidateEnricher"]
+    end
+    journal["System.Logger"]
+    service --> lexical
+    service --> semantic
+    service --> git
+    service --> ranker
+    lexical -->|"raison d'un candidat"| canal
+    semantic -->|"raison du résultat"| canal
+    git -->|"raison du résultat"| canal
+    service -->|"ajoute les raisons après classement"| canal
+    semantic -->|"code et projet"| journal
+```
+
+Vue domaine (UML) — quelle est la forme du canal d'explication ?
+
+```mermaid
+classDiagram
+    class SearchExplanations {
+        <<interface>>
+        +result(String reason)
+        +candidate(String candidateId, String reason)
+    }
+    class SearchStrategy {
+        <<interface>>
+        +search(project, query, limit) candidats
+        +search(project, query, limit, queryContext, explanations) candidats
+    }
+    class CandidateEnricher {
+        <<interface>>
+        +enrich(project, candidates) candidats
+        +enrich(project, candidates, explanations) candidats
+    }
+    SearchStrategy ..> SearchExplanations
+    CandidateEnricher ..> SearchExplanations
+```
+
+Exigences : `lexical-text-analysis › Le repli à un terme est expliqué`, `semantic-embedding-indexing › Une recherche privée du signal sémantique le dit dans son explication`.
+
 ### Écarts et limites (lexical-text-analysis)
 
 - Limite : `œ`, `æ`, `ß` et `ø` n'ont pas de décomposition canonique et ne sont pas pliés : `coeur` ne trouve pas `cœur`.
@@ -298,7 +350,8 @@ Cette section décrit les relations d'héritage, d'implémentation et d'appel qu
 | [Existant vérifié] | Une relation dont le porteur définit lui-même la cible ne crée aucune arête, même si un autre fichier définit le même nom. | `SqliteGraphNeighborhoodProjectionTest#aRelationInsideOneFileIgnoresAnotherDefinitionOfTheSameName` |
 | [Existant vérifié] | Deux fichiers liés par plusieurs relations comptent pour une seule arête ; une arête déjà fondée par un import ne prend pas la place d'une arête nouvelle. | `SqliteGraphNeighborhoodProjectionTest#severalRelationsBetweenTwoFilesCountAsOneEdge`, `#anEdgeAlreadyFoundedByAnImportDoesNotHideTheNextOnes` |
 | [Existant vérifié] | Ordre de service : sortantes par (chemin, genre, cible), les genres dans l'ordre `EXTENDS`, `IMPLEMENTS`, `CALLS`, puis entrantes par (chemin, voisin). Au-delà de la borne, les dernières de cet ordre manquent. | `SqliteGraphNeighborhoodProjectionTest#theBoundIsReachedExactlyThenKeepsTheImportFirst`, `#outgoingEdgesAreServedBeforeIncomingOnes` |
-| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Le nombre de définitions homonymes d'une cible ne multiplie pas ce travail. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce` (pas de la machine SQLite comptés) |
+| [Existant vérifié] | Travail maximal, sans troncature : au sens sortant, chaque relation structurelle des fichiers demandés est lue une fois au plus, par pages de `OUTGOING_SCAN_PAGE_SIZE` ; au sens entrant, une seule lecture parcourt les relations qui visent un symbole de ces fichiers. Ni le nombre de définitions homonymes d'une cible, ni le nombre de fichiers demandés ne multiplient le travail fait par relation lue. | `SqliteGraphNeighborhoodProjectionTest#theWorkStaysProportionalWithManyHomonyms`, `#callsThatRepeatAnImportAreReadOnce`, `#theWorkStaysProportionalWithManyRequestedImplementations` (pas de la machine SQLite comptés) ; plafonds de pas dans [scale-regression-benchmark.md](scale-regression-benchmark.md#travail-du-graphe-et-segments-de-fichiers-longs) |
+| [Existant vérifié] | L'exclusion des relations internes, au sens entrant, cherche le couple (porteur, cible) dans une table commune matérialisée, `own_targets`, par un index automatique sur ses deux colonnes. Un `NOT IN` sur ce couple parcourrait toute la liste à chaque relation : le travail croîtrait comme le carré du nombre de fichiers demandés. | `SqliteGraphQueries.STRUCTURAL_INCOMING_SQL`, `SqliteGraphQueryPlanTest#structuralPlansSeekRelationsByFileAndByTarget`, `SqliteStructuralIncomingOracleTest#generatedGraphsGiveTheSameOrderedEdges` |
 | [Existant vérifié] | Porteur, cible et voisin sont lus dans le seul projet demandé. | `SqliteGraphNeighborhoodProjectionTest#anotherProjectIsNeverRead` |
 | [Existant vérifié] | Un voisin structurel reçoit les mêmes facteurs de saut et la même raison `explain` qu'un voisin d'import. | `SearchServiceIntegrationTest#anImplementationOfTheFoundContractReceivesAGraphSignalWithoutAnyImport` |
 
@@ -352,6 +405,7 @@ sequenceDiagram
         end
         opt reste de M
             Queries->>Store: porteurs de relations structurelles entrantes, une lecture
+            Note over Queries,Store: relation écartée si son porteur est dans own_targets avec la même cible
         end
         Queries-->>Repo: chemins voisins par chemin, M arêtes au plus
         Repo-->>Projection: voisinage
@@ -387,7 +441,7 @@ erDiagram
     }
 ```
 
-Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête et non une fois par relation.
+Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_provider` et les trie par cible, une fois par genre et au fil d'un seul curseur ; le sens entrant lit par `idx_symbol_relations_project_kind_target`. Ces index sont imposés par `INDEXED BY`. Un index déjà trié par genre et par cible est [écarté pour son coût de peuplement](scale-regression-benchmark.md#index-ordonné-par-fichier-et-par-genre-écarté). Les noms que les porteurs définissent eux-mêmes, qui désignent les relations internes, sont lus une fois par requête dans `own_targets`, puis cherchés par index pour chaque relation.
 
 ### Écarts et limites (structural-relation-graph)
 
@@ -398,9 +452,23 @@ Le sens sortant lit les relations du fichier par `idx_symbol_relations_file_prov
 
 ## OpenSpec search-quality-reference-corpus
 
-Cette section décrit le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille et la règle de mise à jour de sa référence. Le corpus exerce `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
+Cette section décrit le corpus de recherche du build, le corpus de requêtes de référence sur le dépôt NEXUS, sa mesure par famille, sa comparaison à un point de départ et la règle de mise à jour de sa référence. Les deux corpus exercent `SearchService` en mono-projet, sans réseau ni fournisseur d'embeddings ; la recherche sémantique a son propre corpus ([semantic-search.md](semantic-search.md#openspec-semantic-search-qualification)).
 
-### Corpus
+### Corpus du build
+
+`GoldenSearchCorpusTest` indexe un projet de démonstration écrit par le test : classes Java, pages Markdown, et des fichiers YAML, properties, JSON et des scripts shell courts qui portent les mots des requêtes et concurrencent donc les sources. `core/src/test/resources/corpus/search-golden-queries.tsv` porte une requête par ligne : requête, chemins pertinents, famille.
+
+| Famille | Ce qu'elle garde |
+|---|---|
+| `anglais` | les douze requêtes d'origine : la réponse attendue reste dans les trois premiers résultats malgré les configurations, et le classement moyen ne recule pas |
+| `francais` | une requête accentuée trouve un contenu écrit sans accents ; l'une des requêtes n'a que des mots utiles accentués et perd sa réponse sans le pliage des accents |
+| `configuration` | une requête qui vise une configuration ou un script le trouve parmi les sources |
+
+Chaque famille a ses seuils de rappel à 3 et de MRR ; `anglais` garde aussi ses seuils de précision et de nDCG. Ils sont dans l'énumération `Family` du test. Une moyenne sous son seuil échoue en nommant la famille, la métrique, la valeur et le seuil ; une famille inconnue ou à court de requêtes fait échouer le chargement.
+
+Fichiers et requêtes s'écrivent avant la mesure et ne s'ajustent pas à elle. Un seuil est la mesure tronquée à deux décimales, sans autre marge : le classement est déterministe. Il ne s'abaisse pas.
+
+### Corpus de référence
 
 `core/src/test/resources/corpus/repository-reference-queries.tsv` porte une requête par ligne, en trois colonnes séparées par une tabulation : requête, famille, chemins pertinents séparés par `;`. Les chemins sont relatifs à la racine du dépôt, avec le séparateur `/`. Un commentaire nomme l'issue ou la pull request dont chaque requête reprend la demande ; l'en-tête du fichier donne les règles de jugement.
 
@@ -428,12 +496,107 @@ La liste est fermée (`RepositoryReferenceCorpus.Family`). `RepositoryReferenceC
 
 Il compare ensuite chaque valeur, arrondie à six décimales, à `core/src/test/resources/corpus/repository-reference-baseline.tsv`, sans tolérance. Une valeur inférieure échoue en nommant la famille, la métrique, la valeur mesurée et la valeur de référence. Les ex æquo et les valeurs supérieures passent.
 
+### Comparer à un point de départ
+
+```bash
+bash scripts/compare-search-quality.sh [commit]
+```
+
+Le script mesure le point de départ puis la tête, chacun avec son propre code, sur les fichiers et les requêtes du départ. Sans argument, le départ est la base commune avec `origin/main`, ou le premier parent quand `HEAD` est déjà dans `main`. Il pose l'arbre du départ sous `target/quality-start`, le retire à la fin, et donne son chemin à la tête par `-Dnexus.search.quality.start`.
+
+- Une valeur de la tête sous celle du départ échoue, sans tolérance, en nommant la famille, la métrique et les deux valeurs. Les écarts à la référence versionnée s'affichent sans échec.
+- Un départ sous sa référence est admis : son test échoue après avoir écrit `baseline.tsv`. Sans ce fichier, le script échoue sans juger la tête.
+- La tête doit écrire `comparison.tsv` pendant ce lancement : un test ignoré, que Maven compte comme un succès, fait échouer le script.
+- Un arbre du départ effacé à la main garde une entrée Git ; le script retire cette seule entrée.
+- `comparison.tsv` donne, pour chaque famille et chaque métrique, le départ, la tête et la référence ; les rapports du départ sont sous `core/target/search-quality/start/`.
+
+`.github/workflows/search-quality.yml` lance ce script sur toute PR vers `main` qui touche la recherche, le classement, l'indexation, les exclusions, la persistance SQLite et ses migrations, la redaction des secrets, l'encodage des chemins, les politiques de limites ou la mesure, et à la demande avec un commit facultatif. Le check n'est pas obligatoire : une baisse voulue le laisse rouge et se justifie dans la PR.
+
+### Vues (search-quality-reference-corpus)
+
+Vue de composants (organigramme à sous-graphes) — quel contrôle garde quoi, et où tourne-t-il ?
+
+```mermaid
+flowchart LR
+    subgraph build["Build par défaut"]
+        golden["GoldenSearchCorpusTest"]
+        requetes["search-golden-queries.tsv"]
+    end
+    subgraph demande["PR de recherche ou lancement manuel"]
+        workflow["search-quality.yml"]
+        script["compare-search-quality.sh"]
+        depart["arbre du point de départ"]
+        mesure["RepositoryReferenceCorpusTest<br/>RepositoryReferenceMeasurement"]
+        rapport["RepositoryReferenceReport"]
+        cible["repository-reference-baseline.tsv"]
+    end
+    subgraph moteur["Moteur mesuré"]
+        recherche["SearchService"]
+        classement["DeterministicContextRanker"]
+    end
+    requetes --> golden
+    golden --> recherche
+    workflow --> script
+    script --> depart
+    script --> mesure
+    depart -->|fichiers, requêtes et valeurs| mesure
+    mesure --> recherche
+    mesure --> rapport
+    cible --> rapport
+    recherche --> classement
+```
+
+Vue de séquence (UML) — comment la tête est-elle comparée à son point de départ ?
+
+```mermaid
+sequenceDiagram
+    actor Dev as Contributeur
+    participant S as compare-search-quality.sh
+    participant D as Arbre du départ
+    participant TD as Mesure, code du départ
+    participant TH as Mesure, code de la tête
+    Dev->>S: PR de recherche, ou lancement manuel
+    S->>D: git worktree add --detach
+    S->>TD: mvnw test dans l'arbre du départ
+    TD->>D: indexe les fichiers, exécute les requêtes
+    TD-->>S: baseline.tsv, écart à la référence toléré
+    alt baseline.tsv absent
+        S-->>Dev: échec : mesure du départ manquante
+    else départ mesuré
+        S->>TH: mvnw test dans la tête, départ = D
+        TH->>D: indexe les mêmes fichiers, mêmes requêtes
+        alt une valeur de tête sous celle du départ
+            TH-->>S: famille, métrique, deux valeurs
+            S-->>Dev: échec
+        else toutes égales ou supérieures
+            TH-->>S: comparison.tsv, écarts à la référence affichés
+            S-->>Dev: succès
+        else comparison.tsv absent
+            S-->>Dev: échec : mesure de la tête manquante
+        end
+    end
+```
+
+Vue d'activité (organigramme) — comment un seuil du corpus du build se fixe-t-il ?
+
+```mermaid
+flowchart TD
+    B["écrire fichiers et requêtes"] --> C["mesurer deux fois : valeurs identiques"]
+    C --> D{"requêtes d'origine sous un seuil actuel ?"}
+    D -- oui --> E["garder le seuil et consigner la décision à prendre"]
+    D -- non --> F["seuil = mesure tronquée, jamais sous l'actuel"]
+    F --> I{"une régression simulée échoue ?"}
+    I -- non --> J["corriger le contrôle"]
+    J --> I
+    I -- oui --> K["versionner le seuil"]
+```
+
 ### Mettre à jour la référence
 
 La mesure s'exécute dans chaque changement qui touche le classement, l'analyse, l'indexation ou `.nexusignore`.
 
-1. Mesurer sur le point de départ, avant tout code. Tout commit déplace légèrement le classement du dépôt vivant : un écart déjà présent ici vient du contenu du dépôt et se consigne à part.
-2. Mesurer après le changement ; son effet est l'écart entre ces deux relevés.
+1. Comparer la tête à son point de départ par le script : l'écart est l'effet du code, à contenu égal.
+2. Mesurer seule la tête : tout commit déplace légèrement le classement du dépôt vivant, et cette mesure porte aussi l'effet du contenu.
 3. Quand des valeurs montent, ou quand une correction du corpus les déplace, copier `core/target/search-quality/baseline.tsv` sur la référence, dans le même changement, et justifier le diff dans la pull request.
 
 Une valeur de référence ne s'abaisse pas pour faire passer une régression, et un jugement de pertinence ne se modifie pas pour améliorer une mesure.
@@ -443,7 +606,10 @@ Une valeur de référence ne s'abaisse pas pour faire passer une régression, et
 - Les fichiers de configuration et les scripts sont dans l'index : ils répondent à la famille `fichier-hors-java-et-markdown`, et passent devant une page ou une classe quand ils portent les mots d'une requête d'une autre famille.
 - `.nexusignore` écarte `core/src/test/resources/corpus/` : indexé, le fichier des requêtes répondrait à ses propres requêtes.
 - Les familles en langage naturel citent chaque page qui explique le comportement : avec plus de trois chemins pertinents, le rappel à 3 ne peut pas atteindre 1.
-- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la comparaison échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
+- Les familles autres que `fichier-hors-java-et-markdown` se mesurent sous leur référence, qui n'est pas abaissée : la mesure seule échoue. Un fichier de configuration court passe devant la page ou la classe attendue.
 - La mesure porte sur l'arbre de travail : un fichier non suivi et non ignoré par `.gitignore` ou `.nexusignore` y entre. Mesurer sur un arbre propre.
 - Une page indexée qui recopie le texte d'une requête du corpus passe devant les fichiers jugés pertinents. Une page courante ou un change en cours désigne une requête par sa famille et son fichier attendu, sans la citer.
-- Le job `search-quality` de `measurement-tools.yml` lance la mesure à la demande seulement (`workflow_dispatch`) et conserve ses rapports. Un échec y est à comparer au point de départ : un commit étranger à la recherche peut déplacer une valeur.
+- La comparaison à un départ emploie les fichiers, les requêtes et le `.nexusignore` du départ : l'effet d'une PR qui change l'un d'eux ne s'y voit pas. La mesure seule le montre.
+- Une montée de dépendance comme Lucene ne déclenche pas le workflow : le lancer à la demande.
+- Dans le corpus du build, une configuration courte précède la classe attendue pour deux des douze requêtes d'origine : `config/profile.json` devant `UserProfileController.java`, `config/cache.yml` devant `CacheEvictionJob.java`. La classe reste dans les trois premiers ; le seuil de MRR de `anglais` admet ces deux cas et aucun de plus.
+- Le corpus du build est petit : il voit une réponse évincée, pas un déplacement fin du classement.

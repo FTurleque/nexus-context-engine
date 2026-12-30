@@ -12,8 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.SortedMap;
-import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -25,16 +25,17 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>Toute méthode ou tout constructeur de {@code core/src/main/java} qui atteint
  * {@value #MAX_LINES} lignes (seuil du critère de sortie du sprint 7 de l'audit du 16/11/2026) doit
- * figurer dans la baseline {@code long-methods.txt}. Cette baseline ne peut que décroître : une
- * entrée qui ne désigne plus un membre de {@value #MAX_LINES} lignes ou plus fait échouer le test.
+ * figurer dans la baseline {@code long-methods.txt}, avec sa longueur exacte. Cette baseline ne peut que
+ * décroître : une entrée sous {@value #MAX_LINES} lignes, ou dont la longueur mesurée diffère de la longueur
+ * enregistrée, fait échouer le test.
  * La mesure est celle de {@link JavaMemberReader}.</p>
  */
 class CoreMethodLengthTest {
 
     static final int MAX_LINES = 80;
 
-    /** Taille de la baseline au sprint 7 : elle ne peut que décroître, jamais croître. */
-    static final int MAX_BASELINE_SIZE = 5;
+    /** Taille maximale de la baseline : elle ne peut que décroître, jamais croître. */
+    static final int MAX_BASELINE_SIZE = 0;
 
     private static final Path CORE_SOURCES = Path.of("core", "src", "main", "java");
     private static final String LONG_METHOD_BASELINE = "/architecture/long-methods.txt";
@@ -58,26 +59,34 @@ class CoreMethodLengthTest {
     @Test
     void sprintSevenTargetsAreUnderTheLimitAndOutOfTheBaseline() throws IOException {
         SortedMap<String, Integer> measured = measure(CORE_SOURCES);
-        SortedSet<String> baseline = readBaseline();
+        SortedMap<String, Integer> baseline = readBaseline();
         for (String member : List.of(
                 "com.nexus.context.source.git.LocalGitContextSourceProvider#discover(",
                 "com.nexus.ranking.SemanticHybridContextRanker#rank(",
                 "com.nexus.index.scip.ScipSnapshotMapper#importDocument(")) {
             assertTrue(measured.keySet().stream().noneMatch(key -> key.startsWith(member)),
                     () -> member + " atteint " + MAX_LINES + " lignes ou plus");
-            assertTrue(baseline.stream().noneMatch(entry -> entry.startsWith(member)),
+            assertTrue(baseline.keySet().stream().noneMatch(entry -> entry.startsWith(member)),
                     () -> member + " ne doit pas figurer dans la baseline");
         }
     }
 
     @Test
-    void baselineNeverGrowsBeyondItsSprintSevenSize() throws IOException {
+    void theProjectScanIsUnderTheLimitAndOutOfTheBaseline() throws IOException {
+        List<String> members = new ArrayList<>(measure(CORE_SOURCES).keySet());
+        members.addAll(readBaseline().keySet());
+        assertEquals(List.of(), members.stream()
+                .filter(member -> member.startsWith("com.nexus.index.scan.ProjectScan")).toList());
+    }
+
+    @Test
+    void baselineNeverGrowsBeyondItsMaximumSize() throws IOException {
         List<String> violations = baselineGrowthViolations(baselineLines().size());
         assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
     }
 
     @Test
-    void aBaselineLargerThanTheSprintSevenOneFailsAndNamesItsSize() {
+    void aBaselineLargerThanItsMaximumFailsAndNamesItsSize() {
         assertEquals(List.of("[" + RULE + "] la baseline compte " + (MAX_BASELINE_SIZE + 1) + " entrées, plus que "
                         + MAX_BASELINE_SIZE + " : elle ne peut que décroître"),
                 baselineGrowthViolations(MAX_BASELINE_SIZE + 1));
@@ -97,14 +106,14 @@ class CoreMethodLengthTest {
 
         assertEquals(List.of("[" + RULE + "] com.nexus.demo.Wide#run() : " + MAX_LINES
                         + " lignes (seuil " + MAX_LINES + ")"),
-                longMethodViolations(measure(fixture), new TreeSet<>(), true));
+                longMethodViolations(measure(fixture), new TreeMap<>(), true));
     }
 
     @Test
     void aMethodOfSeventyNineLinesIsAccepted() throws IOException {
         write("com/nexus/demo/Narrow.java", classWithMethodOf(MAX_LINES - 1));
 
-        assertEquals(List.of(), longMethodViolations(measure(fixture), new TreeSet<>(), true));
+        assertEquals(List.of(), longMethodViolations(measure(fixture), new TreeMap<>(), true));
     }
 
     @Test
@@ -112,7 +121,27 @@ class CoreMethodLengthTest {
         write("com/nexus/demo/Wide.java", classWithMethodOf(MAX_LINES + 5));
 
         assertEquals(List.of(), longMethodViolations(measure(fixture),
-                new TreeSet<>(List.of("com.nexus.demo.Wide#run()")), true));
+                baselineOf("com.nexus.demo.Wide#run()", MAX_LINES + 5), true));
+        assertEquals(List.of(), longMethodViolations(measure(fixture),
+                baselineOf("com.nexus.demo.Wide#run()", MAX_LINES + 5), false));
+    }
+
+    @Test
+    void aBaselineMethodThatGrowsFailsAndNamesBothLengths() throws IOException {
+        write("com/nexus/demo/Wide.java", classWithMethodOf(MAX_LINES + 6));
+
+        assertEquals(List.of("[" + RULE + "] com.nexus.demo.Wide#run() : " + (MAX_LINES + 6)
+                        + " lignes, plus que les " + (MAX_LINES + 5) + " enregistrées"),
+                longMethodViolations(measure(fixture), baselineOf("com.nexus.demo.Wide#run()", MAX_LINES + 5), false));
+    }
+
+    @Test
+    void aBaselineMethodThatShrinksFailsAndAsksForItsNewLength() throws IOException {
+        write("com/nexus/demo/Wide.java", classWithMethodOf(MAX_LINES + 4));
+
+        assertEquals(List.of("[" + RULE + "] com.nexus.demo.Wide#run() n'a plus que " + (MAX_LINES + 4)
+                        + " lignes : enregistrer " + (MAX_LINES + 4) + " au lieu de " + (MAX_LINES + 5)),
+                longMethodViolations(measure(fixture), baselineOf("com.nexus.demo.Wide#run()", MAX_LINES + 5), false));
     }
 
     @Test
@@ -121,7 +150,7 @@ class CoreMethodLengthTest {
 
         assertEquals(List.of("[" + RULE + "] com.nexus.demo.Narrow#run() n'a plus " + MAX_LINES
                         + " lignes : retirer l'entrée de la baseline"),
-                longMethodViolations(measure(fixture), new TreeSet<>(List.of("com.nexus.demo.Narrow#run()")), false));
+                longMethodViolations(measure(fixture), baselineOf("com.nexus.demo.Narrow#run()", MAX_LINES), false));
     }
 
     @Test
@@ -133,7 +162,7 @@ class CoreMethodLengthTest {
         source.append("    ) {\n    int first() {\n        return field0;\n    }\n}\n");
         write("com/nexus/demo/Wide.java", source.toString());
 
-        assertEquals(List.of(), longMethodViolations(measure(fixture), new TreeSet<>(), true));
+        assertEquals(List.of(), longMethodViolations(measure(fixture), new TreeMap<>(), true));
     }
 
     /** Membres de {@value #MAX_LINES} lignes ou plus sous {@code root}, avec leur longueur. */
@@ -157,24 +186,32 @@ class CoreMethodLengthTest {
 
     /**
      * Violations de la règle : un membre long hors baseline ({@code checkNew}), ou une entrée de
-     * baseline qui n'est plus un membre long (sinon).
+     * baseline qui n'est plus un membre long ou n'a plus la longueur enregistrée (sinon).
      */
-    static List<String> longMethodViolations(SortedMap<String, Integer> measured, SortedSet<String> baseline,
+    static List<String> longMethodViolations(SortedMap<String, Integer> measured,
+                                             SortedMap<String, Integer> baseline,
                                              boolean checkNew) {
         List<String> violations = new ArrayList<>();
         if (checkNew) {
             measured.forEach((key, length) -> {
-                if (!baseline.contains(key)) {
+                if (!baseline.containsKey(key)) {
                     violations.add("[" + RULE + "] " + key + " : " + length + " lignes (seuil " + MAX_LINES + ")");
                 }
             });
         } else {
-            for (String entry : baseline) {
-                if (!measured.containsKey(entry)) {
+            baseline.forEach((entry, recorded) -> {
+                Integer length = measured.get(entry);
+                if (length == null) {
                     violations.add("[" + RULE + "] " + entry + " n'a plus " + MAX_LINES
                             + " lignes : retirer l'entrée de la baseline");
+                } else if (length > recorded) {
+                    violations.add("[" + RULE + "] " + entry + " : " + length + " lignes, plus que les "
+                            + recorded + " enregistrées");
+                } else if (length < recorded) {
+                    violations.add("[" + RULE + "] " + entry + " n'a plus que " + length + " lignes : enregistrer "
+                            + length + " au lieu de " + recorded);
                 }
-            }
+            });
         }
         return violations;
     }
@@ -203,8 +240,19 @@ class CoreMethodLengthTest {
         Files.writeString(file, content, StandardCharsets.UTF_8);
     }
 
-    private static SortedSet<String> readBaseline() throws IOException {
-        return new TreeSet<>(baselineLines());
+    private static SortedMap<String, Integer> baselineOf(String member, int length) {
+        return new TreeMap<>(Map.of(member, length));
+    }
+
+    /** Membre et longueur enregistrée, séparés par une espace. */
+    private static SortedMap<String, Integer> readBaseline() throws IOException {
+        SortedMap<String, Integer> baseline = new TreeMap<>();
+        for (String line : baselineLines()) {
+            int separator = line.lastIndexOf(' ');
+            assertTrue(separator > 0, () -> "Longueur absente de la baseline : " + line);
+            baseline.put(line.substring(0, separator), Integer.valueOf(line.substring(separator + 1)));
+        }
+        return baseline;
     }
 
     /** Lignes utiles de la baseline : ni vides, ni commentaires {@code #}. */

@@ -120,6 +120,12 @@ $adr = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input =
 Assert-Equal 'rappel ADR' 'True' ([string]($adr -match 'archgate check'))
 $instructions = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'CLAUDE.md') } }
 Assert-Equal 'rappel instructions' 'True' ([string]($instructions -match 'self-smoke'))
+$redactor = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java') } }
+Assert-Equal 'rappel redaction' 'True' ([string]($redactor -match 'POLICY_VERSION'))
+$scanner = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/security/redaction/MultilineSecretScanner.java') } }
+Assert-Equal 'rappel redaction, autre fichier du package' 'True' ([string]($scanner -match 'POLICY_VERSION'))
+$guard = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/security/ProjectPathGuard.java') } }
+Assert-Equal 'aucun rappel redaction hors du package' 'False' ([string]($guard -match 'POLICY_VERSION'))
 $plain = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/cli/NexusCli.java') } }
 Assert-Equal 'aucun rappel hors zones sensibles' 'True' ([string][string]::IsNullOrWhiteSpace($plain))
 

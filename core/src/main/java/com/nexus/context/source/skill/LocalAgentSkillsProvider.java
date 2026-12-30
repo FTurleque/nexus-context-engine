@@ -2,15 +2,14 @@ package com.nexus.context.source.skill;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimitExceededException;
+import com.nexus.context.source.GuardedDirectoryVisitor;
 import com.nexus.scan.rules.ProjectIgnoreMatcher;
 import com.nexus.security.ProjectPathGuard;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,12 +51,11 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
             try {
                 skillContainer = pathGuard.requireDirectory(candidate);
             } catch (IOException missingOrUnsafe) {
-                if (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(candidate)) {
-                    diagnostics.add(relativeRoot + " ignoré : " + missingOrUnsafe.getMessage());
-                }
+                query.discoveryBudget().refuseDirectory(
+                        pathGuard, candidate, missingOrUnsafe, ignoreMatcher::excludesWithParents);
                 continue;
             }
-            registerParentChain(projectRoot, skillContainer, ignoreMatcher);
+            ignoreMatcher.registerWithParents(skillContainer);
             discoverBelow(
                     pathGuard,
                     projectRoot,
@@ -84,18 +82,8 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
             List<SkillDescriptor> skills,
             List<String> diagnostics,
             ContextDiscoveryBudget budget) throws IOException {
-        Files.walkFileTree(skillContainer, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
-                    throws IOException {
-                budget.visit(directory);
-                if (!directory.equals(skillContainer) && ignoreMatcher.isIgnored(directory, true)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                ignoreMatcher.registerDirectory(directory);
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(skillContainer, new GuardedDirectoryVisitor(
+                skillContainer, pathGuard, budget, ignoreMatcher::excludes) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 budget.visit(file);
@@ -109,8 +97,7 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
                         projectRoot,
                         file,
                         attributes,
-                        budget,
-                        diagnostics);
+                        budget);
                 if (safeFile == null) {
                     return FileVisitResult.CONTINUE;
                 }
@@ -162,18 +149,8 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
             ProjectIgnoreMatcher ignoreMatcher,
             ContextDiscoveryBudget budget) throws IOException {
         List<SkillResourceDescriptor> resources = new ArrayList<>();
-        Files.walkFileTree(skillRoot, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
-                    throws IOException {
-                budget.visit(directory);
-                if (!directory.equals(skillRoot) && ignoreMatcher.isIgnored(directory, true)) {
-                    return FileVisitResult.SKIP_SUBTREE;
-                }
-                ignoreMatcher.registerDirectory(directory);
-                return FileVisitResult.CONTINUE;
-            }
-
+        Files.walkFileTree(skillRoot, new GuardedDirectoryVisitor(
+                skillRoot, pathGuard, budget, ignoreMatcher::excludes) {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 budget.visit(file);
@@ -188,6 +165,7 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
                 try {
                     safeFile = pathGuard.requireRegularFile(file);
                 } catch (IOException unsafePath) {
+                    budget.refuse(projectRoot, file, unsafePath);
                     return FileVisitResult.CONTINUE;
                 }
                 budget.candidate(safeFile);
@@ -213,16 +191,5 @@ public final class LocalAgentSkillsProvider implements SkillSourceProvider {
             case "assets" -> SkillResourceType.ASSET;
             default -> SkillResourceType.OTHER;
         };
-    }
-
-    private static void registerParentChain(
-            Path projectRoot,
-            Path target,
-            ProjectIgnoreMatcher ignoreMatcher) throws IOException {
-        Path current = projectRoot;
-        for (Path part : projectRoot.relativize(target)) {
-            current = current.resolve(part);
-            ignoreMatcher.registerDirectory(current);
-        }
     }
 }

@@ -129,7 +129,7 @@ Les rapports sont des preuves du SHA qui les a produits, pas des garanties intem
 
 ## Moteurs externes
 
-Zoekt/OpenGrok/OpenSearch, FTS supplémentaire, vector DB, cache Git persistant ou lifecycle Lucene partagé ne sont introduits qu'après mesure reproductible démontrant un besoin réel.
+Zoekt/OpenGrok/OpenSearch, FTS supplémentaire, vector DB ou cache Git persistant ne sont introduits qu'après mesure reproductible démontrant un besoin réel.
 
 ## OpenSpec federated-search-bounds
 
@@ -201,6 +201,7 @@ Cette section décrit le périmètre de travail de la recherche de symboles SQLi
 | [Existant vérifié] | Une requête entière de moins de trois points de code ne cherche que l'égalité puis le préfixe strict du nom en minuscules (`LIKE` retiré) : le caractère `%` ou `_` y est littéral, `getId` n'est plus rendu pour `id`, le rendu est `Id` puis `idle`, et un projet voisin n'est pas touché. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryReturnsTheEqualityThenThePrefixAndNoSubstring`, `#shortQueryTreatsLikeWildcardsAsLiteralCharacters`, `#shortQueryDoesNotReturnTheSymbolsOfANeighbourProject`, `#prefixUpperBoundIsTheSmallestStringAboveEveryStringWithThePrefix` |
 | [Existant vérifié] | Le plan `EXPLAIN QUERY PLAN` du bras court contraint `LOWER(name)` par `idx_symbols_lower_name` (projet qui possède au moins la moitié des fichiers) ou `idx_symbols_file_lower_name` (sinon), sans parcours des symboles contraint seulement par `file_id` ; le bras ordonné suit `idx_symbols_qualified_name` sans tri temporaire. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryPlansConstrainTheLowerCaseNameByAnIndexWithoutAnyFullSymbolScan`, `#shortQueryOrderedArmWalksTheQualifiedNameIndexAndFiltersTheLowerCaseName` |
 | [Existant vérifié] | Au-delà de 10 000 candidats par bras (comptage plafonné à 10 001), la requête courte passe au parcours ordonné de `idx_symbols_qualified_name`, qui s'arrête à la limite ; l'ordre est celui du bras trié. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteSymbolSearchScopingTest#shortQueryBeyondTheCandidateThresholdKeepsTheOrderAndStopsAtTheLimit` |
+| [Existant vérifié] | Les usages d'une requête de moins de trois points de code se cherchent par nom exact : les symboles de ce nom, par un des deux index de V024 choisi comme ci-dessus, puis les relations dont ils sont la source ou la cible, par `idx_symbol_relations_source` et `idx_symbol_relations_target`. Ordre et limite sont ceux des requêtes plus longues. `CROSS JOIN` fixe l'ordre de lecture : sans lui, SQLite parcourt les relations du projet. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteIndexedSubstringSearchTest#shortUsageQueryReturnsOnlyTheRelationsOfTheSymbolOfThatName`, `#shortUsageQueryPlansSeekTheNameThenTheSourceAndTheTarget` |
 | [Existant vérifié] | La migration `V024` crée `idx_symbols_lower_name` et `idx_symbols_file_lower_name` sans invalider aucun dérivé ; le benchmark d'échelle mesure `symbolShort` à chaque palier sous un budget. | `core/src/test/java/com/nexus/persistence/sqlite/SchemaMigratorLowerNameIndexUpgradeTest` ; `core/src/test/java/com/nexus/benchmark/ScaleRegressionBenchmarkTest.java` ; [scale-regression-benchmark.md](scale-regression-benchmark.md#recherche-courte-symbolshort) |
 
 ### Vues
@@ -240,17 +241,29 @@ flowchart LR
     K --> R["Fusion triée : rang, nom qualifié, chemin, ligne, fournisseur"]
 ```
 
-Exigences : `symbol-search-scoping › La recherche de symboles est scopée projet avant le tri`, `symbol-search-scoping › Les termes d'une requête sont interrogés en lot`, `symbol-search-scoping › La recherche approchée d'un projet seul est mesurée`, `symbol-search-scoping › Les termes courts d'une requête ne déclenchent pas de recherche par sous-chaîne`, `symbol-search-scoping › Une requête entière courte ne cherche que l'égalité et le préfixe du nom`, `symbol-search-scoping › La recherche courte est mesurée sous budget`.
+Vue de séquence (UML) — comment les usages d'un nom court sont-ils trouvés ?
+
+```mermaid
+sequenceDiagram
+    participant Queries as SqliteRelationQueries
+    participant Db as SQLite
+    Queries->>Db: moins de 3 points de code : symboles du nom exact, par index
+    Db->>Db: relations par source, puis par cible
+    Db-->>Queries: relations triées, jusqu'à la limite
+```
+
+Exigences : `symbol-search-scoping › La recherche de symboles est scopée projet avant le tri`, `symbol-search-scoping › Les termes d'une requête sont interrogés en lot`, `symbol-search-scoping › La recherche approchée d'un projet seul est mesurée`, `symbol-search-scoping › Les termes courts d'une requête ne déclenchent pas de recherche par sous-chaîne`, `symbol-search-scoping › Une requête entière courte ne cherche que l'égalité et le préfixe du nom`, `symbol-search-scoping › La recherche courte est mesurée sous budget`, `symbol-search-scoping › Les usages d'un symbole de moins de trois caractères se cherchent par nom exact`, `symbol-search-scoping › La recherche courte d'usages est mesurée sous budget`.
 
 ### Écarts et limites
 
 - Limite : la mesure de latence à 100 000 symboles relève du benchmark de scale (`docs/developer/scale-regression-benchmark.md`), pas de ces tests.
 - Limite : le seuil de la moitié des fichiers vient du cas mesuré (projet seul) ; une base partagée par deux gros projets de taille voisine n'a pas été mesurée.
-- [Écart] Les résultats d'une requête courte changent, c'est le comportement demandé par l'audit : une sous-chaîne au milieu du nom (`getId` pour `id`) ou du nom qualifié n'est plus trouvée par la recherche de symboles. Le scénario « Résultats inchangés » du lot (identité avec les requêtes par terme d'avant `V015`) ne vaut donc plus que pour les requêtes d'au moins trois points de code ; l'oracle de `SqliteSymbolSearchScopingTest` applique « égalité puis préfixe » aux requêtes plus courtes.
-- Limite : la recherche d'usages (`find_usages`) d'un symbole de un ou deux caractères garde son propre chemin (`SqliteRelationQueries`) ; elle n'est pas modifiée par ce changement.
+- [Écart] Une requête courte de symboles ne trouve plus une sous-chaîne au milieu du nom (`getId` pour `id`) ou du nom qualifié, comme l'audit l'a demandé. Le scénario « Résultats inchangés » du lot ne vaut que pour trois points de code ou plus ; l'oracle de `SqliteSymbolSearchScopingTest` applique « égalité puis préfixe » aux autres.
+- Limite : les usages d'un ou deux caractères ne rendent ni les relations vers un membre du type (`demo.Id#value()`), ni une sous-chaîne au milieu d'un nom, ni un nom externe au projet. Chercher un nom plus long ou qualifié (`demo.Id`) les trouve.
+- Limite : leur coût suit le nombre d'homonymes et de relations du symbole et, pour un projet minoritaire dans la base, le nombre de ses fichiers. Le budget ne mesure qu'un symbole peu utilisé (21 relations).
 - Limite : `LOWER()` de SQLite ne met en minuscules que l'ASCII ; un nom à majuscule non ASCII (`Éa`) n'est pas trouvé par la requête `éa`, comme avec l'ancien bras `LIKE`.
 - Limite : une requête courte dont tous les points de code valent U+10FFFF n'a pas de borne haute de préfixe : seule l'égalité est cherchée, sans les noms qui commencent par cette séquence (`SqliteSymbolSearchScopingTest#shortQueryWithNonBmpAndReplacementCharactersReturnsTheEqualityAndThePrefixWithoutError`). Les points de code hors plan de base et U+FFFD donnent la borne attendue.
-- Limite : les budgets `Short` de 500k et 1M ne sont pas mesurés (extrapolation depuis 100k, sans mesure à plusieurs projets). Au-delà de 10 000 candidats, le bras ordonné parcourt l'index global `idx_symbols_qualified_name` puis filtre par projet : le coût d'une requête courte d'un projet minoritaire n'y est pas borné par sa taille, et l'indépendance vis-à-vis des autres projets n'est démontrée que pour un projet seul et pour le bras trié sous le seuil. Le surcoût de peuplement des deux index est mesuré (+4 % à 10k, +21 % à 1M) et le facteur relatif de peuplement du palier 1M passe de 1,20 à 1,35 ([arbitrage](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024)) ; l'index global seul coûterait +4 % mais ferait dépendre la requête courte d'un projet minoritaire des autres projets, y compris sous le seuil de candidats. La création des deux index de `V024` coûte environ 7 % de taille de base et 21 % de durée de peuplement à 1 million de symboles.
+- Limite : aucune mesure ne couvre plusieurs gros projets. Au-delà de 10 000 candidats, le bras ordonné parcourt l'index global `idx_symbols_qualified_name` puis filtre par projet : le coût d'une requête courte d'un projet minoritaire n'y est pas borné par sa taille. Les deux index de `V024` ont un [coût de peuplement et de taille](scale-regression-benchmark.md#coût-de-peuplement-des-index-de-v024) ; l'index global seul coûterait moins mais ferait dépendre la requête courte d'un projet minoritaire des autres projets.
 
 ### Propositions et questions ouvertes
 
@@ -270,6 +283,14 @@ Cette section décrit les coûts admis sur trois chemins de requête et d'import
 | [Existant vérifié] | Un fragment de 4 096 lignes demande au plus log2(n) + 2 estimations ; `TokenEstimator` documente l'exigence de croissance avec le préfixe. | `core/src/test/java/com/nexus/context/BudgetedContextSelectorTruncationTest.java#largeFragmentUsesALogarithmicNumberOfEstimations` |
 | [Existant vérifié] | Le voisinage sortant de `SqliteGraphQueries` est paginé par la clé `(source_ref, target_ref)`, sans `OFFSET` ; la concaténation des pages égale le parcours complet ordonné. | `core/src/test/java/com/nexus/persistence/sqlite/SqliteGraphNeighborhoodProjectionTest.java#keysetPagesConcatenateToTheFullOrderedOutgoingScan` |
 | [Existant vérifié] | `RepositoryPath.fromProvider` refuse une lettre de lecteur par comparaison de caractères ; `RepositoryGlobMatcher` garde au plus 256 motifs compilés dans un cache LRU. | `core/src/test/java/com/nexus/context/source/instruction/RepositoryGlobMatcherTest.java#cacheNeverExceedsItsBoundAndEvictsTheLeastRecentlyUsedGlob` |
+
+### Coût de la redaction d'un contexte
+
+`ContextRedactionCostBenchmarkTest` construit deux fois chaque contexte dans un processus durable, puis rejoue la redaction des mêmes textes. La redaction est le premier poste de la matérialisation, environ 80 à 90 % de sa durée, et le second passage la refait en entier ([relevé provisoire du 2026-12-30](../project/history/usages-courts-et-redaction-de-contexte-2026-12-30.md)).
+
+[Proposition] Essayer un cache borné du texte redigé dans un change séparé, avec son ADR, et le garder seulement si le second passage gagne plus que la dispersion. Aucun cache n'existe aujourd'hui.
+
+Exigence : `query-path-performance › Le coût de la redaction d'un contexte est mesuré`.
 
 ### Écarts et limites (query-path-performance)
 

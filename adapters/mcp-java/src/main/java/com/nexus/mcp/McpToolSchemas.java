@@ -48,4 +48,9 @@ final class McpToolSchemas {
                 "description", description);
     }
 
+    /** Objet dont le cœur contrôle lui-même la structure. */
+    static Map<String, Object> freeObjectProperty(String description) {
+        return Map.of("type", "object", "description", description);
+    }
+
 }

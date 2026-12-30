@@ -3,8 +3,12 @@ package com.nexus.security;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PublicDiagnosticPolicyTest {
@@ -47,6 +51,39 @@ class PublicDiagnosticPolicyTest {
     }
 
     @Test
+    void hidesAnAbsolutePathGluedToADotOrAnUnderscore() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+        for (String text : List.of("x./home/bob/App.java", "Lecture refusée./srv/data/a", "x.C:\\Users\\bob\\a",
+                "_C:\\Users\\bob", "éC:\\Users\\bob\\x")) {
+            assertEquals("[INTERNAL_PATH]", policy.text(text), text);
+        }
+    }
+
+    @Test
+    void keepsRelativePathsAndQualifiedNamesThatLookLikeAGluedPath() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+        for (String text : List.of("./x", "../x", "(./src/a/b.java)", "a/b/c.java", "src/__tests__/unit/a.js",
+                "__pycache__/a/b.pyc", "src/_/a/b", "src/home/bob.java", "src/.../a/b.java", "qualité/rapports/a.md",
+                "com.nexus.search.SearchService.search", "example.com/home/a", "main.c:\\n", "a.b:c", "et/ou",
+                "café/home/page.html", "docs/privé/home/x.md", "src/café/etc/conf.md", "qualité/var/x",
+                "_/partials/a.html", "a./b/c", "x=_/a/b")) {
+            assertEquals(text, policy.text(text), text);
+        }
+        assertEquals("x../src/App.java",
+                policy.text("x." + root.resolve("src/App.java").toString().replace('\\', '/')));
+    }
+
+    /** Le motif ne revient pas en arrière : doubler l'entrée ne la fait pas examiner au carré. */
+    @Test
+    void examinesHostileTextInLinearTime() {
+        var policy = PublicDiagnosticPolicy.internal();
+        for (String unit : List.of("a./", "a.", "_", "é", "a.C:\\", "é/home", "a./b ")) {
+            String text = unit.repeat(1_048_576 / unit.length());
+            assertTimeoutPreemptively(Duration.ofSeconds(30), () -> policy.text(text), unit);
+        }
+    }
+
+    @Test
     void structuredDiagnosticSeparatesRepositoryPathFromInternalCause() {
         var policy = new PublicDiagnosticPolicy(List.of(root));
         String safe = policy.render(new PublicDiagnosticPolicy.Diagnostic("READ_REFUSED", "Lecture refusée",
@@ -58,7 +95,7 @@ class PublicDiagnosticPolicyTest {
     }
 
     @Test
-    void projectsBothSeparatorsAndRedactsForeignPathsAndSecretsRecursively() {
+    void projectsBothSeparatorsAndRedactsForeignPathsAndSecrets() {
         var policy = new PublicDiagnosticPolicy(List.of(root));
         String file = root.resolve("src/App.java").toString();
         for (String path : List.of(file, file.replace('\\', '/'))) {
@@ -67,9 +104,7 @@ class PublicDiagnosticPolicyTest {
             assertTrue(safe.contains("src"));
             assertFalse(safe.contains("12345678"));
         }
-        var result = policy.metadata(Map.of("nested", List.of(Map.of("diagnostic",
-                "/home/alice/project/file C:\\Users\\alice\\secret \\\\internal\\share\\private /tmp/cache"))));
-        String safe = result.toString();
+        String safe = policy.text("/home/alice/project/file C:\\Users\\alice\\secret \\\\internal\\share\\private /tmp/cache");
         for (String forbidden : List.of("/home/", "C:\\Users", "\\\\internal", "/tmp/")) {
             assertFalse(safe.contains(forbidden), safe);
         }
@@ -80,13 +115,42 @@ class PublicDiagnosticPolicyTest {
     }
 
     @Test
-    void rejectsUnknownObjectsCyclesOversizedTextAndNonFiniteNumbers() {
+    void rejectsOversizedText() {
         var policy = PublicDiagnosticPolicy.internal();
-        assertThrows(IllegalStateException.class, () -> policy.metadata(Map.of("x", new Object())));
-        assertThrows(IllegalStateException.class, () -> policy.metadata(Map.of("x", Double.NaN)));
+        assertEquals(1_048_576, policy.text("x".repeat(1_048_576)).length());
         assertThrows(IllegalStateException.class, () -> policy.text("x".repeat(1_048_577)));
-        Map<String, Object> cycle = new java.util.HashMap<>();
-        cycle.put("cycle", cycle);
-        assertThrows(IllegalStateException.class, () -> policy.metadata(cycle));
+    }
+
+    @Test
+    void filtersTheKeysOfAMapInTheirOrderAndKeepsItsValues() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+
+        SortedMap<String, Integer> safe = policy.keys(Map.of("zeta", 1, root.resolve("alpha").toString(), 2));
+
+        assertEquals(List.of("./alpha", "zeta"), List.copyOf(safe.keySet()));
+        assertEquals(List.of(2, 1), List.copyOf(safe.values()));
+        assertThrows(UnsupportedOperationException.class, () -> safe.put("other", 3));
+        assertEquals(Map.of(), policy.keys(Map.of()));
+    }
+
+    @Test
+    void refusesTwoKeysThatTheFilterMakesEqual() {
+        var policy = new PublicDiagnosticPolicy(List.of(root));
+        Map<String, Integer> values = Map.of(root.resolve("alpha").toString(), 1, "./alpha", 2);
+
+        assertThrows(IllegalStateException.class, () -> policy.keys(values));
+    }
+
+    @Test
+    void boundsTheNumberOfKeysAndTexts() {
+        var policy = PublicDiagnosticPolicy.internal();
+        Map<String, Integer> values = new HashMap<>();
+        IntStream.range(0, 100_000).forEach(number -> values.put("k" + number, number));
+        assertEquals(100_000, policy.keys(values).size());
+        assertEquals(100_000, policy.texts(List.copyOf(values.keySet())).size());
+
+        values.put("k100000", 0);
+        assertThrows(IllegalStateException.class, () -> policy.keys(values));
+        assertThrows(IllegalStateException.class, () -> policy.texts(List.copyOf(values.keySet())));
     }
 }

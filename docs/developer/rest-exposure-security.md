@@ -111,13 +111,13 @@ Vue organigramme — Quelles requêtes le listener loopback accepte-t-il ou refu
 
 ```mermaid
 flowchart TD
-    requete["Requête sur le listener applicatif"] --> loopbackListener loopback ?
+    requete["Requête sur le listener applicatif"] --> loopback{"Listener loopback ?"}
     loopback -- "non" --> garde["Garde fail-closed seul : jeton, allowlist, TLS (NexusRestExposureGuard)"]
-    loopback -- "oui" --> hostHost = 127.0.0.1, localhost ou [::1], avec ou sans port ?
+    loopback -- "oui" --> host{"Host = 127.0.0.1, localhost ou [::1], avec ou sans port ?"}
     host -- "non" --> refus["403 sans détail"]
-    host -- "oui" --> originEn-tête Origin présent ?
+    host -- "oui" --> origin{"En-tête Origin présent ?"}
     origin -- "non" --> accepte["Requête traitée normalement"]
-    origin -- "oui" --> originLoopbackOrigin loopback ?
+    origin -- "oui" --> originLoopback{"Origin loopback ?"}
     originLoopback -- "oui" --> accepte
     originLoopback -- "non" --> refus
 ```

@@ -1,8 +1,9 @@
 package com.nexus.index;
 
+import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.lock.ProjectIndexLockManagers;
 import com.nexus.config.NexusPaths;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -18,6 +19,7 @@ import com.nexus.search.SearchStrategy;
 import com.nexus.search.lucene.LuceneSearchIndex;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticIndexingService;
+import com.nexus.search.semantic.SemanticIndexingServices;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexWriter;
@@ -109,10 +111,10 @@ class ProjectIndexingPublicationTest {
         Path projectRoot = writeDocuments("project", files, "marker");
         Env env = env();
         ProjectDescriptor project = env.registry().register(projectRoot, "single-commit");
-        SemanticIndexingService semantic = new SemanticIndexingService(
+        SemanticIndexingService semantic = SemanticIndexingServices.of(
                 new ConstantEmbeddingProvider(), new LuceneSemanticSearchIndex(env.paths(), 3));
         ProjectIndexingService service = ProjectIndexingServices.withSemantic(
-                env.projectRepository(), env.indexRepository(), new ProjectScanner(),
+                env.projectRepository(), env.indexRepository(), ProjectScanners.withDefaults(),
                 List.of(new FlakyAnalyzer(file -> { })), new LuceneSearchIndex(env.paths()),
                 List.of(), List.of(), semantic);
 
@@ -132,7 +134,7 @@ class ProjectIndexingPublicationTest {
         Env env = env();
         ProjectDescriptor project = env.registry().register(projectRoot, "failing");
         FlakyAnalyzer analyzer = new FlakyAnalyzer(file -> { });
-        SemanticIndexingService semantic = new SemanticIndexingService(
+        SemanticIndexingService semantic = SemanticIndexingServices.of(
                 new ConstantEmbeddingProvider(), new LuceneSemanticSearchIndex(env.paths(), 3));
         ProjectIndexingService service = service(env, env.indexRepository(), analyzer, semantic);
 
@@ -140,7 +142,7 @@ class ProjectIndexingPublicationTest {
         long generation = env.indexRepository().generation(project.id());
         Map<String, IndexedFile> filesBefore = env.indexRepository().findFiles(project.id());
         String oldFingerprint = CanonicalIndexFingerprint.fromScannedFiles(
-                new ProjectScanner().scanWithDiagnostics(projectRoot).files());
+                ProjectScanners.withDefaults().scanWithDiagnostics(projectRoot).files());
         assertTrue(semantic.isCompatible(project.id(), oldFingerprint));
         assertEquals(20, luceneDocumentCount(env.paths(), project.id()));
 
@@ -224,7 +226,7 @@ class ProjectIndexingPublicationTest {
         Env env = env();
         ProjectDescriptor project = env.registry().register(projectRoot, "semantic-commit-failure");
         AtomicBoolean failSemanticCommit = new AtomicBoolean(false);
-        SemanticIndexingService delegate = new SemanticIndexingService(
+        SemanticIndexingService delegate = SemanticIndexingServices.of(
                 new ConstantEmbeddingProvider(), new LuceneSemanticSearchIndex(env.paths(), 3));
         SemanticIndexing semantic = failingSemanticCommit(delegate, failSemanticCommit::get);
         List<String> events = Collections.synchronizedList(new ArrayList<>());
@@ -235,7 +237,7 @@ class ProjectIndexingPublicationTest {
         long generation = env.indexRepository().generation(project.id());
         Map<String, IndexedFile> filesBefore = env.indexRepository().findFiles(project.id());
         String oldFingerprint = CanonicalIndexFingerprint.fromScannedFiles(
-                new ProjectScanner().scanWithDiagnostics(projectRoot).files());
+                ProjectScanners.withDefaults().scanWithDiagnostics(projectRoot).files());
         assertTrue(delegate.isCompatible(project.id(), oldFingerprint));
 
         writeDocuments("project", 20, "newmarker");
@@ -259,13 +261,46 @@ class ProjectIndexingPublicationTest {
         failSemanticCommit.set(false);
         IndexingReport retry = service.index(project.id());
         String newFingerprint = CanonicalIndexFingerprint.fromScannedFiles(
-                new ProjectScanner().scanWithDiagnostics(projectRoot).files());
+                ProjectScanners.withDefaults().scanWithDiagnostics(projectRoot).files());
         assertTrue(retry.fullSearchRebuild(), "un projet FAILED est reconstruit entièrement");
         assertEquals(IndexStatus.READY, env.registry().get(project.id()).indexStatus());
         assertEquals(generation + 1, env.indexRepository().generation(project.id()));
         assertTrue(delegate.isCompatible(project.id(), newFingerprint),
                 "l'index sémantique suit la génération publiée");
         assertFalse(lucene.search(project.id(), "newmarker", 5).isEmpty());
+    }
+
+    @Test
+    void anInterruptedPublicationRevectorizesEveryFileEvenWhenOneChanged() throws Exception {
+        Path projectRoot = writeDocuments("project", 20, "marker");
+        Env env = env();
+        ProjectDescriptor project = env.registry().register(projectRoot, "semantic-interrupted");
+        AtomicBoolean failPublish = new AtomicBoolean(false);
+        IndexRepository repository = recording(env.indexRepository(), new ArrayList<>(),
+                Collections.synchronizedList(new ArrayList<>()), failPublish::get);
+        CountingEmbeddingProvider embeddings = new CountingEmbeddingProvider();
+        SemanticIndexingService semantic = SemanticIndexingServices.of(
+                embeddings, new LuceneSemanticSearchIndex(env.paths(), 3));
+        ProjectIndexingService service = service(env, repository, new FlakyAnalyzer(file -> { }), semantic);
+        service.index(project.id());
+        assertEquals(20, embeddings.calls);
+
+        Files.writeString(projectRoot.resolve("doc-07.md"), "# modifié\n");
+        failPublish.set(true);
+        embeddings.calls = 0;
+        assertThrows(IllegalStateException.class, () -> service.index(project.id()));
+        assertEquals(1, embeddings.calls, "l'indexation interrompue était incrémentale");
+        assertFalse(semantic.isCompatible(project.id(), CanonicalIndexFingerprint.fromIndexedFiles(
+                env.indexRepository().findFiles(project.id()))), "l'index sémantique devance l'état canonique");
+
+        failPublish.set(false);
+        embeddings.calls = 0;
+        service.index(project.id());
+
+        assertEquals(20, embeddings.calls);
+        assertEquals(IndexStatus.READY, env.registry().get(project.id()).indexStatus());
+        assertTrue(semantic.isCompatible(project.id(), CanonicalIndexFingerprint.fromIndexedFiles(
+                env.indexRepository().findFiles(project.id()))));
     }
 
     @Test
@@ -370,6 +405,48 @@ class ProjectIndexingPublicationTest {
         }
     }
 
+    @Test
+    void anUnchangedRefusedFileIsNotReportedWhenOnlyTheSemanticIndexIsRebuilt() throws Exception {
+        Path projectRoot = Files.createDirectories(temporaryDirectory.resolve("project"));
+        Files.writeString(projectRoot.resolve("Casse.java"), "class Casse { void f( }\n");
+        Env env = env();
+        ProjectDescriptor project = env.registry().register(projectRoot, "semantic-only");
+        CountingEmbeddingProvider embeddings = new CountingEmbeddingProvider();
+        ProjectIndexingService service = service(env, env.indexRepository(), new JavaParserLanguageAnalyzer(),
+                SemanticIndexingServices.of(embeddings, new LuceneSemanticSearchIndex(env.paths(), 3)));
+        assertEquals(List.of("INDEX_ANALYSIS_REFUSED"),
+                service.index(project.id()).diagnostics().stream().map(IndexingDiagnostic::code).toList());
+        embeddings.model = "another-test-model";
+        int before = embeddings.calls;
+
+        IndexingReport report = service.index(project.id());
+
+        assertTrue(embeddings.calls > before, "l'index sémantique est reconstruit");
+        assertEquals(0, report.changedFiles());
+        assertEquals(List.of(), report.diagnostics());
+    }
+
+    private static final class CountingEmbeddingProvider implements EmbeddingProvider {
+        private String model = "counting-test-model";
+        private int calls;
+
+        @Override
+        public String modelId() {
+            return model;
+        }
+
+        @Override
+        public int dimensions() {
+            return 3;
+        }
+
+        @Override
+        public float[] embed(String text) {
+            calls++;
+            return new float[] {1.0f, 0.0f, 0.0f};
+        }
+    }
+
     private ProjectIndexingService service(
             Env env,
             IndexRepository repository,
@@ -378,7 +455,7 @@ class ProjectIndexingPublicationTest {
         return ProjectIndexingServices.withBatching(
                 env.projectRepository(),
                 repository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(analyzer),
                 new LuceneSearchIndex(env.paths()),
                 List.of(),
@@ -490,7 +567,7 @@ class ProjectIndexingPublicationTest {
     private record FailingCommitSession(SemanticIndexing.Session session, BooleanSupplier failCommit)
             implements SemanticIndexing.Session {
         @Override
-        public List<String> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
+        public List<IndexingDiagnostic> applyChanges(List<SearchDocument> documents, Set<String> removedRelativePaths)
                 throws IOException {
             return session.applyChanges(documents, removedRelativePaths);
         }

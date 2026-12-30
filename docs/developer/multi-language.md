@@ -33,7 +33,7 @@ La marque est retirée du texte. Un binaire n'est jamais servi en contexte : sou
 | `DOCUMENTATION` | `asciidoc`, `markdown`, `restructuredtext`, et `text` en `.txt` |
 | `OTHER` | `text` |
 
-Le chemin l'emporte sur cette catégorie pour les instructions, skills et profils d'agents. Une source devient `TEST` sous `src/test`, `src/it`, `test`, `tests` ou `__tests__`, ou par son nom : `*Test.java`, `*Tests.java`, `*IT.java`, `*Test.kt`, `*Tests.kt`, `test_*.py`, `*_test.py`, `*.test.*` et `*.spec.*` en JavaScript et TypeScript.
+Le chemin l'emporte sur cette catégorie pour les instructions, skills et profils d'agents. Une source devient `TEST` sous `src/test`, `src/it`, `test`, `tests` ou `__tests__`, ou par son nom, selon une règle propre à son langage (`TestFileNaming`) : `*Test`, `*Tests` et `*IT` en Java et Kotlin, casse comprise ; `test_*.py` et `*_test.py` ; `*.test.*` et `*.spec.*` en JavaScript et TypeScript. Un autre langage n'a pas de règle de nom. L'indexation suivante applique une règle nouvelle aux seuls fichiers concernés.
 
 `nexus inspect`, REST et MCP rendent `filesByLanguage`, le nombre de fichiers par langage, trié par identifiant ; la somme est `files`.
 

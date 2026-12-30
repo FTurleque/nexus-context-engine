@@ -236,7 +236,7 @@ MEASUREMENT_WORKFLOW=".github/workflows/measurement-tools.yml"
 for launcher in \
   "$MEASUREMENT_WORKFLOW:MinosRealIntegrationTest:validate-minos-integration.ps1" \
   "$MEASUREMENT_WORKFLOW:LargeScaleSearchBaselineTest:LargeScaleSearchBaselineTest" \
-  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" "$MEASUREMENT_WORKFLOW:RepositoryReferenceCorpusTest:-Dtest=RepositoryReferenceCorpusTest" \
+  "$MEASUREMENT_WORKFLOW:SmallDeltaIndexingBaselineTest:SmallDeltaIndexingBaselineTest" "$MEASUREMENT_WORKFLOW:ContextRedactionCostBenchmarkTest:-Dtest=ContextRedactionCostBenchmarkTest" ".github/workflows/search-quality.yml:RepositoryReferenceCorpusTest:bash scripts/compare-search-quality.sh" \
   "$SEMANTIC_WORKFLOW:SemanticSearchBenchmarkTest:SemanticSearchBenchmarkTest" \
   "$SEMANTIC_WORKFLOW:RealSemanticRetrievalDiagnosticTest:RealSemanticRetrievalDiagnosticTest" \
   ".github/workflows/redaction-throughput-benchmark.yml:RedactionThroughputBenchmarkTest:-Dtest=RedactionThroughputBenchmarkTest" \
@@ -573,5 +573,283 @@ for needle in '/q/health/live' '/api/v1/projects' 'jvm_gc_' '/search' '-Dquarkus
     || fail "$dist_script REST runtime smoke must check $needle"
 done
 # --- Fin Runtime jlinké et REST Windows ---
+
+# --- Bancs de mémoire et de débit exigés par la release (AUD-DEP-06) ---
+# Both benchmarks run on the pull requests that touch what they measure, and publish needs them.
+# The check proves itself on copies that lack one requirement at a time.
+python3 - <<'PY' || fail 'memory and redaction benchmarks must gate pull requests and publish'
+import re
+import sys
+from pathlib import Path
+
+WORKFLOWS = Path(".github/workflows")
+SOURCES = "core/src/main/java/com/nexus/"
+WATCHED = {
+    "indexing-heap-benchmark": [SOURCES + "index/**", SOURCES + "search/**", SOURCES + "security/**",
+                                SOURCES + "persistence/sqlite/**"],
+    "redaction-throughput-benchmark": [SOURCES + "security/**"],
+}
+
+
+VERIFIED = {
+    "indexing-heap-benchmark": ("heap", "indexing-heap-benchmark"),
+    "redaction-throughput-benchmark": ("redaction", "redaction-throughput-benchmark"),
+}
+
+
+def block(text, key, indent):
+    match = re.search(rf"^{indent}{key}:\n((?:{indent} .*\n|[ ]*\n)*)", text, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+def steps(text):
+    return re.split(r"^(?=      - )", text, flags=re.MULTILINE)[1:]
+
+
+def problems(release, benchmarks):
+    found = []
+    if re.search(r"^    if:", block(release, "publish", "  "), re.MULTILINE):
+        found.append("publish must have no condition")
+    needs = re.findall(r"^      - (\S+)$", block(block(release, "publish", "  "), "needs", "    "), re.MULTILINE)
+    for name, paths in WATCHED.items():
+        job = block(release, name, "  ")
+        if f"    uses: ./.github/workflows/{name}.yml\n" not in job:
+            found.append(f"release.yml must call {name}.yml")
+        if "    needs: validate-release\n" not in job:
+            found.append(f"{name} must wait for validate-release")
+        if "    permissions:\n      contents: read\n" not in job or "secrets" in job or ": write" in job:
+            found.append(f"{name} must run with contents: read and no secret")
+        if re.search(r"^    if:", job, re.MULTILINE):
+            found.append(f"{name} must have no condition in release.yml")
+        if re.search(r"^    if:", block(benchmarks[name], "benchmark", "  "), re.MULTILINE):
+            found.append(f"{name}.yml benchmark job must have no condition")
+        if "continue-on-error" in benchmarks[name]:
+            found.append(f"{name}.yml must not use continue-on-error")
+        for role, command in (("benchmark", "./mvnw "), ("verification", "python3 scripts/verify-benchmark-thresholds.py ")):
+            matching = [step for step in steps(benchmarks[name]) if command in step]
+            if len(matching) != 1:
+                found.append(f"{name}.yml must have one {role} step")
+            elif re.search(r"^(?:      - |        )if:", matching[0], re.MULTILINE):
+                found.append(f"{name}.yml {role} step must have no condition")
+        kind, report = VERIFIED[name]
+        if f"        run: python3 scripts/verify-benchmark-thresholds.py {kind} target/{report}.json\n" not in benchmarks[name]:
+            found.append(f"{name}.yml must run the threshold script alone on target/{report}.json")
+        if name not in needs:
+            found.append(f"publish must need {name}")
+        triggers = block(benchmarks[name], "on", "")
+        if "  workflow_call:\n" not in triggers:
+            found.append(f"{name}.yml must be callable (workflow_call)")
+        pull_request = block(triggers, "pull_request", "  ")
+        for path in paths:
+            if f"      - '{path}'\n" not in pull_request:
+                found.append(f"{name}.yml must watch {path} on pull requests")
+        if "${{ github.workflow }}" not in block(benchmarks[name], "concurrency", ""):
+            found.append(f"{name}.yml concurrency group must contain github.workflow")
+    return found
+
+
+release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+benchmarks = {name: (WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8") for name in WATCHED}
+found = problems(release, benchmarks)
+if found:
+    sys.exit("release-benchmarks: " + "; ".join(found))
+
+def must_refuse(changed_release, changed_benchmarks, expected):
+    if (changed_release, changed_benchmarks) == (release, benchmarks):
+        sys.exit(f"release-benchmarks self-test: nothing changed for '{expected}'")
+    refused = problems(changed_release, changed_benchmarks)
+    if refused != [expected]:
+        sys.exit(f"release-benchmarks self-test: expected '{expected}', got {refused}")
+
+
+must_refuse(release.replace("  publish:\n", "  publish:\n    if: always()\n"), benchmarks, "publish must have no condition")
+for name in WATCHED:
+    text = benchmarks[name]
+    must_refuse(release.replace(f"  {name}:\n", f"  {name}:\n    if: false\n"), benchmarks,
+                f"{name} must have no condition in release.yml")
+    must_refuse(release, dict(benchmarks, **{name: text.replace("    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:")}),
+                f"{name}.yml must not use continue-on-error")
+    must_refuse(release, dict(benchmarks, **{name: text.replace("  benchmark:\n", "  benchmark:\n    if: false\n")}),
+                f"{name}.yml benchmark job must have no condition")
+    kind, report = VERIFIED[name]
+    must_refuse(release, dict(benchmarks, **{name: text.replace(f"{kind} target/{report}.json\n", f"{kind} target/{report}.json || true\n")}),
+                f"{name}.yml must run the threshold script alone on target/{report}.json")
+    for role, title in (("benchmark", "      - name: Run "), ("verification", "      - name: Verify ")):
+        conditional = re.sub(rf"^({title}.*\n)", r"\1        if: github.event_name == 'schedule'\n", text, flags=re.MULTILINE)
+        must_refuse(release, dict(benchmarks, **{name: conditional}), f"{name}.yml {role} step must have no condition")
+
+for name, paths in WATCHED.items():
+    without_need = problems(release.replace(f"      - {name}\n", ""), benchmarks)
+    if without_need != [f"publish must need {name}"]:
+        sys.exit(f"release-benchmarks self-test: a publish job without {name} gives {without_need}")
+    without_job = problems(release.replace(f"  {name}:\n", "  other:\n"), benchmarks)
+    if f"release.yml must call {name}.yml" not in without_job:
+        sys.exit(f"release-benchmarks self-test: a release without the {name} job gives {without_job}")
+    for path in paths:
+        amputated = dict(benchmarks, **{name: benchmarks[name].replace(f"      - '{path}'\n", "")})
+        if problems(release, amputated) != [f"{name}.yml must watch {path} on pull requests"]:
+            sys.exit(f"release-benchmarks self-test: {name}.yml without {path} is not refused")
+PY
+# --- Fin Bancs de mémoire et de débit exigés par la release ---
+
+# --- Jeu de requêtes tardives hors CI (semantic-search-qualification) ---
+# The late query set is measured on demand only: no workflow selects a query set.
+# grep exits with 1 when nothing matches; 2 means that it could not read the directory.
+selects_late_queries() {
+  local status=0
+  grep -rnF 'nexus.semantic.realBenchmark.queries' "$1" || status=$?
+  [[ "$status" -le 1 ]] || fail "cannot search $1 for the late query set"
+  return "$status"
+}
+late_probe="$(mktemp -d)"
+printf '%s\n' '-Dnexus.semantic.realBenchmark.queries=late' > "$late_probe/workflow.yml"
+selects_late_queries "$late_probe" > /dev/null || fail 'self-test: a workflow that selects the late queries must be found'
+rm -r -- "$late_probe"
+if selects_late_queries .github; then
+  fail 'no workflow may set nexus.semantic.realBenchmark.queries (late queries stay out of CI)'
+fi
+# --- Fin Jeu de requêtes tardives hors CI ---
+
+# --- Comparaison de la recherche à son point de départ (search-quality-reference-corpus) ---
+# The workflow measures on pull requests that touch what it measures, without secret nor extra right,
+# and nothing hides a failure. The check proves itself on copies that lack one requirement at a time.
+SEARCH_QUALITY_SCRIPT="scripts/compare-search-quality.sh"
+grep -qF -- '-Dtest=RepositoryReferenceCorpusTest' "$SEARCH_QUALITY_SCRIPT" \
+  || fail "$SEARCH_QUALITY_SCRIPT must run RepositoryReferenceCorpusTest"
+python3 - <<'PY' || fail 'search-quality.yml must compare the head with its starting point'
+import re
+import sys
+from pathlib import Path
+
+SOURCES = "core/src/main/java/com/nexus/"
+WATCHED = [SOURCES + f"{name}/**" for name in (
+    "search", "ranking", "index", "scan", "persistence/sqlite", "security", "paths", "config")] + [
+    "core/src/main/resources/db/migration/**",
+    "core/src/test/java/com/nexus/search/RepositoryReference*.java",
+    "core/src/test/java/com/nexus/search/evaluation/**",
+    "core/src/test/resources/corpus/repository-reference-*.tsv",
+    "scripts/compare-search-quality.sh",
+    ".github/workflows/search-quality.yml",
+]
+COMMAND = '        run: bash scripts/compare-search-quality.sh "$START"\n'
+
+
+def problems(text):
+    found = [f"must watch {path}" for path in WATCHED if f"      - '{path}'\n" not in text]
+    if text.count("permissions:") != 1 or "\npermissions:\n  contents: read\n\n" not in text:
+        found.append("must run with contents: read only")
+    if re.search(r"\bsecrets\b|github\.token|pull_request_target", text):
+        found.append("must use no secret nor pull_request_target")
+    if "continue-on-error" in text or re.search(r"^    if:", text, re.MULTILINE):
+        found.append("must hide no failure nor skip its job")
+    steps = [step for step in re.split(r"^(?=      - name:)", text, flags=re.MULTILINE) if COMMAND in step]
+    if len(steps) != 1 or re.search(r"^        if:", steps[0], re.MULTILINE):
+        found.append("must run the comparison script alone, without condition")
+    return found
+
+
+text = Path(".github/workflows/search-quality.yml").read_text(encoding="utf-8")
+if problems(text):
+    sys.exit("search-quality: " + "; ".join(problems(text)))
+refusals = [(f"      - '{path}'\n", "", f"must watch {path}") for path in WATCHED] + [
+    ("  contents: read\n", "  contents: write\n", "must run with contents: read only"),
+    ("          START: ", "          TOKEN: ${{ secrets.TOKEN }}\n          START: ", "must use no secret nor pull_request_target"),
+    ("    timeout-minutes:", "    continue-on-error: true\n    timeout-minutes:", "must hide no failure nor skip its job"),
+    ("    timeout-minutes:", "    if: false\n    timeout-minutes:", "must hide no failure nor skip its job"),
+    (COMMAND, COMMAND.replace('"$START"\n', '"$START" || true\n'), "must run the comparison script alone, without condition"),
+    (COMMAND, "        if: always()\n" + COMMAND, "must run the comparison script alone, without condition"),
+]
+for old, new, expected in refusals:
+    changed = text.replace(old, new)
+    if changed == text or problems(changed) != [expected]:
+        sys.exit(f"search-quality self-test: expected '{expected}', got {problems(changed)}")
+PY
+
+# The script itself, in a throwaway repository whose wrapper only records its calls: START_OUTCOME and
+# HEAD_OUTCOME choose what each side does. A Git hook exports the variables unset here: they would send every
+# command of the throwaway repository to the real one.
+(
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+quality_probe="$(mktemp -d)"
+quality_commit() {
+  git -c user.name=probe -c user.email=probe@example.test commit -q --allow-empty -m "$1"
+}
+quality_run() {
+  : > "$quality_probe/calls"
+  (cd "$quality_probe/repo" \
+    && PROBE="$quality_probe" START_OUTCOME="$1" HEAD_OUTCOME="$2" bash "$SEARCH_QUALITY_SCRIPT" "$3") \
+    > "$quality_probe/log" 2>&1
+}
+quality_expect() {
+  local label="$1" text="$2" calls="$3"
+  grep -qF -- "$text" "$quality_probe/log" && [[ "$(tr '\n' ' ' < "$quality_probe/calls")" == "$calls" ]] \
+    && [[ ! -e "$quality_probe/repo/target/quality-start" ]] \
+    || { cat "$quality_probe/log" "$quality_probe/calls" >&2; fail "search quality script, $label: unexpected outcome"; }
+}
+mkdir -p "$quality_probe/repo/scripts"
+cp "$SEARCH_QUALITY_SCRIPT" "$quality_probe/repo/scripts/"
+cat > "$quality_probe/repo/mvnw" <<'SH'
+#!/bin/sh
+case "$*" in
+  *-Dnexus.search.quality.start=target/quality-start*) side=head; outcome=$HEAD_OUTCOME ;;
+  *) side=start; outcome=$START_OUTCOME ;;
+esac
+echo "$side" >> "$PROBE/calls"
+case "$outcome" in skipped) exit 0 ;; unmeasured) exit 1 ;; esac
+mkdir -p core/target/search-quality
+echo measured > core/target/search-quality/baseline.tsv
+if [ "$side" = head ]; then echo compared > core/target/search-quality/comparison.tsv; fi
+[ "$outcome" = pass ]
+SH
+(cd "$quality_probe/repo" && printf 'target/\n' > .gitignore && printf '* -text\n' > .gitattributes \
+  && git init -q && git add . && quality_commit start && quality_commit head)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: equal sides must pass'
+quality_expect 'equal sides' 'aucune valeur sous le point de départ' 'start head '
+quality_run below pass 'HEAD^1' || fail 'search quality script: a measured start under the versioned baseline must pass'
+quality_expect 'start under the baseline' 'aucune valeur sous le point de départ' 'start head '
+if quality_run pass below 'HEAD^1'; then fail 'search quality script: a lower head must fail'; fi
+quality_expect 'lower head' 'La tête échoue face au point de départ' 'start head '
+if quality_run unmeasured pass 'HEAD^1'; then fail 'search quality script: an unmeasured start must fail'; fi
+quality_expect 'unmeasured start' 'aucun verdict sur la tête' 'start '
+if quality_run skipped pass 'HEAD^1'; then fail 'search quality script: a skipped start must fail'; fi
+quality_expect 'skipped start' 'aucun verdict sur la tête' 'start '
+[[ -s "$quality_probe/repo/core/target/search-quality/comparison.tsv" ]] || fail 'search quality script: no earlier report left'
+if quality_run pass skipped 'HEAD^1'; then fail 'search quality script: a skipped head must fail despite an earlier report'; fi
+quality_expect 'skipped head' 'La mesure de la tête manque' 'start head '
+# A start tree deleted by hand leaves its Git entry: the script drops that entry and no other one.
+(cd "$quality_probe/repo" && git worktree add -q --detach target/quality-start && git worktree add -q --detach target/other \
+  && rm -rf -- target/quality-start target/other)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: a start tree deleted by hand must not block it'
+quality_expect 'deleted start tree' 'aucune valeur sous le point de départ' 'start head '
+quality_trees="$(cd "$quality_probe/repo" && git worktree list --porcelain)"
+grep -q '/target/other$' <<< "$quality_trees" || fail 'search quality script: the entry of another tree must stay'
+if grep -q '/target/quality-start$' <<< "$quality_trees"; then fail 'search quality script: its own entry must go'; fi
+# Another worktree measures at the same time: its own start tree, untracked file included, must survive.
+quality_other="$quality_probe/other/target/quality-start"
+(cd "$quality_probe/repo" && git worktree add -q --detach ../other && cd ../other \
+  && git worktree add -q --detach target/quality-start && echo kept > target/quality-start/untracked)
+mkdir "$quality_probe/repo/target/quality-start"
+if quality_run pass pass 'HEAD^1'; then fail 'search quality script: an unregistered start directory must fail'; fi
+[[ -s "$quality_other/untracked" ]] || fail 'search quality script, unregistered directory: the start tree of another worktree must stay'
+rmdir "$quality_probe/repo/target/quality-start"
+quality_expect 'unregistered directory' "Un arbre du départ existe déjà" ''
+# `mvnw clean` deletes the whole target directory, not only the start tree.
+(cd "$quality_probe/repo" && git worktree add -q --detach target/quality-start && rm -rf -- target)
+quality_run pass pass 'HEAD^1' || fail 'search quality script: the start tree of another worktree must not block a stale entry'
+quality_expect 'stale entry beside another start tree' 'aucune valeur sous le point de départ' 'start head '
+[[ -s "$quality_other/untracked" ]] || fail 'search quality script, stale entry: the start tree of another worktree must stay'
+for unknown in absent --all; do
+  if quality_run pass pass "$unknown"; then fail "search quality script: $unknown is not a commit"; fi
+  quality_expect "start $unknown" "Point de départ introuvable : $unknown" ''
+done
+(cd "$quality_probe/repo" && git update-ref refs/remotes/origin/main HEAD)
+quality_run pass pass '' || fail 'search quality script: main itself must be compared with its first parent'
+quality_expect 'first parent' "Point de départ : $(cd "$quality_probe/repo" && git rev-parse 'HEAD^1')" 'start head '
+(cd "$quality_probe/repo" && quality_commit branch)
+quality_run pass pass '' || fail 'search quality script: a branch must be compared with its merge base'
+quality_expect 'merge base' "Point de départ : $(cd "$quality_probe/repo" && git rev-parse 'HEAD^1')" 'start head '
+rm -rf -- "$quality_probe"
+)
+# --- Fin Comparaison de la recherche à son point de départ ---
 
 echo 'final-audit-contracts=PASS'

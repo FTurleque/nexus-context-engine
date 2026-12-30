@@ -33,7 +33,7 @@ class ApiMapperPrivacyTest {
                 "D:\\Private Build\\cache\\data.bin", "\\\\server\\Private Share\\Nexus Project\\file.java",
                 "file:///home/alice/My%20Project/src/App.java", "file:///C:/Users/Alice%20Smith/Nexus/file.java");
         var bundle = new com.nexus.context.ContextBundle(java.util.List.of(), 50, 0, diagnostics,
-                java.util.Map.of("providerDiagnostics", java.util.List.of(java.util.Map.of("cause", diagnostics))));
+                NeutralContextMetadata.withDiagnostics(diagnostics));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, "query", true, 0, bundle));
         String payload = MAPPER.writeValueAsString(response);
         for (String secret : java.util.List.of("alice", "Alice", "Build Secret", "Private", "cache", "file.java", "file:", "data/index")) {
@@ -75,13 +75,13 @@ class ApiMapperPrivacyTest {
     }
 
     @Test
-    void boundaryProtectsFutureNestedMetadataProducersAndPreservesClientQuery() throws Exception {
+    void boundaryProtectsProducerDiagnosticsAndPreservesClientQuery() throws Exception {
         var project = new ProjectDescriptor(UUID.randomUUID(), "test", temporary,
                 ProjectSourceType.LOCAL, Set.of(), Set.of(), null, IndexStatus.READY);
         String clientQuery = "client /home/client/request";
         var bundle = new com.nexus.context.ContextBundle(java.util.List.of(), 50, 0, java.util.List.of(),
-                java.util.Map.of("nested", java.util.List.of(java.util.Map.of("reason",
-                        temporary.resolve("missing").toString() + " password=12345678")), "query", clientQuery));
+                NeutralContextMetadata.withDiagnostics(java.util.List.of(
+                        temporary.resolve("missing") + " password=12345678")));
         var response = ApiMapper.context(new com.nexus.application.NexusApplication.ContextOperation(project, clientQuery, true, 0, bundle));
         String json = MAPPER.writeValueAsString(response);
         org.junit.jupiter.api.Assertions.assertFalse(json.contains("12345678"));

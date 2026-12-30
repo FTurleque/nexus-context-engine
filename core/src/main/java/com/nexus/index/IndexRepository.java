@@ -24,14 +24,6 @@ public interface IndexRepository {
     /** Charge uniquement les fichiers demandés ; un ensemble vide donne une map vide. */
     Map<String, IndexedFile> findFiles(UUID projectId, Set<String> relativePaths);
 
-    List<IndexedSymbol> findSymbols(UUID projectId);
-
-    /**
-     * Projection minimale nécessaire au graphe : nom qualifié d'un type vers son fichier
-     * propriétaire, filtrée côté stockage.
-     */
-    Map<String, String> findTypeOwners(UUID projectId);
-
     /** Recherche bornée de symboles, filtrée avant matérialisation des résultats. */
     List<IndexedSymbol> searchSymbols(UUID projectId, String query, int limit);
 
@@ -41,11 +33,6 @@ public interface IndexRepository {
      * de chacune, limité à {@code limit} par requête ; un symbole trouvé par deux requêtes y figure deux fois.
      */
     List<IndexedSymbol> searchSymbols(UUID projectId, List<String> queries, int limit);
-
-    List<SymbolRelation> findRelations(UUID projectId);
-
-    /** Projection minimale des imports utilisée pour construire le graphe de fichiers. */
-    List<SymbolRelation> findImportRelations(UUID projectId);
 
     /**
      * Projection de voisinage bornée pour l'enrichissement de graphe : au plus {@code maxEdges}

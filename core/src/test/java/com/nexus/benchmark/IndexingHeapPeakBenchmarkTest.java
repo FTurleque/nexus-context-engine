@@ -14,6 +14,7 @@ import com.nexus.index.ScannedFile;
 import com.nexus.index.SymbolKind;
 import com.nexus.index.SymbolRelation;
 import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.persistence.sqlite.SqliteBatchInsert;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
@@ -105,7 +106,7 @@ class IndexingHeapPeakBenchmarkTest {
 
             // Part du double scan (initial puis final) dans la durée totale : un scan complet, puis le
             // hachage seul des mêmes fichiers (cache disque chaud, comme pour le scan final).
-            ProjectScanner scanner = new ProjectScanner();
+            ProjectScanner scanner = ProjectScanners.withDefaults();
             long scanStarted = System.nanoTime();
             List<ScannedFile> scanned = scanner.scan(root);
             long scanMs = Math.max(0L, (System.nanoTime() - scanStarted) / 1_000_000L);

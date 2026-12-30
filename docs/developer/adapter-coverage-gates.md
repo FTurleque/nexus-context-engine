@@ -52,34 +52,40 @@ Chaque module exécute deux `jacoco:check` : `jacoco-check`, hérité du `pom.xm
 
 | Module | Exécution | Minimum lignes | Minimum branches |
 |---|---|---:|---:|
-| core | `jacoco-check-core` | 88 % | 79 % |
+| core | `jacoco-check-core` | 88 % | 80 % |
 | REST | `jacoco-check-rest` | 91 % | 78 % |
 | MCP | `jacoco-check-mcp` | 90 % | 80 % |
 | assistant-clients | `jacoco-check-assistant-clients` | 92 % | 84 % |
 
 ### Niveau paquet et classe
 
-Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement, sur un importeur de code intelligence ou sur l'un des cinq paquets du cœur métier ci-dessous ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
+Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le core : une régression concentrée sur un paquet de confinement, sur un importeur de code intelligence ou sur l'un des dix paquets critiques du cœur (persistance, recherche lexicale et sémantique, contexte, CLI, façade, indexation, exclusions, analyse Java) ne le fait pas échouer. De même, une règle `PACKAGE` reste verte quand une seule classe de bornes perd ses tests. Des règles `PACKAGE` et `CLASS` fixent donc un plancher pour ces zones :
 
 | Module | Élément | Cible | Minimum lignes | Minimum branches |
 |---|---|---|---:|---:|
-| core | `PACKAGE` | `com.nexus.security` | 93 % | 88 % |
+| core | `PACKAGE` | `com.nexus.security` | 83 % | 76 % |
+| core | `PACKAGE` | `com.nexus.security.redaction` | 97 % | 90 % |
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 81 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 85 % | 70 % |
-| core | `PACKAGE` | `com.nexus.context` | 92 % | 80 % |
-| core | `PACKAGE` | `com.nexus.cli` | 81 % | 65 % |
+| core | `PACKAGE` | `com.nexus.context` | 92 % | 81 % |
+| core | `PACKAGE` | `com.nexus.cli` | 84 % | 69 % |
 | core | `PACKAGE` | `com.nexus.application` | 90 % | 74 % |
-| core | `PACKAGE` | `com.nexus.index.jdt` | 67 % | 53 % |
+| core | `PACKAGE` | `com.nexus.index.scan` | 90 % | 85 % |
+| core | `PACKAGE` | `com.nexus.scan.rules` | 86 % | 80 % |
+| core | `PACKAGE` | `com.nexus.index.java` | 95 % | 93 % |
+| core | `PACKAGE` | `com.nexus.search.semantic` | 92 % | 85 % |
+| core | `PACKAGE` | `com.nexus.search.semantic.lucene` | 88 % | 76 % |
+| core | `PACKAGE` | `com.nexus.index.jdt` | 75 % | 65 % |
 | core | `PACKAGE` | `com.nexus.index.minos` | 74 % | 60 % |
 | core | `PACKAGE` | `com.nexus.index.scip` | 81 % | 61 % |
 | REST | `PACKAGE` | `com.nexus.api` | 91 % | 78 % |
-| core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 40 % | 16 % |
+| core | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 45 % | 30 % |
 | core | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 60 % | 36 % |
 | core | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 84 % | 73 % |
 | REST | `CLASS` | `com.nexus.api.NexusApiApplicationService` | 89 % | 81 % |
 | REST | `CLASS` | `com.nexus.api.NexusRestTransportPolicy` | 77 % | 49 % |
 
-Le plancher de branches de `JdtStdioSession` (16 %) est une garde contre la régression, pas un objectif de couverture : la classe pilote le processus JDT LS, que la suite par défaut n'exécute pas de bout en bout.
+Le plancher de branches de `JdtStdioSession` (30 %) est une garde contre la régression, pas un objectif de couverture : la classe pilote le processus JDT LS, que la suite par défaut n'exécute pas de bout en bout.
 
 ### Règle d'écart
 
@@ -99,21 +105,27 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures du reactor complet au commit `b3c077fe` (PR 486, run NEXUS CI 51966476517) : colonnes Linux lues dans les `jacoco.csv` de l'artefact `nexus-ci-evidence-b3c077fe…` du job `Linux reactor Maven build`, colonnes Windows lues dans les `jacoco.csv` de l'artefact `nexus-windows-coverage-b3c077fe…` du job `Windows gate`. Aucune cellule n'est recopiée d'une autre plate-forme ni d'un autre commit. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. Les lignes `com.nexus.index.jdt` et `JdtStdioSession` viennent du module `core` sur le code de `corrections-de-campagne-1227`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `comparer-deux-contextes`. Aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
-| `core` | `BUNDLE` | — | 13 373 / 14 715 (90,88 %) | 6 760 / 8 242 (82,02 %) | 13 357 / 14 715 (90,77 %) | 6 745 / 8 242 (81,84 %) |
-| `core` | `PACKAGE` | `com.nexus.security` | 2 587 / 2 690 (96,17 %) | 2 868 / 3 167 (90,56 %) | 2 575 / 2 690 (95,72 %) | 2 858 / 3 167 (90,24 %) |
+| `core` | `BUNDLE` | — | 13 642 / 14 987 (91,03 %) | 6 890 / 8 372 (82,30 %) | 13 631 / 14 987 (90,95 %) | 6 888 / 8 372 (82,27 %) |
+| `core` | `PACKAGE` | `com.nexus.security` | 559 / 644 (86,80 %) | 289 / 357 (80,95 %) | 545 / 644 (84,63 %) | 279 / 357 (78,15 %) |
+| `core` | `PACKAGE` | `com.nexus.security.redaction` | 2 033 / 2 051 (99,12 %) | 2 565 / 2 784 (92,13 %) | 2 033 / 2 051 (99,12 %) | 2 565 / 2 784 (92,13 %) |
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) |
-| `core` | `PACKAGE` | `com.nexus.search.lucene` | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) | 443 / 507 (87,38 %) | 120 / 165 (72,73 %) |
-| `core` | `PACKAGE` | `com.nexus.context` | 1 030 / 1 095 (94,06 %) | 272 / 328 (82,93 %) | 1 030 / 1 095 (94,06 %) | 272 / 328 (82,93 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) | 375 / 449 (83,52 %) | 132 / 195 (67,69 %) |
+| `core` | `PACKAGE` | `com.nexus.search.lucene` | 444 / 508 (87,40 %) | 120 / 165 (72,73 %) | 443 / 508 (87,20 %) | 120 / 165 (72,73 %) |
+| `core` | `PACKAGE` | `com.nexus.context` | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) |
 | `core` | `PACKAGE` | `com.nexus.application` | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) |
-| `core` | `PACKAGE` | `com.nexus.index.jdt` | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) | 573 / 819 (69,96 %) | 209 / 377 (55,44 %) |
+| `core` | `PACKAGE` | `com.nexus.index.scan` | 271 / 283 (95,76 %) | 162 / 182 (89,01 %) | 263 / 283 (92,93 %) | 159 / 182 (87,36 %) |
+| `core` | `PACKAGE` | `com.nexus.scan.rules` | 214 / 242 (88,43 %) | 160 / 194 (82,47 %) | 229 / 242 (94,63 %) | 178 / 194 (91,75 %) |
+| `core` | `PACKAGE` | `com.nexus.index.java` | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) | 180 / 184 (97,83 %) | 78 / 82 (95,12 %) |
+| `core` | `PACKAGE` | `com.nexus.search.semantic` | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) | 563 / 595 (94,62 %) | 297 / 339 (87,61 %) |
+| `core` | `PACKAGE` | `com.nexus.search.semantic.lucene` | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) | 286 / 316 (90,51 %) | 93 / 118 (78,81 %) |
+| `core` | `PACKAGE` | `com.nexus.index.jdt` | 671 / 849 (79,03 %) | 270 / 389 (69,41 %) | 661 / 849 (77,86 %) | 264 / 389 (67,87 %) |
 | `core` | `PACKAGE` | `com.nexus.index.minos` | 247 / 303 (81,52 %) | 131 / 195 (67,18 %) | 233 / 303 (76,90 %) | 121 / 195 (62,05 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scip` | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) | 390 / 467 (83,51 %) | 167 / 261 (63,98 %) |
-| `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) | 76 / 177 (42,94 %) | 13 / 70 (18,57 %) |
+| `core` | `CLASS` | `com.nexus.index.jdt.JdtStdioSession` | 104 / 204 (50,98 %) | 29 / 80 (36,25 %) | 97 / 204 (47,55 %) | 26 / 80 (32,50 %) |
 | `core` | `CLASS` | `com.nexus.index.minos.MinosPayloadReader` | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) | 17 / 27 (62,96 %) | 7 / 18 (38,89 %) |
 | `core` | `CLASS` | `com.nexus.search.semantic.SemanticSearchConfiguration` | 32 / 37 (86,49 %) | 18 / 24 (75,00 %) | 32 / 37 (86,49 %) | 18 / 24 (75,00 %) |
 | `rest-quarkus` | `BUNDLE` | — | 510 / 548 (93,07 %) | 219 / 273 (80,22 %) | 510 / 548 (93,07 %) | 219 / 273 (80,22 %) |
@@ -123,7 +135,7 @@ Mesures du reactor complet au commit `b3c077fe` (PR 486, run NEXUS CI 5196647651
 | `mcp-java` | `BUNDLE` | — | 334 / 362 (92,27 %) | 93 / 113 (82,30 %) | 334 / 362 (92,27 %) | 93 / 113 (82,30 %) |
 | `assistant-clients` | `BUNDLE` | — | 121 / 128 (94,53 %) | 77 / 89 (86,52 %) | 121 / 128 (94,53 %) | 79 / 89 (88,76 %) |
 
-`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) ; le plancher de ce paquet suit la mesure Windows, la plus basse des deux.
+`MinosCodeIndexImporter` est mieux couvert sous Linux : `MinosProjectPathGuardTest` ne s'exécute que sur un système de fichiers à séparateur `/`. Les écarts de `com.nexus.security` viennent des tests propres à chaque système (`WindowsStoragePrincipalsTest`, `SafeFileIOTest`) ; le plancher de ce paquet suit la mesure Windows, la plus basse des deux. Les planchers de `com.nexus.security` et de `com.nexus.security.redaction` sont propres à chacun : la redaction, presque entièrement couverte, ne compense pas les branches de l'autre paquet propres à un système. `com.nexus.scan.rules` est mieux couvert sous Windows, seul système où `JunctionIndexingTest` s'exécute ; `com.nexus.index.scan` l'est mieux sous Linux, où tournent les cas POSIX de `UnreadableEntriesIndexingTest`.
 
 Un `./mvnw -B clean install` échoue si l'un des planchers n'est plus respecté.
 
@@ -157,7 +169,7 @@ La JVM enfant doit conserver l'agent défini via `nexus.mcp.child.jacoco.argLine
 
 ### assistant-clients
 
-Les tests couvrent désormais :
+Les tests couvrent :
 
 - les sorties structurées JSON/TOML ;
 - l'échappement des commandes portables : espaces, métacaractères, quotes, backslashes, arguments vides et Unicode ;
@@ -196,10 +208,10 @@ Cette section décrit les planchers JaCoCo bloquants par classe et par paquet cr
 
 ### Comportement existant vérifié
 
-- **[Existant vérifié]** L'exécution `jacoco-check-core` de `core/pom.xml` porte une règle `PACKAGE` lignes et branches pour `com.nexus.security`, `com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, `com.nexus.index.jdt`, `com.nexus.index.minos` et `com.nexus.index.scip` (un paquet exact par règle, sans joker, que `coverage_floors.py` refuse), et une règle `CLASS` lignes et branches pour `JdtStdioSession`, `MinosPayloadReader` et `SemanticSearchConfiguration` ; l'exécution `jacoco-check-rest` de `adapters/rest-quarkus/pom.xml` en porte une pour `NexusApiApplicationService` et une pour `NexusRestTransportPolicy`. Seuils : section « Niveau paquet et classe » ; mesures : section « Mesure de référence ».
+- **[Existant vérifié]** L'exécution `jacoco-check-core` de `core/pom.xml` porte une règle `PACKAGE` lignes et branches pour les dix paquets critiques (`com.nexus.persistence.sqlite`, `com.nexus.search.lucene`, `com.nexus.context`, `com.nexus.cli`, `com.nexus.application`, `com.nexus.index.scan`, `com.nexus.scan.rules`, `com.nexus.index.java`, `com.nexus.search.semantic`, `com.nexus.search.semantic.lucene`) et pour `com.nexus.security`, `com.nexus.security.redaction`, `com.nexus.index.jdt`, `com.nexus.index.minos` et `com.nexus.index.scip` (un paquet exact par règle, sans joker, que `coverage_floors.py` refuse), et une règle `CLASS` lignes et branches pour `JdtStdioSession`, `MinosPayloadReader` et `SemanticSearchConfiguration` ; l'exécution `jacoco-check-rest` de `adapters/rest-quarkus/pom.xml` en porte une pour `NexusApiApplicationService` et une pour `NexusRestTransportPolicy`. Seuils : section « Niveau paquet et classe » ; mesures : section « Mesure de référence ».
 - **[Existant vérifié]** Une règle `CLASS` non respectée fait échouer `jacoco:check` avec un message qui nomme la classe. `scripts/release/prove-class-floor-regression.sh` le rejoue : il construit le module REST avec `./mvnw -B -ntp -pl adapters/rest-quarkus -am clean verify "-Dtest=!NexusRestExposureGuardTest#rejectsReverseProxyHttps*"`, c'est-à-dire sans les trois tests `rejectsReverseProxyHttps*`, et réussit seulement si le build échoue en nommant la classe. Exécution locale Windows au commit `fa0913ef` : « Rule violated for class com.nexus.api.NexusRestTransportPolicy: lines covered ratio is 0.75, but expected minimum is 0.77 » et « branches covered ratio is 0.48, but expected minimum is 0.49 », alors que `com.nexus.api` reste au-dessus de son plancher de paquet. Le job `class-floor-proof` de `.github/workflows/test-order-and-floor-proof.yml` l'exécute chaque lundi, à la demande et sur toute PR qui touche le workflow, le script, `pom.xml` ou `adapters/rest-quarkus/pom.xml` ([ci-and-supply-chain.md](ci-and-supply-chain.md#ordre-aléatoire-et-preuve-de-règle-de-classe)).
 - **[Existant vérifié]** Preuve négative du script : dans une copie de travail où la règle `CLASS` de `NexusRestTransportPolicy` est retirée de `adapters/rest-quarkus/pom.xml`, le build réussit et le script échoue avec « Régression attendue non détectée » (sortie de code 1) ; voir la section « Preuves » de `openspec/changes/audit-1116-s2-couverture-et-erreurs-tracees/tasks.md`.
-- **[Existant vérifié]** Une règle `PACKAGE` mord de la même façon : `./mvnw -B -ntp -pl core clean verify '-Dtest=!com/nexus/persistence/sqlite/**'` (923 tests, sans ceux du paquet) laisse le `BUNDLE` du core vert et échoue sur `jacoco-check-core` avec « Rule violated for package com.nexus.persistence.sqlite: lines covered ratio is 0.78, but expected minimum is 0.87 » et « branches covered ratio is 0.66, but expected minimum is 0.78 » (Windows, `fa0913ef`).
+- **[Existant vérifié]** Une règle `PACKAGE` mord de la même façon : `./mvnw -B -ntp -pl core clean verify '-Dtest=!com/nexus/persistence/sqlite/**'` (923 tests, sans ceux du paquet) laisse le `BUNDLE` du core vert et échoue sur `jacoco-check-core` avec « Rule violated for package com.nexus.persistence.sqlite: lines covered ratio is 0.78, but expected minimum is 0.87 » et « branches covered ratio is 0.66, but expected minimum is 0.78 » (Windows, `fa0913ef`). Sans les tests de `com.nexus.index.scan` (3 198 tests, Windows, sur la base de `48552bb1`), seul ce paquet échoue : 0.83 pour 0.89 en lignes, 0.66 pour 0.77 en branches.
 - **[Existant vérifié]** `scripts/release/coverage_floors.py` refuse une règle `CLASS` ou `PACKAGE` dont l'inclusion ne correspond à aucune classe ni aucun paquet du `jacoco.csv` du module, en nommant la règle : la fixture `scripts/release/fixtures/coverage-floors/rule-typo` (inclusion `com.nexus.api.NexusRestTransportPolicyTypo`) est rejetée par `scripts/release/test-operational-doc-contracts.sh`, et NEXUS CI exécute le contrôle sur les rapports des builds Linux et Windows.
 - **[Existant vérifié]** Le même script vérifie l'écart de chaque plancher à la mesure de référence publiée et la présence d'une ligne de mesure pour chaque plancher (section « Règle d'écart ») ; ses fixtures `floor-too-low` et `floor-without-measure` sont rejetées par le même contrat.
 - **[Existant vérifié]** Le module REST ajoute ses données d'exécution à `target/jacoco.exec` (`append`) : un `verify` sans `clean` relit les données d'une exécution précédente et peut masquer la perte d'un test. La mesure et la preuve d'une règle se font après `clean`.
@@ -225,15 +237,27 @@ flowchart TD
     Q -- non --> F5(["Job en échec : règle inopérante"])
 ```
 
-Le script cumule ses erreurs : l'ordre des losanges aide à la lecture, il n'interrompt pas les contrôles suivants. La preuve planifiée est un parcours séparé, hors des checks obligatoires.
+Vue Activité (organigramme) — Comment fixe-t-on le plancher d'un paquet sans l'abaisser ? (existant)
+
+```mermaid
+flowchart TD
+    G["mesures Linux et Windows au même commit"] --> H["valeur = partie entière de la plus basse, moins 2 points"]
+    H --> I{"plancher en place plus haut, et à 3 points au plus ?"}
+    I -- oui --> J["garder le plancher"]
+    I -- non --> K["poser la valeur : elle est plus haute, ou la règle est nouvelle"]
+    J --> L["publier les deux mesures et leur commit"]
+    K --> L
+```
+
+Dans la première vue, le script cumule ses erreurs : l'ordre des losanges aide à la lecture, il n'interrompt pas les contrôles suivants. La preuve planifiée est un parcours séparé, hors des checks obligatoires.
 
 Exigences : `coverage-gates › Les classes de bornes ont un plancher de couverture par classe`, `coverage-gates › Les paquets critiques du core ont un plancher par paquet`, `coverage-gates › Un plancher de couverture suit la mesure de référence`, `coverage-gates › La page de couverture publie la mesure de référence des planchers`, `coverage-gates › La preuve qu'une règle de classe fait échouer le build est rejouée automatiquement`.
 
 ### Écarts et limites
 
-- **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : la preuve ci-dessus est une exécution locale unique, consignée dans la section « Preuves » de la tâche 6.2.
-- **[Existant vérifié]** Au commit `b3c077fe`, la table « Mesure de référence » porte des mesures réelles pour les deux plates-formes (artefacts `nexus-ci-evidence` et `nexus-windows-coverage` du run NEXUS CI 51966476517). Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
-- **[Limite]** Sous Linux, `com.nexus.index.minos` dépasse de plus de 3 points sa mesure de référence, prise sous Windows : le plancher commun aux deux builds y laisse une marge plus large, que seul le contrôle de la mesure du build contre la colonne Linux borne.
+- **[Limite]** Le job `class-floor-proof` n'est pas un check obligatoire de `main` et ne démarre sur une PR que si elle touche l'un de ses chemins surveillés ; hors de ces cas il ne tourne que le lundi ou à la demande. Une règle `PACKAGE` n'a pas de preuve rejouée : les deux preuves ci-dessus sont des exécutions locales uniques.
+- **[Limite]** La table « Mesure de référence » porte des mesures locales au commit `48552bb1`, à remplacer par celles de NEXUS CI. Les planchers suivent la règle d'écart sur la plus basse des deux mesures.
+- **[Limite]** Un plancher commun aux deux builds suit la plus basse des deux mesures. Il laisse une marge de plus de 3 points sous Linux à `com.nexus.index.minos`, `com.nexus.index.scan` et `com.nexus.security` (lignes et branches) et au `BUNDLE` du core (lignes) ; sous Windows à `com.nexus.scan.rules` (lignes et branches) et au `BUNDLE` d'`assistant-clients` (branches). Seul le contrôle de la mesure du build contre la colonne de sa plateforme borne ces marges.
 
 ## OpenSpec adapter-contract-tests
 
@@ -243,27 +267,32 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 
 ### Comportement existant vérifié
 
-- **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` qui compte 14 méthodes `@Test` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java:38-40`). Sa Javadoc annonce « un test par endpoint public et par endpoint Quarkus attendu » (`:31-37`).
-- **[Existant vérifié]** L'adaptateur REST publie 11 endpoints applicatifs : 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:28-103`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:22-62`). Correspondance avec `NexusResourceTest` :
+- **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java`). Les endpoints de cycle de vie, de symboles et de comparaison ont leurs tests dans `NexusProjectLifecycleResourceTest` et `ContextComparisonResourceTest`.
+- **[Existant vérifié]** L'adaptateur REST publie 16 endpoints applicatifs : 13 dans `NexusResource`, 2 dans `FederatedResource` et 1 dans `ContextComparisonResource`. Sans autre précision, le test cité est dans `NexusResourceTest` :
 
-| Endpoint | Test dans `NexusResourceTest` |
+| Endpoint | Test |
 |---|---|
 | `GET /api/v1/projects` | `listProjectsIncludesTheFixtureWithoutRootPaths` |
 | `POST /api/v1/projects` | `createProjectReturnsANotIndexedProjectWithoutRootPath` |
-| `GET /api/v1/projects/{projectId}` | **aucun** (voir Écarts) |
+| `GET /api/v1/projects/{projectId}` | `getProjectReturnsAKnownProjectWithoutRootPathAndRefusesAnUnknownOne` |
+| `DELETE /api/v1/projects/{projectId}` | `NexusProjectLifecycleResourceTest#deleteRemovesTheProjectAndKeepsItsFiles` |
 | `POST /api/v1/projects/{projectId}/index` | `indexMarksAFreshProjectReadyAndReportsStatistics` (et le `@BeforeEach` de la fixture) |
 | `GET /api/v1/projects/{projectId}/index` | `inspectIndexReturnsTheFixtureStatistics` |
+| `GET …/freshness` | `NexusProjectLifecycleResourceTest#freshnessCountsTheChangesWithoutNamingAFile` |
+| `POST …/symbols` | `NexusProjectLifecycleResourceTest#symbolsMatchThePublicContract` |
+| `POST …/usages` | `NexusProjectLifecycleResourceTest#usagesMatchThePublicContract` |
 | `POST …/search` | `searchReturnsExplainedResultsWithPublicPaths`, `searchRejectsBlankAndOversizedQueries` |
 | `POST …/explain/search` | `explainSearchForcesExplanation` |
 | `POST …/context` | `contextRespectsTheBudgetAndRedactsSecrets`, `contextRejectsConstraintsAndOversizedQueries` |
 | `POST …/explain/context` | `explainContextForcesExplanation` |
 | `POST /api/v1/federated/search` | `federatedSearchAcceptsTheMaximumLimitAndRejectsMaximumPlusOne` |
 | `POST /api/v1/federated/context` | `federatedContextRespectsTheBudgetAndRejectsMaximumPlusOne` |
+| `POST /api/v1/context/compare` | `ContextComparisonResourceTest#aProjectAbsentFromTheRegistryIsComparedAndNothingIsRegistered` |
 | `/q/health/ready` | `readinessIsNotPublishedOnTheApplicationListener` (attend `404`) |
 | `/q/metrics` | `metricsAreNotPublishedOnTheApplicationListener` (attend `404`) |
 
-- **[Existant vérifié]** Health et métriques ne sont plus servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
-- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 12 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
+- **[Existant vérifié]** Health et métriques ne sont pas servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
+- **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 13 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
 
 | Outil MCP | Test dans `NexusMcpServerIntegrationTest` |
 |---|---|
@@ -279,11 +308,12 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `search_across_projects` | `searchAcrossProjectsDeduplicatesTheScope`, `searchAcrossProjectsRejectsTooManyDistinctProjects` |
 | `build_context_across_projects` | `buildContextAcrossProjectsCoversTheRequestedProject` |
 | `explain_context_across_projects` | `explainContextAcrossProjectsReturnsAnExplainedContext` (et le test de disparition de fichiers) |
+| `compare_contexts` | `compareContextsAcceptsTheOutputsOfTheServerAndRefusesASearchOutput`, `compareContextsDeclaresThatItsTextsAreDataAndItsBound` |
 
-  `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (12 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
-- **[Existant vérifié]** Non-fuite REST : les 14 tests appellent `assertNoLeak` sur chaque corps lu (`NexusResourceTest.java:445-454`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
+  `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (13 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
+- **[Existant vérifié]** Non-fuite REST : la plupart des tests appellent `assertNoLeak` sur les corps lus (`NexusResourceTest#assertNoLeak`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
 - **[Existant vérifié]** Non-fuite MCP : `assertNoLeak` (méthode privée de `NexusMcpServerIntegrationTest`) inspecte la charge sérialisée et le texte décodé, avec la racine du projet, la home NEXUS, le répertoire de classe, les noms `Alice Smith` et `Build Secret`, le secret de fixture et cinq marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `ContextBundle`, `FederatedSearchHit`). Les tests d'outils l'appellent ; `listsExactlyTheExpectedTools` ne lit aucune réponse d'outil et ne l'appelle pas.
-- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:57-75`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
+- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured, et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
 
 ### Vues (adapter-contract-tests)
 
@@ -329,17 +359,14 @@ Exigences : `adapter-contract-tests › Les tests de contrat ne dépendent pas d
 
 ### Écarts et limites
 
-- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:57-58`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:101-108`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
-- **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`. Le texte de l'exigence n'a pas été modifié.
-- **[Écart]** « Seul le test de cet endpoint échoue » : `POST …/search` et `POST …/context` sont chacun visés par deux méthodes (nominal et rejets) ; une régression de contrat sur l'un de ces endpoints peut donc faire échouer deux tests.
+- **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`.
 - **[Écart]** « Ni chemin absolu de la machine » : les assertions ne cherchent que les chemins de la fixture (répertoire de classe, racine projet, home NEXUS), pas un chemin absolu quelconque ; la liste des marqueurs de modèle interne est fermée (six en REST, cinq en MCP, listes différentes).
 - **[Existant vérifié]** Le job `random-order` de `.github/workflows/test-order-and-floor-proof.yml` exécute les tests de `adapters/mcp-java` et de `adapters/rest-quarkus` avec `ClassOrderer$Random`, `MethodOrderer$Random`, `-Dsurefire.runOrder=alphabetical` et une graine publiée (input `seed`, sinon l'identifiant du run) : [ci-and-supply-chain.md](ci-and-supply-chain.md#ordre-aléatoire-et-preuve-de-règle-de-classe). Preuves locales du change `rest-suite-independante-de-l-ordre` (Windows) : voir son `tasks.md` archivé, [openspec/changes/archive/2026-12-19-rest-suite-independante-de-l-ordre/tasks.md](../../openspec/changes/archive/2026-12-19-rest-suite-independante-de-l-ordre/tasks.md) (graines essayées, suites de classes à graine égale).
 - **[Existant vérifié]** La suite REST dépendait de l'ordre (état global partagé entre tests). Deux causes, corrigées à la source sans désactiver de test ni abaisser d'assertion : (1) l'assistant `rememberAndSet` de `NexusRestExposureGuardTest` restaurait, pour une propriété absente à l'origine, la valeur qu'il venait de poser (`Map.putIfAbsent` écrase une valeur `null`) : jeton, `nexus.rest.trust-local=false` ou `nexus.requireStrictPathIo=true` fuyaient vers les classes suivantes ; (2) `DriverManager` est global au processus et un test qui construit le core avant le démarrage de Quarkus y enregistre le pilote SQLite du chargeur applicatif, que le `QuarkusClassLoader` ne résout plus (`No suitable driver`) : `adapters/rest-quarkus/src/test/resources/application.properties` charge `org.xerial:sqlite-jdbc` côté parent (`quarkus.class-loading.parent-first-artifacts`). Le module REST est donc rejoué par le job `random-order`. Les exigences « les tests REST et MCP » et « ne dépendent pas de leur ordre » de `adapter-contract-tests` sont tenues localement ; deux `workflow_dispatch` à graine égale (runs 50407595266 et 50407611417 sur la branche du change) donnent le même ordre de classes ; le déclenchement planifié du lundi reste à observer.
 - **[Limite]** Le job `random-order` ne tourne que le lundi et à la demande, jamais sur PR : une dépendance d'ordre introduite entre deux lundis n'est détectée qu'au lundi suivant.
-- **[Limite]** Le rapport Surefire du HEAD courant n'a pas été relu (aucune exécution Maven pour cette documentation) ; les 14 méthodes de chaque classe sont comptées dans les sources.
+- **[Limite]** Le rapport Surefire du HEAD courant n'a pas été relu (aucune exécution Maven pour cette documentation) ; les méthodes de chaque classe sont lues dans les sources.
 
 ### Propositions et questions ouvertes
 
-- **[Proposition]** Ajouter dans `NexusResourceTest` un test dédié à `GET /api/v1/projects/{projectId}` (avec `assertNoLeak`), ou préciser dans l'exigence que la couverture de cet endpoint peut résider dans `NexusRestOutputParityTest`.
 - **[Question]** L'exigence « un test par endpoint Quarkus exposé » doit-elle être reformulée pour distinguer le `404` du listener applicatif de l'exposition sur l'interface de management (port `9000`) ?
 - **[Proposition]** Un test de complétude qui dérive les endpoints JAX-RS (ou les outils MCP) par réflexion et exige un `@Test` référencé pour chacun, au lieu de la seule égalité d'ensemble de `listsExactlyTheExpectedTools`.

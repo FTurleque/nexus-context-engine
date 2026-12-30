@@ -7,8 +7,8 @@ import java.util.Map;
 /**
  * État d'un index par rapport aux fichiers courants de son projet.
  *
- * <p>La comparaison porte sur les éléments de l'indexation incrémentale : chemin repository et
- * SHA-256 des fichiers retenus par le scan. Des nombres seulement, jamais de chemin.</p>
+ * <p>La comparaison suit la règle de l'indexation incrémentale : chemin repository des fichiers retenus par
+ * le scan, puis {@link IndexedFile#differsFrom}. Des nombres seulement, jamais de chemin.</p>
  *
  * @param stale vrai si et seulement si au moins un des trois nombres est non nul
  * @param lastIndexedAt date de la dernière indexation réussie
@@ -38,7 +38,7 @@ public record IndexFreshness(
             IndexedFile indexed = indexedFiles.get(scanned.relativePath());
             if (indexed == null) {
                 added++;
-            } else if (!indexed.contentHash().equals(scanned.contentHash())) {
+            } else if (indexed.differsFrom(scanned)) {
                 changed++;
             }
         }

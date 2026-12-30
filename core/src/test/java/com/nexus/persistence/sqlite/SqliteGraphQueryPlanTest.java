@@ -80,7 +80,9 @@ class SqliteGraphQueryPlanTest {
         assertSeeksByIndex(incoming, "r");
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref=?)"), incoming);
         assertTrue(incoming.contains("(project_id=? AND kind=? AND target_ref>? AND target_ref<?)"), incoming);
-        assertTrue(readsOwnSymbolsOnce(incoming, "idx_symbols_qualified_name (qualified_name=?)"), incoming);
+        assertTrue(incoming.contains("SEARCH own USING INDEX idx_symbols_qualified_name (qualified_name=?)"), incoming);
+        assertTrue(incoming.contains("SEARCH o USING AUTOMATIC COVERING INDEX (file_id=? AND qualified_name=?)"), incoming);
+        assertFalse(incoming.matches("(?s).*SCAN (own|s|symbols)\\b.*"), incoming);
 
         String owners = queryPlan(
                 database, SqliteGraphQueries.TARGET_SYMBOL_OWNERS_SQL, "[\"demo.Seed\"]", "project-0");
@@ -188,16 +190,6 @@ class SqliteGraphQueryPlanTest {
             // cascade de clé étrangère projects -> indexed_files
             new PlanCase("files cascade", "indexed_files",
                     "SELECT 1 FROM indexed_files WHERE project_id = ?", "project"),
-            // SqliteRelationQueries.findRelations et findImportRelations
-            new PlanCase("findRelations", "symbol_relations", """
-                    SELECT kind, source_ref, target_ref, confidence, source_provider
-                    FROM symbol_relations WHERE project_id = ?
-                    ORDER BY source_ref, kind, target_ref, source_provider
-                    """, "project"),
-            new PlanCase("findImportRelations", "symbol_relations", """
-                    SELECT kind, source_ref, target_ref, confidence, source_provider
-                    FROM symbol_relations WHERE project_id = ? AND kind = ?
-                    """, "project", "IMPORTS"),
             // SqliteFileQueries.statistics
             new PlanCase("relations count", "symbol_relations",
                     "SELECT COUNT(*) FROM symbol_relations WHERE project_id = ?", "project"),
@@ -208,12 +200,7 @@ class SqliteGraphQueryPlanTest {
             // cascade de clé étrangère projects -> symbol_relations
             new PlanCase("relations cascade", "symbol_relations",
                     "SELECT 1 FROM symbol_relations WHERE project_id = ?", "project"),
-            // SqliteFileQueries.findSymbols : s est parcouru par f.id = s.file_id
-            new PlanCase("findSymbols", "s", """
-                    SELECT f.relative_path, s.kind, s.name, s.qualified_name
-                    FROM symbols s JOIN indexed_files f ON f.id = s.file_id
-                    WHERE f.project_id = ?
-                    """, "project"),
+            // SqliteFileQueries.statistics : s est parcouru par f.id = s.file_id
             new PlanCase("symbols count", "s", """
                     SELECT COUNT(*) FROM symbols s JOIN indexed_files f ON f.id = s.file_id
                     WHERE f.project_id = ?

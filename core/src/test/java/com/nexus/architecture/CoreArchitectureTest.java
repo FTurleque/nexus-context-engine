@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -205,6 +206,36 @@ class CoreArchitectureTest {
         assertEquals(List.of("[matrice-dependances:com.nexus.context] com.nexus.context.Loader"
                         + " -> com.nexus.persistence.sqlite.SqliteIndexRepository"),
                 CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void redactionReferencingTheConfigurationFailsTheRedactionRule() throws IOException {
+        writeSource("com/nexus/security/redaction/ConfiguredScanner.java", """
+                package com.nexus.security.redaction;
+
+                import com.nexus.config.NexusConfiguration;
+
+                class ConfiguredScanner {
+                    NexusConfiguration configuration;
+                }
+                """);
+
+        assertEquals(List.of("[matrice-dependances:com.nexus.security.redaction]"
+                        + " com.nexus.security.redaction.ConfiguredScanner -> com.nexus.config.NexusConfiguration"),
+                CoreArchitectureRules.dependencyMatrix(scanFixture(), CoreDependencyMatrix.entries()));
+    }
+
+    @Test
+    void redactionExposesOnlyItsRedactorItsMarkedTextAndItsRefusal() throws Exception {
+        List<String> exposed = new ArrayList<>();
+        for (String type : core.files().stream().map(JavaSourceGraph.SourceFile::className).sorted().toList()) {
+            if (type.startsWith("com.nexus.security.redaction.")
+                    && Modifier.isPublic(Class.forName(type).getModifiers())) {
+                exposed.add(type.substring(type.lastIndexOf('.') + 1));
+            }
+        }
+
+        assertEquals(List.of("OversizedSecretException", "RedactedText", "SensitiveContentRedactor"), exposed);
     }
 
     @Test

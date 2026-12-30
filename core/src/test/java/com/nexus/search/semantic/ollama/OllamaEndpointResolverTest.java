@@ -2,10 +2,16 @@ package com.nexus.search.semantic.ollama;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OllamaEndpointResolverTest {
 
@@ -69,5 +75,31 @@ class OllamaEndpointResolverTest {
     void rejectsCredentialsEmbeddedInEndpointUri() {
         URI credentialed = URI.create("https://user:password@ollama.example.com:11434");
         assertThrows(IllegalArgumentException.class, () -> OllamaEndpointResolver.resolveForRuntime(credentialed, false));
+    }
+
+    /** Table lue aussi par {@code scripts/release/test-ollama-endpoint-policy.ps1}, pour l'assistant Windows. */
+    @Test
+    void verdictsMatchThePolicyTableSharedWithTheWindowsWizard() throws IOException {
+        List<String> rows;
+        try (InputStream table = getClass().getResourceAsStream("/ollama/endpoint-policy-cases.tsv")) {
+            rows = new String(table.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+        assertEquals("url\texception\tverdict", rows.get(0));
+        assertTrue(rows.size() > 1, "table sans cas");
+        assertAll(rows.stream().skip(1).map(row -> {
+            String[] columns = row.split("\t", -1);
+            return () -> assertEquals(columns[2], verdict(columns[0], Boolean.parseBoolean(columns[1])),
+                    "URL " + columns[0] + ", exception " + columns[1]);
+        }));
+    }
+
+    /** Verdict du démarrage : lecture de la variable par {@link URI#create}, puis règle du runtime. */
+    private static String verdict(String url, boolean allowInsecureRemote) {
+        try {
+            OllamaEndpointResolver.resolveForRuntime(URI.create(url), false, allowInsecureRemote);
+            return "accept";
+        } catch (IllegalArgumentException refused) {
+            return "refuse";
+        }
     }
 }

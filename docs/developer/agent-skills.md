@@ -1,8 +1,6 @@
 # Agent Skills : découverte, sélection et divulgation progressive
 
-Ce chapitre décrit l'implémentation de l'Itération 6 de NEXUS.
-
-> État : implémentation initiale à valider localement. L'itération ne sera déclarée terminée qu'après `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) et le self-smoke étendu.
+Cette page décrit comment NEXUS trouve, choisit et charge les skills d'un repository.
 
 ## 1. Objectif
 

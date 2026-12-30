@@ -173,7 +173,7 @@ Si REST écoute hors loopback, un token est obligatoire.
 
 ### Token REST
 
-Sur loopback il peut rester vide. En Docker, le processus interne écoute nécessairement hors loopback ; si aucun token n'est fourni, le setup en génère un pour respecter la politique de sécurité NEXUS.
+REST exige un token, même sur loopback. Le champ peut rester vide : le setup en génère alors un, pour REST natif comme pour Docker, et l'écrit dans la configuration du poste.
 
 ## Écran 5 — Recherche sémantique
 
@@ -217,7 +217,29 @@ http://127.0.0.1:11434
 
 En profil recommandé, cocher Ollama conserve cette URL sans afficher l'écran avancé.
 
-En Docker, `127.0.0.1` pointe vers le conteneur lui-même. Si Ollama tourne sur l'hôte Windows, l'URL doit être adaptée à la topologie Docker utilisée.
+En Docker, gardez l'URL locale si Ollama tourne sur le poste : NEXUS la redirige lui-même vers `host.docker.internal`.
+
+L'assistant applique la règle du démarrage de NEXUS :
+
+| URL | Verdict |
+|---|---|
+| `http://` vers `localhost`, `[::1]` ou une adresse `127.x.y.z` | acceptée |
+| `https://` vers n'importe quel hôte | acceptée |
+| `http://` vers un autre hôte, `host.docker.internal` compris | refusée, sauf exception |
+| identifiants dans l'URL, autre schéma, espace, `^` ou autre caractère non encodé | refusée |
+
+L'URL est contrôlée sur cet écran, puis avant d'installer : une URL reprise de l'installation précédente est donc vérifiée même en profil recommandé et en installation silencieuse. En silencieux avec `/SUPPRESSMSGBOXES`, le refus est écrit dans le journal (`/LOG`) et l'installation s'arrête avec un code de sortie non nul. Si Ollama est désactivé, une URL refusée sans exception n'arrête rien : l'URL par défaut est écrite à sa place, et le journal le signale.
+
+**Exception HTTP.** Pour garder un Ollama distant en HTTP, définissez `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true` avant de lancer l'installateur :
+
+```powershell
+$env:NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA = 'true'
+.\NEXUS-<version>-windows-x64-setup.exe
+```
+
+Le code indexé et les requêtes circulent alors en clair sur le réseau. L'assistant écrit la variable dans `config\nexus-native.env.cmd`, dans `docker\.env` et dans les entrées MCP natives des clients, seulement si l'URL en a besoin.
+
+**Réinstallation bloquée** par une ancienne URL HTTP distante : passez-la en HTTPS dans le profil personnalisé, ou définissez la variable avant de relancer l'installateur.
 
 ## Écran 7 — Docker Desktop
 
@@ -316,7 +338,9 @@ Les données du conteneur (`/data/nexus`) vivent dans le volume Docker nommé `n
 
 Une URL Ollama de bouclage (`http://127.0.0.1:11434`) est écrite telle quelle dans le `.env` : NEXUS la valide puis la redirige lui-même vers `host.docker.internal`.
 
-Le repository, l'URL Ollama et `NEXUS_HOME` (écran 4, dont la valeur par défaut dérive du profil même quand cet écran est sauté) sont refusés s'ils contiennent un retour à la ligne ou un guillemet double, avec le message « Les chemins et URL générés ne peuvent pas contenir de retour à la ligne ni de guillemet double ». Un profil dont le nom contient `^`, par exemple `C:\Users\a^b`, est accepté : le `.env` reçoit `NEXUS_REPOSITORY_BIND='C:/Users/a^b'`.
+L'installation réécrit entièrement `docker\.env` : remettez après une réinstallation les réglages ajoutés à la main ([bornes réglables](docker-installation.md#bornes-et-réglages-facultatifs)).
+
+Le repository et `NEXUS_HOME` (écran 4, dont la valeur par défaut dérive du profil même quand cet écran est sauté) sont refusés s'ils contiennent un retour à la ligne ou un guillemet double, avec le message « Les chemins générés ne peuvent pas contenir de retour à la ligne ni de guillemet double ». Un profil dont le nom contient `^`, par exemple `C:\Users\a^b`, est accepté : le `.env` reçoit `NEXUS_REPOSITORY_BIND='C:/Users/a^b'`.
 
 En installation silencieuse (`/VERYSILENT`), ajouter `/SUPPRESSMSGBOXES` : les refus et les avis de port des écrans de l'assistant sont alors écrits dans le journal (`/LOG`) sans fenêtre, et un refus arrête l'installation avec un code de sortie non nul. Sans `/SUPPRESSMSGBOXES`, la fenêtre du message reste affichée et attend une réponse. L'avis de fin d'installation de Docker Desktop (écran 7) n'est, lui, jamais affiché en installation silencieuse.
 
@@ -474,6 +498,7 @@ NEXUS_REST_PORT
 NEXUS_REST_API_TOKEN
 NEXUS_SEMANTIC_PROVIDER
 NEXUS_OLLAMA_BASE_URL
+NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA   (seulement pour un Ollama distant en HTTP accepté par exception)
 ```
 
 `NEXUS_REST_PORT` contient le port externe final retenu après vérification de disponibilité.
@@ -505,6 +530,7 @@ NEXUS_OLLAMA_BASE_URL
 NEXUS_REST_API_TOKEN
 NEXUS_IMAGE_VERSION
 NEXUS_IMAGE_REVISION
+NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA   (seulement pour un Ollama distant en HTTP accepté par exception)
 ```
 
 `NEXUS_IMAGE_VERSION` (version de l'installeur) et `NEXUS_IMAGE_REVISION` (commit empaqueté, absent s'il n'était pas connu) deviennent les labels OCI `version` et `revision` de l'image quand elle est construite sur le poste ; sans révision, le label `revision` vaut `unknown`.

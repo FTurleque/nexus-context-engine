@@ -4,6 +4,7 @@ import com.nexus.index.CodeIndexImporter;
 import com.nexus.index.CodeIntelligenceProvider;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.IndexingDiagnostic;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,7 +31,7 @@ final class ExternalCodeIntelligenceRefresher {
             UUID projectId,
             Path projectRoot,
             Set<String> scannedPaths,
-            List<String> diagnostics,
+            List<IndexingDiagnostic> diagnostics,
             Map<String, Long> providerDurationsMs) throws IOException {
         for (CodeIndexImporter importer : codeIndexImporters) {
             long startedAt = System.nanoTime();
@@ -42,16 +43,15 @@ final class ExternalCodeIntelligenceRefresher {
             indexRepository.replaceExternalCodeIntelligence(projectId, snapshot);
             long durationMs = elapsedMillis(startedAt);
             providerDurationsMs.put("importer:" + importer.sourceProvider(), durationMs);
-            diagnostics.add("importer " + importer.sourceProvider() + " : "
-                    + durationMs + " ms, " + snapshot.symbols().size()
-                    + " symbole(s), " + snapshot.relations().size() + " relation(s)");
+            diagnostics.add(new IndexingDiagnostic("INDEX_EXTERNAL_IMPORT",
+                    "import " + importer.sourceProvider() + summary(durationMs, snapshot)));
         }
     }
 
     void refreshActiveCodeIntelligence(
             UUID projectId,
             Path projectRoot,
-            List<String> diagnostics,
+            List<IndexingDiagnostic> diagnostics,
             Map<String, Long> providerDurationsMs) throws IOException {
         for (CodeIntelligenceProvider provider : codeIntelligenceProviders) {
             long startedAt = System.nanoTime();
@@ -62,9 +62,8 @@ final class ExternalCodeIntelligenceRefresher {
             indexRepository.replaceExternalCodeIntelligence(projectId, snapshot);
             long durationMs = elapsedMillis(startedAt);
             providerDurationsMs.put("provider:" + provider.sourceProvider(), durationMs);
-            diagnostics.add("provider " + provider.sourceProvider() + " : "
-                    + durationMs + " ms, " + snapshot.symbols().size()
-                    + " symbole(s), " + snapshot.relations().size() + " relation(s)");
+            diagnostics.add(new IndexingDiagnostic("INDEX_EXTERNAL_PROVIDER",
+                    "fournisseur " + provider.sourceProvider() + summary(durationMs, snapshot)));
         }
     }
 
@@ -81,6 +80,11 @@ final class ExternalCodeIntelligenceRefresher {
         if (!expectedProvider.equals(snapshot.sourceProvider())) {
             throw new IOException("Le snapshot ne correspond pas au provider " + expectedProvider);
         }
+    }
+
+    private static String summary(long durationMs, CodeIntelligenceSnapshot snapshot) {
+        return " : " + durationMs + " ms, " + snapshot.symbols().size()
+                + " symbole(s), " + snapshot.relations().size() + " relation(s)";
     }
 
     private static long elapsedMillis(long startedAt) {

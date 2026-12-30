@@ -1,6 +1,7 @@
 package com.nexus.security;
 
 import com.nexus.paths.RepositoryPath;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.nio.file.Path;
 import java.util.Objects;
@@ -44,6 +45,11 @@ public final class PublicProjectPathPolicy {
             relative = root.relativize(resolved);
         }
         return RepositoryPath.encode(relative);
+    }
+
+    /** Chemin relatif déjà validé, sans secret apparent dans ses noms. */
+    public static String expose(RepositoryPath repositoryPath) {
+        return SensitiveContentRedactor.redact(repositoryPath.value());
     }
 
     private static IllegalStateException outsideProject() {

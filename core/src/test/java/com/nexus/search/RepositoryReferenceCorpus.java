@@ -24,7 +24,17 @@ final class RepositoryReferenceCorpus {
     /** Racine du dépôt, transmise au test par Surefire ({@code core/pom.xml}). */
     static final String REPOSITORY_ROOT_PROPERTY = "maven.multiModuleProjectDirectory";
 
+    /**
+     * Arbre de travail d'un point de départ déjà mesuré, absolu ou relatif à la racine du dépôt : il fournit
+     * les fichiers indexés, les requêtes et les valeurs de départ ({@code scripts/compare-search-quality.sh}).
+     */
+    static final String START_PROPERTY = "nexus.search.quality.start";
+
+    /** Rapports d'une mesure, relatifs à la racine de l'arbre dont le code est mesuré. */
+    static final String REPORTS = "core/target/search-quality";
+
     private static final String RESOURCE = "/corpus/repository-reference-queries.tsv";
+    private static final String QUERIES_FILE = "core/src/test/resources" + RESOURCE;
     private static final int COLUMNS = 3;
 
     private RepositoryReferenceCorpus() {
@@ -68,8 +78,30 @@ final class RepositoryReferenceCorpus {
         return Path.of(configured).toAbsolutePath().normalize();
     }
 
+    /** Arbre du point de départ, vide pour une mesure seule. */
+    static Optional<Path> startRoot(Path repositoryRoot) {
+        String configured = System.getProperty(START_PROPERTY);
+        return configured == null || configured.isBlank()
+                ? Optional.empty()
+                : Optional.of(repositoryRoot.resolve(configured).normalize());
+    }
+
     static List<Entry> loadRepositoryCorpus(Path repositoryRoot) throws IOException {
         return parse(readResource(RESOURCE), repositoryRoot);
+    }
+
+    /** Requêtes du point de départ, lues dans son arbre et non dans les ressources de la tête. */
+    static List<Entry> loadStartCorpus(Path startRoot) throws IOException {
+        return parse(Files.readString(startRoot.resolve(QUERIES_FILE)), startRoot);
+    }
+
+    /** Valeurs écrites par la mesure du point de départ ; leur absence interdit de juger la tête. */
+    static String startValues(Path startRoot) throws IOException {
+        Path values = startRoot.resolve(REPORTS).resolve("baseline.tsv");
+        if (!Files.isRegularFile(values)) {
+            throw new IllegalStateException("Mesure du point de départ absente : " + values);
+        }
+        return Files.readString(values);
     }
 
     static String readResource(String resource) throws IOException {

@@ -2,12 +2,17 @@ package com.nexus.exposure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.context.ContextBundle;
+import com.nexus.context.ContextMetadata;
+import com.nexus.context.ContextMetadataFixtures;
+import com.nexus.context.ContextWork;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextItem;
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.index.CodeSymbol;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolKind;
@@ -109,7 +114,7 @@ class PublicOutputProjectionTest {
                 PublicOutputProjection.usages(project, "TOKEN", List.of(new SymbolRelation(
                         RelationKind.REFERENCES, oversized, oversized, 1.0d, "scip"))),
                 PublicOutputProjection.context(project, "TOKEN", false, 0,
-                        new ContextBundle(List.of(item), 100, 5, List.of(), Map.of()))));
+                        new ContextBundle(List.of(item), 100, 5, List.of(), ContextMetadataFixtures.neutral()))));
 
         assertFalse(json.contains("oooo"), json);
         assertTrue(json.contains("\"signature\":\"[REDACTED]\""), json);
@@ -125,7 +130,7 @@ class PublicOutputProjectionTest {
     @Test
     void contextIsExposedWithRelativePathsAndSortedComponents() throws Exception {
         ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(contextItem(project)), 100, 10, List.of(), Map.of());
+        ContextBundle bundle = new ContextBundle(List.of(contextItem(project)), 100, 10, List.of(), ContextMetadataFixtures.neutral());
 
         PublicOutput.Context context = PublicOutputProjection.context(project, "needle", true, 5, bundle);
 
@@ -169,16 +174,12 @@ class PublicOutputProjectionTest {
     void metadataTextValuesAreFilteredAndTheClientQueryIsKept() throws Exception {
         ProjectDescriptor project = project("demo");
         String clientQuery = "client /home/client/request";
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("query", clientQuery);
-        metadata.put("skillDiagnostics", List.of(root.resolve("missing") + " password=12345678"));
-        metadata.put("gitProvider", root.resolve("git").toString());
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), metadata);
+        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.withEveryText(
+                clientQuery, root.resolve("missing") + " password=12345678"));
 
         PublicOutput.Context context = PublicOutputProjection.context(project, clientQuery, false, 0, bundle);
 
-        PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata) context.metadata();
-        assertEquals(clientQuery, typed.query());
+        assertEquals(clientQuery, context.metadata().query());
         String json = JSON.writeValueAsString(context);
         assertFalse(json.contains("12345678"), json);
         assertFalse(json.contains(root.toString().replace("\\", "\\\\")), json);
@@ -186,53 +187,39 @@ class PublicOutputProjectionTest {
     }
 
     @Test
-    void metadataKeysUnknownToTheContractAreNotExposedAndMissingKeysTakeNeutralValues() throws Exception {
-        ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), Map.of("zeta", 1, "rankedCandidates", 4));
+    void neutralMetadataKeepTheirZerosAndEmptyLists() {
+        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral());
 
         PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata)
-                PublicOutputProjection.context(project, "needle", false, 0, bundle).metadata();
+                PublicOutputProjection.context(project("demo"), "needle", false, 0, bundle).metadata();
 
-        assertEquals(4, typed.rankedCandidates());
+        assertEquals("needle", typed.query());
         assertEquals(0, typed.selectedItems());
         assertEquals(List.of(), typed.skillsSelected());
         assertEquals("", typed.gitProvider());
-        assertFalse(JSON.writeValueAsString(typed).contains("zeta"));
-    }
-
-    @Test
-    void aMetadataValueOfAnotherTypeThanItsComponentIsRefused() {
-        ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), Map.of("rankedCandidates", "many"));
-
-        IllegalStateException refused = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> PublicOutputProjection.context(project, "needle", false, 0, bundle));
-
-        assertTrue(refused.getMessage().contains("rankedCandidates"), refused.getMessage());
+        assertEquals(Map.of(), typed.nativeCustomizationsDetected());
     }
 
     @Test
     void budgetSnapshotsBecomePublicRecordsWithTheSameKeysAndOrder() throws Exception {
         ProjectDescriptor project = project("demo");
-        var discoveryLimits = com.nexus.context.source.ContextDiscoveryLimits.defaults();
-        var discoveryWork = discoveryLimits.newBudget().snapshot();
-        var materializationLimits = com.nexus.context.ContextMaterializationLimits.defaults();
-        var materializationWork = materializationLimits.newBudget().snapshot();
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("nativeDiscoveryLimits", discoveryLimits);
-        metadata.put("nativeDiscoveryWork", discoveryWork);
-        metadata.put("taskMaterializationLimits", materializationLimits);
-        metadata.put("taskMaterializationWork", materializationWork);
+        ContextMetadata metadata = ContextMetadataFixtures.neutral();
+        ContextWork work = metadata.work();
+        Map<String, Object> snapshots = Map.of(
+                "nativeDiscoveryLimits", work.discoveryLimits(),
+                "nativeDiscoveryWork", work.discoveryWork(),
+                "taskMaterializationLimits", work.materializationLimits(),
+                "taskMaterializationWork", work.materializationWork());
 
         PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata) PublicOutputProjection
                 .context(project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), metadata))
                 .metadata();
 
-        assertEquals(discoveryLimits.maxVisitedEntries(), typed.nativeDiscoveryLimits().maxVisitedEntries());
-        assertEquals(discoveryLimits.maxElapsedMillis(), typed.nativeDiscoveryLimits().maxElapsedMillis());
-        assertEquals(materializationLimits.maxOpenedFiles(), typed.taskMaterializationLimits().maxOpenedFiles());
-        assertEquals(materializationWork.remainingFiles(), typed.taskMaterializationWork().remainingFiles());
-        for (Map.Entry<String, Object> snapshot : metadata.entrySet()) {
+        assertEquals(work.discoveryLimits().maxVisitedEntries(), typed.nativeDiscoveryLimits().maxVisitedEntries());
+        assertEquals(work.discoveryLimits().maxElapsedMillis(), typed.nativeDiscoveryLimits().maxElapsedMillis());
+        assertEquals(work.materializationLimits().maxOpenedFiles(), typed.taskMaterializationLimits().maxOpenedFiles());
+        assertEquals(work.materializationWork().remainingFiles(), typed.taskMaterializationWork().remainingFiles());
+        for (Map.Entry<String, Object> snapshot : snapshots.entrySet()) {
             Object internal = JSON.readValue(JSON.writeValueAsString(snapshot.getValue()), Object.class);
             Object exposed = JSON.readValue(JSON.writeValueAsString(
                     JSON.convertValue(typed, Map.class).get(snapshot.getKey())), Object.class);
@@ -243,13 +230,12 @@ class PublicOutputProjectionTest {
     @Test
     void theGitContextCacheIsExposedUnderExplainOnly() throws Exception {
         ProjectDescriptor project = project("demo");
-        Map<String, Object> explained = Map.of("gitContextCache",
-                Map.of("capacity", 8, "entries", 2, "hits", 5, "misses", 1, "evictions", 0));
+        ContextMetadata explained = ContextMetadataFixtures.withGitCache(new GitCacheStatistics(8, 2, 0, 5, 1));
 
         PublicOutput.ContextMetadata withCache = PublicOutputProjection.context(
                 project, "needle", true, 0, new ContextBundle(List.of(), 100, 0, List.of(), explained)).metadata();
         PublicOutput.ContextMetadata withoutCache = PublicOutputProjection.context(
-                project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), Map.of())).metadata();
+                project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral())).metadata();
 
         PublicOutput.ExplainedContextMetadata typed = (PublicOutput.ExplainedContextMetadata) withCache;
         assertEquals(new PublicOutput.GitContextCache(8, 2, 0, 5, 1), typed.gitContextCache());
@@ -263,7 +249,7 @@ class PublicOutputProjectionTest {
     void aRenamedOrAddedMetadataKeyIsReportedByTheContract() throws Exception {
         ProjectDescriptor project = project("demo");
         PublicOutput.Context context = PublicOutputProjection.context(project, "needle", false, 0,
-                new ContextBundle(List.of(), 100, 0, List.of(), Map.of()));
+                new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral()));
         Map<String, Object> json = JSON.readValue(JSON.writeValueAsString(context), OBJECT);
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Context.class, json, List.of()));
 
@@ -280,6 +266,28 @@ class PublicOutputProjectionTest {
         assertEquals(2, PublicOutputSchema.divergences(PublicOutput.Context.class, json, List.of()).size());
     }
 
+    /** CLI, REST et MCP rendent une recherche par ces deux projections : mêmes raisons, mêmes textes, même ordre. */
+    @Test
+    void explanationReasonsAreExposedUnchangedAndInOrderByBothSearchProjections() {
+        ProjectDescriptor project = project("demo");
+        List<String> reasons = List.of(
+                "correspondance lexicale: 1.0000 -> +0.4000",
+                "repli lexical : un seul terme de la requête trouvé",
+                "signal sémantique absent : index sémantique absent ou incompatible, réindexez le projet",
+                "signal sémantique absent : index sémantique illisible, reconstruisez l'index du projet",
+                "signal sémantique absent : fournisseur d'embeddings indisponible",
+                "récence Git indisponible");
+        RankedCandidate base = ranked(project, components("lexical"));
+        RankedCandidate ranked = new RankedCandidate(base.candidate(), base.score(), base.components(), reasons);
+
+        PublicOutput.Search search = PublicOutputProjection.search(project, "needle", 5, true, 1, List.of(ranked));
+        PublicOutput.FederatedSearch federated = PublicOutputProjection.federatedSearch(
+                List.of(project), "needle", 5, true, 1, List.of(new FederatedSearchHit(project, ranked)));
+
+        assertEquals(reasons, search.results().getFirst().reasons());
+        assertEquals(search.results().getFirst(), federated.results().getFirst().result());
+    }
+
     @Test
     void federatedResultsKeepProjectProvenanceAndContract() throws Exception {
         ProjectDescriptor first = project("first");
@@ -287,7 +295,7 @@ class PublicOutputProjectionTest {
                 false, 1, List.of(new FederatedSearchHit(first, ranked(first, components("path")))));
         PublicOutput.FederatedContext context = PublicOutputProjection.federatedContext(List.of(first), "needle",
                 false, 1, new FederatedContextBundle(List.of(new FederatedContextItem(first, contextItem(first))),
-                        100, 10, List.of(), Map.of()));
+                        100, 10, List.of(), ContextMetadataFixtures.neutralFederated()));
 
         assertEquals("first", search.results().getFirst().project().name());
         assertEquals("src/main/java/App.java", context.items().getFirst().item().path());
@@ -299,12 +307,42 @@ class PublicOutputProjectionTest {
     void indexReportFiltersDiagnosticPaths() {
         ProjectDescriptor project = project("demo");
         IndexingReport report = new IndexingReport(project.id(), 3, 2, 0, true, IndexStatistics.of(Map.of("java", 3L), 1, 0),
-                Duration.ofMillis(7), 1, List.of(root.resolve("secret").toString()), Map.of());
+                Duration.ofMillis(7), 1, List.of(
+                        new IndexingDiagnostic("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", "a.txt",
+                                "Chemin refusé : " + root.resolve("secret")),
+                        new IndexingDiagnostic("INDEX_ENTRY_UNSAFE", "entrée ignorée, chemin refusé", "b.txt",
+                                "hors projet : " + root.resolveSibling("ailleurs"))), Map.of());
 
         PublicOutput.Index index = PublicOutputProjection.index(project, report);
 
         assertEquals(7, index.report().durationMs());
-        assertFalse(index.report().diagnostics().getFirst().contains(root.toString()));
+        assertEquals(List.of("INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : a.txt (Chemin refusé : ./secret)",
+                "INDEX_ENTRY_UNSAFE: entrée ignorée, chemin refusé : b.txt ([INTERNAL_PATH])"), index.report().diagnostics());
+    }
+
+    @Test
+    void indexDiagnosticsAreRenderedWithTheirCodePathAndDetail() {
+        ProjectDescriptor project = project("demo");
+        IndexingReport report = new IndexingReport(project.id(), 0, 0, 0, true, IndexStatistics.of(Map.of(), 0, 0),
+                Duration.ZERO, 0, List.of(
+                        new IndexingDiagnostic("INDEX_ENTRY_UNREADABLE", "entrée ignorée, accès refusé",
+                                "app/[id]/pgdata", null),
+                        new IndexingDiagnostic("INDEX_FILES_SENSITIVE", "fichiers sensibles non indexés : 2"),
+                        new IndexingDiagnostic("INDEX_SUPERTYPE_LIMIT", "héritage incomplet", "src/A.java", "1 supertype"),
+                        new IndexingDiagnostic("INDEX_REDACTION_LIMIT", "fichier exclu des index lexical et sémantique",
+                                "leak.md", "valeur sensible dépassant la limite de redaction"),
+                        new IndexingDiagnostic("INDEX_SEMANTIC_SEGMENT_LIMIT", "index sémantique incomplet", "docs/a.md",
+                                "borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s)")));
+
+        assertEquals(List.of(
+                "INDEX_ENTRY_UNREADABLE: entrée ignorée, accès refusé : app/[id]/pgdata",
+                "INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 2",
+                "INDEX_SUPERTYPE_LIMIT: héritage incomplet : src/A.java (1 supertype)",
+                "INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : leak.md"
+                        + " (valeur sensible dépassant la limite de redaction)",
+                "INDEX_SEMANTIC_SEGMENT_LIMIT: index sémantique incomplet : docs/a.md"
+                        + " (borne de 3 segment(s) par fichier, 1 ligne(s) non couverte(s))"),
+                PublicOutputProjection.index(project, report).report().diagnostics());
     }
 
     @Test

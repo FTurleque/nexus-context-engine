@@ -90,6 +90,56 @@ class RepositoryReferenceReportTest {
         assertTrue(failure(baseline + "ensemble\t3\tmrr\n").contains("ensemble"));
     }
 
+    @Test
+    void acceptsAHeadEqualToItsStartOrAboveItEvenUnderTheBaseline() {
+        RepositoryReferenceReport report = report();
+        String equal = report.toBaselineTsv();
+        String lowerStart = equal.replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.499999");
+        String higherBaseline = equal.replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.700000");
+
+        assertDoesNotThrow(() -> report.requireAtLeastStart(equal));
+        assertDoesNotThrow(() -> report.requireAtLeastStart(lowerStart));
+        assertEquals(List.of("langage-naturel-francais mrr@3 : mesuré 0.500000 < référence 0.700000"),
+                report.gapsToBaseline(higherBaseline));
+        assertEquals(List.of(), report.gapsToBaseline(equal));
+    }
+
+    @Test
+    void rejectsAHeadOneStepBelowItsStart() {
+        String start = report().toBaselineTsv().replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.500001");
+
+        assertEquals("Qualité de recherche sous le point de départ :\n"
+                + "langage-naturel-francais mrr@3 : mesuré 0.500000 < départ 0.500001", startFailure(start));
+    }
+
+    @Test
+    void rejectsAStartThatDoesNotDescribeTheReport() {
+        String start = report().toBaselineTsv();
+        String withoutFrench = start.lines()
+                .filter(line -> !line.startsWith("langage-naturel-francais"))
+                .collect(Collectors.joining("\n"));
+
+        String missing = startFailure(withoutFrench);
+        assertTrue(missing.contains("langage-naturel-francais mrr@3 : sans valeur de départ"), missing);
+        String unknown = startFailure(start + "famille-inconnue\t3\tmrr\t0.100000\n");
+        assertTrue(unknown.contains("famille-inconnue mrr@3 : valeur de départ sans mesure"), unknown);
+    }
+
+    @Test
+    void comparesStartHeadAndBaselineValueByValue() {
+        RepositoryReferenceReport report = report();
+        String equal = report.toBaselineTsv();
+        String start = equal.replace(FRENCH_MRR + "0.500000", FRENCH_MRR + "0.400000");
+        String baseline = equal.replace(FRENCH_MRR + "0.500000\n", "");
+
+        List<String> lines = report.toComparisonTsv(start, baseline).lines().toList();
+
+        assertEquals("famille\tmetrique\tdepart\ttete\treference", lines.get(0));
+        assertEquals(equal.lines().count() + 1, lines.size());
+        assertTrue(lines.contains("langage-naturel-francais\tmrr@3\t0.400000\t0.500000\t-"), lines.toString());
+        assertTrue(lines.contains("ensemble\tmrr@3\t0.500000\t0.500000\t0.500000"), lines.toString());
+    }
+
     private static RepositoryReferenceReport report() {
         return RepositoryReferenceReport.of(Arrays.stream(Family.values())
                 .map(family -> new RepositoryReferenceReport.Result(entry(family), List.of(OTHER, RELEVANT)))
@@ -98,6 +148,11 @@ class RepositoryReferenceReportTest {
 
     private static Entry entry(Family family) {
         return new Entry("requête " + family.id(), family, List.of(RELEVANT));
+    }
+
+    private static String startFailure(String start) {
+        RepositoryReferenceReport report = report();
+        return assertThrows(AssertionError.class, () -> report.requireAtLeastStart(start)).getMessage();
     }
 
     private static String failure(String baseline) {

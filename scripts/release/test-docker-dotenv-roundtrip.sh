@@ -12,6 +12,8 @@ fi
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 root="$repo/target/docker-dotenv-roundtrip"
+# Compose reads the environment before the .env file: a NEXUS_* variable of the caller would win.
+for name in $(compgen -e NEXUS_ || true); do unset "$name"; done
 rm -rf "$root"
 mkdir -p "$root"
 trap 'rm -rf "$root"' EXIT
@@ -87,10 +89,14 @@ PY
 # to NEXUS instead of pretending it is a loopback-forward deployment.
 compose_template="$repo/packaging/docker/docker-compose.yml.template"
 rest_token='6df1462d571a6925e3bc3934ee10c6c55a965116fb47e2bc4db77ac7a5d69d34'
+: > "$root/empty.env"
+printf 'NEXUS_MAX_INDEX_FILES=200000\n' > "$root/bounds.env"
 NEXUS_REST_API_TOKEN="$rest_token" \
-  docker compose -f "$compose_template" config --format json > "$root/compose-default.json"
+  docker compose --env-file "$root/empty.env" -f "$compose_template" config --format json > "$root/compose-default.json"
+NEXUS_REST_API_TOKEN="$rest_token" \
+  docker compose --env-file "$root/bounds.env" -f "$compose_template" config --format json > "$root/compose-bounds.json"
 NEXUS_REST_API_TOKEN="$rest_token" NEXUS_DOCKER_BIND_ADDRESS='0.0.0.0' \
-  docker compose -f "$compose_template" config --format json > "$root/compose-remote.json"
+  docker compose --env-file "$root/empty.env" -f "$compose_template" config --format json > "$root/compose-remote.json"
 
 python3 - "$root" <<'PY'
 import json
@@ -129,4 +135,30 @@ def check(service, expected):
 check(load('compose-default.json'), '127.0.0.1')
 check(load('compose-remote.json'), '0.0.0.0')
 print('NEXUS Docker Compose host-forward declaration PASS')
+PY
+
+# A bound of the env file reaches the service; without it, the bounds and the HTTP exception for a
+# remote Ollama are empty, so NEXUS keeps its own defaults.
+python3 - "$root" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+optional = ('NEXUS_MAX_INDEX_FILES', 'NEXUS_MAX_INDEX_TOTAL_BYTES',
+            'NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES', 'NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES',
+            'NEXUS_CONTEXT_DISCOVERY_MAX_BYTES', 'NEXUS_CONTEXT_DISCOVERY_MAX_MILLIS',
+            'NEXUS_MAX_CONTEXT_MATERIALIZATION_FILES', 'NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS',
+            'NEXUS_FEDERATION_DEADLINE_SECONDS', 'NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA')
+
+def check(name, expected):
+    environment = json.loads((root / name).read_text(encoding='utf-8'))['services']['nexus']['environment']
+    actual = {variable: environment.get(variable) for variable in optional}
+    if actual != expected:
+        raise SystemExit(f'Optional settings of {name} diverged:\nExpected: {expected!r}\nActual:   {actual!r}')
+
+empty = dict.fromkeys(optional, '')
+check('compose-default.json', empty)
+check('compose-bounds.json', {**empty, 'NEXUS_MAX_INDEX_FILES': '200000'})
+print('NEXUS Docker Compose optional settings PASS')
 PY

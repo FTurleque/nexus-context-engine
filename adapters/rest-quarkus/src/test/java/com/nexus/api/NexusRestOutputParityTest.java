@@ -3,6 +3,7 @@ package com.nexus.api;
 import tools.jackson.databind.ObjectMapper;
 import com.nexus.exposure.PublicOutput;
 import com.nexus.exposure.PublicOutputSchema;
+import com.sun.nio.file.ExtendedOpenOption;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,8 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,7 @@ import java.util.UUID;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Parité des endpoints REST avec le contrat de {@link PublicOutputSchema}, sur la même fixture que
@@ -120,6 +125,31 @@ class NexusRestOutputParityTest {
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.FederatedContext.class, payload, List.of()));
     }
 
+    /** La CLI et MCP comparent la même paire de documents et rendent le même texte. */
+    @Test
+    void contextComparisonGivesTheReferenceAnswerSharedByTheThreeChannels() throws Exception {
+        Path references = Path.of("../../core/src/test/resources/exposure");
+        String body = "{\"before\":" + Files.readString(references.resolve("comparison-before.json"))
+                + ",\"after\":" + Files.readString(references.resolve("comparison-after.json")) + "}";
+
+        String answer = given().contentType(ContentType.JSON).body(body).when().post("/api/v1/context/compare")
+                .then().statusCode(200).extract().asString();
+
+        assertEquals(Files.readString(references.resolve("comparison.json")).strip(), answer);
+        assertEquals(List.of(), PublicOutputSchema.divergences(
+                PublicOutput.ContextComparison.class, JSON.readValue(answer, Map.class), List.of()));
+    }
+
+    @Test
+    void aContextProducedByRestIsAcceptedByTheComparison() throws Exception {
+        Map<?, ?> context = post("/api/v1/projects/" + projectIds.getFirst() + "/explain/context", Map.of("query", QUERY));
+
+        Map<?, ?> comparison = post("/api/v1/context/compare", Map.of("before", context, "after", context));
+
+        assertEquals(false, comparison.get("changed"));
+        assertEquals(0, ((Map<?, ?>) comparison.get("before")).get("unknownFields"));
+    }
+
     @Test
     void indexAndProjectMatchThePublicContract() throws Exception {
         String index = given().when().post("/api/v1/projects/{projectId}/index", projectIds.getFirst())
@@ -130,6 +160,35 @@ class NexusRestOutputParityTest {
                 .then().statusCode(200).extract().asString();
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Project.class,
                 JSON.readValue(project, Map.class), List.of()));
+    }
+
+    @Test
+    void anUnreadableFileIsReportedWithTheSharedDiagnostic() throws Exception {
+        Path root = Files.createDirectories(classDirectory.resolve("unreadable"));
+        Path file = Files.writeString(root.resolve("dump.data"), "x");
+        String id = given().contentType(ContentType.JSON)
+                .body(Map.of("rootPath", root.toString(), "name", "unreadable-" + UUID.randomUUID()))
+                .when().post("/api/v1/projects")
+                .then().statusCode(201).extract().path("id");
+        try (var denied = deny(file)) {
+            Map<?, ?> payload = JSON.readValue(given().when().post("/api/v1/projects/{projectId}/index", id)
+                    .then().statusCode(200).extract().asString(), Map.class);
+
+            assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Index.class, payload, List.of()));
+            assertTrue(((List<?>) ((Map<?, ?>) payload.get("report")).get("diagnostics"))
+                    .contains("INDEX_ENTRY_UNREADABLE: entrée ignorée, accès refusé : dump.data"), payload.toString());
+        }
+    }
+
+    /** Fichier que le compte de test ne peut plus ouvrir : aucun droit sous POSIX, ouverture exclusive sous Windows. */
+    private static java.io.Closeable deny(Path file) throws java.io.IOException {
+        if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
+            Files.setPosixFilePermissions(file, java.util.Set.of());
+            // Un compte privilégié lit malgré tout : la CLI, elle, exige ce refus en CI.
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(file), "le compte de test lit un fichier sans droits");
+            return () -> Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        }
+        return FileChannel.open(file, StandardOpenOption.READ, ExtendedOpenOption.NOSHARE_READ);
     }
 
     @Test

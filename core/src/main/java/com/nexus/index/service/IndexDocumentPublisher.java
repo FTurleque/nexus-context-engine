@@ -1,11 +1,12 @@
 package com.nexus.index.service;
 
+import com.nexus.index.AnalysisRefusedException;
 import com.nexus.index.AnalysisResult;
-import com.nexus.index.FileCategory;
 import com.nexus.index.FileHasher;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexedFileUpdate;
+import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.LanguageAnalyzer;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.SearchDocument;
@@ -13,11 +14,12 @@ import com.nexus.index.SemanticIndexing;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchIndexSession;
 import com.nexus.security.Closeables;
-import com.nexus.security.OversizedSecretException;
+import com.nexus.security.ProjectReadException;
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.RedactedText;
 import com.nexus.security.SafeFileIO;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.RedactedText;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -91,7 +93,7 @@ final class IndexDocumentPublisher {
     PublishOutcome publish(IndexPublication publication, Path projectRoot,
             List<ScannedFile> scannedFiles, Map<String, IndexedFile> existingFiles,
             boolean fullRebuild, boolean semanticFullRebuild,
-            List<String> diagnostics) throws IOException {
+            List<IndexingDiagnostic> diagnostics) throws IOException {
         PendingUpdates pendingUpdates = new PendingUpdates(indexDocumentBatchFiles, indexDocumentBatchBytes);
         int updatedFiles = 0;
         Set<String> updatedLanguages = new TreeSet<>();
@@ -113,7 +115,8 @@ final class IndexDocumentPublisher {
             }
 
             String snapshotContent = readVerifiedSnapshot(scannedFile);
-            AnalysisResult analysis = analyzeScannedFile(projectRoot, scannedFile, snapshotContent);
+            AnalysisResult analysis = analyzeScannedFile(
+                    projectRoot, scannedFile, snapshotContent, requirements.changed(), diagnostics);
 
             if (requirements.changed()) {
                 updatedFiles++;
@@ -122,8 +125,8 @@ final class IndexDocumentPublisher {
                     updatedLanguages.add(existing.language());
                 }
                 pendingUpdates.add(new IndexedFileUpdate(scannedFile, analysis));
-                analysis.diagnostics().forEach(omission -> diagnostics.add("INDEX_SUPERTYPE_LIMIT: héritage incomplet : "
-                        + scannedFile.relativePath() + " (" + omission + ")"));
+                analysis.diagnostics().forEach(omission -> diagnostics.add(new IndexingDiagnostic(
+                        "INDEX_SUPERTYPE_LIMIT", "héritage incomplet", scannedFile.relativePath(), omission)));
                 if (pendingUpdates.reachedLimit()) {
                     pendingUpdates.stageTo(publication);
                 }
@@ -155,12 +158,10 @@ final class IndexDocumentPublisher {
 
     private DocumentRequirements requirementsFor(ScannedFile scannedFile, IndexedFile existing,
             boolean fullRebuild, boolean semanticFullRebuild) {
-        boolean genericSearchEligible = isGenericSearchEligible(scannedFile.category());
+        boolean genericSearchEligible = scannedFile.category().genericSearchEligible();
         boolean changed = fullRebuild
                 || existing == null
-                || !existing.contentHash().equals(scannedFile.contentHash())
-                || !existing.language().equals(scannedFile.language())
-                || existing.category() != scannedFile.category();
+                || existing.differsFrom(scannedFile);
         boolean lexicalDocumentRequired = changed && genericSearchEligible;
         boolean semanticDocumentRequired = semanticIndexingService.enabled()
                 && genericSearchEligible
@@ -170,11 +171,16 @@ final class IndexDocumentPublisher {
 
     /** Relit le fichier sans suivre de lien et refuse un contenu différent de celui du scan. */
     private static String readVerifiedSnapshot(ScannedFile scannedFile) throws IOException {
-        byte[] snapshotBytes = SafeFileIO.readBytesNoFollow(scannedFile.absolutePath());
+        byte[] snapshotBytes;
+        try {
+            snapshotBytes = SafeFileIO.readBytesNoFollow(scannedFile.absolutePath());
+        } catch (IOException failure) {
+            throw ProjectReadException.named(scannedFile.relativePath(), failure);
+        }
         String snapshotHash = FileHasher.sha256(snapshotBytes);
         if (!snapshotHash.equals(scannedFile.contentHash())) {
-            throw new IOException(
-                    "Le fichier a changé pendant l'indexation : " + scannedFile.relativePath());
+            throw ProjectReadException.refused(
+                    "Le fichier a changé pendant l'indexation", scannedFile.relativePath(), null);
         }
         return ProjectTextDecoder.decode(snapshotBytes);
     }
@@ -185,12 +191,13 @@ final class IndexDocumentPublisher {
      */
     private void addSearchDocument(DocumentSink sink, ScannedFile scannedFile,
             AnalysisResult analysis, String snapshotContent, DocumentRequirements requirements,
-            Set<String> excludedPaths, List<String> diagnostics) throws IOException {
+            Set<String> excludedPaths, List<IndexingDiagnostic> diagnostics) throws IOException {
         RedactedText redactedContent = redactedOrNull(snapshotContent);
         if (redactedContent == null) {
             excludedPaths.add(scannedFile.relativePath());
-            diagnostics.add("INDEX_REDACTION_LIMIT: fichier exclu des index lexical et sémantique : "
-                    + scannedFile.relativePath() + " (" + OversizedSecretException.PUBLIC_REASON + ")");
+            diagnostics.add(new IndexingDiagnostic("INDEX_REDACTION_LIMIT",
+                    "fichier exclu des index lexical et sémantique",
+                    scannedFile.relativePath(), OversizedSecretException.PUBLIC_REASON));
             return;
         }
         SearchDocument document = SearchDocument.redacted(
@@ -253,7 +260,7 @@ final class IndexDocumentPublisher {
             IndexPublication publication,
             IndexDocumentBatch batch,
             PendingUpdates pendingUpdates,
-            List<String> diagnostics) throws IOException {
+            List<IndexingDiagnostic> diagnostics) throws IOException {
         if (!batch.isEmpty()) {
             if (!batch.lexicalDocuments.isEmpty()) {
                 publication.applyLexical(batch.lexicalDocuments, Set.of());
@@ -266,22 +273,32 @@ final class IndexDocumentPublisher {
         pendingUpdates.stageTo(publication);
     }
 
+    /**
+     * Analyse le fichier ; un refus de son analyseur donne une analyse vide et, pour un fichier {@code changed},
+     * un diagnostic : le fichier reste cherchable par son contenu. Toute autre erreur arrête l'indexation.
+     */
     private AnalysisResult analyzeScannedFile(
             Path projectRoot,
             ScannedFile file,
-            String content) throws IOException {
+            String content,
+            boolean changed,
+            List<IndexingDiagnostic> diagnostics) throws IOException {
+        // Chemin parcouru : l'analyseur en tire l'identité des relations, sans lire le fichier.
+        Path path = file.traversedPath(projectRoot);
         for (LanguageAnalyzer analyzer : analyzers) {
-            if (analyzer.supports(file.absolutePath())) {
-                return analyzer.analyze(projectRoot, file.absolutePath(), content);
+            if (analyzer.supports(path)) {
+                try {
+                    return analyzer.analyze(projectRoot, path, content);
+                } catch (AnalysisRefusedException refusal) {
+                    if (changed) {
+                        diagnostics.add(new IndexingDiagnostic("INDEX_ANALYSIS_REFUSED",
+                                "fichier indexé sans symboles", file.relativePath(), refusal.reason()));
+                    }
+                    break;
+                }
             }
         }
-        return new AnalysisResult(file.absolutePath(), file.language(), List.of(), List.of());
-    }
-
-    static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
+        return new AnalysisResult(path, file.language(), List.of(), List.of());
     }
 
     /**

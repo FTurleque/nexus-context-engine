@@ -52,7 +52,15 @@ build_context_across_projects
 explain_context_across_projects
 ```
 
-`index_project` (`project`, `rebuild`, `deepJava`) indexe un projet déjà enregistré, de façon incrémentale par défaut ; `deepJava` reste soumis à la configuration JDT LS et à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'aucun argument n'élargit : une racine non approuvée est refusée avant tout changement, le projet reste interrogeable. `inspect_index` (`project`) rend les nombres de fichiers, de symboles, de relations et de fichiers par langage. `check_index_freshness` (`project`) compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » (`stale` faux) porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS.
+Sans projet :
+
+```text
+compare_contexts
+```
+
+`index_project` (`project`, `rebuild`, `deepJava`) indexe un projet déjà enregistré, de façon incrémentale par défaut ; `deepJava` reste soumis à la configuration JDT LS et à `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`, qu'aucun argument n'élargit : une racine non approuvée est refusée avant tout changement, le projet reste interrogeable. `inspect_index` (`project`) rend les nombres de fichiers, de symboles, de relations et de fichiers par langage. `check_index_freshness` (`project`) compare les fichiers courants à l'index sans rien écrire et rend des nombres, jamais un nom de fichier ; il coûte un parcours complet du projet. « À jour » (`stale` faux) porte sur les seuls fichiers du projet que le scan retient, ni sur un import externe, ni sur la configuration de NEXUS. Fermer le client pendant l'appel interrompt l'indexation : le projet reste `INDEXING`, et la relancer le remet en service.
+
+`compare_contexts` (`before`, `after`) compare deux sorties de contexte ([règles](context-building.md#openspec-context-comparison)). Les deux documents tiennent dans une seule trame de 1 048 576 octets ; une trame plus longue ferme la session : retirer la clé `content` des éléments pour les alléger.
 
 Deux vérifications de fraîcheur au plus s'exécutent à la fois dans le serveur, une seule par projet ; au-delà, l'appel est refusé sans attente. Une vérification est une lecture : `index_project` est refusé tant qu'elle dure.
 
@@ -78,6 +86,7 @@ flowchart LR
         inspect(["Lire les statistiques d'index"])
         fresh(["Vérifier la fraîcheur"])
         symbols(["Chercher symboles et usages"])
+        compare(["Comparer deux contextes"])
         remove(["Retirer un projet"])
     end
     user --- add
@@ -85,11 +94,13 @@ flowchart LR
     user --- inspect
     user --- fresh
     user --- symbols
+    user --- compare
     user --- remove
     agent --- index
     agent --- inspect
     agent --- fresh
     agent --- symbols
+    agent --- compare
 ```
 
 ## Rafraîchir un index périmé
@@ -168,6 +179,25 @@ Un projet non prêt et une mutation d'index en cours ont leurs propres codes, `p
 Le repli `serialization_error` (réponse non sérialisable) porte lui aussi `correlationId`. `message` garde sa valeur publique ; le résultat ne contient ni chemin, ni pile, ni nom de classe. Une erreur d'argument (propriété inconnue, valeur invalide) n'a pas d'identifiant et n'est pas journalisée comme erreur interne.
 
 Les journaux du serveur vont sur stderr, jamais sur stdout, réservé au framing JSON-RPC. `NEXUS_LOG_LEVEL` (`ALL`, `TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`, `OFF`, casse indifférente) règle leur niveau au démarrage ; une valeur inconnue écrit un avertissement sur stderr et garde le niveau par défaut. Les messages SLF4J du SDK MCP et de JGit y arrivent par le fournisseur `slf4j-jdk14`. L'opérateur retrouve l'erreur en cherchant l'identifiant dans stderr du processus : voir [reproduce-and-debug.md](reproduce-and-debug.md#openspec-operational-logging).
+
+## OpenSpec mcp-stdio-framing
+
+Spec : [`openspec/specs/mcp-stdio-framing/spec.md`](../../openspec/specs/mcp-stdio-framing/spec.md) ; [traçabilité](openspec-traceability.md).
+
+Vue d'activité (organigramme, adaptation UML) — que devient une ligne reçue par le serveur ?
+
+```mermaid
+flowchart TD
+    ligne[Ligne sur stdin] --> octets{"1 048 576 octets au plus ?"}
+    octets -- non --> fin["Diagnostic sur stderr, fin du processus"]
+    octets -- oui --> lecture{"Lue par le lecteur du SDK ?"}
+    lecture -- oui --> sdk[Traitement par le SDK]
+    lecture -- non --> erreur["Avertissement sur stderr, erreur JSON-RPC si l'identifiant se lit"]
+    erreur --> suivante[Ligne suivante]
+    sdk --> suivante
+```
+
+`McpFrameGate` applique les limites du lecteur du SDK : 1 000 niveaux, 50 000 caractères par nom de clé, identifiant entier de 64 bits.
 
 ## Build et qualification
 

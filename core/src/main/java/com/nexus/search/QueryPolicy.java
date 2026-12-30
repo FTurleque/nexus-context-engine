@@ -29,24 +29,17 @@ public final class QueryPolicy {
         // Fast-path sans allocation d'un tableau UTF-8 lorsqu'une requête ASCII
         // ou majoritairement ASCII dépasse déjà nécessairement la borne.
         if (normalized.length() > MAX_QUERY_UTF8_BYTES) {
-            throw tooLarge(normalized.length());
+            throw new OversizedQueryException(normalized.length());
         }
 
         int utf8Bytes = normalized.getBytes(StandardCharsets.UTF_8).length;
         if (utf8Bytes > MAX_QUERY_UTF8_BYTES) {
-            throw tooLarge(utf8Bytes);
+            throw new OversizedQueryException(utf8Bytes);
         }
         return normalized;
     }
 
     public static int utf8Length(String value) {
         return Objects.requireNonNull(value, "query").getBytes(StandardCharsets.UTF_8).length;
-    }
-
-    private static IllegalArgumentException tooLarge(int measuredBytesOrMinimum) {
-        return new IllegalArgumentException(
-                "La requête dépasse la limite de " + MAX_QUERY_UTF8_BYTES
-                        + " octets UTF-8 (taille mesurée ou minimale "
-                        + measuredBytesOrMinimum + " octets)");
     }
 }

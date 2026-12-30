@@ -3,16 +3,18 @@ package com.nexus.mcp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
-import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpServerSession;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -39,14 +41,27 @@ public final class NexusMcpServer {
         CountDownLatch lifecycle = new CountDownLatch(1);
         AtomicBoolean resourcesClosed = new AtomicBoolean(false);
 
+        McpFrameGate frameGate = new McpFrameGate();
         McpStdioInputStream lifecycleInput = new McpStdioInputStream(
                 System.in,
                 McpStdioInputStream.DEFAULT_MAX_FRAME_BYTES,
-                lifecycle::countDown);
+                frameGate,
+                () -> {
+                    frameGate.awaitAnswers();
+                    lifecycle.countDown();
+                });
         StdioServerTransportProvider transportProvider = new StdioServerTransportProvider(
-                McpJsonDefaults.getMapper(),
+                frameGate.sdkMapper,
                 lifecycleInput,
-                System.out);
+                System.out) {
+            @Override
+            public void setSessionFactory(McpServerSession.Factory sessionFactory) {
+                super.setSessionFactory(transport -> {
+                    frameGate.answerThrough(transport);
+                    return sessionFactory.create(transport);
+                });
+            }
+        };
 
         McpSyncServer server = McpServer.sync(transportProvider)
                 .serverInfo("nexus-context-engine", version())
@@ -56,20 +71,16 @@ public final class NexusMcpServer {
                 .tools(specifications.toArray(McpServerFeatures.SyncToolSpecification[]::new))
                 .build();
 
-        Thread shutdownHook = new Thread(
+        Runtime.getRuntime().addShutdownHook(new Thread(
                 () -> closeResourcesOnce(server, application, resourcesClosed),
-                "nexus-mcp-shutdown");
-        Runtime.getRuntime().addShutdownHook(shutdownHook);
+                "nexus-mcp-shutdown"));
         try {
             lifecycle.await();
         } finally {
             closeResourcesOnce(server, application, resourcesClosed);
-            try {
-                Runtime.getRuntime().removeShutdownHook(shutdownHook);
-            } catch (IllegalStateException shutdownInProgress) {
-                // La JVM est déjà en cours d'arrêt : le hook exécute la même fermeture idempotente.
-            }
         }
+        // La JVM s'arrête seule. Ce délai, sur un fil démon, vaut pour une requête que le SDK retient sans fin.
+        CompletableFuture.delayedExecutor(McpFrameGate.GRACE_SECONDS, TimeUnit.SECONDS).execute(() -> System.exit(0));
     }
 
     private static void closeResourcesOnce(

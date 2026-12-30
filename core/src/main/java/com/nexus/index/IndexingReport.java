@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+/** @param diagnostics détaillés jusqu'à {@link IndexingDiagnostic#MAX_DETAILED_PER_CODE} par code, puis comptés */
 public record IndexingReport(
         UUID projectId,
         int scannedFiles,
@@ -15,7 +16,7 @@ public record IndexingReport(
         IndexStatistics statistics,
         Duration duration,
         int skippedFiles,
-        List<String> diagnostics,
+        List<IndexingDiagnostic> diagnostics,
         Map<String, Long> providerDurationsMs) {
 
     public IndexingReport {
@@ -30,7 +31,7 @@ public record IndexingReport(
         if (providerDurationsMs.values().stream().anyMatch(value -> value == null || value < 0L)) {
             throw new IllegalArgumentException("provider durations must not be negative");
         }
-        diagnostics = List.copyOf(diagnostics);
+        diagnostics = IndexingDiagnostic.bounded(diagnostics);
         providerDurationsMs = Map.copyOf(providerDurationsMs);
     }
 
@@ -55,7 +56,7 @@ public record IndexingReport(
             IndexStatistics statistics,
             Duration duration,
             int skippedFiles,
-            List<String> diagnostics) {
+            List<IndexingDiagnostic> diagnostics) {
         this(projectId, scannedFiles, changedFiles, removedFiles,
                 fullSearchRebuild, statistics, duration, skippedFiles, diagnostics, Map.of());
     }

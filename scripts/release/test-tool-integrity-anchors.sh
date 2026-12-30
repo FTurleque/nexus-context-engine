@@ -348,4 +348,95 @@ printf '%s\n' '-Daether.transport.http.retryHandler.count=3' \
   '-Daether.transport.http.retryHandler.interval=5000' > "$TMP/maven.config"
 test "$(maven_retry_window_seconds "$TMP/maven.config")" = 30
 
+# AUD-DEP-02: a weekly job compares the declared Java with the latest Temurin 21, never on a pull
+# request. Offline, the comparison runs on recorded Adoptium answers.
+JAVA_UPSTREAM_JOB="$(tr -d '\r' < "$ROOT/.github/workflows/action-pin-upstream.yml" | sed -n '/^  java-upstream:$/,$p')"
+printf '%s\n' "$JAVA_UPSTREAM_JOB" | grep -qxF "    if: \${{ github.event_name != 'pull_request' }}"
+printf '%s\n' "$JAVA_UPSTREAM_JOB" | grep -qF 'workflow_hygiene.py java-upstream'
+JAVA_FIXTURES="${HYGIENE_FIXTURES}/java-runtime"
+for case in \
+  'valid|published|0|workflow-hygiene-java-upstream=PASS' \
+  'outdated|published|1|java.runtime.version is 21.0.12+8-LTS, the latest published Temurin 21 is 21.0.13.1+2-LTS' \
+  'valid|unreadable|2|source unavailable, nothing was compared' \
+  'valid|empty|2|source unavailable, nothing was compared'; do
+  IFS='|' read -r declared answer expected message <<EOF
+$case
+EOF
+  set +e
+  output="$(python3 "$HYGIENE" java-upstream --root "$JAVA_FIXTURES/$declared" --recorded "$JAVA_FIXTURES/upstream/${answer}.json" 2>&1)"
+  status=$?
+  set -e
+  if [ "$status" -ne "$expected" ] || ! printf '%s\n' "$output" | grep -qF "$message"; then
+    echo "java-upstream fixture ${declared}/${answer} did not give exit ${expected} and '${message}' (exit ${status})" >&2
+    exit 1
+  fi
+done
+# Adoptium does not answer: a closed local proxy refuses the live request before it leaves the machine.
+set +e
+output="$(env -u NO_PROXY -u no_proxy HTTPS_PROXY=http://127.0.0.1:1 https_proxy=http://127.0.0.1:1 \
+  python3 "$HYGIENE" java-upstream --root "$JAVA_FIXTURES/valid" 2>&1)"
+status=$?
+set -e
+if [ "$status" -ne 2 ] || ! printf '%s\n' "$output" | grep -qF 'source unavailable, nothing was compared: Adoptium did not answer'; then
+  echo "java-upstream without an answer did not give exit 2 (exit ${status}): ${output}" >&2
+  exit 1
+fi
+
+# AUD-DEP-01: the Java read inside an image must be the declared one. A fake docker prints the
+# settings of the version named by the image tag.
+VERIFY_IMAGE_JAVA="${SCRIPT_DIR}/verify-image-java.sh"
+mkdir -p "$TMP/fake-docker"
+cat > "$TMP/fake-docker/docker" <<'EOF'
+#!/bin/sh
+case "$*" in
+  *image:broken*) echo 'no java here' >&2; exit 127 ;;
+  *image:silent*) exit 0 ;;
+  *image:other*) version=21.0.12+8-LTS ;;
+  *) version=21.0.13.1+2-LTS ;;
+esac
+printf 'Property settings:\n    java.runtime.version = %s\n' "$version" >&2
+EOF
+chmod +x "$TMP/fake-docker/docker"
+verify_image_java() {
+  PATH="$TMP/fake-docker:$PATH" NEXUS_TOOL_INTEGRITY="$JAVA_FIXTURES/valid/config/tool-integrity.properties" \
+    bash "$VERIFY_IMAGE_JAVA" "$1" 2>&1
+}
+verify_image_java image:declared | grep -qF 'image-java=21.0.13.1+2-LTS'
+for case in \
+  "image:other|runs Java '21.0.12+8-LTS', expected '21.0.13.1+2-LTS'" \
+  "image:silent|runs Java 'unreadable', expected '21.0.13.1+2-LTS'" \
+  'image:broken|java did not start'; do
+  if output="$(verify_image_java "${case%%|*}")" || ! printf '%s\n' "$output" | grep -qF "${case#*|}"; then
+    echo "verify-image-java.sh did not reject ${case%%|*} for '${case#*|}': ${output}" >&2
+    exit 1
+  fi
+done
+# Both images are checked in the job that builds them, before the export of the qualified one.
+DISTRIBUTION="$ROOT/.github/workflows/docker-distribution.yml"
+test "$(grep -c 'bash scripts/release/verify-image-java.sh' "$DISTRIBUTION")" -eq 2
+LAST_JAVA_CHECK="$(grep -n 'bash scripts/release/verify-image-java.sh' "$DISTRIBUTION" | tail -n 1 | cut -d: -f1)"
+test "$LAST_JAVA_CHECK" -lt "$(grep -n 'name: Export exact qualified image' "$DISTRIBUTION" | cut -d: -f1)"
+# The Windows distribution applies the same rule to the runtime it ships (tests: Test-NexusScript.ps1).
+grep -qF 'Assert-NexusBundledJava -JavaExecutable $runtimeJava' "$ROOT/scripts/release/build-windows-distribution.ps1"
+
+# Claude Code plugins carry hooks that run on the workstation: every marketplace is pinned by the
+# full SHA of a reviewed commit, and an enabled plugin belongs to a declared marketplace.
+MARKETPLACES="$ROOT/scripts/release/plugin_marketplace_contracts.py"
+(cd "$ROOT" && python3 "$MARKETPLACES")
+MARKETPLACE_TREE="$TMP/marketplaces"
+mkdir -p "$MARKETPLACE_TREE/.claude"
+for case in \
+  '"registre": {"source": {"repo": "a/b"}}|outil@registre|marketplace registre has no ref' \
+  '"registre": {"source": {"repo": "a/b", "ref": "main"}}|outil@registre|has ref '"'main'" \
+  '"registre": {"source": {"repo": "a/b", "ref": "0123456789ab"}}|outil@registre|has ref '"'0123456789ab'" \
+  '"registre": {"source": {"ref": "0123456789abcdef0123456789abcdef01234567"}}|outil@absent|plugin outil@absent names no marketplace'; do
+  rest="${case#*|}"
+  printf '{"extraKnownMarketplaces": {%s}, "enabledPlugins": {"%s": true}}\n' "${case%%|*}" "${rest%%|*}" \
+    > "$MARKETPLACE_TREE/.claude/settings.json"
+  if output="$(cd "$MARKETPLACE_TREE" && python3 "$MARKETPLACES" 2>&1)" || ! printf '%s\n' "$output" | grep -qF "${rest#*|}"; then
+    echo "plugin_marketplace_contracts.py did not report '${rest#*|}': ${output}" >&2
+    exit 1
+  fi
+done
+
 printf 'Pinned tool integrity anchor tests passed\n'

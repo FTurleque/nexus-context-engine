@@ -6,6 +6,64 @@ import math
 from pathlib import Path
 from statistics import median
 
+# Pas de la machine virtuelle SQLite pour les deux sauts autour d'un contrat aux 800 implémentations, et appels
+# au fournisseur d'embeddings pour le corpus de fichiers longs : 1,20 fois la plus grande mesure de
+# docs/project/history/bancs-code-neuf-mesures-2026-12-29.md. Ces comptes ne dépendent pas du runner.
+STRUCTURAL_GRAPH_SHAPE = {'implementations': 800, 'calls': 8_000}
+STRUCTURAL_GRAPH_MAX_STEPS = {'firstHopSteps': 58_560, 'secondHopSteps': 3_090_348}
+SEMANTIC_SEGMENT_SHAPE = {'expectedSegments': 402, 'maxSegmentsPerFile': 32, 'expectedReindexedSegments': 19}
+SEMANTIC_SEGMENT_TRUNCATED_FILES = ['au-dela.txt']
+SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS = 334
+
+
+def read_report(directory: Path, name: str) -> dict:
+    path = directory / name
+    assert path.is_file(), f'missing report: {name}'
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def counter(report: dict, report_name: str, field: str) -> int:
+    value = report.get(field)
+    assert isinstance(value, int) and not isinstance(value, bool) and value > 0, (
+        f'{report_name}: missing or empty counter', field, value)
+    return value
+
+
+def verify_structural_graph(directory: Path, profile: str):
+    name = 'structural-graph-work-benchmark.json'
+    report = read_report(directory, name)
+    assert report.get('profile') == profile, (name, 'profile', report.get('profile'), profile)
+    for field, expected in STRUCTURAL_GRAPH_SHAPE.items():
+        assert counter(report, name, field) == expected, (name, field, report[field], expected)
+    for hop, ceiling in STRUCTURAL_GRAPH_MAX_STEPS.items():
+        steps = counter(report, name, hop)
+        assert steps <= ceiling, ('structural-graph-work', hop, steps, ceiling)
+        print('structural-graph-' + hop + '=', steps, 'allowed=', ceiling)
+
+
+def verify_semantic_segments(directory: Path, profile: str):
+    name = 'semantic-segment-benchmark.json'
+    report = read_report(directory, name)
+    assert report.get('profile') == profile, (name, 'profile', report.get('profile'), profile)
+    for field, expected in SEMANTIC_SEGMENT_SHAPE.items():
+        assert counter(report, name, field) == expected, (name, field, report[field], expected)
+    for sent_field, expected_field in (
+            ('sentSegments', 'expectedSegments'),
+            ('limitFileSegments', 'maxSegmentsPerFile'),
+            ('beyondLimitFileSegments', 'maxSegmentsPerFile'),
+            ('reindexedSegments', 'expectedReindexedSegments'),
+            ('reindexedModifiedFileSegments', 'expectedReindexedSegments')):
+        sent, expected = counter(report, name, sent_field), counter(report, name, expected_field)
+        assert sent == expected, ('semantic-segments', sent_field, sent, expected)
+        print('semantic-' + sent_field + '=', sent, 'expected=', expected)
+    truncated = report.get('truncatedFiles')
+    assert truncated == SEMANTIC_SEGMENT_TRUNCATED_FILES, (
+        'semantic-segments', 'truncatedFiles', truncated, SEMANTIC_SEGMENT_TRUNCATED_FILES)
+    calls = counter(report, name, 'providerCalls')
+    assert calls <= SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS, (
+        'semantic-segments', 'providerCalls', calls, SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS)
+    print('semantic-providerCalls=', calls, 'allowed=', SEMANTIC_SEGMENT_MAX_PROVIDER_CALLS)
+
 
 def verify_reports(directory: Path, require_base: bool = False):
     report = json.loads((directory / 'scale-benchmark.json').read_text())
@@ -45,10 +103,10 @@ def verify_reports(directory: Path, require_base: bool = False):
     # Le coût est borné par le seuil de comptage des candidats, pas par le nombre de symboles : le budget
     # ne croît que de la marge de lecture (source : docs/developer/scale-regression-benchmark.md).
     sqlite_budgets = {
-        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'short': 30,  'relation': 25},
-        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'short': 60,  'relation': 100},
-        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'short': 120, 'relation': 400},
-        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'short': 150, 'relation': 800},
+        10_000:  {'exact': 50,   'contains': 30,   'miss': 30,   'short': 30,  'relation': 25, 'usage': 10, 'usage-miss': 8},
+        100_000: {'exact': 250,  'contains': 150,  'miss': 150,  'short': 60,  'relation': 100, 'usage': 10, 'usage-miss': 8},
+        500_000: {'exact': 1000, 'contains': 600,  'miss': 600,  'short': 120, 'relation': 400, 'usage': 10, 'usage-miss': 8},
+        1_000_000: {'exact': 2000, 'contains': 1200, 'miss': 1200, 'short': 150, 'relation': 800, 'usage': 15, 'usage-miss': 12},
     }
     population_safety_ceiling = {
         10_000: 1_400,
@@ -111,6 +169,10 @@ def verify_reports(directory: Path, require_base: bool = False):
         assert 'symbolShort' in tier, (symbols, 'short-missing')
         assert tier['symbolShort']['p95Ms'] <= budget['short'], (symbols, 'short', tier['symbolShort']['p95Ms'])
         assert tier['relationContains']['p95Ms'] <= budget['relation'], (symbols, 'relation', tier['relationContains']['p95Ms'])
+        # Usages d'un symbole de deux caractères, présent puis absent (AUD-PRF-05) : nom exact par index.
+        for measure, label in (('relationShort', 'usage'), ('relationShortMissing', 'usage-miss')):
+            assert measure in tier, (symbols, measure, 'missing')
+            assert tier[measure]['p95Ms'] <= budget[label], (symbols, measure, tier[measure]['p95Ms'])
         assert tier['targeted100Files']['p95Ms'] <= 30, (symbols, 'targeted-files', tier['targeted100Files']['p95Ms'])
 
         population = tier['populationMs']
@@ -195,6 +257,9 @@ def verify_reports(directory: Path, require_base: bool = False):
     assert native['cumulativeBytes'] > 0, native
     assert native['deterministic'] is True, native
     assert native['durationMs'] <= native['maxDurationMs'] <= 10_000, native
+
+    verify_structural_graph(directory, profile)
+    verify_semantic_segments(directory, profile)
 
     if profile == 'full':
         assert report['portfolio']['totalFullIndexMs'] <= 6000, report['portfolio']['totalFullIndexMs']

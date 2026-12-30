@@ -4,9 +4,11 @@ import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
 import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.ExternalIndexTooLargeException;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.config.ResultLimitPolicy;
+import com.nexus.security.ProjectReadException;
 import com.nexus.security.PublicDiagnosticPolicy;
 
 import java.io.ByteArrayInputStream;
@@ -25,6 +27,7 @@ import java.util.UUID;
 public final class NexusCli {
 
     private static final String CONTEXT_COMMAND = "context";
+    private static final String CONTEXT_COMPARE_COMMAND = "context-compare";
     private static final String EXPLAIN_OPTION = "--explain";
     private static final String FEDERATED_CONTEXT_COMMAND = "context-federated";
     private static final String FRESHNESS_COMMAND = "freshness";
@@ -37,7 +40,8 @@ public final class NexusCli {
 
     private static final Set<String> COMMANDS = Set.of(
             "project", "index", "minos-import", "search", "search-federated",
-            CONTEXT_COMMAND, FEDERATED_CONTEXT_COMMAND, "inspect", FRESHNESS_COMMAND, SYMBOLS_COMMAND, USAGES_COMMAND);
+            CONTEXT_COMMAND, FEDERATED_CONTEXT_COMMAND, CONTEXT_COMPARE_COMMAND, "inspect", FRESHNESS_COMMAND,
+            SYMBOLS_COMMAND, USAGES_COMMAND);
 
     private static final System.Logger LOGGER = System.getLogger(NexusCli.class.getName());
 
@@ -65,9 +69,12 @@ public final class NexusCli {
         try {
             run(withoutJsonFlag(rawArgs), input, renderer);
             return EXIT_SUCCESS;
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | ExternalIndexTooLargeException exception) {
             renderer.renderError(exception.getMessage(), EXIT_USAGE_ERROR);
             return EXIT_USAGE_ERROR;
+        } catch (ProjectReadException unreadable) {
+            renderer.renderPublicError(unreadable.publicMessage(), EXIT_RUNTIME_ERROR);
+            return EXIT_RUNTIME_ERROR;
         } catch (Exception exception) {
             renderer.renderError(PublicDiagnosticPolicy.causeMessage(exception), EXIT_RUNTIME_ERROR);
             return EXIT_RUNTIME_ERROR;
@@ -85,6 +92,11 @@ public final class NexusCli {
         }
         if (!COMMANDS.contains(args[0])) {
             throw new IllegalArgumentException("Commande inconnue : " + args[0]);
+        }
+        if (CONTEXT_COMPARE_COMMAND.equals(args[0])) {
+            // Opération sans état : NEXUS_HOME n'est ni ouvert ni créé.
+            handleContextCompare(args, renderer);
+            return;
         }
 
         try (NexusApplication application = NexusApplication.create(NexusConfiguration.pathsFromEnvironment())) {
@@ -164,15 +176,7 @@ public final class NexusCli {
             throw new IllegalArgumentException("Usage : nexus minos-import <id-ou-nom> < export-minos.json [--json]");
         }
         ProjectDescriptor project = application.resolveProject(args[1]);
-        String payload;
-        try {
-            payload = application.readMinosPayload(input);
-        } catch (IOException exception) {
-            if (exception.getMessage() != null && exception.getMessage().contains("128 MiB transport limit")) {
-                throw new IllegalArgumentException("Le payload MINOS dépasse la limite de 128 MiB", exception);
-            }
-            throw exception;
-        }
+        String payload = application.readMinosPayload(input);
         if (payload.isBlank()) {
             throw new IllegalArgumentException("Le payload MINOS doit être fourni sur stdin");
         }
@@ -240,6 +244,13 @@ public final class NexusCli {
                 projectIds, parsed.query(), parsed.budget(), Set.of(), Map.of(), parsed.explain());
         renderer.renderFederatedContext(
                 operation.projects(), operation.query(), operation.explain(), operation.durationMs(), operation.bundle());
+    }
+
+    private static void handleContextCompare(String[] args, CliRenderer renderer) throws IOException {
+        if (args.length != 3 || args[1].startsWith("--") || args[2].startsWith("--")) {
+            throw new IllegalArgumentException("Usage : nexus context-compare <avant.json> <après.json> [--json]");
+        }
+        renderer.renderContextComparison(ContextCompareCommand.run(args[1], args[2]));
     }
 
     private static void handleInspect(String[] args, NexusApplication application, CliRenderer renderer)

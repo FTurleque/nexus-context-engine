@@ -4,7 +4,7 @@ name: Semantic Search Real Qualification
 # après fusion (borne 180 min, jamais annulé par un run ultérieur), au choix sur
 # workflow_dispatch, et `full` sur main au planning mensuel. La release n'exige pas
 # cette qualification. Le corpus `full` est le dépôt privé de ses documents datés ou
-# archivés et de ses tests (RealSemanticBenchmarkCorpus) : le dépôt entier embarquait
+# archivés, de ses tests et de ses contrôles (RealSemanticBenchmarkCorpus) : le dépôt entier embarquait
 # ~1,4 M de tokens et dépassait 180 min dès que le runner alloué est lent.
 on:
   pull_request:
@@ -96,7 +96,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '21.0.13+100000002.0.LTS'
 
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache
@@ -281,7 +281,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '21.0.13+100000002.0.LTS'
 
       - name: Restore verified Maven Wrapper
         uses: ./.github/actions/maven-wrapper-cache

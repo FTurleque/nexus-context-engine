@@ -14,6 +14,8 @@ const dom = new JSDOM('<!doctype html><html><body></body></html>');
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+// Mermaid assainit les libellés HTML (`<br>`) par DOMPurify, qui lit ces classes dans l'espace global.
+for (const name of ['Element', 'HTMLElement', 'Node', 'DocumentFragment', 'NodeFilter']) globalThis[name] = dom.window[name];
 const mermaid = (await import('mermaid')).default;
 mermaid.initialize({ startOnLoad: false });
 

@@ -68,8 +68,10 @@ class SqliteIndexWriteSessionTest {
         assertEquals(direct.repository().generation(projectId), staged.repository().generation(projectId));
         assertEquals(sortedSymbols(direct), sortedSymbols(staged));
         assertEquals(
-                direct.repository().findRelations(projectId).stream().map(SymbolRelation::toString).sorted().toList(),
-                staged.repository().findRelations(projectId).stream().map(SymbolRelation::toString).sorted().toList());
+                SqliteIndexReader.relations(direct.database(), projectId).stream()
+                        .map(SymbolRelation::toString).sorted().toList(),
+                SqliteIndexReader.relations(staged.database(), projectId).stream()
+                        .map(SymbolRelation::toString).sorted().toList());
         assertEquals(0L, stagedCount(staged.database(), "index_staged_files"));
         assertEquals(0L, stagedCount(staged.database(), "index_staged_symbols"));
         assertEquals(0L, stagedCount(staged.database(), "index_staged_relations"));
@@ -94,7 +96,7 @@ class SqliteIndexWriteSessionTest {
         assertEquals(0L, stagedCount(fixture.database(), "index_staged_files"));
         assertEquals(0L, stagedCount(fixture.database(), "index_staged_symbols"));
         assertEquals(0L, stagedCount(fixture.database(), "index_staged_relations"));
-        assertTrue(fixture.repository().findSymbols(projectId).stream()
+        assertTrue(SqliteIndexReader.symbols(fixture.database(), projectId).stream()
                 .noneMatch(symbol -> symbol.symbol().name().startsWith("replacement")));
     }
 
@@ -113,7 +115,7 @@ class SqliteIndexWriteSessionTest {
         }
 
         assertEquals(1, fixture.repository().findFiles(projectId).size());
-        assertTrue(fixture.repository().findSymbols(projectId).stream()
+        assertTrue(SqliteIndexReader.symbols(fixture.database(), projectId).stream()
                 .allMatch(symbol -> symbol.symbol().name().startsWith("fresh")));
     }
 
@@ -138,7 +140,7 @@ class SqliteIndexWriteSessionTest {
     }
 
     private static List<String> sortedSymbols(Fixture fixture) {
-        return fixture.repository().findSymbols(fixture.projectId()).stream()
+        return SqliteIndexReader.symbols(fixture.database(), fixture.projectId()).stream()
                 .sorted(Comparator.comparing(IndexedSymbol::relativePath)
                         .thenComparing(symbol -> symbol.symbol().qualifiedName()))
                 .map(symbol -> symbol.relativePath() + "|" + symbol.symbol())

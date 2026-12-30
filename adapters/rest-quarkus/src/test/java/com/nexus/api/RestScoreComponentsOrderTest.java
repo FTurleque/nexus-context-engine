@@ -74,9 +74,9 @@ class RestScoreComponentsOrderTest {
                 PublicOutputProjection.federatedSearch(List.of(project), "q", 1, false, 0,
                         List.of(new FederatedSearchHit(project, ranked))),
                 PublicOutputProjection.context(project, "q", false, 0,
-                        new ContextBundle(List.of(item), 10, 5, List.of(), Map.of())),
+                        new ContextBundle(List.of(item), 10, 5, List.of(), NeutralContextMetadata.simple())),
                 PublicOutputProjection.federatedContext(List.of(project), "q", false, 0,
                         new FederatedContextBundle(List.of(new FederatedContextItem(project, item)), 10, 5,
-                                List.of(), Map.of()))));
+                                List.of(), NeutralContextMetadata.federated()))));
     }
 }

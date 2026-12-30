@@ -1,84 +1,80 @@
-# Index provenance and freshness
+# Provenance et fraîcheur des index (index provenance)
 
-NEXUS maintains several representations of project knowledge. They do not have the same authority and must not be reused under the same freshness rules.
+NEXUS garde plusieurs représentations d'un projet. Elles n'ont pas la même autorité et ne se réutilisent pas sous les mêmes conditions.
 
-## Canonical project index
+| Représentation | Autorité | Preuve de fraîcheur |
+|---|---|---|
+| index SQLite | canonique (canonical) | contenu scanné, revalidé avant `READY` |
+| snapshots externes (JDT LS, SCIP, MINOS) | enrichissement (external code-intelligence snapshot) | langage de chaque fichier qui change |
+| index Lucene lexical et sémantique | dérivé, jetable et reconstructible (derived, rebuildable) | manifeste de provenance |
 
-The SQLite file index is the canonical representation of the project state known to NEXUS.
+## Index canonique
 
-Each indexed file contributes stable metadata to a deterministic SHA-256 canonical fingerprint:
+`CanonicalIndexFingerprint` calcule une empreinte SHA-256 (canonical fingerprint) sur les fichiers triés par chemin. Chaque fichier y apporte :
 
-- normalized relative path;
-- content hash;
-- detected language;
-- file category.
+- son chemin relatif normalisé ;
+- le hash de son contenu (content hash) ;
+- son langage détecté ;
+- sa catégorie.
 
-The fingerprint deliberately uses canonical metadata already produced by the scanner/indexer. A derived index can therefore prove that it corresponds to the same canonical file state without trusting workspace timestamps.
+Un index dérivé prouve ainsi qu'il correspond au même état canonique, sans se fier aux dates de fichiers.
 
-`IndexRepository.generation(projectId)` remains the monotone cache-invalidation generation. The semantic search guard uses it only to cache the canonical fingerprint; the fingerprint itself is the compatibility proof.
+`IndexRepository.generation(projectId)` reste le compteur monotone d'invalidation des caches. La garde sémantique s'en sert pour garder l'empreinte en cache et pour signaler un index incompatible une fois par génération. La preuve de compatibilité est l'empreinte.
 
-## External code-intelligence snapshots
+## Snapshots externes de Code Intelligence (external snapshots)
 
-JDT LS, MINOS and imported code indexes are external snapshots. They are useful enrichments, but they are never more authoritative than the canonical file state.
+Un snapshot d'intelligence de code (code intelligence) enrichit l'index, sans jamais primer sur lui. Quand un fichier change, `ProjectIndexingService#staleExternalProviders` choisit les fournisseurs à purger de SQLite (invalidate) :
 
-When a canonical `SOURCE` or `TEST` file is added, modified or removed, NEXUS invalidates every persisted non-embedded code-intelligence provider that is currently present in SQLite. This includes snapshots produced by a provider that is no longer configured in the current runtime.
+- **Indexation incrémentale** : il relève les langages des fichiers ajoutés, modifiés ou supprimés. Un snapshot est invalidé s'il porte des faits (symbols, relations) dans l'un de ces langages.
+- **Reconstruction complète** : tous les snapshots externes sont invalidés.
+- **Aucun fichier ne change** : tous les snapshots restent disponibles.
 
-After invalidation:
+Un fichier Python qui change laisse donc en place un snapshot qui ne porte que du Java. La règle vaut aussi pour un fournisseur absent de la configuration courante. Le rapport d'indexation nomme les fournisseurs purgés dans `INDEX_EXTERNAL_INVALIDATED`.
 
-- configured importers may refresh their snapshot from their external artifact;
-- an explicitly requested deep-code provider may rebuild its snapshot;
-- a previous JDT LS snapshot is not retained merely because JDT LS is unavailable now;
-- a previous explicit MINOS import is not retained after canonical source/test changes and must be imported again before it can influence queries.
+Après la purge :
 
-If no canonical source/test file changed, a current external snapshot may remain available.
+- un importeur configuré relit son artefact externe ;
+- un fournisseur Java profond demandé explicitement refait son analyse du code source ;
+- un ancien snapshot JDT LS n'est pas gardé au motif que JDT LS manque ;
+- un import MINOS explicite est à refaire avant de pouvoir influencer une recherche.
 
-The embedded analyzer (`CodeSymbol.DEFAULT_SOURCE_PROVIDER`) is part of canonical indexing and is never purged through the external-provider lifecycle.
+L'analyseur embarqué (`CodeSymbol.DEFAULT_SOURCE_PROVIDER`) fait partie de l'indexation canonique : ce cycle ne le purge jamais.
 
-## Semantic Lucene index
+## Index sémantique Lucene
 
-The semantic Lucene index is disposable derived state. Every provenance-aware commit records:
+Chaque commit de l'index sémantique enregistre sa provenance :
 
-- canonical SHA-256 fingerprint;
-- embedding provider identity;
-- embedding model identity;
-- vector dimensions;
-- semantic content-preparation profile;
-- semantic schema version.
+- l'empreinte canonique ;
+- l'identité du fournisseur d'embeddings (embedding provider) ;
+- l'identité du modèle (embedding model) ;
+- les dimensions des vecteurs (vector dimensions) ;
+- le profil de préparation du contenu (content preparation profile) ;
+- la version du schéma sémantique.
 
-The content-preparation profile includes the algorithm version and the parameters that change the embedded text representation (currently the maximum embedding input length and excerpt length).
+`SemanticIndexingService#profileId` compose le profil de cinq valeurs : version de préparation, version de la politique de redaction, taille de la fenêtre envoyée au modèle, nombre maximal de segments par fichier et longueur de l'extrait. Le numéro courant est dans [semantic-search.md](semantic-search.md).
 
-### Reuse rule
+### Réutiliser (reuse)
 
-A persisted semantic index is reusable only when all provenance fields exactly match the expected values for the current runtime and canonical project state.
+Un index sémantique persistant sert seulement si toute sa provenance égale celle attendue. Une recherche la compare à l'état canonique publié. Une indexation la compare à l'état publié par la précédente, puis enregistre l'empreinte des fichiers qu'elle vient de lire : seuls les fichiers ajoutés ou modifiés repassent par le modèle.
 
-A missing manifest is treated as incompatible. This intentionally makes semantic indexes created by older NEXUS versions self-healing: the next semantic indexing cycle rebuilds them.
+Un manifeste absent est incompatible. Un index créé par une version ancienne se répare donc à l'indexation sémantique suivante.
 
-### Rebuild rule
+### Reconstruire (rebuild)
 
-NEXUS performs a full semantic rebuild when any provenance field differs, including these cases:
+NEXUS reconstruit tout l'index sémantique dès qu'un champ de provenance diffère :
 
-- semantic indexing was disabled while canonical files changed, then enabled again;
-- the embedding provider changes;
-- the embedding model changes, even when vector dimensions are identical;
-- vector dimensions change;
-- the content preparation/chunking profile changes;
-- the semantic schema version changes.
+- des fichiers ont changé pendant que la recherche sémantique était désactivée ;
+- le fournisseur ou le modèle a changé, même à dimensions égales ;
+- les dimensions des vecteurs ont changé ;
+- le profil de préparation ou la politique de redaction a changé ;
+- la version du schéma sémantique a changé.
 
-Otherwise the semantic index continues to use incremental updates and removals.
+### Garde à la recherche
 
-### Search-time guard
+Avant de calculer l'embedding de la requête, la stratégie sémantique compare la provenance du Lucene persistant à celle attendue. Un index périmé ne rend aucun candidat sémantique, et la requête n'est pas envoyée au modèle. Les stratégies lexicale et symbolique répondent toujours.
 
-Search does not assume that a semantic indexing cycle has already repaired the derived index. Before creating a query embedding, the production semantic search strategy compares the persisted Lucene provenance with the expected provenance derived from SQLite and the active embedding configuration.
+## Récupération (recovery)
 
-If the index is stale or incompatible, semantic search returns no semantic candidates for that strategy. Lexical/symbolic strategies remain available, and no query embedding is generated against the incompatible vector space.
+SQLite reste la source de vérité ; snapshots externes et index Lucene se reconstruisent sans toucher à son contenu canonique. Une indexation en échec, avant ou après le commit Lucene, laisse le projet `FAILED`, ou `INDEXING` après un arrêt brutal : rien n'est servi, et la suivante reconstruit tout.
 
-## Recovery properties
-
-These rules preserve the existing recovery model:
-
-1. SQLite remains canonical.
-2. External snapshots can be invalidated and refreshed without changing canonical file contents.
-3. Lucene semantic state can always be discarded/rebuilt.
-4. A failed indexing operation leaves the project non-`READY`; the next indexing operation performs the existing full-rebuild recovery path.
-
-The design therefore favors a temporary loss of enrichment over silently serving intelligence whose provenance cannot be proven.
+NEXUS préfère perdre un enrichissement pour un temps plutôt que servir une donnée dont la provenance n'est pas prouvée.
