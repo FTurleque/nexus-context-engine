@@ -2,7 +2,6 @@ package com.nexus.context;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.SafeFileIO;
 
 import java.io.ByteArrayOutputStream;
@@ -190,6 +189,6 @@ public final class ContextMaterializationBudget {
             long remainingBytes,
             int remainingFiles,
             long elapsedMillis,
-            long remainingDurationMillis) implements PublicCounterSnapshot {
+            long remainingDurationMillis) {
     }
 }

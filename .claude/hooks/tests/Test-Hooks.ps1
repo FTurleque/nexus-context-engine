@@ -120,6 +120,8 @@ $adr = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input =
 Assert-Equal 'rappel ADR' 'True' ([string]($adr -match 'archgate check'))
 $instructions = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'CLAUDE.md') } }
 Assert-Equal 'rappel instructions' 'True' ([string]($instructions -match 'self-smoke'))
+$redactor = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java') } }
+Assert-Equal 'rappel redaction' 'True' ([string]($redactor -match 'POLICY_VERSION'))
 $plain = Invoke-Hook 'post-edit-reminders.ps1' @{ tool_name = 'Edit'; tool_input = @{ file_path = (Join-Path $root 'core/src/main/java/com/nexus/cli/NexusCli.java') } }
 Assert-Equal 'aucun rappel hors zones sensibles' 'True' ([string][string]::IsNullOrWhiteSpace($plain))
 

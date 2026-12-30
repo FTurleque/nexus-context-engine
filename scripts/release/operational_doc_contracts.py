@@ -231,7 +231,7 @@ def main() -> int:
     ):
         require(path, "NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA")
 
-    require("core/src/main/java/com/nexus/security/SensitiveContentRedactor.java", "[REDACTED]")
+    require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", "[REDACTED]")
     require("core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java", "CONTENT_PROFILE_VERSION = 14")
     for path in (
         "README.md",
@@ -245,7 +245,7 @@ def main() -> int:
         require(path, "content-v14")
 
     # AUD-SEC-01/02/20/25/26/27: redaction policy v14, V011, V018 to V023, V025 and V027 invalidation, per-file exclusion.
-    require("core/src/main/java/com/nexus/security/SensitiveContentRedactor.java", '"secret-redaction-v14"')
+    require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", '"secret-redaction-v14"')
     require("docs/developer/secret-redaction.md", "secret-redaction-v14")
     require("docs/developer/secret-redaction.md", "INDEX_REDACTION_LIMIT")
     require("docs/developer/secret-redaction.md", "SecretRedactionProbeTest")
@@ -533,7 +533,7 @@ def main() -> int:
         "### Alertes Dependabot",
         "### Alertes de secret scanning",
         "`used_in_tests`",
-        "core/src/test/java/com/nexus/security/SensitiveContentRedactorTest.java",
+        "core/src/test/java/com/nexus/security/redaction/SensitiveContentRedactorTest.java",
     ):
         require("SECURITY.md", needle)
     # The threat model of instruction injection by an indexed repository is written, with its marking.
@@ -546,7 +546,7 @@ def main() -> int:
         ):
             require(path, needle)
     require("SECURITY.md", "**Conduite attendue de l'agent**")
-    if not (root / "core/src/test/java/com/nexus/security/SensitiveContentRedactorTest.java").is_file():
+    if not (root / "core/src/test/java/com/nexus/security/redaction/SensitiveContentRedactorTest.java").is_file():
         raise SystemExit("security contract drift: redaction fixture path cited by SECURITY.md is missing")
 
     # --- Sprint 10 : repository governance (AUD-DEP-16, AUD-DEP-17) ---

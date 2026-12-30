@@ -3,7 +3,6 @@ package com.nexus.search;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.CodeSymbol;
-import com.nexus.index.FileCategory;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.index.IndexedSymbol;
@@ -57,7 +56,7 @@ public final class SymbolSearchStrategy implements SearchStrategy {
         List<SearchCandidate> candidates = new ArrayList<>();
         for (IndexedSymbol indexedSymbol : symbolPool.values()) {
             IndexedFile indexedFile = indexedFiles.get(indexedSymbol.relativePath());
-            if (indexedFile != null && isGenericSearchEligible(indexedFile.category())) {
+            if (indexedFile != null && indexedFile.category().genericSearchEligible()) {
                 candidate(project, indexedSymbol, normalizedQuery, terms).ifPresent(candidates::add);
             }
         }
@@ -111,12 +110,6 @@ public final class SymbolSearchStrategy implements SearchStrategy {
                 symbol,
                 symbol.signature(),
                 signals));
-    }
-
-    private static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
     }
 
     private static void collect(Map<String, IndexedSymbol> target, List<IndexedSymbol> symbols) {

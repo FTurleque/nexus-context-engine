@@ -43,19 +43,19 @@ class FederatedContextDiscoveryBudgetTest {
                     ContextDiscoveryBudget discoveryBudget) {
                 observedMaterializationBudgets.add(materializationBudget);
                 observedDiscoveryBudgets.add(discoveryBudget);
-                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), Map.of());
+                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), ContextMetadataFixtures.neutral());
             }
         };
 
-        FederatedContextBundle bundle = new FederatedContextService(builder).build(
+        FederatedContextBundle bundle = FederatedContextServices.of(builder).build(
                 List.of(first, second), "task", 200, Set.of(), Map.of(), false);
 
         assertEquals(2, observedDiscoveryBudgets.size());
         assertSame(observedDiscoveryBudgets.get(0), observedDiscoveryBudgets.get(1));
-        assertEquals(observedDiscoveryBudgets.get(0).limits(), bundle.metadata().get("nativeDiscoveryLimits"));
+        assertEquals(observedDiscoveryBudgets.get(0).limits(), bundle.metadata().work().discoveryLimits());
 
         ContextDiscoveryBudget.Snapshot recordedDiscovery =
-                (ContextDiscoveryBudget.Snapshot) bundle.metadata().get("nativeDiscoveryWork");
+                bundle.metadata().work().discoveryWork();
         ContextDiscoveryBudget.Snapshot currentDiscovery = observedDiscoveryBudgets.get(0).snapshot();
         assertEquals(recordedDiscovery.visitedEntries(), currentDiscovery.visitedEntries());
         assertEquals(recordedDiscovery.candidateResources(), currentDiscovery.candidateResources());
@@ -66,10 +66,10 @@ class FederatedContextDiscoveryBudgetTest {
         assertSame(observedMaterializationBudgets.get(0), observedMaterializationBudgets.get(1));
         assertEquals(
                 observedMaterializationBudgets.get(0).limits(),
-                bundle.metadata().get("taskMaterializationLimits"));
+                bundle.metadata().work().materializationLimits());
 
         ContextMaterializationBudget.Snapshot recordedMaterialization =
-                (ContextMaterializationBudget.Snapshot) bundle.metadata().get("taskMaterializationWork");
+                bundle.metadata().work().materializationWork();
         ContextMaterializationBudget.Snapshot currentMaterialization = observedMaterializationBudgets.get(0).snapshot();
         assertEquals(recordedMaterialization.openedFiles(), currentMaterialization.openedFiles());
         assertEquals(recordedMaterialization.cumulativeBytes(), currentMaterialization.cumulativeBytes());

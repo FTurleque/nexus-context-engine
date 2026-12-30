@@ -1,8 +1,8 @@
 package com.nexus.index;
 
 import com.nexus.paths.RepositoryPath;
-import com.nexus.security.RedactedText;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.RedactedText;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 
 import java.util.List;
@@ -56,7 +56,7 @@ public record SearchDocument(
 
     /**
      * Contenu sûr pour un index dérivé : le contenu marqué à la version courante tel quel, sinon le
-     * contenu redigé ici. Peut lever {@link com.nexus.security.OversizedSecretException}.
+     * contenu redigé ici. Peut lever {@link com.nexus.security.redaction.OversizedSecretException}.
      */
     public String safeContent() {
         if (redacted != null && redacted.isCurrent()) {

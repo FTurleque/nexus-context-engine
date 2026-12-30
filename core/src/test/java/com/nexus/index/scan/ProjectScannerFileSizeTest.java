@@ -21,7 +21,7 @@ class ProjectScannerFileSizeTest {
         Files.createDirectories(source.getParent());
         Files.writeString(source, "class Large { String value = \"01234567890123456789\"; }");
 
-        ProjectScanResult result = new ProjectScanner(16).scanWithDiagnostics(projectRoot);
+        ProjectScanResult result = ProjectScanners.withMaxFileSize(16).scanWithDiagnostics(projectRoot);
 
         assertEquals(0, result.files().size());
         assertEquals(1, result.skippedFiles());

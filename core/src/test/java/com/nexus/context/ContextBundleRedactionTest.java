@@ -57,7 +57,7 @@ class ContextBundleRedactionTest {
                 100,
                 36,
                 List.of(),
-                Map.of());
+                ContextMetadataFixtures.neutral());
 
         String content = bundle.items().stream()
                 .map(ContextItem::content)

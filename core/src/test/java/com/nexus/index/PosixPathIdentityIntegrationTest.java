@@ -1,12 +1,12 @@
 package com.nexus.index;
 
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.context.ContextFragmentFactory;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.*;
 import com.nexus.project.ProjectRegistry;
 import com.nexus.ranking.RankedCandidate;
@@ -33,7 +33,7 @@ class PosixPathIdentityIntegrationTest {
         Files.writeString(root.resolve("a/b.java"), "class Slash {}");
         for (String ignore : List.of(".gitignore", ".nexusignore")) {
             Files.writeString(root.resolve(ignore), "a/b.java\n");
-            var paths = new ProjectScanner().scan(root).stream().map(ScannedFile::relativePath).toList();
+            var paths = ProjectScanners.withDefaults().scan(root).stream().map(ScannedFile::relativePath).toList();
             assertTrue(paths.contains("a\\b.java"));
             assertFalse(paths.contains("a/b.java"));
             Files.delete(root.resolve(ignore));
@@ -47,7 +47,7 @@ class PosixPathIdentityIntegrationTest {
         Map<String, String> markers = Map.of("a\\b.java", "BackslashIdentityUniqueMarker",
                 "a/b.java", "SlashIdentityUniqueMarker");
         for (var entry : markers.entrySet()) Files.writeString(root.resolve(entry.getKey()), "class " + entry.getValue() + " {}");
-        var scanned = new ProjectScanner().scan(root);
+        var scanned = ProjectScanners.withDefaults().scan(root);
         assertEquals(markers.keySet(), scanned.stream().map(ScannedFile::relativePath).collect(java.util.stream.Collectors.toSet()));
         assertNotEquals(CanonicalIndexFingerprint.fromScannedFiles(List.of(scanned.getFirst())),
                 CanonicalIndexFingerprint.fromScannedFiles(List.of(scanned.getLast())));
@@ -65,7 +65,7 @@ class PosixPathIdentityIntegrationTest {
         var index = new SqliteIndexRepository(database);
         var project = new ProjectRegistry(projects).register(root, "paths");
         try (var lucene = new LuceneSearchIndex(paths)) {
-            var service = ProjectIndexingServices.of(projects, index, new ProjectScanner(),
+            var service = ProjectIndexingServices.of(projects, index, ProjectScanners.withDefaults(),
                     List.of(new JavaParserLanguageAnalyzer()), lucene);
             service.index(project.id());
             var files = index.findFiles(project.id());

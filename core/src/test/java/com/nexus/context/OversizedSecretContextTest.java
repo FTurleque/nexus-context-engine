@@ -57,7 +57,7 @@ class OversizedSecretContextTest {
         ContextItem leak = new ContextItem(CandidateType.FILE, Path.of("leak.md"), null, 1, 1,
                 "password = \"" + VALUE + "\"", 1.0d, Map.of(), List.of(), 1, false);
 
-        ContextBundle bundle = new ContextBundle(List.of(visible, leak), 10, 2, List.of(), Map.of());
+        ContextBundle bundle = new ContextBundle(List.of(visible, leak), 10, 2, List.of(), ContextMetadataFixtures.neutral());
 
         assertEquals(List.of(visible.path()), bundle.items().stream().map(ContextItem::path).toList());
         assertEquals(List.of("leak.md exclu : valeur sensible dépassant la limite de redaction"), bundle.excluded());

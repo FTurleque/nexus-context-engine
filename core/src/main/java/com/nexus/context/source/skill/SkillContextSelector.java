@@ -5,8 +5,8 @@ import com.nexus.paths.RepositoryPath;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.model.ContextSelectionResult;
 import com.nexus.search.candidate.CandidateType;
-import com.nexus.security.OversizedSecretException;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
 
 import java.nio.file.Path;

@@ -45,19 +45,6 @@ public final class ProjectScanner {
     private final ProjectScanLimits scanLimits;
     private final ContentReader contentReader;
 
-    /** Scanner aux bornes par défaut ; la composition root passe les bornes résolues. */
-    public ProjectScanner() {
-        this(ProjectFileLimits.DEFAULT_MAX_FILE_SIZE_BYTES, ProjectScanLimits.defaults());
-    }
-
-    public ProjectScanner(long maxFileSizeBytes) {
-        this(maxFileSizeBytes, ProjectScanLimits.defaults());
-    }
-
-    public ProjectScanner(long maxFileSizeBytes, int maxFiles, long maxTotalBytes) {
-        this(maxFileSizeBytes, new ProjectScanLimits(maxFiles, maxTotalBytes));
-    }
-
     public ProjectScanner(long maxFileSizeBytes, ProjectScanLimits scanLimits) {
         this(maxFileSizeBytes, scanLimits, ProjectScanner::readContent);
     }

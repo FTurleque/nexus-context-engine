@@ -10,7 +10,7 @@ Documentation durable : docs/developer/ci-and-supply-chain.md#openspec-performan
 Un workflow SHALL exécuter le banc de débit de redaction sur toute PR vers `main` qui modifie un fichier sous `core/src/main/java/com/nexus/security/`, sur demande manuelle et sur appel du workflow de release, et sur une image de runner versionnée, et SHALL conserver le rapport JSON du banc comme artefact du run.
 
 #### Scenario: PR qui modifie le redacteur
-- **WHEN** une PR vers `main` modifie `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java`
+- **WHEN** une PR vers `main` modifie `core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java`
 - **THEN** le workflow exécute `RedactionThroughputBenchmarkTest`, nommé dans un `-Dtest=`
 - **AND** le rapport `redaction-throughput-benchmark.json` est attaché au run
 

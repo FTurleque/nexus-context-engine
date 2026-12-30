@@ -7,11 +7,11 @@ import com.nexus.context.source.instruction.ClaudeInstructionProvider;
 import com.nexus.context.source.instruction.CopilotInstructionProvider;
 import com.nexus.context.source.instruction.GeminiInstructionProvider;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -130,11 +130,9 @@ class NativeContextSourcesIntegrationTest {
         assertFalse(selectedContent.contains("AGENT_PROFILE_ONLY"));
         assertFalse(selectedContent.contains("SKILL_ONLY"));
 
-        assertTrue(((Number) bundle.metadata().get("nativeSourcesDiscovered")).intValue() >= 5);
-        assertTrue(((Number) bundle.metadata().get("documentationCandidates")).longValue() >= 1L);
-        Object customizations = bundle.metadata().get("nativeCustomizationsDetected");
-        assertTrue(customizations instanceof Map<?, ?>);
-        String customizationText = customizations.toString();
+        assertTrue(bundle.metadata().instructions().sourcesDiscovered() >= 5);
+        assertTrue(bundle.metadata().candidates().documentation() >= 1L);
+        String customizationText = bundle.metadata().nativeCustomizationsDetected().toString();
         assertTrue(customizationText.contains(".claude/settings.json"));
         assertTrue(customizationText.contains(".github/agents/docs.agent.md"));
         assertFalse(customizationText.contains(".github/skills/demo/SKILL.md"));
@@ -150,7 +148,7 @@ class NativeContextSourcesIntegrationTest {
         ProjectIndexingService indexingService = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(
                         new JavaParserLanguageAnalyzer(),
                         new MarkdownLanguageAnalyzer()),
@@ -159,10 +157,10 @@ class NativeContextSourcesIntegrationTest {
                 List.of(
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
         TokenEstimator tokenEstimator = new HeuristicTokenEstimator();
-        ContextBuilder contextBuilder = new DefaultContextBuilder(
+        ContextBuilder contextBuilder = ContextBuilders.of(
                 projectRepository,
                 searchService,
                 new ContextFragmentFactory(tokenEstimator),

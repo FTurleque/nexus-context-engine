@@ -74,7 +74,7 @@ class NexusMcpNegativeContractTest {
             var item = new com.nexus.context.model.ContextItem(com.nexus.search.candidate.CandidateType.FILE, Path.of("src/App.java"),
                     null, 1, 1, "password=12345678", 1, Map.of(), paths, 10, false);
             var bundle = new com.nexus.context.ContextBundle(List.of(item), 100, 10, paths,
-                    Map.of("nestedProvider", List.of(Map.of("diagnostic", paths))));
+                    NeutralContextMetadata.withDiagnostics(paths));
             var operation = new NexusApplication.ContextOperation(project, "query", true, 0, bundle);
             var envelope = tools.textResult(com.nexus.exposure.PublicOutputProjection.context(operation.project(), operation.query(), operation.explain(), operation.durationMs(), operation.bundle()), false);
             String payload = json.writeValueAsString(envelope);
@@ -83,9 +83,6 @@ class NexusMcpNegativeContractTest {
                 assertFalse(payload.contains(secret), payload);
             }
             assertTrue(payload.contains("src/App.java"));
-            var unknown = new com.nexus.context.ContextBundle(List.of(), 100, 0, List.of(), Map.of("future", new Object()));
-            var unknownOperation = new NexusApplication.ContextOperation(project, "query", true, 0, unknown);
-            assertThrows(IllegalStateException.class, () -> com.nexus.exposure.PublicOutputProjection.context(unknownOperation.project(), unknownOperation.query(), unknownOperation.explain(), unknownOperation.durationMs(), unknownOperation.bundle()));
         }
     }
 

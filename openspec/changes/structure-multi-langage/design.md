@@ -4,7 +4,7 @@
 
 ## Contexte
 
-- [Existant vérifié] `IndexDocumentPublisher` appelle, pour chaque fichier modifié, le premier `LanguageAnalyzer` qui le prend en charge, avec le contenu déjà lu et vérifié ; sans analyseur, l'analyse est vide (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:114-115`, `:260-270`, `core/src/main/java/com/nexus/index/LanguageAnalyzer.java`).
+- [Existant vérifié] `IndexDocumentPublisher` appelle, pour chaque fichier modifié, le premier `LanguageAnalyzer` qui le prend en charge, avec le contenu déjà lu et vérifié ; sans analyseur, l'analyse est vide (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:118`, `:280-301`, `core/src/main/java/com/nexus/index/LanguageAnalyzer.java`).
 - [Existant vérifié] `JavaParserLanguageAnalyzer` produit des symboles de type, de méthode et de constructeur et des relations `IMPORTS` (`core/src/main/java/com/nexus/index/java/JavaParserLanguageAnalyzer.java:94`, `:107`, `:126`), sous `AnalysisLimits` (20 000 symboles, 10 000 relations par fichier).
 - [Existant vérifié] Un symbole valide a `startLine >= 1`, `endLine >= startLine`, des champs bornés en octets UTF-8 par `CodeIntelligenceMetadataPolicy`, et une provenance non vide (`core/src/main/java/com/nexus/index/CodeSymbol.java:25-41`).
 - [Existant vérifié] Un chemin qui a des candidats symboles ne produit que des fragments symboliques, plage élargie de 2 lignes (`core/src/main/java/com/nexus/context/ContextFragmentFactory.java:46`, `docs/developer/context-building.md:64`).

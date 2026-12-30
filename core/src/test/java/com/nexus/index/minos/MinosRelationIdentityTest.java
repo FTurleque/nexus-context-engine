@@ -3,6 +3,7 @@ package com.nexus.index.minos;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.scan.ProjectScanners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,7 +39,7 @@ class MinosRelationIdentityTest {
         addRelation(relations.addObject(), "one-high", "src/One.ts", 0.90d);
         addRelation(relations.addObject(), "one-high-duplicate", "src/One.ts", 0.90d);
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter()
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
                 .importPayload(project, mapper.writeValueAsString(document));
 
         assertEquals(2, snapshot.relations().size());

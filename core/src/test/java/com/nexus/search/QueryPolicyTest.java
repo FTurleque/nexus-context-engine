@@ -23,10 +23,11 @@ class QueryPolicyTest {
         assertEquals(QueryPolicy.MAX_QUERY_UTF8_BYTES, QueryPolicy.utf8Length(exact));
         assertEquals(exact, QueryPolicy.normalize(exact));
 
-        IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class,
+        OversizedQueryException failure = assertThrows(
+                OversizedQueryException.class,
                 () -> QueryPolicy.normalize(exact + "b"));
-        assertTrue(failure.getMessage().contains(String.valueOf(QueryPolicy.MAX_QUERY_UTF8_BYTES)));
+        assertEquals("La requête dépasse la limite de 16384 octets UTF-8 (taille mesurée ou minimale 16385 octets)",
+                failure.getMessage());
     }
 
     @Test
@@ -39,8 +40,8 @@ class QueryPolicyTest {
         assertEquals(QueryPolicy.MAX_QUERY_UTF8_BYTES, QueryPolicy.utf8Length(exact));
         assertEquals(exact, QueryPolicy.normalize(exact));
 
-        IllegalArgumentException failure = assertThrows(
-                IllegalArgumentException.class,
+        OversizedQueryException failure = assertThrows(
+                OversizedQueryException.class,
                 () -> QueryPolicy.normalize(exact + twoByteCharacter));
         assertTrue(failure.getMessage().contains("octets UTF-8"));
     }

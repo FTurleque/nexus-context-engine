@@ -5,7 +5,7 @@ import com.nexus.index.CanonicalIndexFingerprint;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexingReport;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -65,9 +65,9 @@ class SemanticIncrementalIndexingTest {
         project = new ProjectRegistry(projects).register(root, "incremental");
         embeddings = new TopicProvider();
         semanticIndex = new LuceneSemanticSearchIndex(paths, TopicProvider.DIMENSIONS);
-        service = ProjectIndexingServices.withSemantic(projects, files, new ProjectScanner(),
+        service = ProjectIndexingServices.withSemantic(projects, files, ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()), new LuceneSearchIndex(paths), List.of(), List.of(),
-                new SemanticIndexingService(embeddings, semanticIndex));
+                SemanticIndexingServices.of(embeddings, semanticIndex));
 
         assertEquals(FILES, segmentsSentByIndexing());
     }
@@ -177,7 +177,7 @@ class SemanticIncrementalIndexingTest {
     }
 
     private List<SearchCandidate> search(int topic) throws IOException {
-        return new SemanticSearchStrategy(embeddings, semanticIndex, files).search(project, topic(topic), 20);
+        return SemanticSearchStrategies.of(embeddings, semanticIndex, files).search(project, topic(topic), 20);
     }
 
     private void write(String name, String content) throws IOException {

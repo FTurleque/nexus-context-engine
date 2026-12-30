@@ -1,18 +1,19 @@
 package com.nexus.security;
 
+import com.nexus.security.redaction.SensitiveContentRedactor;
+
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Projection des diagnostics internes aux frontières publiques. Ne doit pas être
  * appliquée aux requêtes du client ni au corps source (redigé avant estimation).
- * Les objets inconnus sont refusés, jamais sérialisés via leur toString().
  */
 public final class PublicDiagnosticPolicy {
     // Aucun délimiteur ne permet de terminer sûrement un chemin dans du texte libre.
@@ -20,7 +21,6 @@ public final class PublicDiagnosticPolicy {
     private static final String INTERNAL_PATH = "[INTERNAL_PATH]";
     private static final Pattern ABSOLUTE = Pattern.compile(
             "(?<![\\p{L}\\p{N}_./\\\\])(?:[A-Za-z]:[/\\\\]|\\\\\\\\|/)");
-    private static final int MAX_DEPTH = 16;
     private static final int MAX_VALUES = 100_000;
     private static final int MAX_TEXT = 1_048_576;
     private static final Pattern FILE_URI = Pattern.compile("(?i)file:[^\\s\"'<>|,;()]*");
@@ -85,42 +85,20 @@ public final class PublicDiagnosticPolicy {
         return values.stream().map(this::text).toList();
     }
 
-    public Map<String, Object> metadata(Map<String, Object> values) {
-        return map(values, 0, new int[]{0});
-    }
-
-    private Map<String, Object> map(Map<?, ?> values, int depth, int[] count) {
-        Map<String, Object> result = new LinkedHashMap<>();
+    /**
+     * Copie triée dont chaque clé est filtrée et chaque valeur gardée telle quelle. Deux clés rendues égales par le
+     * filtre sont refusées : l'une masquerait la valeur de l'autre.
+     */
+    public <V> SortedMap<String, V> keys(Map<String, V> values) {
+        if (values.size() > MAX_VALUES) throw new IllegalStateException("Trop de diagnostics publics");
+        SortedMap<String, V> result = new TreeMap<>();
         for (var entry : values.entrySet()) {
-            if (!(entry.getKey() instanceof String key)) throw unsupported();
-            String safeKey = text(key);
-            if (result.containsKey(safeKey)) throw unsupported();
-            result.put(safeKey, value(entry.getValue(), depth + 1, count));
+            String safeKey = text(entry.getKey());
+            if (result.containsKey(safeKey)) {
+                throw new IllegalStateException("Clés de diagnostic public confondues après filtrage");
+            }
+            result.put(safeKey, entry.getValue());
         }
-        return Collections.unmodifiableMap(result);
-    }
-
-    private Object value(Object value, int depth, int[] count) {
-        if (depth > MAX_DEPTH || ++count[0] > MAX_VALUES) throw unsupported();
-        if (value == null || value instanceof Boolean || value instanceof Integer || value instanceof Long
-                || value instanceof Short || value instanceof Byte) return value;
-        if (value instanceof Double d && Double.isFinite(d)) return value;
-        if (value instanceof Float f && Float.isFinite(f)) return value;
-        if (value instanceof String string) return text(string);
-        if (value instanceof Path path) return text(path.toString());
-        if (value instanceof Map<?, ?> map) return map(map, depth, count);
-        if (value instanceof Iterable<?> list) {
-            List<Object> result = new ArrayList<>();
-            for (Object element : list) result.add(value(element, depth + 1, count));
-            return Collections.unmodifiableList(result);
-        }
-        // Ces records ne contiennent que des compteurs numériques validés. Garder
-        // leur type préserve aussi le contrat core des snapshots de budgets.
-        if (value instanceof PublicCounterSnapshot) return value;
-        throw unsupported();
-    }
-
-    private static IllegalStateException unsupported() {
-        return new IllegalStateException("Structure de diagnostic public non supportée ou trop volumineuse");
+        return Collections.unmodifiableSortedMap(result);
     }
 }

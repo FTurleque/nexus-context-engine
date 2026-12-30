@@ -12,7 +12,7 @@ Faits relus au HEAD `f9262740` de `main` (27/12/2026).
 
 - [Existant vérifié] L'analyseur Java embarqué enregistre un `IMPORTS` du chemin du fichier vers le nom importé (`core/src/main/java/com/nexus/index/java/JavaParserLanguageAnalyzer.java`, `relationSource`). La cible est résolue à la lecture, par le nom qualifié d'un type (`core/src/main/java/com/nexus/persistence/sqlite/SqliteGraphQueries.java:57-70`). Une cible qui est un chemin de fichier n'est donc pas résolue aujourd'hui.
 - [Existant vérifié] Un analyseur reçoit un fichier à la fois et ne connaît pas les autres fichiers du projet (`core/src/main/java/com/nexus/index/LanguageAnalyzer.java`).
-- [Existant vérifié] Une indexation incrémentale ne réanalyse que les fichiers modifiés (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:156-169`).
+- [Existant vérifié] Une indexation incrémentale ne réanalyse que les fichiers modifiés (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:159-168`).
 - [Existant vérifié] BE-0098 ferme la liste des genres d'arête (`IMPORTS`, `EXTENDS`, `IMPLEMENTS`, `CALLS`) et réserve les appels aux fournisseurs qui les vérifient.
 - [Exigence] Un import d'un langage retenu crée une relation quand la règle du langage désigne exactement un fichier indexé du projet.
 - [Exigence] Un import externe, non résolu ou ambigu ne crée aucune relation. L'ambiguïté est comptée dans un diagnostic.

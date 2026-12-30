@@ -47,16 +47,6 @@ public final class SqliteIndexRepository implements IndexRepository {
     }
 
     @Override
-    public List<IndexedSymbol> findSymbols(UUID projectId) {
-        return fileQueries.findSymbols(projectId);
-    }
-
-    @Override
-    public Map<String, String> findTypeOwners(UUID projectId) {
-        return fileQueries.findTypeOwners(projectId);
-    }
-
-    @Override
     public List<IndexedSymbol> searchSymbols(UUID projectId, String query, int limit) {
         return symbolSearch.searchSymbols(projectId, query, limit);
     }
@@ -64,16 +54,6 @@ public final class SqliteIndexRepository implements IndexRepository {
     @Override
     public List<IndexedSymbol> searchSymbols(UUID projectId, List<String> queries, int limit) {
         return symbolSearch.searchSymbols(projectId, queries, limit);
-    }
-
-    @Override
-    public List<SymbolRelation> findRelations(UUID projectId) {
-        return relationQueries.findRelations(projectId);
-    }
-
-    @Override
-    public List<SymbolRelation> findImportRelations(UUID projectId) {
-        return relationQueries.findImportRelations(projectId);
     }
 
     @Override

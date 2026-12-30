@@ -5,8 +5,8 @@ import com.nexus.index.SemanticIndexing;
 import com.nexus.index.SearchDocument;
 import com.nexus.search.semantic.DocumentSegmenter.DocumentSegment;
 import com.nexus.search.semantic.DocumentSegmenter.Segmentation;
-import com.nexus.security.OversizedSecretException;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -45,28 +45,6 @@ public final class SemanticIndexingService implements SemanticIndexing {
 
     /** Les caractères que {@code \s} reconnaît sans l'option UNICODE_CHARACTER_CLASS : espace, \t, \n, VT, \f, \r. */
     private static final String COLLAPSIBLE_WHITESPACE = " \t\n\u000B\f\r";
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex) {
-        this(embeddingProvider, semanticSearchIndex, DEFAULT_MAX_EMBEDDING_CHARS, DEFAULT_BATCH_SIZE);
-    }
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            int maxEmbeddingChars) {
-        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, DEFAULT_BATCH_SIZE);
-    }
-
-    public SemanticIndexingService(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            int maxEmbeddingChars,
-            int batchSize) {
-        this(embeddingProvider, semanticSearchIndex, maxEmbeddingChars, batchSize,
-                SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE);
-    }
 
     public SemanticIndexingService(
             EmbeddingProvider embeddingProvider,

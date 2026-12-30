@@ -109,7 +109,7 @@ volume Docker dédié aux données du conteneur	fichier-hors-java-et-markdown	pa
 
 # --- contenu-au-dela-de-la-fenetre ---
 # source : pull request #394
-close a private key block before a BEGIN that follows its END on the same line	contenu-au-dela-de-la-fenetre	core/src/main/java/com/nexus/security/SensitiveContentRedactor.java;docs/developer/release-and-recovery.md;docs/developer/secret-redaction.md
+close a private key block before a BEGIN that follows its END on the same line	contenu-au-dela-de-la-fenetre	core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java;docs/developer/release-and-recovery.md;docs/developer/secret-redaction.md
 # source : pull request #480
 refus HTTP 429 prolongé de Maven Central	contenu-au-dela-de-la-fenetre	docs/developer/ci-and-supply-chain.md
 # source : pull request #426
@@ -125,6 +125,6 @@ double hachage des fichiers pendant l'indexation	contenu-au-dela-de-la-fenetre	d
 # source : pull request #432
 code d'erreur d'un outil MCP quand le projet est occupé ou non prêt	contenu-au-dela-de-la-fenetre	adapters/mcp-java/src/main/java/com/nexus/mcp/NexusMcpTools.java;docs/developer/rest-api.md
 # source : pull request #369
-linear JWT redaction	contenu-au-dela-de-la-fenetre	core/src/main/java/com/nexus/security/SensitiveContentRedactor.java;docs/developer/secret-redaction.md
+linear JWT redaction	contenu-au-dela-de-la-fenetre	core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java;docs/developer/secret-redaction.md
 # source : pull request #430
 diagram of core package families: business, models and ports, foundation	contenu-au-dela-de-la-fenetre	docs/developer/architecture-implementation.md

@@ -6,7 +6,7 @@ import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexingDiagnostic;
 import com.nexus.index.IndexingReport;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
@@ -18,6 +18,7 @@ import com.nexus.project.ProjectRepository;
 import com.nexus.search.lucene.LuceneSearchIndex;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.SemanticIndexingService;
+import com.nexus.search.semantic.SemanticIndexingServices;
 import com.nexus.search.semantic.SemanticSearchConfiguration;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.junit.jupiter.api.Test;
@@ -83,8 +84,9 @@ class SemanticSegmentScaleBenchmarkTest {
         ProjectRepository projects = new SqliteProjectRepository(database);
         IndexRepository files = new SqliteIndexRepository(database);
         ProjectDescriptor project = new ProjectRegistry(projects).register(root, "segments");
-        ProjectIndexingService service = ProjectIndexingServices.withSemantic(projects, files, new ProjectScanner(),
-                List.of(), new LuceneSearchIndex(paths), List.of(), List.of(), new SemanticIndexingService(
+        ProjectIndexingService service =
+                ProjectIndexingServices.withSemantic(projects, files, ProjectScanners.withDefaults(),
+                List.of(), new LuceneSearchIndex(paths), List.of(), List.of(), SemanticIndexingServices.of(
                         provider, new LuceneSemanticSearchIndex(paths, CountingProvider.DIMENSIONS)));
 
         IndexingReport indexing = service.index(project.id());

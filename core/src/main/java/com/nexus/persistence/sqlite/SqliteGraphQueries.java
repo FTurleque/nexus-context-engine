@@ -64,10 +64,10 @@ final class SqliteGraphQueries {
             CROSS JOIN indexed_files f
             WHERE s.qualified_name = q.qualified_name AND f.id = s.file_id
               AND f.project_id = ?
-              AND s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')
+              AND s.kind IN %s
             GROUP BY s.qualified_name
             ORDER BY s.qualified_name
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     // Equality and prefix lookups are separated so SQLite can constrain target_ref
     // through idx_symbol_relations_project_kind_target in both branches.
@@ -82,7 +82,7 @@ final class SqliteGraphQueries {
                 CROSS JOIN symbols s
                 WHERE f.project_id = ?2 AND f.relative_path = q.path
                   AND s.file_id = f.id
-                  AND s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')
+                  AND s.kind IN %s
             ),
             incoming(seed_path, neighbor_path) AS (
                 SELECT rt.relative_path, r.source_ref
@@ -104,7 +104,7 @@ final class SqliteGraphQueries {
             FROM incoming
             ORDER BY seed_path, neighbor_path
             LIMIT ?5
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     // One file and one kind at a time, read to the end by a single cursor: a query restarted for each page
     // would read and sort the relations of the file again. The bearer is file_id: source_ref is a symbol
@@ -154,7 +154,7 @@ final class SqliteGraphQueries {
             ),
             requested_symbols AS MATERIALIZED (
                 SELECT DISTINCT s.qualified_name, f.relative_path, f.id AS file_id,
-                       s.kind IN ('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE') AS is_type
+                       s.kind IN %s AS is_type
                 FROM requested q
                 CROSS JOIN indexed_files f
                 CROSS JOIN symbols s
@@ -205,7 +205,7 @@ final class SqliteGraphQueries {
                   WHERE o.file_id = i.bearer_id AND o.qualified_name = i.target_ref)
             ORDER BY i.seed_path, bearer.relative_path
             LIMIT ?4
-            """;
+            """.formatted(TYPE_KINDS_SQL);
 
     private final SqliteDatabase database;
 

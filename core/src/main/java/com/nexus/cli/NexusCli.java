@@ -4,6 +4,7 @@ import com.nexus.application.NexusApplication;
 import com.nexus.application.NexusConfiguration;
 import com.nexus.context.ContextBudgetPolicy;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.ExternalIndexTooLargeException;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.config.ResultLimitPolicy;
@@ -66,7 +67,7 @@ public final class NexusCli {
         try {
             run(withoutJsonFlag(rawArgs), input, renderer);
             return EXIT_SUCCESS;
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | ExternalIndexTooLargeException exception) {
             renderer.renderError(exception.getMessage(), EXIT_USAGE_ERROR);
             return EXIT_USAGE_ERROR;
         } catch (ProjectReadException unreadable) {
@@ -168,15 +169,7 @@ public final class NexusCli {
             throw new IllegalArgumentException("Usage : nexus minos-import <id-ou-nom> < export-minos.json [--json]");
         }
         ProjectDescriptor project = application.resolveProject(args[1]);
-        String payload;
-        try {
-            payload = application.readMinosPayload(input);
-        } catch (IOException exception) {
-            if (exception.getMessage() != null && exception.getMessage().contains("128 MiB transport limit")) {
-                throw new IllegalArgumentException("Le payload MINOS dépasse la limite de 128 MiB", exception);
-            }
-            throw exception;
-        }
+        String payload = application.readMinosPayload(input);
         if (payload.isBlank()) {
             throw new IllegalArgumentException("Le payload MINOS doit être fourni sur stdin");
         }

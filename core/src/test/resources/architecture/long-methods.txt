@@ -3,6 +3,5 @@
 # de l'audit du 16/11/2026. Cette liste ne peut que décroître : un membre découpé sous 80 lignes
 # doit en être retiré, un membre long ajouté ou une longueur différente fait échouer le test.
 # Format : type#méthode(types simples), une espace, longueur exacte ; une entrée par ligne, triée.
-com.nexus.context.ContextBuildMetadata#metadata(ContextRequest,List,List,NativeSources,TaskFragments,Selections,Map) 83
 com.nexus.context.source.skill.AiSkillsRegistryProvider#discover(SkillSourceQuery) 85
 com.nexus.index.jdt.JdtLanguageServerCodeIntelligenceProvider#analyze(Path) 82

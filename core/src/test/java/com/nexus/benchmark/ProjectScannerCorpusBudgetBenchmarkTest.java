@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.nexus.index.FileHasher;
 import com.nexus.index.ScannedFile;
 import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,7 +70,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
         long creationMs = elapsedMillis(creationStarted);
 
         long expectedBytes = Math.multiplyExact(bytesPerFile, fileCount);
-        ProjectScanner scanner = new ProjectScanner(1024L, fileCount, expectedBytes);
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, fileCount, expectedBytes);
         long scanStarted = System.nanoTime();
         List<ScannedFile> files = scanner.scan(root);
         long scanMs = elapsedMillis(scanStarted);
@@ -82,7 +83,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
         int mediumFileCount = full ? 5_000 : 1_000;
         Path mediumRoot = Files.createDirectory(temporaryDirectory.resolve("scanner-medium-corpus"));
         long mediumBytes = createMediumCorpus(mediumRoot, mediumFileCount);
-        ProjectScanner mediumScanner = new ProjectScanner(
+        ProjectScanner mediumScanner = ProjectScanners.withLimits(
                 MEDIUM_MAX_FILE_SIZE_BYTES, mediumFileCount + MEDIUM_DIRECTORIES, mediumBytes);
         Map<String, Object> mediumHashing = measureHashShare(mediumScanner, mediumRoot, mediumFileCount);
         mediumHashing.put("files", mediumFileCount);
@@ -146,7 +147,7 @@ class ProjectScannerCorpusBudgetBenchmarkTest {
             totalBytes += content.length;
         }
 
-        ProjectScanner scanner = new ProjectScanner(1024L, fileCount, totalBytes);
+        ProjectScanner scanner = ProjectScanners.withLimits(1024L, fileCount, totalBytes);
         long scanStarted = System.nanoTime();
         List<ScannedFile> files = scanner.scan(root);
         long scanMs = elapsedMillis(scanStarted);

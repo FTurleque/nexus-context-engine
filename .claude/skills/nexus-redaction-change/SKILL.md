@@ -9,7 +9,7 @@ La redaction précède l'embedding, l'estimation de tokens et la sélection du c
 
 ## Checklist
 
-1. **Code** : modifier `core/src/main/java/com/nexus/security/SensitiveContentRedactor.java` ou `SecretAssignmentScanner.java`. Garder les motifs bornés (quantificateurs possessifs, longueur max) pour éviter le backtracking ; préserver les séparateurs de lignes des blocs multilignes.
+1. **Code** : modifier `core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java` ou `SecretAssignmentScanner.java`. Garder les motifs bornés (quantificateurs possessifs, longueur max) pour éviter le backtracking ; préserver les séparateurs de lignes des blocs multilignes.
 2. **Tests** : `SensitiveContentRedactorTest` (et tests du scanner) — cas positifs, faux positifs à éviter, valeur longue, borne de taille, ranges inchangés.
    Un motif remplacé par une boucle ou une comparaison manuelle garde le motif d'origine dans le test comme référence, avec un corpus généré qui compare les deux rendus ; une comparaison de casse manuelle reste ASCII (`(?i)` sans `UNICODE_CASE`), jamais `String.regionMatches(true, …)`.
    Comparer le rendu de la politique précédente et de la nouvelle sur les sources du dépôt, sur des diffs Git (le `+` ou le `-` de tête de ligne change la lecture d'une expression, et NEXUS place des diffs dans le contexte) et sur un corpus généré. Toute valeur masquée avant et visible après devient un test, ou une limite écrite dans `docs/developer/secret-redaction.md`.

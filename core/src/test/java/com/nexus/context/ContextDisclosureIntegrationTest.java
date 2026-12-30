@@ -28,7 +28,7 @@ class ContextDisclosureIntegrationTest {
             }
             ObjectMapper mapper = new ObjectMapper();
             var bundle = app.context(first.id(), "needle", 500, Set.of(), Map.of(), true).bundle();
-            assertFalse(((List<?>) bundle.metadata().get("taskMaterializationDiagnostics")).isEmpty());
+            assertFalse(bundle.metadata().materializationDiagnostics().isEmpty());
             String local = mapper.writeValueAsString(bundle);
             var federated = app.contextAcrossProjects(List.of(first.id(), second.id()),
                     "needle", 1000, Set.of(), Map.of(), true).bundle();

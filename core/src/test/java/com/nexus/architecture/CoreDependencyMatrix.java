@@ -54,22 +54,24 @@ final class CoreDependencyMatrix {
 
     private static SortedMap<String, SortedSet<String>> build() {
         SortedMap<String, SortedSet<String>> matrix = new TreeMap<>();
-        // Fondations : ne dépendent que d'elles-mêmes.
+        // Fondations : ne dépendent que d'autres fondations.
         put(matrix, "config");
         put(matrix, "paths");
         put(matrix, "project");
         put(matrix, "token");
         put(matrix, "persistence");
-        put(matrix, "security", "config", "paths");
+        put(matrix, "security.redaction", "paths");
+        put(matrix, "security", "config", "paths", "security.redaction");
         // Politique d'exclusion : package feuille hors du scan d'indexation.
         put(matrix, "scan.rules", "paths", "security");
         // Modèle et ports d'indexation.
-        put(matrix, "index", "paths", "security");
+        put(matrix, "index", "paths", "security", "security.redaction");
         put(matrix, "index.java", "index", "paths", "security");
         put(matrix, "index.markdown", "index");
         put(matrix, "index.scan", "index", "paths", "scan.rules", "security");
         put(matrix, "index.lock", "config", "index", "security");
-        put(matrix, "index.service", "index", "index.lock", "index.scan", "project", "search", "security");
+        put(matrix, "index.service",
+                "index", "index.lock", "index.scan", "project", "search", "security", "security.redaction");
         // Fournisseurs de code (adaptateurs techniques).
         put(matrix, "index.jdt", "config", "index", "index.scan", "paths", "security");
         put(matrix, "index.minos", "index", "index.scan", "paths", "security");
@@ -80,10 +82,12 @@ final class CoreDependencyMatrix {
         put(matrix, "search.candidate", "index", "project");
         put(matrix, "ranking", "search.candidate");
         put(matrix, "ranking.graph", "config", "index", "paths", "project", "search.candidate");
-        put(matrix, "search", "config", "index", "paths", "project", "ranking", "ranking.graph", "search.candidate");
+        put(matrix, "search", "config", "index", "paths", "project", "ranking", "search.candidate");
         put(matrix, "search.lucene",
-                "config", "index", "paths", "project", "search", "search.candidate", "security");
-        put(matrix, "search.semantic", "index", "paths", "project", "search", "search.candidate", "security");
+                "config", "index", "paths", "project", "search", "search.candidate", "security",
+                "security.redaction");
+        put(matrix, "search.semantic",
+                "index", "paths", "project", "search", "search.candidate", "security.redaction");
         put(matrix, "search.semantic.lucene", "config", "index", "search.lucene", "search.semantic", "security");
         put(matrix, "search.semantic.ollama", "search.semantic");
         // Contexte et sources de contexte.
@@ -94,12 +98,13 @@ final class CoreDependencyMatrix {
                 "context.source", "paths", "project", "scan.rules", "search.candidate", "security");
         put(matrix, "context.source.skill",
                 "context.model", "context.source", "paths", "project", "scan.rules", "search.candidate",
-                "security", "token");
+                "security", "security.redaction", "token");
         put(matrix, "context",
                 "context.model", "context.source", "context.source.git", "context.source.skill", "index", "paths",
-                "project", "ranking", "search", "search.candidate", "security", "token");
+                "project", "ranking", "search", "search.candidate", "security", "security.redaction", "token");
         put(matrix, "exposure",
-                "context", "context.model", "index", "paths", "project", "ranking", "search", "security");
+                "context", "context.model", "context.source", "index", "paths", "project", "ranking", "search",
+                "security", "security.redaction");
         // Points d'entrée.
         put(matrix, "cli",
                 "application", "config", "context", "exposure", "index", "project", "ranking", "search", "security");

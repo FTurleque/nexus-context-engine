@@ -4,7 +4,7 @@ import com.nexus.context.source.skill.LocalAgentSkillsProvider;
 import com.nexus.context.source.skill.SkillDescriptor;
 import com.nexus.context.source.skill.SkillSourceQuery;
 import com.nexus.index.ScannedFile;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
@@ -47,7 +47,7 @@ class ExclusionPolicyConsistencyTest {
         write(root, ".agents/skills/nexus-hidden/SKILL.md", SKILL.formatted("nexus-hidden", "exclu par nexus"));
 
         Set<String> scanned = new TreeSet<>();
-        for (ScannedFile file : new ProjectScanner().scan(root)) {
+        for (ScannedFile file : ProjectScanners.withDefaults().scan(root)) {
             String path = file.relativePath();
             if (path.endsWith("AGENTS.md") || path.endsWith("SKILL.md")) {
                 scanned.add(path);

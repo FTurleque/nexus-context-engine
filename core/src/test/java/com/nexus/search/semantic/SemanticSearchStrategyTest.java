@@ -1,5 +1,6 @@
 package com.nexus.search.semantic;
 
+import com.nexus.index.CanonicalIndexFingerprint;
 import com.nexus.index.FileCategory;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
@@ -9,6 +10,7 @@ import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.search.FederatedSearchService;
+import com.nexus.search.FederatedSearchServices;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.SearchService;
 import com.nexus.search.candidate.CandidateType;
@@ -65,7 +67,7 @@ class SemanticSearchStrategyTest {
                         1,
                         1)));
 
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index);
         List<SearchCandidate> candidates = strategy.search(project(), "séparer le domaine de l'infrastructure", 5);
 
         assertEquals(1, candidates.size());
@@ -116,12 +118,13 @@ class SemanticSearchStrategyTest {
         }
         documents.add(new SearchDocument("subject.txt", "text", FileCategory.SOURCE, content, List.of()));
         try (SemanticIndexing.Session session =
-                new SemanticIndexingService(provider, index).openSession(projectId, "fp", true)) {
+                SemanticIndexingServices.of(provider, index).openSession(
+                        projectId, CanonicalIndexFingerprint.fromIndexedFiles(Map.of()), true)) {
             session.applyChanges(documents, Set.of());
             session.commit();
         }
 
-        SearchCandidate first = new SemanticSearchStrategy(provider, index)
+        SearchCandidate first = SemanticSearchStrategies.withoutFiles(provider, index)
                 .search(project(projectId), "rotation des jetons", 5).getFirst();
         assertEquals("file:subject.txt", first.id());
         return first.semanticRange();
@@ -147,7 +150,7 @@ class SemanticSearchStrategyTest {
                 return new float[]{1.0f, 0.0f, 0.0f};
             }
         };
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index(3, List.of()));
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index(3, List.of()));
         String secret = "ghp_abcdefghijklmnopqrstuvwxyz123456";
 
         strategy.search(project(), "debug authentication token=" + secret, 5);
@@ -179,7 +182,7 @@ class SemanticSearchStrategyTest {
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 index(3, List.of()),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
@@ -216,7 +219,7 @@ class SemanticSearchStrategyTest {
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 index(3, List.of()),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
@@ -235,6 +238,11 @@ class SemanticSearchStrategyTest {
             @Override
             public int dimensions() {
                 return 3;
+            }
+
+            @Override
+            public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) {
+                return true;
             }
 
             @Override
@@ -260,7 +268,7 @@ class SemanticSearchStrategyTest {
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 unavailableIndex,
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> diagnostic.set(message));
 
@@ -307,7 +315,7 @@ class SemanticSearchStrategyTest {
         ProjectDescriptor second = project(UUID.randomUUID());
         List<String> reports = new ArrayList<>();
         SemanticSearchStrategy strategy = overIncompatibleIndex(Map.of(first.id(), 1L, second.id(), 1L), reports);
-        FederatedSearchService federated = new FederatedSearchService(
+        FederatedSearchService federated = FederatedSearchServices.of(
                 new SearchService(List.of(strategy), List.of(), (request, candidates) -> List.of()));
 
         federated.search(List.of(first, second), "query", 5, false);
@@ -385,14 +393,25 @@ class SemanticSearchStrategyTest {
         EmbeddingProvider provider = provider(3, new float[]{1.0f, 0.0f, 0.0f});
         SemanticSearchIndex index = index(4, List.of());
 
-        assertThrows(IllegalArgumentException.class, () -> new SemanticSearchStrategy(provider, index));
+        assertThrows(IllegalArgumentException.class, () -> SemanticSearchStrategies.withoutFiles(provider, index));
+    }
+
+    @Test
+    void refusesAMissingCanonicalIndexAtCompositionTime() {
+        NullPointerException refusal = assertThrows(NullPointerException.class, () -> new SemanticSearchStrategy(
+                provider(3, new float[]{1.0f, 0.0f, 0.0f}),
+                index(3, List.of()),
+                null,
+                SemanticIndexingService.defaultProfileId()));
+
+        assertEquals("indexRepository", refusal.getMessage());
     }
 
     @Test
     void rejectsUnexpectedVectorDimensionReturnedByProvider() {
         EmbeddingProvider provider = provider(3, new float[]{1.0f, 0.0f});
         SemanticSearchIndex index = index(3, List.of());
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index);
 
         assertThrows(IOException.class, () -> strategy.search(project(), "query", 5));
     }
@@ -433,7 +452,7 @@ class SemanticSearchStrategyTest {
     }
 
     private static SemanticSearchIndex index(int dimensions, List<SemanticSearchHit> hits) {
-        return index(dimensions, hits, () -> false);
+        return index(dimensions, hits, () -> true);
     }
 
     private static SemanticSearchIndex index(

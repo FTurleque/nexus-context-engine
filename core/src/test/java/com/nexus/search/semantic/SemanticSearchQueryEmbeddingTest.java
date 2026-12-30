@@ -57,6 +57,11 @@ class SemanticSearchQueryEmbeddingTest {
             }
 
             @Override
+            public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) {
+                return true;
+            }
+
+            @Override
             public void delete(UUID projectId) {
                 throw new UnsupportedOperationException("Suppression non attendue dans ce test");
             }
@@ -80,7 +85,7 @@ class SemanticSearchQueryEmbeddingTest {
                         1));
             }
         };
-        SemanticSearchStrategy strategy = new SemanticSearchStrategy(provider, index);
+        SemanticSearchStrategy strategy = SemanticSearchStrategies.withoutFiles(provider, index);
         ProjectDescriptor project = new ProjectDescriptor(
                 UUID.randomUUID(),
                 "query-aware",

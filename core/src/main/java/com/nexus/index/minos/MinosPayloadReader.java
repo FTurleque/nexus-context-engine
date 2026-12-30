@@ -1,5 +1,7 @@
 package com.nexus.index.minos;
 
+import com.nexus.index.ExternalIndexTooLargeException;
+
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -58,8 +60,8 @@ final class MinosPayloadReader {
         }
     }
 
-    static IOException transportTooLarge() {
-        return new IOException("L'export MINOS dépasse la limite de transport de 128 Mio");
+    static ExternalIndexTooLargeException transportTooLarge() {
+        return new ExternalIndexTooLargeException("L'export MINOS dépasse la limite de transport de 128 Mio");
     }
 
     private static final class BoundedPayloadInputStream extends FilterInputStream {

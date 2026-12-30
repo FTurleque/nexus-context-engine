@@ -679,7 +679,7 @@ Spec : [`openspec/specs/project-indexing-pipeline/spec.md`](../../openspec/specs
 |---|---|---|
 | [Existant vérifié] | `ProjectIndexingService.importExternalCodeIntelligence` prend le `LockSlot` single-flight (refus immédiat, même message qu'une indexation concurrente), puis le verrou inter-processus (même diagnostic « mutation d'index »), vérifie que le projet est `READY`, appelle le port `ExternalCodeIntelligencePayloadImporter` puis `replaceExternalCodeIntelligence`. | `core/src/main/java/com/nexus/index/service/ProjectIndexingService.java` ; `ProjectIndexingServiceMinosImportTest` |
 | [Existant vérifié] | `MinosCodeIndexImporter` est composé dans `NexusApplicationFactory` ; `NexusCli` lit le payload par `NexusApplication.readMinosPayload`, donc par la façade, et ne référence pas l'importeur. | `core/src/main/java/com/nexus/application/NexusApplicationFactory.java` ; `core/src/main/java/com/nexus/cli/NexusCli.java` |
-| [Existant vérifié] | La borne de transport du payload est `MinosCodeIndexImporter.MAX_EXPORT_BYTES` (128 MiB, ARCH-0080), comptée en octets encodés. REST et MCP n'exposent aucun import MINOS en production : la borne commune est cette constante. | `MinosPayloadTransportBoundTest` |
+| [Existant vérifié] | La borne de transport du payload est `MinosCodeIndexImporter.MAX_EXPORT_BYTES` (128 MiB, ARCH-0080), comptée en octets encodés. REST et MCP n'exposent aucun import MINOS en production : la borne commune est cette constante. Au-delà, la lecture lève `ExternalIndexTooLargeException` ; la CLI reconnaît ce type et rend le code 2, contre 1 pour toute autre erreur de lecture. | `MinosPayloadTransportBoundTest` ; `NexusCliTest#anExportBeyondTheTransportBoundIsAUsageErrorAndLeavesTheIndexUnchanged` |
 | [Existant vérifié] | `ProjectIndexingService` n'expose qu'un constructeur public, qui exige un `ProjectIndexLockManager` ; la fabrique `processLocalOnly()` n'existe plus en production : elle est une fabrique de test (`ProjectIndexLockManagers`). | `ProjectIndexingServiceCompositionTest` |
 | [Existant vérifié] | Chaque index Lucene (lexical, sémantique) ouvre un `IndexWriter` à la première écriture d'une session (`openSession`), committe une fois à la barrière de publication et annule les écritures non committées à la fermeture sans commit ; une indexation sans changement n'ouvre ni ne committe rien. | `LuceneSearchIndexSessionTest` ; `LuceneSemanticSearchIndexSessionTest` |
 | [Existant vérifié] | Un échec de la publication canonique après le commit Lucene, ou du commit sémantique après le commit lexical, propage l'exception et laisse le projet `FAILED`, la génération canonique et les faits inchangés, sans analyse en attente ; la recherche est refusée par `ProjectReadiness` avant toute stratégie ; la même instance reprend au passage suivant par un rebuild complet qui finit `READY`. Le second cas ne publie rien. | `ProjectIndexingPublicationTest#aCanonicalPublishFailureAfterTheLuceneCommitLeavesTheProjectFailedUntilAFullRebuild`, `#aSemanticCommitFailureAfterTheLexicalCommitSkipsThePublicationUntilAFullRebuild` |
@@ -688,6 +688,7 @@ Spec : [`openspec/specs/project-indexing-pipeline/spec.md`](../../openspec/specs
 | [Existant vérifié] | Les tests écrivent dans un index dérivé par les fabriques `SearchIndexWrites` et `SemanticIndexWrites`, qui ouvrent une session, appliquent le lot et committent. | `core/src/test/java/com/nexus/search/SearchIndexWrites.java` ; `core/src/test/java/com/nexus/search/semantic/SemanticIndexWrites.java` |
 | [Existant vérifié] | Les tests obtiennent un verrou limité au processus de `ProjectIndexLockManagers.processLocalOnly()` (source de test, package `com.nexus.index.lock`) ; `ProjectIndexLockManager` n'a plus de fabrique publique sans `NEXUS_HOME`. | `ProjectIndexingServiceCompositionTest#productionLockManagerExposesNoProcessLocalFactory` |
 | [Existant vérifié] | Le port `IndexRepository` n'écrit les analyses de fichiers que par `openWriteSession` (mise en attente, publication) ; il ne déclare aucune écriture directe. Les tests écrivent par le support `IndexRepositoryWrites.apply`, qui ouvre une session, met en attente par lots de `SqliteBatchInsert.ROW_LIMIT` fichiers et publie. | `core/src/main/java/com/nexus/index/IndexRepository.java` ; `core/src/test/java/com/nexus/index/IndexRepositoryWrites.java` |
+| [Existant vérifié] | Le port `IndexRepository` ne lit jamais tous les symboles ni toutes les relations d'un projet : chaque lecture a une borne ou une liste de chemins. Un test qui vérifie tout le contenu persisté le lit par `SqliteIndexReader`. | `SqliteIndexReaderTest#theProductionPortReadsNeitherEverySymbolNorEveryRelation` |
 | [Existant vérifié] | Un fichier refusé par son analyseur est publié avec son document lexical et une analyse vide ; toute autre erreur d'analyse laisse le projet `FAILED` ([§ 8](#refus-danalyse-et-entrées-illisibles)). | `core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java` ; `AnalysisRefusalIndexingTest` |
 | [Existant vérifié] | Une entrée illisible est écartée seule ; un fichier indexé qu'elle couvre est retiré avec un diagnostic. | `core/src/main/java/com/nexus/index/scan/UnreadableEntryPolicy.java`, `core/src/main/java/com/nexus/index/service/ProjectIndexingService.java` ; `UnreadableEntriesIndexingTest` |
 
@@ -714,6 +715,29 @@ sequenceDiagram
         PIS->>REP: replaceExternalCodeIntelligence
     end
 ```
+
+Vue UML de séquence — Que rend `minos-import` quand la lecture de l'export échoue ? (existant)
+
+```mermaid
+sequenceDiagram
+    actor U as Utilisateur
+    participant CLI as NexusCli
+    participant APP as NexusApplication
+    U->>CLI: minos-import, export sur stdin
+    CLI->>APP: readMinosPayload
+    alt au plus 134 217 728 octets
+        APP-->>CLI: texte, puis import
+        CLI-->>U: code 0
+    else un octet de plus
+        APP-->>CLI: ExternalIndexTooLargeException
+        CLI-->>U: message du cœur, code 2
+    else lecture en échec
+        APP-->>CLI: autre IOException
+        CLI-->>U: cause filtrée, code 1
+    end
+```
+
+Exigence : `project-indexing-pipeline › Un export MINOS trop gros est un argument invalide`.
 
 Vue Diagramme de séquence — Comment une indexation enchaîne-t-elle les lots, le commit Lucene et la publication ? (existant)
 
@@ -785,14 +809,12 @@ Exigences : `project-indexing-pipeline › Un échec à la barrière de publicat
 
 - Limite : la barrière de publication n'est pas atomique entre Lucene et SQLite. Un échec de la publication canonique après le commit Lucene laisse Lucene sur le nouveau contenu et SQLite sur la génération précédente ; seule la garde `READY` empêche de servir ce Lucene, puis le rebuild complet réaligne les deux (DATA-0062, DATA-0074).
 - [Écart] 2 — Levé par `audit-1116-s5-frontieres-coeur-api-index` : `DirectSearchIndexSession` et `DirectSemanticIndexSession` n'existent plus, les ports n'exposent que `openSession`, et les garanties « un commit » et « génération précédente servie » valent pour toute implémentation.
-- Limite : la CLI reconnaît le dépassement de borne par la sous-chaîne « 128 MiB transport limit » du message ; une exception typée portée par le port rendrait ce contrat explicite.
 - Limite : le heap vivant d'un rebuild reste proportionnel au nombre de fichiers (listes du scan, table des fichiers existants, ensemble des chemins) ; mesure dans `docs/project/history/indexing-staged-writes-measures-2026-11-07.md`.
 - Limite : sous Windows, une région verrouillée d'un fichier reste un échec de l'indexation : le JDK rend la même `IOException` que pour une panne. Le message nomme le fichier, à ajouter au besoin à `.nexusignore`.
 - Limite : l'imbrication acceptée dépend de la taille de pile de la JVM ; deux postes peuvent différer sur un fichier extrême.
 
 ### Propositions et questions ouvertes
 
-- [Proposition] Remplacer la détection par sous-chaîne de la CLI par une exception typée de dépassement de borne.
 - [Question] Faut-il poser un plafond de régression sur `reindexExistingFiles` une fois des mesures répétées disponibles sur le runner CI ?
 
 ## OpenSpec project-lifecycle-operations

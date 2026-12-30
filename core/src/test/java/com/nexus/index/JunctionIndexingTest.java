@@ -1,7 +1,7 @@
 package com.nexus.index;
 
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.project.IndexStatus;
 import com.nexus.testsupport.WindowsJunctions;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +29,7 @@ class JunctionIndexingTest {
 
     @BeforeEach
     void linkADirectoryOfTheProject() throws Exception {
-        project = new IndexedProjectFixture(temporaryDirectory, new ProjectScanner(), new JavaParserLanguageAnalyzer());
+        project = new IndexedProjectFixture(temporaryDirectory, ProjectScanners.withDefaults(), new JavaParserLanguageAnalyzer());
         project.write("real/A.java", "import java.util.List;\nclass Alpha {}\n");
         WindowsJunctions.create(project.root.resolve("link"), project.root.resolve("real"));
     }
@@ -66,7 +66,7 @@ class JunctionIndexingTest {
 
     @Test
     void aDiagnosticNamesTheTraversedPath() throws Exception {
-        project = new IndexedProjectFixture(temporaryDirectory, new ProjectScanner(10L));
+        project = new IndexedProjectFixture(temporaryDirectory, ProjectScanners.withMaxFileSize(10L));
 
         assertEquals(List.of("link/A.java", "real/A.java"),
                 project.index().diagnostics().stream().map(IndexingDiagnostic::repositoryPath).toList());

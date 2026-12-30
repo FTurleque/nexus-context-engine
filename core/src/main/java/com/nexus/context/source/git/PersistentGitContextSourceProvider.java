@@ -1,5 +1,6 @@
 package com.nexus.context.source.git;
 
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.context.source.ContextDiscoveryBudget;
@@ -24,8 +25,8 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -124,26 +125,12 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
         return result;
     }
 
-    CacheStats stats() {
-        synchronized (entries) {
-            return new CacheStats(entries.size(), hits, misses, evictions);
-        }
-    }
-
-    /** Compteurs du cache pour les métadonnées {@code explain} (clés triées à la projection publique). */
+    /** Compteurs du cache pour les métadonnées {@code explain}. */
     @Override
-    public Map<String, Object> cacheStatistics() {
-        CacheStats stats = stats();
-        Map<String, Object> statistics = new LinkedHashMap<>();
-        statistics.put("capacity", capacity);
-        statistics.put("entries", stats.entries());
-        statistics.put("hits", stats.hits());
-        statistics.put("misses", stats.misses());
-        statistics.put("evictions", stats.evictions());
-        return statistics;
-    }
-
-    record CacheStats(int entries, int hits, int misses, int evictions) {
+    public Optional<GitCacheStatistics> cacheStatistics() {
+        synchronized (entries) {
+            return Optional.of(new GitCacheStatistics(capacity, entries.size(), evictions, hits, misses));
+        }
     }
 
     private record Entry(Fingerprint fingerprint, GitContextResult result) {

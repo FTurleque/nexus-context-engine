@@ -1,13 +1,14 @@
 package com.nexus.index;
 
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.search.SearchIndexWrites;
 import com.nexus.config.NexusPaths;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
+import com.nexus.persistence.sqlite.SqliteIndexReader;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
 import com.nexus.project.IndexStatus;
@@ -64,7 +65,7 @@ class ProjectIndexingServiceTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths));
 
@@ -131,7 +132,7 @@ class ProjectIndexingServiceTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()),
                 searchIndex);
 
@@ -225,7 +226,7 @@ class ProjectIndexingServiceTest {
         ProjectIndexingService service = ProjectIndexingServices.withImporters(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths),
                 List.of(importer));
@@ -235,16 +236,16 @@ class ProjectIndexingServiceTest {
         // avalé par le `run` embarqué équivalent — chaque provenance conserve sa ligne. On a donc
         // 2 symboles embarqués (App, run) + 2 symboles externes (run, ExternalOnly) = 4 au total.
         assertEquals(IndexStatistics.of(Map.of("java", 1L), 4, 1), enriched.statistics());
-        assertEquals(2, indexRepository.findSymbols(project.id()).stream()
+        assertEquals(2, SqliteIndexReader.symbols(database, project.id()).stream()
                 .filter(indexed -> indexed.symbol().sourceProvider().equals(provider))
                 .count());
-        assertEquals(provider, indexRepository.findRelations(project.id()).getFirst().sourceProvider());
+        assertEquals(provider, SqliteIndexReader.relations(database, project.id()).getFirst().sourceProvider());
 
         available[0] = false;
         IndexingReport withoutExternalIndex = service.index(project.id());
         assertEquals(0, withoutExternalIndex.changedFiles());
         assertEquals(IndexStatistics.of(Map.of("java", 1L), 2, 0), withoutExternalIndex.statistics());
-        assertTrue(indexRepository.findSymbols(project.id()).stream()
+        assertTrue(SqliteIndexReader.symbols(database, project.id()).stream()
                 .noneMatch(indexed -> indexed.symbol().sourceProvider().equals(provider)));
     }
 
@@ -302,7 +303,7 @@ class ProjectIndexingServiceTest {
         ProjectIndexingService service = ProjectIndexingServices.withProviders(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths),
                 List.of(),
@@ -330,7 +331,7 @@ class ProjectIndexingServiceTest {
         IndexingReport changed = service.index(project.id());
         assertEquals(1, invocations[0]);
         assertEquals(IndexStatistics.of(Map.of("java", 1L), 3, 0), changed.statistics());
-        assertTrue(indexRepository.findSymbols(project.id()).stream()
+        assertTrue(SqliteIndexReader.symbols(database, project.id()).stream()
                 .noneMatch(indexed -> indexed.symbol().sourceProvider().equals(providerName)));
 
         IndexingReport deepAgain = service.indexWithCodeIntelligence(project.id());
@@ -356,7 +357,7 @@ class ProjectIndexingServiceTest {
         ProjectIndexingService service = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new MarkdownLanguageAnalyzer()),
                 searchIndex);
 
@@ -385,7 +386,7 @@ class ProjectIndexingServiceTest {
     @Test
     void everyPublishedDiagnosticStartsWithItsCode() throws Exception {
         IndexedProjectFixture project = new IndexedProjectFixture(
-                temporaryDirectory, new ProjectScanner(6_000L), new MarkdownLanguageAnalyzer());
+                temporaryDirectory, ProjectScanners.withMaxFileSize(6_000L), new MarkdownLanguageAnalyzer());
         project.write("gros.txt", "x".repeat(6_001));
         project.write(".pgpass", "FAKE");
         project.write("cle.pem", "FAKE");

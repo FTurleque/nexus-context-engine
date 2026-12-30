@@ -7,14 +7,11 @@ import com.nexus.context.model.ContextItem;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextItem;
 import com.nexus.project.ProjectDescriptor;
-import com.nexus.security.OversizedSecretException;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.PublicProjectPathPolicy;
-import com.nexus.security.SensitiveContentRedactor;
-import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Politique de sortie des contextes, appliquée par {@link PublicOutputProjection} sur les trois
@@ -27,26 +24,15 @@ public final class PublicContextPolicy {
         var diagnostics = new PublicDiagnosticPolicy(List.of(project.rootPath()));
         return new ContextBundle(bundle.items().stream().map(item -> item(project, item)).toList(),
                 bundle.tokenBudget(), bundle.estimatedTokens(), diagnostics.texts(bundle.excluded()),
-                metadata(diagnostics, bundle.metadata(), clientQuery));
+                bundle.metadata().filtered(diagnostics, clientQuery));
     }
 
-    public static FederatedContextBundle expose(List<ProjectDescriptor> projects,
-            FederatedContextBundle bundle, String clientQuery) {
+    public static FederatedContextBundle expose(List<ProjectDescriptor> projects, FederatedContextBundle bundle) {
         var diagnostics = new PublicDiagnosticPolicy(projects.stream().map(ProjectDescriptor::rootPath).toList());
         return new FederatedContextBundle(bundle.items().stream()
                 .map(value -> new FederatedContextItem(value.project(), item(value.project(), value.item()))).toList(),
                 bundle.tokenBudget(), bundle.estimatedTokens(), diagnostics.texts(bundle.excluded()),
-                metadata(diagnostics, bundle.metadata(), clientQuery), bundle.unservedProjects());
-    }
-
-    private static Map<String, Object> metadata(PublicDiagnosticPolicy policy,
-            Map<String, Object> metadata, String clientQuery) {
-        Map<String, Object> internal = new LinkedHashMap<>(metadata);
-        boolean hasQuery = internal.containsKey("query");
-        internal.remove("query");
-        Map<String, Object> safe = new LinkedHashMap<>(policy.metadata(internal));
-        if (hasQuery) safe.put("query", clientQuery);
-        return Map.copyOf(safe);
+                bundle.metadata().filtered(diagnostics), bundle.unservedProjects());
     }
 
     private static ContextItem item(ProjectDescriptor project, ContextItem item) {

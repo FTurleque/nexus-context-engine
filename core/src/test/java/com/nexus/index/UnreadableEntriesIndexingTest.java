@@ -37,7 +37,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableFileIsSkippedAlone() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.java", "class Alpha {}\n");
         project.write("b.txt", "voisin\n");
         project.write("dump.data", "motInterdit\n");
@@ -55,7 +55,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableDirectoryIsNamedOnce() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.java", "class Alpha {}\n");
         project.write("pgdata/base/1", "x");
         project.write("pgdata/base/2", "x");
@@ -72,7 +72,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anIgnoredUnreadableEntryIsNotReported() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.java", "class Alpha {}\n");
         project.write(".gitignore", "pgdata/\n");
         project.write("pgdata/base", "x");
@@ -87,7 +87,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableSensitiveFileIsCountedAsSensitive() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write(".pgpass", "FAKE");
         try (UnreadableEntries denied = UnreadableEntries.deny(project.root.resolve(".pgpass"))) {
             assertEquals(List.of("INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 1"),
@@ -98,7 +98,7 @@ class UnreadableEntriesIndexingTest {
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void aFileOpenedWithoutSharingIsSkippedOnWindows() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.java", "class Alpha {}\n");
         project.write("ouvert.txt", "x");
         try (FileChannel exclusive = FileChannel.open(project.root.resolve("ouvert.txt"),
@@ -115,7 +115,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anIndexedFileThatBecomesUnreadableIsRemovedThenIndexedAgain() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.java", "class Alpha {}\n");
         project.write("notes.txt", "motRepere\n");
         project.index();
@@ -145,7 +145,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableDirectoryRemovesOnlyTheFilesItContains() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("data/a.txt", "a");
         project.write("data/sub/b.txt", "b");
         project.write("data-old/c.txt", "c");
@@ -167,7 +167,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableEntryCountsInTheEntryLimit() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner(1024L, 2, 1024L));
+        IndexedProjectFixture project = project(ProjectScanners.withLimits(1024L, 2, 1024L));
         project.write("a.txt", "a");
         project.write("data/b.txt", "b");
         try (UnreadableEntries denied = UnreadableEntries.deny(project.root.resolve("data"))) {
@@ -198,7 +198,7 @@ class UnreadableEntriesIndexingTest {
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void aLockedRegionFailsTheProjectAndNamesTheFileOnWindows() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.txt", "a");
         try (FileChannel channel = FileChannel.open(
                 project.root.resolve("A.txt"), StandardOpenOption.READ, StandardOpenOption.WRITE);
@@ -214,7 +214,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableIgnoreFileFailsTheProjectAndIsNamed() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("sub/.gitignore", "prive.txt\n");
         project.write("sub/prive.txt", "x");
         try (UnreadableEntries denied = UnreadableEntries.deny(project.root.resolve("sub/.gitignore"))) {
@@ -227,7 +227,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anUnreadableRootFailsTheProject() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.txt", "a");
         project.index();
         try (UnreadableEntries denied = UnreadableEntries.deny(project.root)) {
@@ -240,7 +240,8 @@ class UnreadableEntriesIndexingTest {
     @Test
     void anAccessLostBetweenTheTwoScansFailsTheProject() throws Exception {
         try (DenyingAnalyzer analyzer = new DenyingAnalyzer()) {
-            IndexedProjectFixture project = new IndexedProjectFixture(temporaryDirectory, new ProjectScanner(), analyzer);
+            IndexedProjectFixture project =
+                    new IndexedProjectFixture(temporaryDirectory, ProjectScanners.withDefaults(), analyzer);
             // Le fichier perdu précède, dans l'ordre de publication, celui dont l'analyse retire les droits.
             project.write("a.txt", "a");
             project.write("b.java", "class Beta {}\n");
@@ -256,7 +257,7 @@ class UnreadableEntriesIndexingTest {
     @Test
     void aFileModifiedBetweenItsScanAndItsPublicationFailsTheProjectAndIsNamed() throws Exception {
         Path[] target = new Path[1];
-        IndexedProjectFixture project = new IndexedProjectFixture(temporaryDirectory, new ProjectScanner(),
+        IndexedProjectFixture project = new IndexedProjectFixture(temporaryDirectory, ProjectScanners.withDefaults(),
                 new ModifyingAnalyzer(target));
         project.write("a.java", "class Alpha {}\n");
         project.write("app/[id]/b.txt", "b");
@@ -289,7 +290,7 @@ class UnreadableEntriesIndexingTest {
 
     @Test
     void anotherLanguageOrCategoryAloneMakesTheIndexStale() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("a.yml", "nom: a\n");
         project.write("b.txt", "b\n");
         project.write("c.txt", "c\n");
@@ -342,7 +343,7 @@ class UnreadableEntriesIndexingTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void aRootThatCanBeListedButNotTraversedFailsTheProject() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.txt", "a");
         project.index();
         try (UnreadableEntries denied = UnreadableEntries.denyTraversal(project.root)) {
@@ -356,7 +357,7 @@ class UnreadableEntriesIndexingTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void aDirectoryThatCanBeListedButNotTraversedIsSkippedOnce() throws Exception {
-        IndexedProjectFixture project = project(new ProjectScanner());
+        IndexedProjectFixture project = project(ProjectScanners.withDefaults());
         project.write("A.txt", "a");
         project.write("data/b.txt", "b");
         project.write("data/c.txt", "c");
@@ -375,7 +376,7 @@ class UnreadableEntriesIndexingTest {
     void anErrorOfTheVirtualMachineLeavesTheProjectFailedAndIsRethrown() throws Exception {
         OutOfMemoryError exhausted = new OutOfMemoryError("mémoire épuisée (essai)");
         IndexedProjectFixture project = new IndexedProjectFixture(
-                temporaryDirectory, new ProjectScanner(), new ErrorAnalyzer(exhausted));
+                temporaryDirectory, ProjectScanners.withDefaults(), new ErrorAnalyzer(exhausted));
         project.write("A.java", "class Alpha {}\n");
 
         assertSame(exhausted, assertThrows(OutOfMemoryError.class, project::index));

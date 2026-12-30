@@ -4,10 +4,10 @@ import com.nexus.config.NexusPaths;
 import com.nexus.index.CanonicalIndexFingerprint;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.SemanticIndexing;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -54,9 +54,9 @@ class SemanticIndexProvenanceIntegrationTest {
         service(paths, projects, files, SemanticIndexing.disabled()).rebuild(project.id());
         assertEquals(fingerprint, fingerprint(files, project));
         assertFalse(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(fingerprint, model)));
-        assertTrue(new SemanticSearchStrategy(model, semantic, files).search(project, "App", 5).isEmpty());
+        assertTrue(SemanticSearchStrategies.of(model, semantic, files).search(project, "App", 5).isEmpty());
         assertEquals(0, model.embeddings);
-        service(paths, projects, files, new SemanticIndexingService(model, semantic)).index(project.id());
+        service(paths, projects, files, SemanticIndexingServices.of(model, semantic)).index(project.id());
         assertTrue(model.embeddings > 0);
         assertTrue(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(fingerprint, model)));
     }
@@ -89,9 +89,9 @@ class SemanticIndexProvenanceIntegrationTest {
         String current = fingerprint(files, project);
         assertNotEquals(legacy, current);
         assertFalse(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(current, model)));
-        assertTrue(new SemanticSearchStrategy(model, semantic, files).search(project, "App", 5).isEmpty());
+        assertTrue(SemanticSearchStrategies.of(model, semantic, files).search(project, "App", 5).isEmpty());
         assertEquals(0, model.embeddings);
-        service(paths, projects, files, new SemanticIndexingService(model, semantic)).index(project.id());
+        service(paths, projects, files, SemanticIndexingServices.of(model, semantic)).index(project.id());
         assertTrue(model.embeddings > 0);
         assertTrue(semantic.isCompatible(project.id(), SemanticIndexProvenance.current(current, model)));
     }
@@ -115,7 +115,7 @@ class SemanticIndexProvenanceIntegrationTest {
                 paths,
                 projectRepository,
                 indexRepository,
-                new SemanticIndexingService(modelA, semanticIndex));
+                SemanticIndexingServices.of(modelA, semanticIndex));
         semanticServiceA.index(project.id());
 
         String initialFingerprint = fingerprint(indexRepository, project);
@@ -138,7 +138,7 @@ class SemanticIndexProvenanceIntegrationTest {
                 paths,
                 projectRepository,
                 indexRepository,
-                new SemanticIndexingService(modelA, semanticIndex));
+                SemanticIndexingServices.of(modelA, semanticIndex));
         recoveredSemanticService.index(project.id());
 
         assertTrue(modelA.embeddings > embeddingsBeforeRecovery);
@@ -154,7 +154,7 @@ class SemanticIndexProvenanceIntegrationTest {
                 SemanticIndexProvenance.current(changedFingerprint, modelB)));
 
         ProjectDescriptor readyProject = projectRepository.findById(project.id()).orElseThrow();
-        SemanticSearchStrategy staleStrategy = new SemanticSearchStrategy(
+        SemanticSearchStrategy staleStrategy = SemanticSearchStrategies.of(
                 modelB,
                 semanticIndex,
                 indexRepository);
@@ -165,7 +165,7 @@ class SemanticIndexProvenanceIntegrationTest {
                 paths,
                 projectRepository,
                 indexRepository,
-                new SemanticIndexingService(modelB, semanticIndex)).index(project.id());
+                SemanticIndexingServices.of(modelB, semanticIndex)).index(project.id());
 
         assertTrue(modelB.embeddings > 0);
         assertTrue(semanticIndex.isCompatible(
@@ -177,7 +177,7 @@ class SemanticIndexProvenanceIntegrationTest {
 
         // Même provider/modèle/dimension mais autre profil de préparation du
         // texte : le manifeste doit également forcer un rebuild complet.
-        SemanticIndexingService compactProfile = new SemanticIndexingService(
+        SemanticIndexingService compactProfile = SemanticIndexingServices.of(
                 modelB,
                 semanticIndex,
                 4_000);
@@ -208,7 +208,7 @@ class SemanticIndexProvenanceIntegrationTest {
                 paths,
                 projectRepository,
                 indexRepository,
-                new SemanticIndexingService(modelC, resizedIndex)).index(project.id());
+                SemanticIndexingServices.of(modelC, resizedIndex)).index(project.id());
         assertTrue(modelC.embeddings > 0);
         assertTrue(resizedIndex.isCompatible(
                 project.id(),
@@ -230,17 +230,17 @@ class SemanticIndexProvenanceIntegrationTest {
         var project = new ProjectRegistry(projects).register(root, "counted");
         var modelA = new TestEmbeddingProvider("model-a", 3);
         var semantic = new LuceneSemanticSearchIndex(paths, 3);
-        service(paths, projects, files, new SemanticIndexingService(modelA, semantic)).index(project.id());
+        service(paths, projects, files, SemanticIndexingServices.of(modelA, semantic)).index(project.id());
         assertEquals(eligible, modelA.embeddings);
 
         // Un seul fichier change pendant que la recherche sémantique est désactivée.
         Files.writeString(root.resolve("doc-0.md"), "document modifié\n");
         service(paths, projects, files, SemanticIndexing.disabled()).index(project.id());
-        service(paths, projects, files, new SemanticIndexingService(modelA, semantic)).index(project.id());
+        service(paths, projects, files, SemanticIndexingServices.of(modelA, semantic)).index(project.id());
         assertEquals(2 * eligible, modelA.embeddings, "recherche sémantique réactivée");
 
         var modelB = new TestEmbeddingProvider("model-b", 3);
-        service(paths, projects, files, new SemanticIndexingService(modelB, semantic)).index(project.id());
+        service(paths, projects, files, SemanticIndexingServices.of(modelB, semantic)).index(project.id());
         assertEquals(eligible, modelB.embeddings, "autre modèle");
 
         int segments = SemanticSearchConfiguration.DEFAULT_MAX_SEGMENTS_PER_FILE - 1;
@@ -267,7 +267,7 @@ class SemanticIndexProvenanceIntegrationTest {
         return ProjectIndexingServices.withSemantic(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 new LuceneSearchIndex(paths),
                 List.of(),

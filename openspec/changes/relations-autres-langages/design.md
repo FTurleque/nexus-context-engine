@@ -9,7 +9,7 @@ Ce design dépend d'une étape non livrée. Tout ce qui repose sur elle est une 
 - [Existant vérifié] `SymbolRelation` porte genre, source, cible, confiance et fournisseur (`core/src/main/java/com/nexus/index/SymbolRelation.java`). Un `IMPORTS` a pour source un chemin relatif.
 - [Existant vérifié] `TARGET_TYPE_OWNERS_SQL` résout une cible sortante par nom de type ; `INCOMING_GRAPH_SQL` cherche les relations entrantes par égalité ou par préfixe `<type>.` (`core/src/main/java/com/nexus/persistence/sqlite/SqliteGraphQueries.java:57-107`). Un type `demo` trouverait donc une cible `demo.x` : il faut distinguer chemins et noms.
 - [Existant vérifié] `AnalysisLimits` borne un fichier à 20 000 symboles et 10 000 relations (`core/src/main/java/com/nexus/index/AnalysisLimits.java:11-17`).
-- [Existant vérifié] `IndexDocumentPublisher` préfixe tout diagnostic d'analyse par `INDEX_SUPERTYPE_LIMIT` et « héritage incomplet » (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:125`). Un diagnostic d'import ne peut pas passer par ce chemin tel quel.
+- [Existant vérifié] `IndexDocumentPublisher` préfixe tout diagnostic d'analyse par `INDEX_SUPERTYPE_LIMIT` et « héritage incomplet » (`core/src/main/java/com/nexus/index/service/IndexDocumentPublisher.java:129`). Un diagnostic d'import ne peut pas passer par ce chemin tel quel.
 - [Existant vérifié] BE-0087 : voisinage projeté à la demande, borné, sans cache ni matérialisation. BE-0098 : genres fermés, tout nouvel apport au graphe est mesuré.
 - [Proposition] L'étape 6 crée `com.nexus.index.grammar` avec `GrammarLanguage` et `GrammarLanguageAnalyzer`, et la provenance `tree-sitter` (`openspec/changes/structure-multi-langage/design.md`).
 

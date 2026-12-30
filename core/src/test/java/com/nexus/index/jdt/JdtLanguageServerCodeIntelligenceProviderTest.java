@@ -45,7 +45,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         Path backslash = write(root, "a\\b.java", "package demo;\nabstract class Base {\n abstract void run();\n}\n");
         Path slash = write(root, "a/b.java", "package demo;\nclass Impl extends Base {\n public void run() {}\n}\n");
         var session = new FakeSession(backslash.toUri().toString(), slash.toUri().toString());
-        var provider = new JdtLanguageServerCodeIntelligenceProvider(configuration(), (ignored, project) -> session, JSON);
+        var provider = JdtProviders.of(configuration(), (ignored, project) -> session, JSON);
         var snapshot = provider.analyze(root);
         assertEquals(java.util.Set.of("a\\b.java", "a/b.java"), snapshot.symbols().stream()
                 .map(com.nexus.index.IndexedSymbol::relativePath).collect(java.util.stream.Collectors.toSet()));
@@ -72,7 +72,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
         FakeSession session = new FakeSession(base.toRealPath().toUri().toString(), implementation.toRealPath().toUri().toString());
         JdtLanguageServerCodeIntelligenceProvider.Configuration configuration = configuration();
         JdtLanguageServerCodeIntelligenceProvider provider =
-                new JdtLanguageServerCodeIntelligenceProvider(configuration, (ignored, root) -> session, JSON);
+                JdtProviders.of(configuration, (ignored, root) -> session, JSON);
 
         CodeIntelligenceSnapshot snapshot = provider.analyze(projectRoot);
 
@@ -114,7 +114,7 @@ class JdtLanguageServerCodeIntelligenceProviderTest {
                 base.toRealPath().toUri().toString(),
                 "jdt://contents/java.base/java/lang/Object.class");
         JdtLanguageServerCodeIntelligenceProvider provider =
-                new JdtLanguageServerCodeIntelligenceProvider(configuration(), (ignored, root) -> session, JSON);
+                JdtProviders.of(configuration(), (ignored, root) -> session, JSON);
 
         CodeIntelligenceSnapshot snapshot = provider.analyze(projectRoot);
 

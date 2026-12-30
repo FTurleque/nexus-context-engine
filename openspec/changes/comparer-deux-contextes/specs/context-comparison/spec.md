@@ -83,7 +83,7 @@ La taille cumulée des deux documents SHALL être bornée à 1 048 576 octets, b
 - **THEN** REST répond `413` et la comparaison n'est pas appelée
 
 ### Requirement: La structure d'un document est bornée avant la comparaison
-Un document qui dépasse la profondeur ou le nombre de valeurs admis par la politique publique de diagnostic (16 niveaux, 100 000 valeurs) SHALL être refusé comme requête invalide avant tout appariement.
+Un document qui dépasse 16 niveaux, racine comprise, ou 100 000 valeurs au total SHALL être refusé comme requête invalide avant tout appariement.
 
 #### Scenario: Nombre de valeurs à la borne
 - **GIVEN** un document valide de 100 000 valeurs
@@ -96,7 +96,7 @@ Un document qui dépasse la profondeur ou le nombre de valeurs admis par la poli
 - **THEN** la demande est refusée comme requête invalide
 
 #### Scenario: Profondeur
-- **GIVEN** un document dont un champ inconnu a 16 niveaux, puis le même avec 17
+- **GIVEN** un document de 16 niveaux, racine comprise, dont le plus profond est sous un champ inconnu, puis le même avec 17
 - **WHEN** chacun est comparé
 - **THEN** le premier est accepté et le second refusé
 

@@ -1,4 +1,5 @@
 package com.nexus.index.minos;
+import com.nexus.index.scan.ProjectScanners;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -78,6 +79,7 @@ class MinosSymbolRangeValidationTest {
         symbol.put("qualifiedName", "demo.Fixture");
         document.putArray("relations");
 
-        return new MinosCodeIndexImporter().importPayload(root, JSON.writeValueAsString(document));
+        return new MinosCodeIndexImporter(ProjectScanners.withDefaults())
+                .importPayload(root, JSON.writeValueAsString(document));
     }
 }

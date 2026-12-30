@@ -62,7 +62,7 @@ class FederatedSearchTopKRegressionTest {
                 List.of(strategy),
                 List.of(),
                 new DeterministicContextRanker());
-        FederatedSearchService federated = new FederatedSearchService(searchService);
+        FederatedSearchService federated = FederatedSearchServices.of(searchService);
 
         List<FederatedSearchHit> hits = federated.search(List.of(project), "A", 2, false);
 

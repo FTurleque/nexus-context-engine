@@ -2,8 +2,8 @@ package com.nexus.benchmark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.nexus.security.OversizedSecretException;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 

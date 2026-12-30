@@ -42,14 +42,14 @@ Une table fermée donne, pour chaque package du cœur, les seuls packages `com.n
 | `application` | tous les autres packages, sauf `cli` |
 | `cli` | `application`, `config`, `context`, `exposure`, `index`, `project`, `ranking`, `search`, `security` |
 | `config` | aucun |
-| `context` | `context.model`, `context.source`, `context.source.git`, `context.source.skill`, `index`, `paths`, `project`, `ranking`, `search`, `search.candidate`, `security`, `token` |
+| `context` | `context.model`, `context.source`, `context.source.git`, `context.source.skill`, `index`, `paths`, `project`, `ranking`, `search`, `search.candidate`, `security`, `security.redaction`, `token` |
 | `context.model` | `search.candidate` |
 | `context.source` | `context.model`, `paths`, `project`, `search.candidate`, `security` |
 | `context.source.git` | `context.model`, `context.source`, `paths`, `project`, `search.candidate` |
 | `context.source.instruction` | `context.source`, `paths`, `project`, `scan.rules`, `search.candidate`, `security` |
-| `context.source.skill` | `context.model`, `context.source`, `paths`, `project`, `scan.rules`, `search.candidate`, `security`, `token` |
-| `exposure` | `context`, `context.model`, `index`, `paths`, `project`, `ranking`, `search`, `security` |
-| `index` | `paths`, `security` |
+| `context.source.skill` | `context.model`, `context.source`, `paths`, `project`, `scan.rules`, `search.candidate`, `security`, `security.redaction`, `token` |
+| `exposure` | `context`, `context.model`, `context.source`, `index`, `paths`, `project`, `ranking`, `search`, `security`, `security.redaction` |
+| `index` | `paths`, `security`, `security.redaction` |
 | `index.java` | `index`, `paths`, `security` |
 | `index.jdt` | `config`, `index`, `index.scan`, `paths`, `security` |
 | `index.lock` | `config`, `index`, `security` |
@@ -57,7 +57,7 @@ Une table fermée donne, pour chaque package du cœur, les seuls packages `com.n
 | `index.minos` | `index`, `index.scan`, `paths`, `security` |
 | `index.scan` | `index`, `paths`, `scan.rules`, `security` |
 | `index.scip` | `index`, `paths`, `security` |
-| `index.service` | `index`, `index.lock`, `index.scan`, `project`, `search`, `security` |
+| `index.service` | `index`, `index.lock`, `index.scan`, `project`, `search`, `security`, `security.redaction` |
 | `paths` | aucun |
 | `persistence` | aucun |
 | `persistence.sqlite` | `config`, `index`, `persistence`, `project`, `security` |
@@ -65,17 +65,18 @@ Une table fermée donne, pour chaque package du cœur, les seuls packages `com.n
 | `ranking` | `search.candidate` |
 | `ranking.graph` | `config`, `index`, `paths`, `project`, `search.candidate` |
 | `scan.rules` | `paths`, `security` |
-| `search` | `config`, `index`, `paths`, `project`, `ranking`, `ranking.graph`, `search.candidate` |
+| `search` | `config`, `index`, `paths`, `project`, `ranking`, `search.candidate` |
 | `search.candidate` | `index`, `project` |
-| `search.lucene` | `config`, `index`, `paths`, `project`, `search`, `search.candidate`, `security` |
-| `search.semantic` | `index`, `paths`, `project`, `search`, `search.candidate`, `security` |
+| `search.lucene` | `config`, `index`, `paths`, `project`, `search`, `search.candidate`, `security`, `security.redaction` |
+| `search.semantic` | `index`, `paths`, `project`, `search`, `search.candidate`, `security.redaction` |
 | `search.semantic.lucene` | `config`, `index`, `search.lucene`, `search.semantic`, `security` |
 | `search.semantic.ollama` | `search.semantic` |
-| `security` | `config`, `paths` |
+| `security` | `config`, `paths`, `security.redaction` |
+| `security.redaction` | `paths` |
 | `token` | aucun |
 
 - **Composition root** : `application` construit seule les adaptateurs techniques (`persistence.sqlite`, `search.lucene`, `search.semantic.lucene`, `search.semantic.ollama`, `index.jdt`, `index.scip`, `index.minos`), sauf les dépendances nommées ci-dessous. Seul `cli` référence `application` ; aucun package ne référence `cli`.
-- **Fondations** : `config`, `paths`, `project`, `token` et `persistence` ne référencent aucun autre package ; `security` référence `config` et `paths`.
+- **Fondations** : `config`, `paths`, `project`, `token` et `persistence` ne référencent aucun autre package ; `security` référence `config`, `paths` et `security.redaction` ; `security.redaction` ne référence que `paths`.
 - **Dépendances nommées** : `context` vers `index` (`CodeSymbol`), `search.semantic.lucene` vers `search.lucene` (`PersistentLuceneReaderSupport`), `index.jdt` et `index.minos` vers `index.scan` (`ProjectScanner`).
 - **Placements** : `ProjectIgnoreMatcher` dans `scan.rules` ; `ProjectIndexLockManager` et `IndexingCapacityGate` dans `index.lock` ; `ExternalTaskRunner`, de visibilité package, dans `index.service`. `index` ne porte ni verrou, ni jauge, ni exécuteur.
 - **Preuve** : pour chaque entrée, le test génère une fixture qui importe un type non autorisé et doit échouer sur la règle de cette entrée. Il nomme toute entrée sans fixture. Il lit le tableau ci-dessus et échoue s'il diffère de `CoreDependencyMatrix`.

@@ -2,7 +2,6 @@ package com.nexus.index.service;
 
 import com.nexus.index.AnalysisRefusedException;
 import com.nexus.index.AnalysisResult;
-import com.nexus.index.FileCategory;
 import com.nexus.index.FileHasher;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
@@ -15,12 +14,12 @@ import com.nexus.index.SemanticIndexing;
 import com.nexus.search.SearchIndex;
 import com.nexus.search.SearchIndexSession;
 import com.nexus.security.Closeables;
-import com.nexus.security.OversizedSecretException;
 import com.nexus.security.ProjectReadException;
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.RedactedText;
 import com.nexus.security.SafeFileIO;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.RedactedText;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -159,7 +158,7 @@ final class IndexDocumentPublisher {
 
     private DocumentRequirements requirementsFor(ScannedFile scannedFile, IndexedFile existing,
             boolean fullRebuild, boolean semanticFullRebuild) {
-        boolean genericSearchEligible = isGenericSearchEligible(scannedFile.category());
+        boolean genericSearchEligible = scannedFile.category().genericSearchEligible();
         boolean changed = fullRebuild
                 || existing == null
                 || existing.differsFrom(scannedFile);
@@ -300,12 +299,6 @@ final class IndexDocumentPublisher {
             }
         }
         return new AnalysisResult(path, file.language(), List.of(), List.of());
-    }
-
-    static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
     }
 
     /**

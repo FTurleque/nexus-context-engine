@@ -2,10 +2,10 @@ package com.nexus.search;
 
 import com.nexus.config.NexusPaths;
 import com.nexus.index.IndexRepository;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
@@ -21,8 +21,8 @@ import com.nexus.search.lucene.LuceneFileSearchStrategy;
 import com.nexus.search.lucene.LuceneSearchIndex;
 import com.nexus.search.semantic.EmbeddingProvider;
 import com.nexus.search.semantic.EmbeddingProviderUnavailableException;
-import com.nexus.search.semantic.SemanticIndexingService;
-import com.nexus.search.semantic.SemanticSearchStrategy;
+import com.nexus.search.semantic.SemanticIndexingServices;
+import com.nexus.search.semantic.SemanticSearchStrategies;
 import com.nexus.search.semantic.lucene.LuceneSemanticSearchIndex;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,7 +87,7 @@ class SearchServiceIntegrationTest {
         ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer()),
                 searchIndex).index(project.id());
 
@@ -95,7 +95,7 @@ class SearchServiceIntegrationTest {
                 List.of(
                         new LuceneFileSearchStrategy(searchIndex),
                         new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
 
         List<RankedCandidate> first = service.search(projectRepository.findById(project.id()).orElseThrow(), "upload PDF", 10, true);
@@ -271,12 +271,12 @@ class SearchServiceIntegrationTest {
         ProjectRegistry registry = new ProjectRegistry(projectRepository);
         ProjectDescriptor project = registry.register(projectRoot, "indexed");
         LuceneSearchIndex searchIndex = new LuceneSearchIndex(paths);
-        ProjectIndexingServices.of(projectRepository, indexRepository, new ProjectScanner(),
+        ProjectIndexingServices.of(projectRepository, indexRepository, ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()), searchIndex)
                 .index(project.id());
         SearchService service = new SearchService(
                 List.of(new LuceneFileSearchStrategy(searchIndex), new SymbolSearchStrategy(indexRepository)),
-                new GraphCandidateEnricher(indexRepository),
+                List.of(new GraphCandidateEnricher(indexRepository)),
                 new DeterministicContextRanker());
         return new IndexedProject(service, registry.get(project.id()));
     }
@@ -297,9 +297,9 @@ class SearchServiceIntegrationTest {
         ProjectDescriptor project = registry.register(projectRoot, "semantic");
         LuceneSearchIndex searchIndex = new LuceneSearchIndex(paths);
         LuceneSemanticSearchIndex semanticIndex = new LuceneSemanticSearchIndex(paths, 2);
-        ProjectIndexingServices.withSemantic(projectRepository, indexRepository, new ProjectScanner(),
+        ProjectIndexingServices.withSemantic(projectRepository, indexRepository, ProjectScanners.withDefaults(),
                 List.of(new MarkdownLanguageAnalyzer()), searchIndex, List.of(), List.of(),
-                new SemanticIndexingService(new FixedProvider("model-a", false), semanticIndex))
+                SemanticIndexingServices.of(new FixedProvider("model-a", false), semanticIndex))
                 .index(project.id());
         return new SemanticProject(registry.get(project.id()), indexRepository, searchIndex, semanticIndex);
     }
@@ -310,7 +310,7 @@ class SearchServiceIntegrationTest {
                 throws IOException {
             return new SearchService(
                     List.of(new LuceneFileSearchStrategy(searchIndex),
-                            new SemanticSearchStrategy(provider, semanticIndex, indexRepository)),
+                            SemanticSearchStrategies.of(provider, semanticIndex, indexRepository)),
                     List.of(),
                     new SemanticHybridContextRanker()).search(project, query, 10, explain);
         }

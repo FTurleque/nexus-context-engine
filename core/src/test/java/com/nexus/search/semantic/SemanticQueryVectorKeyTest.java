@@ -68,7 +68,7 @@ class SemanticQueryVectorKeyTest {
         return new SemanticSearchStrategy(
                 provider,
                 new VectorEchoIndex(),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> {
                     throw new AssertionError(message, failure);
@@ -122,6 +122,11 @@ class SemanticQueryVectorKeyTest {
         @Override
         public int dimensions() {
             return 2;
+        }
+
+        @Override
+        public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) {
+            return true;
         }
 
         @Override

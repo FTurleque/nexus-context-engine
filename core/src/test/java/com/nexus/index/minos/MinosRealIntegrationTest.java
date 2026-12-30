@@ -4,12 +4,13 @@ import com.nexus.config.NexusPaths;
 import com.nexus.index.CodeIntelligenceSnapshot;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedSymbol;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
 import com.nexus.index.markdown.MarkdownLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
 import com.nexus.persistence.sqlite.SqliteDatabase;
+import com.nexus.persistence.sqlite.SqliteIndexReader;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
 import com.nexus.project.ProjectDescriptor;
@@ -55,7 +56,8 @@ class MinosRealIntegrationTest {
         Path fixture = REPLAY_ROOT.resolve("fixture").toRealPath();
 
         String payload = Files.readString(EXPORT_FILE, StandardCharsets.UTF_8);
-        CodeIntelligenceSnapshot exported = new MinosCodeIndexImporter().importPayload(fixture, payload);
+        CodeIntelligenceSnapshot exported = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
+                .importPayload(fixture, payload);
         assertFalse(exported.symbols().isEmpty());
         assertTrue(exported.symbols().stream().anyMatch(symbol ->
                 "GreetingPort".equals(symbol.symbol().name())));
@@ -69,7 +71,7 @@ class MinosRealIntegrationTest {
         ProjectIndexingService indexingService = ProjectIndexingServices.of(
                 projectRepository,
                 indexRepository,
-                new ProjectScanner(),
+                ProjectScanners.withDefaults(),
                 List.of(new JavaParserLanguageAnalyzer(), new MarkdownLanguageAnalyzer()),
                 searchIndex);
         indexingService.rebuild(registered.id());
@@ -77,7 +79,7 @@ class MinosRealIntegrationTest {
         // Le descripteur rendu par register() reste NOT_INDEXED : la recherche exige l'état READY relu.
         ProjectDescriptor project = projectRegistry.get(registered.id());
 
-        List<IndexedSymbol> indexedSymbols = indexRepository.findSymbols(project.id());
+        List<IndexedSymbol> indexedSymbols = SqliteIndexReader.symbols(database, project.id());
         assertTrue(indexedSymbols.stream().anyMatch(symbol ->
                 "GreetingPort".equals(symbol.symbol().name())
                         && "minos".equals(symbol.symbol().sourceProvider())));

@@ -6,7 +6,6 @@ import com.nexus.project.ProjectReadiness;
 import com.nexus.ranking.ContextRanker;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.ranking.RankingRequest;
-import com.nexus.ranking.graph.GraphCandidateEnricher;
 import com.nexus.search.candidate.CandidateEnricher;
 import com.nexus.search.candidate.CandidateMerger;
 import com.nexus.search.candidate.SearchCandidate;
@@ -27,13 +26,6 @@ public final class SearchService {
     private final CandidateMerger candidateMerger;
     private final List<CandidateEnricher> enrichers;
     private final ContextRanker ranker;
-
-    public SearchService(
-            List<SearchStrategy> strategies,
-            GraphCandidateEnricher graphEnricher,
-            ContextRanker ranker) {
-        this(strategies, List.of(graphEnricher), ranker);
-    }
 
     public SearchService(
             List<SearchStrategy> strategies,

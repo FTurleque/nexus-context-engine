@@ -1,7 +1,7 @@
 package com.nexus.index;
 
 import com.nexus.index.java.JavaParserLanguageAnalyzer;
-import com.nexus.index.scan.ProjectScanner;
+import com.nexus.index.scan.ProjectScanners;
 import com.nexus.project.IndexStatus;
 import com.nexus.testsupport.DeeplyNestedJava;
 import org.junit.jupiter.api.Test;
@@ -110,7 +110,8 @@ class AnalysisRefusalIndexingTest {
                 return analyze(projectRoot, file);
             }
         };
-        IndexedProjectFixture project = new IndexedProjectFixture(temporaryDirectory, new ProjectScanner(), broken);
+        IndexedProjectFixture project =
+                new IndexedProjectFixture(temporaryDirectory, ProjectScanners.withDefaults(), broken);
         project.write("A.java", "class Alpha {}\n");
 
         assertEquals("analyseur en panne", assertThrows(IOException.class, project::index).getMessage());
@@ -119,6 +120,6 @@ class AnalysisRefusalIndexingTest {
 
     private IndexedProjectFixture project(AnalysisLimits limits) throws Exception {
         return new IndexedProjectFixture(
-                temporaryDirectory, new ProjectScanner(), new JavaParserLanguageAnalyzer(limits));
+                temporaryDirectory, ProjectScanners.withDefaults(), new JavaParserLanguageAnalyzer(limits));
     }
 }

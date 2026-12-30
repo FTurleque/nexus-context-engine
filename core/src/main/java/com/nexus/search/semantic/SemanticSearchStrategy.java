@@ -3,7 +3,6 @@ package com.nexus.search.semantic;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.index.CanonicalIndexFingerprint;
-import com.nexus.index.FileCategory;
 import com.nexus.index.IndexRepository;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.search.candidate.CandidateType;
@@ -12,7 +11,7 @@ import com.nexus.search.candidate.SearchExplanations;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.candidate.SearchSignals;
 import com.nexus.search.SearchStrategy;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -53,27 +52,6 @@ public final class SemanticSearchStrategy implements SearchStrategy {
 
     public SemanticSearchStrategy(
             EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex) {
-        this(
-                embeddingProvider,
-                semanticSearchIndex,
-                null,
-                SemanticIndexingService.defaultProfileId());
-    }
-
-    public SemanticSearchStrategy(
-            EmbeddingProvider embeddingProvider,
-            SemanticSearchIndex semanticSearchIndex,
-            IndexRepository indexRepository) {
-        this(
-                embeddingProvider,
-                semanticSearchIndex,
-                indexRepository,
-                SemanticIndexingService.defaultProfileId());
-    }
-
-    public SemanticSearchStrategy(
-            EmbeddingProvider embeddingProvider,
             SemanticSearchIndex semanticSearchIndex,
             IndexRepository indexRepository,
             String contentProfile) {
@@ -93,7 +71,7 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             BiConsumer<String, Throwable> degradationReporter) {
         this.embeddingProvider = Objects.requireNonNull(embeddingProvider, "embeddingProvider");
         this.semanticSearchIndex = Objects.requireNonNull(semanticSearchIndex, "semanticSearchIndex");
-        this.indexRepository = indexRepository;
+        this.indexRepository = Objects.requireNonNull(indexRepository, "indexRepository");
         this.contentProfile = requireText(contentProfile, "contentProfile");
         this.degradationReporter = Objects.requireNonNull(degradationReporter, "degradationReporter");
         if (embeddingProvider.dimensions() <= 0) {
@@ -134,21 +112,19 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             throw new IllegalArgumentException("limit doit être strictement positif");
         }
 
-        if (indexRepository != null) {
-            CanonicalState canonical = canonicalState(project);
-            SemanticIndexProvenance expected = SemanticIndexProvenance.current(
-                    canonical.fingerprint(),
-                    embeddingProvider,
-                    contentProfile);
-            final boolean compatible;
-            try {
-                compatible = semanticSearchIndex.isCompatible(project.id(), expected);
-            } catch (IOException exception) {
-                return degradedIndex(project, exception, explanations);
-            }
-            if (!compatible) {
-                return incompatibleIndex(project, canonical.generation(), explanations);
-            }
+        CanonicalState canonical = canonicalState(project);
+        SemanticIndexProvenance expected = SemanticIndexProvenance.current(
+                canonical.fingerprint(),
+                embeddingProvider,
+                contentProfile);
+        final boolean compatible;
+        try {
+            compatible = semanticSearchIndex.isCompatible(project.id(), expected);
+        } catch (IOException exception) {
+            return degradedIndex(project, exception, explanations);
+        }
+        if (!compatible) {
+            return incompatibleIndex(project, canonical.generation(), explanations);
         }
 
         String embeddingQuery = SensitiveContentRedactor.redact(query);
@@ -179,14 +155,14 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             ProjectDescriptor project, List<SemanticSearchHit> hits, int limit) {
         List<SearchCandidate> candidates = new ArrayList<>(hits.size());
         for (SemanticSearchHit hit : hits) {
-            if (!isGenericSearchEligible(hit.category()) || hit.score() <= 0.0d) {
+            if (!hit.category().genericSearchEligible() || hit.score() <= 0.0d) {
                 continue;
             }
             Map<String, Double> signals = new LinkedHashMap<>();
             signals.put(SearchSignals.SEMANTIC, hit.score());
             candidates.add(new SearchCandidate(
                     "file:" + hit.relativePath(),
-                    candidateType(hit.category()),
+                    CandidateType.of(hit.category()),
                     new RepositoryPath(hit.relativePath()).resolve(project.rootPath()),
                     null,
                     hit.excerpt(),
@@ -282,20 +258,6 @@ public final class SemanticSearchStrategy implements SearchStrategy {
             throw new IllegalArgumentException(name + " must not be blank");
         }
         return normalized;
-    }
-
-    private static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
-    }
-
-    private static CandidateType candidateType(FileCategory category) {
-        return switch (category) {
-            case TEST -> CandidateType.TEST;
-            case DOCUMENTATION -> CandidateType.DOCUMENTATION;
-            default -> CandidateType.FILE;
-        };
     }
 
     /**

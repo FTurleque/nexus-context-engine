@@ -1,7 +1,6 @@
 package com.nexus.context.source;
 
 import com.nexus.security.ProjectTextDecoder;
-import com.nexus.security.PublicCounterSnapshot;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SafeFileIO;
 
@@ -281,6 +280,6 @@ public final class ContextDiscoveryBudget {
             int visitedEntries,
             int candidateResources,
             long cumulativeBytes,
-            long elapsedMillis) implements PublicCounterSnapshot {
+            long elapsedMillis) {
     }
 }

@@ -8,8 +8,8 @@
 - [Existant vérifié] `PublicOutputSchema.keys` et `divergences` lisent déjà un arbre JSON désérialisé (`Map`, `List`, scalaires) face aux records du contrat, sans dépendre de Jackson (`core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:146`, `:156`).
 - [Existant vérifié] Un fragment est fusionné avec ses voisins : son symbole devient une liste (`a, b`) et sa plage s'étend (`core/src/main/java/com/nexus/context/FragmentMerger.java:65-77`, `:103-111`). Une clé exacte ne suffit donc pas pour apparier.
 - [Existant vérifié] `ContextBudgetAllocator` vide les exclusions sans `explain` (`core/src/main/java/com/nexus/context/ContextBudgetAllocator.java:123`) : le compteur `excludedItems` dépend d'`explain`.
-- [Existant vérifié] `PublicDiagnosticPolicy` borne une structure à 16 niveaux et 100 000 valeurs et masque chemins internes et secrets (`core/src/main/java/com/nexus/security/PublicDiagnosticPolicy.java`, `MAX_DEPTH`, `MAX_VALUES`, `text`). Ses constantes sont privées.
-- [Existant vérifié] `NexusCli.run` ouvre `NexusApplication`, donc `NEXUS_HOME`, avant toute commande (`core/src/main/java/com/nexus/cli/NexusCli.java:90`).
+- [Existant vérifié] `PublicDiagnosticPolicy.text` masque chemins internes et secrets (`core/src/main/java/com/nexus/security/PublicDiagnosticPolicy.java`). La classe borne à 100 000 valeurs chaque liste ou map (`MAX_VALUES`, privée) : elle ne borne ni la profondeur d'un arbre, ni son total.
+- [Existant vérifié] `NexusCli.run` ouvre `NexusApplication`, donc `NEXUS_HOME`, avant toute commande (`core/src/main/java/com/nexus/cli/NexusCli.java:95`).
 - [Existant vérifié] REST remplace le détail d'un argument invalide par « Requête invalide » (`adapters/rest-quarkus/src/main/java/com/nexus/api/IllegalArgumentExceptionMapper.java`).
 
 ## Objectifs / Hors objectifs
@@ -270,6 +270,7 @@ Non applicable aux verrous : aucun projet n'est ouvert. L'opération est idempot
 ## Sécurité et isolation
 
 - [Décision] Les documents sont non fiables, même produits par NEXUS : l'appelant a pu les modifier.
+- [Décision] `ContextDocument` porte ses deux bornes de structure, 16 niveaux racine comprise et 100 000 valeurs pour tout le document, et les vérifie avant toute autre lecture. `PublicDiagnosticPolicy` n'est pas modifiée.
 - [Décision] La comparaison se fait sur les valeurs brutes, en mémoire ; le masquage s'applique à la projection. Une différence entre deux secrets sort donc comme un changement dont les deux côtés sont masqués.
 - [Décision] Chemins, symboles, requêtes, noms de projet et de composante passent par `SensitiveContentRedactor.redactField` ; raisons, exclusions et métadonnées par `PublicDiagnosticPolicy.text`. La requête ne passe pas par le filtre des chemins, comme aujourd'hui.
 - [Décision] Un chemin est validé par `RepositoryPath.fromProvider`, qui refuse absolu, lecteur Windows et `..`. Il n'est jamais ouvert.

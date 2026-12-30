@@ -4,7 +4,6 @@ import com.nexus.project.ProjectDescriptor;
 import com.nexus.security.PublicDiagnosticPolicy;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -18,7 +17,7 @@ public record FederatedContextBundle(
         int tokenBudget,
         int estimatedTokens,
         List<String> excluded,
-        Map<String, Object> metadata,
+        FederatedContextMetadata metadata,
         List<ProjectDescriptor> unservedProjects) {
 
     public FederatedContextBundle(
@@ -26,7 +25,7 @@ public record FederatedContextBundle(
             int tokenBudget,
             int estimatedTokens,
             List<String> excluded,
-            Map<String, Object> metadata) {
+            FederatedContextMetadata metadata) {
         this(items, tokenBudget, estimatedTokens, excluded, metadata, List.of());
     }
 
@@ -40,7 +39,7 @@ public record FederatedContextBundle(
         var diagnostics = new PublicDiagnosticPolicy(
                 items.stream().map(item -> item.project().rootPath()).distinct().toList());
         excluded = diagnostics.texts(excluded);
-        metadata = diagnostics.metadata(metadata);
+        metadata = metadata.filtered(diagnostics);
         if (tokenBudget <= 0) {
             throw new IllegalArgumentException("tokenBudget must be greater than zero");
         }

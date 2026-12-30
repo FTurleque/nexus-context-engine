@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
@@ -188,6 +189,20 @@ class NexusResourceTest {
                 .extract()
                 .asString();
         assertNoLeak(oversized);
+    }
+
+    /** Octets et corps du contrat public : la borne est acceptée, un octet de plus rend le message du cœur. */
+    @Test
+    void searchAcceptsTheQueryBoundAndGivesTheMeasuredSizeOneByteBeyond() {
+        given().contentType(ContentType.JSON).body(Map.of("query", "a".repeat(16_384), "limit", 1))
+                .when().post("/api/v1/projects/{projectId}/search", projectId)
+                .then().statusCode(200);
+
+        String refused = given().contentType(ContentType.JSON).body(Map.of("query", "a".repeat(16_385), "limit", 1))
+                .when().post("/api/v1/projects/{projectId}/search", projectId)
+                .then().statusCode(400).extract().asString();
+        assertEquals("{\"error\":\"bad_request\",\"message\":\"La requête dépasse la limite de 16384 octets UTF-8"
+                + " (taille mesurée ou minimale 16385 octets)\"}", refused);
     }
 
     /**

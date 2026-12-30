@@ -4,9 +4,9 @@
 
 ## Contexte
 
-- [Existant vérifié] `ProjectScanner.classify` appelle `isTestFile` pour les seuls fichiers de catégorie SOURCE (`core/src/main/java/com/nexus/index/scan/ProjectScanner.java:278`). La règle reçoit des noms, pas le langage, alors que `classify` le connaît.
+- [Existant vérifié] `ProjectScanner.classify` appelle `isTestFile` pour les seuls fichiers de catégorie SOURCE (`core/src/main/java/com/nexus/index/scan/ProjectScanner.java:144`). La règle reçoit des noms, pas le langage, alors que `classify` le connaît.
 - [Existant vérifié] BE-0096 fixe la règle : « `*Test`, `*Tests`, `*IT` en Java et Kotlin », « `*.test.*` et `*.spec.*` en JavaScript et TypeScript ». Le code ne la suit pas entièrement.
-- [Existant vérifié] `IndexDocumentPublisher.java:159-163` compare déjà la catégorie et réécrit le fichier. Le contrôle de fraîcheur ne la compare pas : c'est AUD-QUA-04.
+- [Existant vérifié] `IndexDocumentPublisher.java:162-164` compare déjà la catégorie et réécrit le fichier. Le contrôle de fraîcheur ne la compare pas : c'est AUD-QUA-04.
 - [Existant vérifié] V024 a créé `idx_symbols_lower_name` et `idx_symbols_file_lower_name`. V001 et V002 indexent `symbol_relations` par `(project_id, source_ref)` et `(project_id, target_ref)`.
 - [Existant vérifié] `source_ref` et `target_ref` sont des noms qualifiés (`demo.OrderService#create(...)`), des symboles SCIP ou un chemin de fichier. Une égalité ou un préfixe sur la colonne ne trouverait donc jamais le nom court `Id`.
 - [Existant vérifié] Les fournisseurs écrivent dans une relation le nom qualifié du symbole, celui de `symbols.qualified_name` (`JdtRelationCollector.java:144-165`, `ScipSnapshotMapper.java:101-139`).

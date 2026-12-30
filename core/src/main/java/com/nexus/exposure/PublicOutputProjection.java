@@ -16,7 +16,7 @@ import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.FederatedSearchHit;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.PublicProjectPathPolicy;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -160,7 +160,7 @@ public final class PublicOutputProjection {
             boolean explain,
             long durationMs,
             FederatedContextBundle bundle) {
-        FederatedContextBundle exposed = PublicContextPolicy.expose(projects, bundle, query);
+        FederatedContextBundle exposed = PublicContextPolicy.expose(projects, bundle);
         return new PublicOutput.FederatedContext(
                 projects(projects),
                 query,

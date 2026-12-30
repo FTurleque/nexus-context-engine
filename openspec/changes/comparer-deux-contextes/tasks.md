@@ -10,7 +10,7 @@ Commande de test ciblé, notée `TEST(<classes>)` : `./mvnw -B -ntp -pl core tes
 ## 2. Lecture et contrôle des documents (`core`, `com.nexus.exposure`)
 
 - [ ] 2.1 Écrire `ContextDocumentTest` puis `ContextDocument` : lecture d'un arbre `Map`, simple ou fédéré, clé `command` admise, refus des quatre scénarios d'invalidité sans recopier de valeur. Couvre `context-comparison › Un document qui n'est pas une sortie de contexte est refusé`. Vérifier : `TEST(ContextDocumentTest)` ; assertion positive : la sortie réelle de `PublicOutputProjection.context` est acceptée.
-- [ ] 2.2 Rendre lisibles les bornes de `PublicDiagnosticPolicy` (16 niveaux, 100 000 valeurs) et les appliquer à l'arbre avant toute autre lecture. Couvre `› La structure d'un document est bornée avant la comparaison`. Vérifier : `TEST(ContextDocumentTest,PublicDiagnosticPolicy*Test)` avec N et N+1 pour les deux bornes.
+- [ ] 2.2 Déclarer dans `ContextDocument` les bornes de structure (16 niveaux racine comprise, 100 000 valeurs pour tout le document) et les vérifier sur l'arbre avant toute autre lecture. Couvre `› La structure d'un document est bornée avant la comparaison`. Vérifier : `TEST(ContextDocumentTest)` avec N et N+1 pour les deux bornes.
 - [ ] 2.3 Relever les champs absents et compter les champs inconnus d'après les records du contrat. Couvre `› Un écart de version de schéma n'est pas présenté comme un changement`. Vérifier : `TEST(ContextDocumentTest)` ; un champ ajouté à un record sans être géré fait échouer un test qui parcourt ses composantes.
 
 ## 3. Comparaison et projection (`core`, `com.nexus.exposure`)

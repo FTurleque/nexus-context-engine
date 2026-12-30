@@ -115,7 +115,7 @@ Get-Content -Raw .\minos-export.json |
     java -jar .\target\nexus-context-engine-0.3.1-cli.jar minos-import mon-app --json
 ```
 
-Le payload reste borné à 128 MiB. Les chemins sont validés contre les fichiers canoniques déjà indexés et les métadonnées décodées sont soumises aux plafonds communs de Code Intelligence avant canonicalisation.
+Le payload reste borné à 128 MiB ; au-delà, la commande finit avec le code 2, celui d'un argument invalide. Les chemins sont validés contre les fichiers canoniques déjà indexés et les métadonnées décodées sont soumises aux plafonds communs de Code Intelligence avant canonicalisation.
 
 ## Recherche mono-projet
 

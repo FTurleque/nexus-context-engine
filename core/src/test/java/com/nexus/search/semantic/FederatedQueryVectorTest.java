@@ -3,14 +3,16 @@ package com.nexus.search.semantic;
 import com.nexus.context.ContextBuilder;
 import com.nexus.context.ContextBundle;
 import com.nexus.context.ContextMaterializationBudget;
+import com.nexus.context.ContextMetadataFixtures;
 import com.nexus.context.ContextRequest;
-import com.nexus.context.FederatedContextService;
+import com.nexus.context.FederatedContextServices;
 import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.project.FederationDeadlinePolicy;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import com.nexus.search.FederatedSearchService;
+import com.nexus.search.FederatedSearchServices;
 import com.nexus.search.SearchQueryContext;
 import com.nexus.search.SearchService;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ class FederatedQueryVectorTest {
         CountingProvider provider = new CountingProvider(false);
         SearchService searchService = searchService(provider, new ArrayList<>());
 
-        new FederatedSearchService(searchService).search(projects(3), "authentification", 5, false);
+        FederatedSearchServices.of(searchService).search(projects(3), "authentification", 5, false);
 
         assertEquals(1, provider.calls.get());
     }
@@ -55,7 +57,7 @@ class FederatedQueryVectorTest {
         CountingProvider provider = new CountingProvider(false);
         SearchService searchService = searchService(provider, new ArrayList<>());
 
-        new FederatedSearchService(searchService)
+        FederatedSearchServices.of(searchService)
                 .search(projects(3), "debug token=" + SECRET, 5, false);
 
         assertEquals(1, provider.calls.get());
@@ -84,7 +86,7 @@ class FederatedQueryVectorTest {
         SearchService searchService = searchService(provider, reports);
         List<ProjectDescriptor> projects = projects(3);
 
-        new FederatedSearchService(searchService).search(projects, "authentification", 5, false);
+        FederatedSearchServices.of(searchService).search(projects, "authentification", 5, false);
 
         assertEquals(1, provider.calls.get());
         assertEquals(3, reports.size());
@@ -111,11 +113,11 @@ class FederatedQueryVectorTest {
                     ContextDiscoveryBudget discoveryBudget,
                     SearchQueryContext queryContext) {
                 contexts.merge(queryContext, 1, Integer::sum);
-                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), Map.of());
+                return new ContextBundle(List.of(), request.tokenBudget(), 0, List.of(), ContextMetadataFixtures.neutral());
             }
         };
 
-        new FederatedContextService(builder).build(
+        FederatedContextServices.of(builder).build(
                 projects(3), "task", 300, Set.of(), Map.of(), false);
 
         assertEquals(1, contexts.size());
@@ -151,7 +153,7 @@ class FederatedQueryVectorTest {
         SemanticSearchStrategy strategy = new SemanticSearchStrategy(
                 provider,
                 new EmptyIndex(),
-                null,
+                SemanticSearchStrategies.emptyRepository(),
                 SemanticIndexingService.defaultProfileId(),
                 (message, failure) -> reports.add(message));
         return new SearchService(List.of(strategy), List.of(), (request, candidates) -> List.of());
@@ -214,6 +216,11 @@ class FederatedQueryVectorTest {
         @Override
         public int dimensions() {
             return 2;
+        }
+
+        @Override
+        public boolean isCompatible(UUID projectId, SemanticIndexProvenance provenance) {
+            return true;
         }
 
         @Override

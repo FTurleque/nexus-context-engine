@@ -32,6 +32,34 @@ La façade valide la requête **avant** la résolution `READY` du projet pour le
 - la même règle s'applique aux caractères ASCII et Unicode ;
 - les espaces extérieurs retirés ne comptent pas dans la taille normalisée.
 
+## Erreur typée
+
+`QueryPolicy` refuse une requête trop longue par `OversizedQueryException`, une `IllegalArgumentException` dont le message donne la limite et la taille mesurée. REST choisit ce message par le type, jamais par le texte ; toute autre erreur d'argument reste « Requête invalide ».
+
+Vue UML de séquence — Quelle réponse REST rend-il selon l'erreur d'argument ? (existant)
+
+```mermaid
+sequenceDiagram
+    actor C as Client REST
+    participant R as NexusResource
+    participant Q as QueryPolicy
+    participant M as IllegalArgumentExceptionMapper
+    C->>R: recherche(query)
+    R->>Q: normalize(query)
+    alt au plus 16 384 octets
+        Q-->>R: requête normalisée
+        R-->>C: 200
+    else au-delà
+        Q-->>M: OversizedQueryException
+        M-->>C: 400 bad_request, limite et taille
+    else autre argument invalide
+        Q-->>M: IllegalArgumentException
+        M-->>C: 400 bad_request, Requête invalide
+    end
+```
+
+Exigence : `query-parameter-normalization › Une requête trop longue est reconnue par le type de l'erreur`.
+
 ## Surfaces qualifiées
 
 Les tests couvrent :

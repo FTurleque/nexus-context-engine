@@ -1,6 +1,7 @@
 package com.nexus.security;
 
 import com.nexus.paths.RepositoryPath;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 
 import java.nio.file.Path;
 import java.util.Objects;

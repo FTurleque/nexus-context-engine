@@ -21,6 +21,8 @@ final class SqliteIndexSql {
     static final String EMBEDDED_SOURCE_PROVIDER = CodeSymbol.DEFAULT_SOURCE_PROVIDER;
     static final String QUALIFIED_NAME_COLUMN = "qualified_name";
     static final String RELATIVE_PATH_COLUMN = "relative_path";
+    /** Genres SQL d'un symbole qui est un type, comme liste de {@code IN}. */
+    static final String TYPE_KINDS_SQL = "('CLASS', 'INTERFACE', 'RECORD', 'ENUM', 'ANNOTATION', 'TYPE')";
     static final int TRIGRAM_MIN_CODE_POINTS = 3;
     static final long FUZZY_SMALL_CANDIDATE_THRESHOLD = 10_000L;
     static final ObjectMapper JSON_MAPPER = new ObjectMapper();

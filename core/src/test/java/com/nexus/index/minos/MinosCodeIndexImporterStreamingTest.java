@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nexus.index.CodeIntelligenceSnapshot;
+import com.nexus.index.scan.ProjectScanners;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,7 +42,7 @@ class MinosCodeIndexImporterStreamingTest {
         projectNode.put("rootPath", project.toRealPath().toString());
         document.put("contractVersion", "1");
 
-        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter()
+        CodeIntelligenceSnapshot snapshot = new MinosCodeIndexImporter(ProjectScanners.withDefaults())
                 .importPayload(project, mapper.writeValueAsString(document));
 
         assertEquals(1, snapshot.symbols().size());
@@ -67,6 +68,6 @@ class MinosCodeIndexImporterStreamingTest {
 
         assertThrows(
                 java.io.IOException.class,
-                () -> new MinosCodeIndexImporter().importPayload(project, payload));
+                () -> new MinosCodeIndexImporter(ProjectScanners.withDefaults()).importPayload(project, payload));
     }
 }

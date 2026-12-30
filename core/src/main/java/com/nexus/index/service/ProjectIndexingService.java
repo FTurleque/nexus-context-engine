@@ -279,7 +279,7 @@ public final class ProjectIndexingService {
         removedPaths.removeAll(scannedPaths);
         Set<String> searchRemovedPaths = new HashSet<>(removedPaths);
         scannedFiles.stream()
-                .filter(file -> !IndexDocumentPublisher.isGenericSearchEligible(file.category()))
+                .filter(file -> !file.category().genericSearchEligible())
                 .map(ScannedFile::relativePath)
                 .forEach(searchRemovedPaths::add);
         return new ScanDiff(

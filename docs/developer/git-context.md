@@ -130,7 +130,7 @@ Cette section décrit le signal de récence Git des candidats de recherche (`Git
 | [Existant vérifié] | Le signal est fail-open : toute exception, sauf `RepositoryNotFoundException` et le refus d'un dépôt parent d'un autre compte, renvoie les candidats inchangés, émet un enregistrement `System.Logger` de niveau `WARNING` `Récence Git indisponible, signal ignoré : {0}` où `{0}` est `exception.getClass().getName()`, et ajoute la raison d'explication `récence Git indisponible`. Aucune exception n'est attachée à l'enregistrement. | `core/src/main/java/com/nexus/context/source/git/GitRecencyCandidateEnricher.java:53`, `:157-165` |
 | [Existant vérifié] | Un projet hors Git (`RepositoryNotFoundException`, y compris l'absence de répertoire `.git` trouvé) renvoie les candidats inchangés avec un enregistrement `DEBUG` seulement, sans raison d'explication. | `GitRecencyCandidateEnricher.java:148-151`, `:179` |
 | [Existant vérifié] | Au-delà de 512 chemins candidats, ou quand les modifications des chemins candidats sur les 50 derniers commits dépassent 1 024 entrées dans un commit ou 4 096 cumulées, les candidats sont renvoyés inchangés avec la raison `récence Git ignorée : budget de chemins dépassé`, sans `WARNING`. Un historique qui dépasse ces bornes tous chemins confondus n'est pas mémorisé : la récence est relue sur les seuls chemins candidats, sans raison de budget. | `GitRecencyCandidateEnricher.java:54`, `:60-63`, `:140-143`, `:166-169`, `:194-195`, `:251-254`, `:287-290` |
-| [Existant vérifié] | `SearchService` fournit à chaque enrichisseur le canal `SearchExplanations` ; il n'en ajoute les raisons aux `reasons` des candidats classés que lorsque `explain` est vrai, une seule fois par raison. | `core/src/main/java/com/nexus/search/SearchService.java:79-82`, `:83-89` |
+| [Existant vérifié] | `SearchService` fournit à chaque enrichisseur le canal `SearchExplanations` ; il n'en ajoute les raisons aux `reasons` des candidats classés que lorsque `explain` est vrai, une seule fois par raison. | `core/src/main/java/com/nexus/search/SearchService.java:71-74`, `:75-81` |
 | [Existant vérifié] | Les `reasons` d'un candidat classé alimentent celles des fragments de contexte. | `core/src/main/java/com/nexus/context/ContextFragmentFactory.java:283`, `:310`, `:314` |
 | [Existant vérifié] | Le message journalisé ne contient que le nom de classe de l'exception : le chemin du dépôt et le contenu des fichiers n'y figurent donc pas, même si le message de l'exception les cite. | `GitRecencyCandidateEnricher.java:157-162` |
 
@@ -210,7 +210,7 @@ Vue organigramme de composants (non UML, lecture C4 simplifiée) — Quels cache
 flowchart TB
     R["Requête fédérée répétée"] --> CC["Cache de contexte Git : une entrée par projet, MAX_PROJECTS entrées"]
     R --> RC["Cache de récence : clé (dépôt, HEAD), MAX_PROJECTS entrées"]
-    CC --> S["CacheStats : hits, misses, capacité"]
+    CC --> S["GitCacheStatistics : hits, misses, capacité"]
     S --> X["Métadonnées explain"]
     RC --> H{"HEAD changé ?"}
     H -->|oui| W["Recalcul du parcours de log"]

@@ -2,9 +2,13 @@ package com.nexus.exposure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.context.ContextBundle;
+import com.nexus.context.ContextMetadata;
+import com.nexus.context.ContextMetadataFixtures;
+import com.nexus.context.ContextWork;
 import com.nexus.context.model.ContextItem;
 import com.nexus.context.FederatedContextBundle;
 import com.nexus.context.FederatedContextItem;
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.index.CodeSymbol;
 import com.nexus.index.IndexStatistics;
 import com.nexus.index.IndexedSymbol;
@@ -110,7 +114,7 @@ class PublicOutputProjectionTest {
                 PublicOutputProjection.usages(project, "TOKEN", List.of(new SymbolRelation(
                         RelationKind.REFERENCES, oversized, oversized, 1.0d, "scip"))),
                 PublicOutputProjection.context(project, "TOKEN", false, 0,
-                        new ContextBundle(List.of(item), 100, 5, List.of(), Map.of()))));
+                        new ContextBundle(List.of(item), 100, 5, List.of(), ContextMetadataFixtures.neutral()))));
 
         assertFalse(json.contains("oooo"), json);
         assertTrue(json.contains("\"signature\":\"[REDACTED]\""), json);
@@ -126,7 +130,7 @@ class PublicOutputProjectionTest {
     @Test
     void contextIsExposedWithRelativePathsAndSortedComponents() throws Exception {
         ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(contextItem(project)), 100, 10, List.of(), Map.of());
+        ContextBundle bundle = new ContextBundle(List.of(contextItem(project)), 100, 10, List.of(), ContextMetadataFixtures.neutral());
 
         PublicOutput.Context context = PublicOutputProjection.context(project, "needle", true, 5, bundle);
 
@@ -170,11 +174,8 @@ class PublicOutputProjectionTest {
     void metadataTextValuesAreFilteredAndTheClientQueryIsKept() throws Exception {
         ProjectDescriptor project = project("demo");
         String clientQuery = "client /home/client/request";
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("query", clientQuery);
-        metadata.put("skillDiagnostics", List.of(root.resolve("missing") + " password=12345678"));
-        metadata.put("gitProvider", root.resolve("git").toString());
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), metadata);
+        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.withEveryText(
+                clientQuery, root.resolve("missing") + " password=12345678"));
 
         PublicOutput.Context context = PublicOutputProjection.context(project, clientQuery, false, 0, bundle);
 
@@ -187,53 +188,39 @@ class PublicOutputProjectionTest {
     }
 
     @Test
-    void metadataKeysUnknownToTheContractAreNotExposedAndMissingKeysTakeNeutralValues() throws Exception {
-        ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), Map.of("zeta", 1, "rankedCandidates", 4));
+    void neutralMetadataKeepTheirZerosAndEmptyLists() {
+        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral());
 
         PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata)
-                PublicOutputProjection.context(project, "needle", false, 0, bundle).metadata();
+                PublicOutputProjection.context(project("demo"), "needle", false, 0, bundle).metadata();
 
-        assertEquals(4, typed.rankedCandidates());
+        assertEquals("needle", typed.query());
         assertEquals(0, typed.selectedItems());
         assertEquals(List.of(), typed.skillsSelected());
         assertEquals("", typed.gitProvider());
-        assertFalse(JSON.writeValueAsString(typed).contains("zeta"));
-    }
-
-    @Test
-    void aMetadataValueOfAnotherTypeThanItsComponentIsRefused() {
-        ProjectDescriptor project = project("demo");
-        ContextBundle bundle = new ContextBundle(List.of(), 100, 0, List.of(), Map.of("rankedCandidates", "many"));
-
-        IllegalStateException refused = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> PublicOutputProjection.context(project, "needle", false, 0, bundle));
-
-        assertTrue(refused.getMessage().contains("rankedCandidates"), refused.getMessage());
+        assertEquals(Map.of(), typed.nativeCustomizationsDetected());
     }
 
     @Test
     void budgetSnapshotsBecomePublicRecordsWithTheSameKeysAndOrder() throws Exception {
         ProjectDescriptor project = project("demo");
-        var discoveryLimits = com.nexus.context.source.ContextDiscoveryLimits.defaults();
-        var discoveryWork = discoveryLimits.newBudget().snapshot();
-        var materializationLimits = com.nexus.context.ContextMaterializationLimits.defaults();
-        var materializationWork = materializationLimits.newBudget().snapshot();
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("nativeDiscoveryLimits", discoveryLimits);
-        metadata.put("nativeDiscoveryWork", discoveryWork);
-        metadata.put("taskMaterializationLimits", materializationLimits);
-        metadata.put("taskMaterializationWork", materializationWork);
+        ContextMetadata metadata = ContextMetadataFixtures.neutral();
+        ContextWork work = metadata.work();
+        Map<String, Object> snapshots = Map.of(
+                "nativeDiscoveryLimits", work.discoveryLimits(),
+                "nativeDiscoveryWork", work.discoveryWork(),
+                "taskMaterializationLimits", work.materializationLimits(),
+                "taskMaterializationWork", work.materializationWork());
 
         PublicOutput.StandardContextMetadata typed = (PublicOutput.StandardContextMetadata) PublicOutputProjection
                 .context(project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), metadata))
                 .metadata();
 
-        assertEquals(discoveryLimits.maxVisitedEntries(), typed.nativeDiscoveryLimits().maxVisitedEntries());
-        assertEquals(discoveryLimits.maxElapsedMillis(), typed.nativeDiscoveryLimits().maxElapsedMillis());
-        assertEquals(materializationLimits.maxOpenedFiles(), typed.taskMaterializationLimits().maxOpenedFiles());
-        assertEquals(materializationWork.remainingFiles(), typed.taskMaterializationWork().remainingFiles());
-        for (Map.Entry<String, Object> snapshot : metadata.entrySet()) {
+        assertEquals(work.discoveryLimits().maxVisitedEntries(), typed.nativeDiscoveryLimits().maxVisitedEntries());
+        assertEquals(work.discoveryLimits().maxElapsedMillis(), typed.nativeDiscoveryLimits().maxElapsedMillis());
+        assertEquals(work.materializationLimits().maxOpenedFiles(), typed.taskMaterializationLimits().maxOpenedFiles());
+        assertEquals(work.materializationWork().remainingFiles(), typed.taskMaterializationWork().remainingFiles());
+        for (Map.Entry<String, Object> snapshot : snapshots.entrySet()) {
             Object internal = JSON.readValue(JSON.writeValueAsString(snapshot.getValue()), Object.class);
             Object exposed = JSON.readValue(JSON.writeValueAsString(
                     JSON.convertValue(typed, Map.class).get(snapshot.getKey())), Object.class);
@@ -244,13 +231,12 @@ class PublicOutputProjectionTest {
     @Test
     void theGitContextCacheIsExposedUnderExplainOnly() throws Exception {
         ProjectDescriptor project = project("demo");
-        Map<String, Object> explained = Map.of("gitContextCache",
-                Map.of("capacity", 8, "entries", 2, "hits", 5, "misses", 1, "evictions", 0));
+        ContextMetadata explained = ContextMetadataFixtures.withGitCache(new GitCacheStatistics(8, 2, 0, 5, 1));
 
         PublicOutput.ContextMetadata withCache = PublicOutputProjection.context(
                 project, "needle", true, 0, new ContextBundle(List.of(), 100, 0, List.of(), explained)).metadata();
         PublicOutput.ContextMetadata withoutCache = PublicOutputProjection.context(
-                project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), Map.of())).metadata();
+                project, "needle", false, 0, new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral())).metadata();
 
         PublicOutput.ExplainedContextMetadata typed = (PublicOutput.ExplainedContextMetadata) withCache;
         assertEquals(new PublicOutput.GitContextCache(8, 2, 0, 5, 1), typed.gitContextCache());
@@ -264,7 +250,7 @@ class PublicOutputProjectionTest {
     void aRenamedOrAddedMetadataKeyIsReportedByTheContract() throws Exception {
         ProjectDescriptor project = project("demo");
         PublicOutput.Context context = PublicOutputProjection.context(project, "needle", false, 0,
-                new ContextBundle(List.of(), 100, 0, List.of(), Map.of()));
+                new ContextBundle(List.of(), 100, 0, List.of(), ContextMetadataFixtures.neutral()));
         Map<String, Object> json = JSON.readValue(JSON.writeValueAsString(context), OBJECT);
         assertEquals(List.of(), PublicOutputSchema.divergences(PublicOutput.Context.class, json, List.of()));
 
@@ -310,7 +296,7 @@ class PublicOutputProjectionTest {
                 false, 1, List.of(new FederatedSearchHit(first, ranked(first, components("path")))));
         PublicOutput.FederatedContext context = PublicOutputProjection.federatedContext(List.of(first), "needle",
                 false, 1, new FederatedContextBundle(List.of(new FederatedContextItem(first, contextItem(first))),
-                        100, 10, List.of(), Map.of()));
+                        100, 10, List.of(), ContextMetadataFixtures.neutralFederated()));
 
         assertEquals("first", search.results().getFirst().project().name());
         assertEquals("src/main/java/App.java", context.items().getFirst().item().path());

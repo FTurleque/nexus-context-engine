@@ -2,6 +2,7 @@ package com.nexus.benchmark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.context.source.git.GitContextQuery;
 import com.nexus.context.source.git.GitContextResult;
 import com.nexus.context.source.git.LocalGitContextSourceProvider;
@@ -30,7 +31,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -181,14 +181,14 @@ class GitContextCacheQualificationBenchmarkTest {
         for (RepoFixture fixture : fixtures) {
             provider.discover(fixture.query());
         }
-        Map<String, Object> statistics = provider.cacheStatistics();
-        int secondPassHits = ((Number) statistics.get("hits")).intValue();
-        int evictions = ((Number) statistics.get("evictions")).intValue();
+        GitCacheStatistics statistics = provider.cacheStatistics().orElseThrow();
+        int secondPassHits = statistics.hits();
+        int evictions = statistics.evictions();
         assertEquals(projects, secondPassHits, "chaque projet doit être servi par le cache au second passage");
         assertEquals(0, evictions, "un scope sous la capacité ne doit évincer aucune entrée");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("projects", projects);
-        result.put("capacity", statistics.get("capacity"));
+        result.put("capacity", statistics.capacity());
         result.put("secondPassHits", secondPassHits);
         result.put("evictions", evictions);
         return result;

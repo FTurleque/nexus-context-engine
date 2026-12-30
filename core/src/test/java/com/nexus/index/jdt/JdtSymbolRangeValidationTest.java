@@ -47,7 +47,7 @@ class JdtSymbolRangeValidationTest {
                         Duration.ofSeconds(1),
                         10);
         JdtLanguageServerCodeIntelligenceProvider provider =
-                new JdtLanguageServerCodeIntelligenceProvider(
+                JdtProviders.of(
                         configuration,
                         (ignored, root) -> new RangeSession(startLine, endLine, selectionLine),
                         JSON);

@@ -60,31 +60,13 @@ public final class JdtLanguageServerCodeIntelligenceProvider implements CodeInte
     private final JdtRelationCollector relationCollector;
     private final ProjectScanner scanner;
 
-    public JdtLanguageServerCodeIntelligenceProvider(Configuration configuration) {
-        this(configuration, new ProjectScanner());
-    }
-
-    /** Composition de production : le scanner porte les bornes de scan résolues par la composition root. */
+    /** Le scanner porte les bornes de scan résolues par la composition root. */
     public JdtLanguageServerCodeIntelligenceProvider(Configuration configuration, ProjectScanner scanner) {
         this(configuration, JdtStdioSession::open, new ObjectMapper(), SnapshotLimits.defaults(), scanner);
     }
 
+    /** Variante pour les tests : session, lecture JSON et bornes de snapshot injectées. */
     JdtLanguageServerCodeIntelligenceProvider(
-            Configuration configuration,
-            SessionFactory sessionFactory,
-            ObjectMapper objectMapper) {
-        this(configuration, sessionFactory, objectMapper, SnapshotLimits.defaults());
-    }
-
-    JdtLanguageServerCodeIntelligenceProvider(
-            Configuration configuration,
-            SessionFactory sessionFactory,
-            ObjectMapper objectMapper,
-            SnapshotLimits snapshotLimits) {
-        this(configuration, sessionFactory, objectMapper, snapshotLimits, new ProjectScanner());
-    }
-
-    private JdtLanguageServerCodeIntelligenceProvider(
             Configuration configuration,
             SessionFactory sessionFactory,
             ObjectMapper objectMapper,

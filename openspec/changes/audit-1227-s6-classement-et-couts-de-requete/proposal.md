@@ -15,9 +15,9 @@ Faits relus au HEAD `f9262740` de `main`.
 
 | Constat | Fait relu | Traitement |
 |---|---|---|
-| AUD-QUA-05 | [Existant vérifié] `ProjectScanner.java:293-312` reconnaît `*IT.java` mais pas `*IT.kt`, ni les suffixes `.test.` et `.spec.` en `.mts`, `.cts`, `.mjs`, `.cjs`. `SourceLanguage` associe pourtant ces extensions à TypeScript et JavaScript. | Une table de règles par langage remplace la suite de `endsWith`. |
+| AUD-QUA-05 | [Existant vérifié] `ProjectScanner.java:150-177` reconnaît `*IT.java` mais pas `*IT.kt`, ni les suffixes `.test.` et `.spec.` en `.mts`, `.cts`, `.mjs`, `.cjs`. `SourceLanguage` associe pourtant ces extensions à TypeScript et JavaScript. | Une table de règles par langage remplace la suite de `endsWith`. |
 | AUD-QUA-06 | [Existant vérifié] `QueryStopWords.java:24` contient « comment ». `QueryWindowSelector.java:107` l'écarte donc aussi d'une requête en anglais. La recherche lexicale n'est pas touchée. | « comment » n'est un mot vide que si la requête contient un autre mot vide français. |
-| AUD-PRF-05 et issue #216 | [Existant vérifié] `SqliteRelationQueries.java:61-62` envoie une requête de moins de trois points de code vers `LIKE '%…%'` (`:88-107`). | Recherche par nom exact du symbole, servie par les index de V024 et V002. |
+| AUD-PRF-05 et issue #216 | [Existant vérifié] `SqliteRelationQueries.java:29-30` envoie une requête de moins de trois points de code vers `LIKE '%…%'` (`:56-76`). | Recherche par nom exact du symbole, servie par les index de V024 et V002. |
 | AUD-PRF-04 | [Existant vérifié] `ContextFragmentFactory.java:182` redige chaque fichier candidat en entier, jusqu'à 100 candidats (`DefaultContextBuilder.java:36`). Les fragments sont redigés de nouveau à la sélection, dans `ContextBundle` et à la sortie. | Mesurer d'abord. Un cache borné seulement si la mesure le justifie. |
 | AUD-TST-07 | [Existant vérifié] Le budget épuisé (`ContextBudgetAllocator.java:104-126`) et les échecs de fermeture (`IndexPublication.java:74-96`) n'ont pas de test. | Tests seuls, aucun changement de comportement. |
 

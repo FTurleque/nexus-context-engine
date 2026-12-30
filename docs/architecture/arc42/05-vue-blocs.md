@@ -215,7 +215,7 @@ flowchart TD
     sem --> srch
     srch --> idx
     srch --> rank
-    srch --> rankg
+    app --> rankg
     srch --> cand
     rank --> cand
     rankg --> cand

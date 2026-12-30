@@ -6,6 +6,7 @@ import com.nexus.index.scan.ProjectScanner;
 import com.nexus.index.service.ProjectIndexingService;
 import com.nexus.index.service.ProjectIndexingServices;
 import com.nexus.persistence.sqlite.SqliteDatabase;
+import com.nexus.persistence.sqlite.SqliteIndexReader;
 import com.nexus.persistence.sqlite.SqliteIndexRepository;
 import com.nexus.persistence.sqlite.SqliteProjectRepository;
 import com.nexus.project.IndexStatus;
@@ -71,7 +72,8 @@ final class IndexedProjectFixture {
     }
 
     List<String> symbolNames() {
-        return repository.findSymbols(project.id()).stream().map(indexed -> indexed.symbol().name()).sorted().toList();
+        return SqliteIndexReader.symbols(database, project.id()).stream()
+                .map(indexed -> indexed.symbol().name()).sorted().toList();
     }
 
     boolean finds(String word) throws IOException {
@@ -89,8 +91,8 @@ final class IndexedProjectFixture {
         repository.findFiles(project.id()).forEach((path, file) ->
                 files.put(path, file.language() + " " + file.category() + " " + file.contentHash()));
         return files + "\n"
-                + repository.findSymbols(project.id()).stream().map(Object::toString).sorted().toList() + "\n"
-                + repository.findRelations(project.id()).stream().map(Object::toString).sorted().toList();
+                + SqliteIndexReader.symbols(database, project.id()).stream().map(Object::toString).sorted().toList() + "\n"
+                + SqliteIndexReader.relations(database, project.id()).stream().map(Object::toString).sorted().toList();
     }
 
     /** Modifie directement une ligne de fichier indexé, comme l'aurait laissée une autre version de NEXUS. */

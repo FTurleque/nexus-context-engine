@@ -94,7 +94,7 @@ premier saut = seedScore × 0.65
 second saut  = seedScore × 0.35
 ```
 
-Les fichiers `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` ne reçoivent pas de signal de graphe.
+Les fichiers `INSTRUCTION`, `AGENT_PROFILE` et `SKILL` ne reçoivent pas de signal de graphe. Un voisin garde le type que la recherche lexicale donne à sa catégorie : `TEST`, `DOCUMENTATION`, ou `FILE` pour les autres. `FileCategory` porte la règle d'éligibilité et `CandidateType.of` la correspondance, une fois pour toutes les stratégies. Un voisin `DOCUMENTATION` est donc retenu quand `requestedSources` demande ce type, écarté quand il se limite à `FILE`, et compté par `documentationCandidates`.
 
 ## Récence Git
 

@@ -2,7 +2,6 @@ package com.nexus.ranking.graph;
 
 import com.nexus.paths.RepositoryPath;
 
-import com.nexus.index.FileCategory;
 import com.nexus.index.IndexRepository;
 import com.nexus.index.IndexedFile;
 import com.nexus.project.ProjectDescriptor;
@@ -95,24 +94,18 @@ public final class GraphCandidateEnricher implements CandidateEnricher {
             String relativePath,
             double graphScore) {
         IndexedFile indexedFile = indexedFiles.get(relativePath);
-        if (indexedFile == null || !isGenericSearchEligible(indexedFile.category())) {
+        if (indexedFile == null || !indexedFile.category().genericSearchEligible()) {
             return;
         }
         String id = "file:" + relativePath;
         SearchCandidate graphCandidate = new SearchCandidate(
                 id,
-                indexedFile.category() == FileCategory.TEST ? CandidateType.TEST : CandidateType.FILE,
+                CandidateType.of(indexedFile.category()),
                 new RepositoryPath(relativePath).resolve(project.rootPath()),
                 null,
                 relativePath,
                 Map.of(SearchSignals.GRAPH, Math.min(1.0d, graphScore)));
         candidates.merge(id, graphCandidate, candidateMerger::merge);
-    }
-
-    private static boolean isGenericSearchEligible(FileCategory category) {
-        return category != FileCategory.INSTRUCTION
-                && category != FileCategory.AGENT_PROFILE
-                && category != FileCategory.SKILL;
     }
 
     private static String relativePath(ProjectDescriptor project, SearchCandidate candidate) {

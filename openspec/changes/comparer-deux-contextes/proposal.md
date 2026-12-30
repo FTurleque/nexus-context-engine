@@ -11,7 +11,7 @@ Faits relus au HEAD `f9262740` de `main` (27/12/2026).
 ## What Changes
 
 - [Existant vérifié] Une sortie de contexte a un contrat unique sur les trois canaux : `PublicOutput.Context` et `PublicOutput.FederatedContext` (`core/src/main/java/com/nexus/exposure/PublicOutput.java:133`, `:153`). La CLI y ajoute seulement la clé `command` (`core/src/main/java/com/nexus/exposure/PublicOutputSchema.java:26`).
-- [Existant vérifié] `scoreComponents` est toujours servi ; `reasons` ne l'est qu'avec `explain` (`core/src/main/java/com/nexus/context/BudgetedContextSelector.java:154-165`), comme `excluded` (`core/src/main/java/com/nexus/context/DefaultContextBuilder.java:246`, `core/src/main/java/com/nexus/context/FederatedContextService.java:96`).
+- [Existant vérifié] `scoreComponents` est toujours servi ; `reasons` ne l'est qu'avec `explain` (`core/src/main/java/com/nexus/context/BudgetedContextSelector.java:154-165`), comme `excluded` (`core/src/main/java/com/nexus/context/DefaultContextBuilder.java:151`, `core/src/main/java/com/nexus/context/FederatedContextService.java:107`).
 - [Existant vérifié] Un corps REST est borné à 1 Mio (`adapters/rest-quarkus/src/main/resources/application.properties:3`) et une trame MCP à 1 048 576 octets (`adapters/mcp-java/src/main/java/com/nexus/mcp/McpStdioInputStream.java:18`).
 - [Existant vérifié] Une opération publique se déclare dans `PublicOutputSchema.OPERATIONS`, sinon les tests de parité échouent (`PublicOutputSchema.java:57`).
 - [Exigence] Une opération compare deux sorties JSON de contexte, simples ou fédérées, et rend les éléments ajoutés, retirés et modifiés, avec rang, score par composante, raisons, budget, exclusions et métadonnées.

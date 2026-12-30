@@ -63,7 +63,7 @@ class JdtSnapshotCardinalityTest {
                 "java",
                 Duration.ofSeconds(5),
                 10);
-        return new JdtLanguageServerCodeIntelligenceProvider(
+        return JdtProviders.of(
                 configuration,
                 (ignored, root) -> session,
                 JSON,

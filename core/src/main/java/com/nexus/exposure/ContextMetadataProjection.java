@@ -1,196 +1,138 @@
 package com.nexus.exposure;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.RecordComponent;
-import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.SortedMap;
-import java.util.TreeMap;
+import com.nexus.context.ContextMaterializationBudget;
+import com.nexus.context.ContextMaterializationLimits;
+import com.nexus.context.ContextMetadata;
+import com.nexus.context.ContextMetadata.CandidateCounts;
+import com.nexus.context.ContextMetadata.GitUsage;
+import com.nexus.context.ContextMetadata.InstructionUsage;
+import com.nexus.context.ContextMetadata.SelectionTotals;
+import com.nexus.context.ContextMetadata.SkillUsage;
+import com.nexus.context.FederatedContextMetadata;
+import com.nexus.context.FederatedContextMetadata.ProjectBudgets;
+import com.nexus.context.FederatedContextMetadata.RefillTotals;
+import com.nexus.context.model.GitCacheStatistics;
+import com.nexus.context.source.ContextDiscoveryBudget;
+import com.nexus.context.source.ContextDiscoveryLimits;
 
 /**
- * Typage des métadonnées de contexte (AUD-QUA-04) : remplit les records {@link PublicOutput.ContextMetadata}
- * et {@link PublicOutput.FederatedContextMetadata} depuis les métadonnées internes d'un bundle, déjà
- * filtrées par {@link PublicContextPolicy}.
+ * Copie des métadonnées internes d'un bundle, déjà filtrées par {@link PublicContextPolicy}, vers les records plats
+ * de {@link PublicOutput}. Le compilateur vérifie que chaque composante publique reçoit une valeur ; les arguments
+ * suivent l'ordre des composantes, et {@code ContextMetadataReferenceTest} repère deux valeurs interverties.
  *
- * <p>Le record est la seule source des clés : chaque composante lit la clé de même nom, convertie selon
- * son type, si bien qu'une clé ajoutée ou renommée dans le record sans changement du producteur (ou
- * l'inverse) est repérée par {@code ContextMetadataContractTest}. Une clé absente d'un bundle de
- * producteur tiers prend la valeur neutre de son type ; une valeur d'un autre type que celui de la
- * composante est refusée. Les clés que le record ne déclare pas ne sortent pas.</p>
+ * <p>Le record « expliqué » n'est rendu que si les compteurs du cache Git sont présents (BE-0070).</p>
  */
 final class ContextMetadataProjection {
-
-    /** Clé des compteurs du cache de contexte Git, présente sous {@code explain} seulement. */
-    static final String GIT_CONTEXT_CACHE = "gitContextCache";
-
-    /** Valeur neutre d'une clé absente, par type de composante scalaire gérée. */
-    private static final Map<Class<?>, Object> ABSENT_SCALARS = Map.of(
-            int.class, 0,
-            long.class, 0L,
-            double.class, 0.0d,
-            boolean.class, Boolean.FALSE,
-            String.class, "");
 
     private ContextMetadataProjection() {
     }
 
-    static PublicOutput.ContextMetadata context(Map<String, Object> metadata) {
-        return metadata.containsKey(GIT_CONTEXT_CACHE)
-                ? fill(PublicOutput.ExplainedContextMetadata.class, metadata)
-                : fill(PublicOutput.StandardContextMetadata.class, metadata);
+    static PublicOutput.ContextMetadata context(ContextMetadata metadata) {
+        return metadata.git().cache() == null ? standard(metadata) : explained(metadata);
     }
 
-    static PublicOutput.FederatedContextMetadata federated(Map<String, Object> metadata) {
-        return metadata.containsKey(GIT_CONTEXT_CACHE)
-                ? fill(PublicOutput.ExplainedFederatedContextMetadata.class, metadata)
-                : fill(PublicOutput.StandardFederatedContextMetadata.class, metadata);
+    static PublicOutput.FederatedContextMetadata federated(FederatedContextMetadata metadata) {
+        return metadata.gitContextCache() == null ? standard(metadata) : explained(metadata);
     }
 
-    private static <R extends Record> R fill(Class<R> type, Map<String, Object> source) {
-        RecordComponent[] components = type.getRecordComponents();
-        Class<?>[] types = new Class<?>[components.length];
-        Object[] values = new Object[components.length];
-        for (int index = 0; index < components.length; index++) {
-            types[index] = components[index].getType();
-            values[index] = convert(components[index].getName(), components[index].getGenericType(),
-                    source.get(components[index].getName()));
-        }
-        try {
-            Constructor<R> constructor = type.getDeclaredConstructor(types);
-            return constructor.newInstance(values);
-        } catch (InvocationTargetException exception) {
-            throw new IllegalStateException(
-                    "Métadonnées de contexte invalides pour " + type.getSimpleName(), exception.getCause());
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException(
-                    "Impossible de construire " + type.getSimpleName(), exception);
-        }
+    private static PublicOutput.StandardContextMetadata standard(ContextMetadata metadata) {
+        CandidateCounts candidates = metadata.candidates();
+        InstructionUsage instructions = metadata.instructions();
+        SkillUsage skills = metadata.skills();
+        GitUsage git = metadata.git();
+        SelectionTotals selection = metadata.selection();
+        return new PublicOutput.StandardContextMetadata(
+                selection.availableEstimatedTokens(), candidates.crossSourceDeduplicatedFragments(),
+                candidates.documentation(), selection.excludedItems(), git.budget(), git.coChangeLinks(),
+                git.commitsInspected(), git.diagnostics(), git.enabled(), git.provider(), git.relatedCommits(),
+                git.repositoryAvailable(), git.selectedItems(), git.selectedTokens(), instructions.budget(),
+                instructions.providers(), instructions.selectedItems(), instructions.selectedTokens(),
+                candidates.materializedFragments(), candidates.mergedFragments(),
+                metadata.nativeCustomizationsDetected(), limits(metadata.work().discoveryLimits()),
+                work(metadata.work().discoveryWork()), instructions.sourcesDeduplicated(),
+                instructions.sourcesDiscovered(), metadata.query(), candidates.ranked(), selection.reductionRatio(),
+                selection.selectedEstimatedTokens(), selection.selectedItems(), skills.budget(), skills.diagnostics(),
+                skills.providers(), skills.resourcesDiscovered(), skills.selectedItems(), skills.selectedTokens(),
+                skills.activated(), skills.deduplicated(), skills.discovered(), skills.executed(), skills.matched(),
+                skills.selected(), candidates.sourceEligible(), candidates.fragmentsAfterCrossSourceDeduplication(),
+                metadata.materializationDiagnostics(), limits(metadata.work().materializationLimits()),
+                work(metadata.work().materializationWork()), metadata.tokenEstimator(), selection.truncatedItems());
     }
 
-    private static Object convert(String key, Type type, Object value) {
-        if (type instanceof Class<?> raw) {
-            return raw.isRecord() ? nested(key, raw.asSubclass(Record.class), value) : scalar(key, raw, value);
-        }
-        if (type instanceof ParameterizedType parameterized) {
-            return container(key, parameterized, value);
-        }
-        throw unsupported(key, type);
+    private static PublicOutput.ExplainedContextMetadata explained(ContextMetadata metadata) {
+        CandidateCounts candidates = metadata.candidates();
+        InstructionUsage instructions = metadata.instructions();
+        SkillUsage skills = metadata.skills();
+        GitUsage git = metadata.git();
+        SelectionTotals selection = metadata.selection();
+        return new PublicOutput.ExplainedContextMetadata(
+                selection.availableEstimatedTokens(), candidates.crossSourceDeduplicatedFragments(),
+                candidates.documentation(), selection.excludedItems(), git.budget(), git.coChangeLinks(),
+                git.commitsInspected(), cache(git.cache()), git.diagnostics(), git.enabled(), git.provider(),
+                git.relatedCommits(), git.repositoryAvailable(), git.selectedItems(), git.selectedTokens(),
+                instructions.budget(), instructions.providers(), instructions.selectedItems(),
+                instructions.selectedTokens(), candidates.materializedFragments(), candidates.mergedFragments(),
+                metadata.nativeCustomizationsDetected(), limits(metadata.work().discoveryLimits()),
+                work(metadata.work().discoveryWork()), instructions.sourcesDeduplicated(),
+                instructions.sourcesDiscovered(), metadata.query(), candidates.ranked(), selection.reductionRatio(),
+                selection.selectedEstimatedTokens(), selection.selectedItems(), skills.budget(), skills.diagnostics(),
+                skills.providers(), skills.resourcesDiscovered(), skills.selectedItems(), skills.selectedTokens(),
+                skills.activated(), skills.deduplicated(), skills.discovered(), skills.executed(), skills.matched(),
+                skills.selected(), candidates.sourceEligible(), candidates.fragmentsAfterCrossSourceDeduplication(),
+                metadata.materializationDiagnostics(), limits(metadata.work().materializationLimits()),
+                work(metadata.work().materializationWork()), metadata.tokenEstimator(), selection.truncatedItems());
     }
 
-    private static Object scalar(String key, Class<?> type, Object value) {
-        if (!ABSENT_SCALARS.containsKey(type)) {
-            throw unsupported(key, type);
-        }
-        if (value == null) {
-            return ABSENT_SCALARS.get(type);
-        }
-        if (type == String.class) {
-            return text(key, value);
-        }
-        if (type == boolean.class) {
-            return bool(key, value);
-        }
-        Number number = number(key, value);
-        if (type == int.class) {
-            return number.intValue();
-        }
-        return type == long.class ? (Object) number.longValue() : (Object) number.doubleValue();
+    private static PublicOutput.StandardFederatedContextMetadata standard(FederatedContextMetadata metadata) {
+        ProjectBudgets budgets = metadata.budgets();
+        RefillTotals refill = metadata.refill();
+        return new PublicOutput.StandardFederatedContextMetadata(
+                budgets.allocated(), budgets.candidate(), budgets.candidateOverfetchFactor(),
+                budgets.candidateTotal(), metadata.crossProjectDeduplicatedItems(), budgets.localItems(),
+                budgets.localTokens(), metadata.mergePolicy(), limits(metadata.work().discoveryLimits()),
+                work(metadata.work().discoveryWork()), metadata.nativeSourceScope(), metadata.projectIds().size(),
+                metadata.projectIds(), refill.items(), refill.tokens(), budgets.selectedItems(),
+                budgets.selectedTokens(), metadata.starvedProjects().size(), metadata.starvedProjects(),
+                limits(metadata.work().materializationLimits()), work(metadata.work().materializationWork()),
+                refill.unusedTokens());
     }
 
-    private static Object container(String key, ParameterizedType type, Object value) {
-        Class<?> raw = (Class<?>) type.getRawType();
-        if (List.class.isAssignableFrom(raw)) {
-            return texts(key, value);
-        }
-        if (SortedMap.class.isAssignableFrom(raw)) {
-            return map(key, type.getActualTypeArguments()[1], value);
-        }
-        throw unsupported(key, type);
+    private static PublicOutput.ExplainedFederatedContextMetadata explained(FederatedContextMetadata metadata) {
+        ProjectBudgets budgets = metadata.budgets();
+        RefillTotals refill = metadata.refill();
+        return new PublicOutput.ExplainedFederatedContextMetadata(
+                budgets.allocated(), budgets.candidate(), budgets.candidateOverfetchFactor(),
+                budgets.candidateTotal(), metadata.crossProjectDeduplicatedItems(), cache(metadata.gitContextCache()),
+                budgets.localItems(), budgets.localTokens(), metadata.mergePolicy(),
+                limits(metadata.work().discoveryLimits()), work(metadata.work().discoveryWork()),
+                metadata.nativeSourceScope(), metadata.projectIds().size(), metadata.projectIds(), refill.items(),
+                refill.tokens(), budgets.selectedItems(), budgets.selectedTokens(), metadata.starvedProjects().size(),
+                metadata.starvedProjects(), limits(metadata.work().materializationLimits()),
+                work(metadata.work().materializationWork()), refill.unusedTokens());
     }
 
-    private static IllegalStateException unsupported(String key, Type type) {
-        return new IllegalStateException("Type de métadonnée de contexte non géré pour " + key + " : " + type);
+    private static PublicOutput.GitContextCache cache(GitCacheStatistics cache) {
+        return new PublicOutput.GitContextCache(
+                cache.capacity(), cache.entries(), cache.evictions(), cache.hits(), cache.misses());
     }
 
-    /** Sous-structure à clés fixes : un record interne de compteurs, ou une map de mêmes clés. */
-    private static Object nested(String key, Class<? extends Record> type, Object value) {
-        Map<String, Object> source = new TreeMap<>();
-        if (value instanceof Record internal) {
-            for (RecordComponent component : internal.getClass().getRecordComponents()) {
-                try {
-                    source.put(component.getName(), component.getAccessor().invoke(internal));
-                } catch (ReflectiveOperationException exception) {
-                    throw new IllegalStateException("Métadonnée de contexte illisible : " + key, exception);
-                }
-            }
-        } else if (value instanceof Map<?, ?> map) {
-            map.forEach((name, nestedValue) -> source.put(String.valueOf(name), nestedValue));
-        } else if (value != null) {
-            throw unexpected(key, value);
-        }
-        return fill(type, source);
+    private static PublicOutput.NativeDiscoveryLimits limits(ContextDiscoveryLimits limits) {
+        return new PublicOutput.NativeDiscoveryLimits(limits.maxVisitedEntries(), limits.maxCandidateResources(),
+                limits.maxCumulativeBytes(), limits.maxElapsedMillis());
     }
 
-    private static List<String> texts(String key, Object value) {
-        if (value == null) {
-            return List.of();
-        }
-        if (!(value instanceof Iterable<?> elements)) {
-            throw unexpected(key, value);
-        }
-        List<String> texts = new ArrayList<>();
-        for (Object element : elements) {
-            texts.add(text(key, element));
-        }
-        return texts;
+    private static PublicOutput.NativeDiscoveryWork work(ContextDiscoveryBudget.Snapshot work) {
+        return new PublicOutput.NativeDiscoveryWork(work.visitedEntries(), work.candidateResources(),
+                work.cumulativeBytes(), work.elapsedMillis());
     }
 
-    private static Object map(String key, Type valueType, Object value) {
-        SortedMap<String, Object> converted = new TreeMap<>();
-        if (value == null) {
-            return converted;
-        }
-        if (!(value instanceof Map<?, ?> source)) {
-            throw unexpected(key, value);
-        }
-        for (Map.Entry<?, ?> entry : source.entrySet()) {
-            String entryKey = String.valueOf(entry.getKey());
-            if (valueType == Integer.class) {
-                converted.put(entryKey, number(key, entry.getValue()).intValue());
-            } else {
-                converted.put(entryKey, texts(key, entry.getValue()));
-            }
-        }
-        return converted;
+    private static PublicOutput.TaskMaterializationLimits limits(ContextMaterializationLimits limits) {
+        return new PublicOutput.TaskMaterializationLimits(
+                limits.maxCumulativeBytes(), limits.maxOpenedFiles(), limits.maxDurationMillis());
     }
 
-    private static Number number(String key, Object value) {
-        if (value instanceof Number number) {
-            return number;
-        }
-        throw unexpected(key, value);
-    }
-
-    private static Boolean bool(String key, Object value) {
-        if (value instanceof Boolean enabled) {
-            return enabled;
-        }
-        throw unexpected(key, value);
-    }
-
-    private static String text(String key, Object value) {
-        if (value instanceof String text) {
-            return text;
-        }
-        throw unexpected(key, value);
-    }
-
-    private static IllegalStateException unexpected(String key, Object value) {
-        return new IllegalStateException("Métadonnée de contexte « " + key + " » de type inattendu : "
-                + (value == null ? "null" : value.getClass().getSimpleName()));
+    private static PublicOutput.TaskMaterializationWork work(ContextMaterializationBudget.Snapshot work) {
+        return new PublicOutput.TaskMaterializationWork(work.openedFiles(), work.cumulativeBytes(),
+                work.remainingBytes(), work.remainingFiles(), work.elapsedMillis(), work.remainingDurationMillis());
     }
 }

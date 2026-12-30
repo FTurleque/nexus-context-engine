@@ -6,11 +6,11 @@ import com.nexus.index.CodeSymbol;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.ranking.RankedCandidate;
 import com.nexus.search.candidate.LineRange;
-import com.nexus.security.OversizedSecretException;
 import com.nexus.security.ProjectPathGuard;
 import com.nexus.security.PublicDiagnosticPolicy;
 import com.nexus.security.SafeFileIO;
-import com.nexus.security.SensitiveContentRedactor;
+import com.nexus.security.redaction.OversizedSecretException;
+import com.nexus.security.redaction.SensitiveContentRedactor;
 import com.nexus.token.TokenEstimator;
 
 import java.io.IOException;

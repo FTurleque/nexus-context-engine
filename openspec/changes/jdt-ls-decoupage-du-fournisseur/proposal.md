@@ -23,10 +23,10 @@ Faits relus au HEAD `f9262740` de `main` (27/12/2026).
 
 Critères d'acceptation : « protocole et conversion testables isolément » est rempli pour le cadrage et la conversion ; « collecte testable isolément » l'est pour les relations, pas pour les symboles ; « le fournisseur devient principalement un orchestrateur » n'est pas rempli.
 
-- [Existant vérifié] `analyze` (`JdtLanguageServerCodeIntelligenceProvider.java:140`) choisit les fichiers, ouvre les documents, collecte les symboles, choisit ceux à interroger, répartit les relations et assemble le résultat.
+- [Existant vérifié] `analyze` (`JdtLanguageServerCodeIntelligenceProvider.java:123`) choisit les fichiers, ouvre les documents, collecte les symboles, choisit ceux à interroger, répartit les relations et assemble le résultat.
 - [Existant vérifié] La même classe porte la lecture des variables `NEXUS_JDTLS_*`, le record `Configuration` et sa résolution de fichiers, `SnapshotLimits`, `Session` et `SessionFactory`. Quatre classes du package importent ces types imbriqués : la dépendance va des collaborateurs vers le fournisseur.
 - [Proposition] Sortir la configuration, les contrats internes, la sélection des fichiers et la collecte des symboles. `analyze` ne fait plus qu'enchaîner ces étapes et sort de `core/src/test/resources/architecture/long-methods.txt`.
-- [Écart] `docs/developer/architecture-implementation.md:473` annonce cinq méthodes longues ; la liste en contient quatre.
+- [Existant vérifié] La liste des méthodes longues contient deux entrées, dont `analyze` (`docs/developer/architecture-implementation.md:473`).
 
 ## Type de changement
 

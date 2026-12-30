@@ -1,6 +1,5 @@
 package com.nexus.persistence.sqlite;
 
-import com.nexus.index.RelationKind;
 import com.nexus.index.SymbolRelation;
 import com.nexus.config.ResultLimitPolicy;
 
@@ -19,37 +18,6 @@ import static com.nexus.persistence.sqlite.SqliteIndexRows.*;
 final class SqliteRelationQueries {
     private final SqliteDatabase database;
     SqliteRelationQueries(SqliteDatabase database) { this.database = database; }
-
-    List<SymbolRelation> findRelations(UUID projectId) {
-        try (Connection connection = database.openConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT kind, source_ref, target_ref, confidence, source_provider
-                     FROM symbol_relations
-                     WHERE project_id = ?
-                     ORDER BY source_ref, kind, target_ref, source_provider
-                     """)) {
-            statement.setString(1, projectId.toString());
-            return readRelations(statement);
-        } catch (SQLException exception) {
-            throw persistence("Impossible de lire les relations du projet " + projectId, exception);
-        }
-    }
-
-    List<SymbolRelation> findImportRelations(UUID projectId) {
-        try (Connection connection = database.openConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT kind, source_ref, target_ref, confidence, source_provider
-                     FROM symbol_relations
-                     WHERE project_id = ? AND kind = ?
-                     ORDER BY source_ref, target_ref, source_provider
-                     """)) {
-            statement.setString(1, projectId.toString());
-            statement.setString(2, RelationKind.IMPORTS.name());
-            return readRelations(statement);
-        } catch (SQLException exception) {
-            throw persistence("Impossible de projeter les imports du projet " + projectId, exception);
-        }
-    }
 
     List<SymbolRelation> searchRelations(UUID projectId, String symbol, int limit) {
         Objects.requireNonNull(symbol, "symbol");

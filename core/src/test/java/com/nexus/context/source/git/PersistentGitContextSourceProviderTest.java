@@ -1,5 +1,6 @@
 package com.nexus.context.source.git;
 
+import com.nexus.context.model.GitCacheStatistics;
 import com.nexus.project.FederatedScopePolicy;
 import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
@@ -13,7 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -38,8 +39,8 @@ class PersistentGitContextSourceProviderTest {
 
         assertEquals(first, second);
         assertEquals(1, delegate.calls);
-        assertEquals(1, provider.stats().hits());
-        assertEquals(1, provider.stats().entries());
+        assertEquals(1, counters(provider).hits());
+        assertEquals(1, counters(provider).entries());
 
         Files.writeString(fixture.target(), "class Service { int dirty = 2; }\n");
         GitContextResult dirty = provider.discover(fixture.query("same query"));
@@ -71,15 +72,15 @@ class PersistentGitContextSourceProviderTest {
         provider.discover(fixture.query("query two"));
         provider.discover(fixture.query("query three"));
 
-        PersistentGitContextSourceProvider.CacheStats afterFill = provider.stats();
+        GitCacheStatistics afterFill = counters(provider);
         assertEquals(2, afterFill.entries());
         assertEquals(1, afterFill.evictions());
         assertEquals(3, afterFill.misses());
 
         provider.discover(fixture.query("query one"));
         assertEquals(4, delegate.calls);
-        assertEquals(2, provider.stats().entries());
-        assertTrue(provider.stats().evictions() >= 2);
+        assertEquals(2, counters(provider).entries());
+        assertTrue(counters(provider).evictions() >= 2);
     }
 
     @Test
@@ -101,8 +102,8 @@ class PersistentGitContextSourceProviderTest {
             assertEquals(List.of(), result.fragments());
             assertEquals(List.of(GitRepositoryLocator.PARENT_REPOSITORY_REJECTED), result.diagnostics());
         }
-        assertEquals(0, provider.stats().entries());
-        assertEquals(0, provider.stats().hits());
+        assertEquals(0, counters(provider).entries());
+        assertEquals(0, counters(provider).hits());
     }
 
     @Test
@@ -124,7 +125,7 @@ class PersistentGitContextSourceProviderTest {
             provider.discover(fixture.query("federated query"));
         }
         assertEquals(20, delegate.calls);
-        assertEquals(0, provider.stats().hits());
+        assertEquals(0, counters(provider).hits());
 
         for (Fixture fixture : fixtures) {
             provider.discover(fixture.query("federated query"));
@@ -132,7 +133,7 @@ class PersistentGitContextSourceProviderTest {
 
         // Au-delà de 16 projets : aucune éviction, chaque projet est un hit au second passage.
         assertEquals(20, delegate.calls);
-        PersistentGitContextSourceProvider.CacheStats stats = provider.stats();
+        GitCacheStatistics stats = counters(provider);
         assertEquals(20, stats.hits());
         assertEquals(20, stats.misses());
         assertEquals(0, stats.evictions());
@@ -147,13 +148,12 @@ class PersistentGitContextSourceProviderTest {
         provider.discover(fixture.query("same query"));
         provider.discover(fixture.query("same query"));
 
-        Map<String, Object> statistics = provider.cacheStatistics();
-        assertEquals(4, statistics.get("capacity"));
-        assertEquals(1, statistics.get("entries"));
-        assertEquals(1, statistics.get("hits"));
-        assertEquals(1, statistics.get("misses"));
-        assertEquals(0, statistics.get("evictions"));
+        assertEquals(Optional.of(new GitCacheStatistics(4, 1, 0, 1, 1)), provider.cacheStatistics());
         assertTrue(new LocalGitContextSourceProvider(PROJECT_RULES).cacheStatistics().isEmpty());
+    }
+
+    private static GitCacheStatistics counters(PersistentGitContextSourceProvider provider) {
+        return provider.cacheStatistics().orElseThrow();
     }
 
     @Test
@@ -177,7 +177,7 @@ class PersistentGitContextSourceProviderTest {
         assertFalse(first.repositoryAvailable());
         assertFalse(second.repositoryAvailable());
         assertEquals(2, delegate.calls);
-        assertEquals(0, provider.stats().entries());
+        assertEquals(0, counters(provider).entries());
     }
 
     private Fixture repository(String name) throws Exception {
