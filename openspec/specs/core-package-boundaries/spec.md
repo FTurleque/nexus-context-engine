@@ -1,7 +1,7 @@
 # core-package-boundaries Specification
 
 ## Purpose
-Définit les frontières technologiques du cœur `com.nexus` et la baseline de cycles de packages, vérifiées par le test d'architecture de la suite par défaut.
+Définit les frontières technologiques du cœur `com.nexus`, vérifiées par le test d'architecture de la suite par défaut.
 Documentation durable : docs/developer/architecture-implementation.md#openspec-core-package-boundaries
 
 ## Requirements
@@ -56,17 +56,6 @@ Le package `com.nexus.project` SHALL NOT importer de type d'un autre package `co
 #### Scenario: Dépendance montante
 - **WHEN** une classe de `com.nexus.project` importe un type de `com.nexus.index`
 - **THEN** le test d'architecture échoue sur la règle `project-feuille`
-
-### Requirement: Les cycles de packages ne peuvent que décroître
-Le test d'architecture SHALL comparer les arêtes de cycle du graphe des packages du cœur à une baseline versionnée : une arête de cycle absente de la baseline SHALL faire échouer le test, et une entrée de baseline qui n'est plus une arête de cycle SHALL aussi le faire échouer.
-
-#### Scenario: Nouveau cycle
-- **WHEN** une modification introduit une dépendance qui crée un cycle absent de la baseline
-- **THEN** le test d'architecture échoue et nomme les packages du cycle
-
-#### Scenario: Cycle cassé sans mise à jour de la baseline
-- **WHEN** une modification casse un cycle listé dans la baseline sans retirer l'entrée
-- **THEN** le test d'architecture échoue et demande de retirer l'entrée
 
 ### Requirement: La politique de sortie ne dépend pas du package security
 La politique d'exposition des contextes SHALL résider hors du package `com.nexus.security`, et ce package SHALL NOT importer de type du package `com.nexus.context`.

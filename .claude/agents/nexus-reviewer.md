@@ -19,7 +19,7 @@ Déterminer le périmètre : `git diff origin/main...HEAD` par défaut, ou la PR
 3. **Bornes** : travail borné avant allocation ; réutilisation des politiques centrales au lieu de constantes divergentes ; aucune borne abaissée pour masquer une régression.
 4. **Architecture** : `core` sans framework ni dépendance vers `adapters` ; adaptateurs minces ; SQLite canonique, Lucene dérivé ; migrations append-only.
 5. **Sécurité** : `ProjectPathGuard`/`SafeFileIO` pour les lectures projet, symlinks/traversal refusés, redaction avant embedding/estimation/sélection, projection repository-relative des sorties, garde d'exposition REST intact.
-6. **Versions de politique** : redaction → `POLICY_VERSION` + migration d'invalidation + `CONTENT_PROFILE_VERSION` + doc `content-vN` ; versions Quarkus/Maven → doc + contrats.
+6. **Versions de politique** : redaction → `POLICY_VERSION` + migration d'invalidation + `CONTENT_PROFILE_VERSION` + `content-vN` dans ses trois pages seulement ; versions Quarkus/Maven → doc + contrats.
 7. **Tests** : la borne et son diagnostic sont testés ; aucune assertion dépendante de l'horloge ; compatibilité Windows/Linux.
 8. **Documentation** : doc courante alignée, ADR nécessaire (décision durable) ou non, ADR acceptés non réécrits, doc en français.
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 from contract_checks import Checker
+from environment_variables import SOURCE_ROOTS, environment_variables
 
 
 def main() -> int:
@@ -232,17 +233,6 @@ def main() -> int:
         require(path, "NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA")
 
     require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", "[REDACTED]")
-    require("core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java", "CONTENT_PROFILE_VERSION = 14")
-    for path in (
-        "README.md",
-        "docs/architecture/overview.md",
-        "docs/architecture/arc42/08-concepts-transverses.md",
-        "docs/architecture/arc42/10-exigences-qualite.md",
-        "docs/developer/current-limitations.md",
-        "docs/developer/release-and-recovery.md",
-        "docs/developer/semantic-search.md",
-    ):
-        require(path, "content-v14")
 
     # AUD-SEC-01/02/20/25/26/27: redaction policy v14, V011, V018 to V023, V025 and V027 invalidation, per-file exclusion.
     require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", '"secret-redaction-v14"')
@@ -735,8 +725,208 @@ def main() -> int:
     require("scripts/archive/README.md", "non maintenus")
     require("docs/developer/ci-and-supply-chain.md", "Les seuls points d'entrée de validation sont `scripts/validate-phase-6.ps1`")
 
+    # The architecture views follow the publication order and the loopback token rule.
+    current_errors = [
+        *execution_view_errors(text(EXECUTION_VIEW)),
+        *context_view_errors(text(CONTEXT_VIEW)),
+        *copied_value_errors(root),
+        *developer_index_errors(root),
+        *variable_page_errors(root),
+    ]
+    if current_errors:
+        raise SystemExit("current documentation contract drift:\n" + "\n".join(current_errors))
+
     print("operational-documentation-contracts=PASS")
     return 0
+
+
+EXECUTION_VIEW = "docs/architecture/arc42/06-vue-execution.md"
+CONTEXT_VIEW = "docs/architecture/arc42/03-contexte-perimetre.md"
+DERIVED_COMMIT = re.compile(r"^\s*Index->>Lucene:.*\bcommit\b", re.MULTILINE)
+CANONICAL_PUBLICATION = re.compile(r"^\s*Index->>SQLite:.*\bpublication canonique\b", re.MULTILINE)
+OPTIONAL_TOKEN = re.compile(r"token[^|\n.;]*(?:optionnel|facultatif)|(?:optionnel|facultatif)[^|\n.;]*token", re.IGNORECASE)
+
+
+def execution_view_errors(source: str) -> list[str]:
+    """`ProjectIndexingService` commits the derived indexes, then publishes the canonical generation."""
+    derived, canonical = DERIVED_COMMIT.search(source), CANONICAL_PUBLICATION.search(source)
+    if derived and canonical and derived.start() < canonical.start():
+        return []
+    return [f"{EXECUTION_VIEW} must show the Lucene commit before the canonical SQLite publication"]
+
+
+def context_view_errors(source: str) -> list[str]:
+    """`NexusRestExposureGuard` requires a token on loopback, unless NEXUS_REST_TRUST_LOCAL=true."""
+    rest = next((line for line in source.splitlines() if line.startswith("| REST API |")), "")
+    errors = []
+    if OPTIONAL_TOKEN.search(source):
+        errors.append(f"{CONTEXT_VIEW} presents the REST token as optional")
+    if "loopback" not in rest or "NEXUS_REST_TRUST_LOCAL=true" not in rest:
+        errors.append(f"{CONTEXT_VIEW} must say that REST requires a token on loopback, unless NEXUS_REST_TRUST_LOCAL=true")
+    return errors
+
+
+# `\s` also matches the no-break spaces of French typography.
+COVERAGE_METRIC = re.compile(r"(\d+(?:[.,]\d+)?)\s?%\**\s(?:des\s|de\s)?(ligne|branche)s?\b")
+COVERAGE_CLAIM = re.compile(r"seuil|minim|plancher|jacoco", re.IGNORECASE)
+SENTENCE_END = re.compile(r"\.\s|\n(?=\s*(?:[-*|#>]|\d+\.\s|$))", re.MULTILINE)
+# This page also gives the minimum of each module: only a sentence that names the common property is compared there.
+COVERAGE_GATES = "docs/developer/adapter-coverage-gates.md"
+COVERAGE_PROPERTY = "nexus.coverage."
+COVERAGE_MINIMUM = {
+    "ligne": re.compile(r"<nexus\.coverage\.line\.minimum>([0-9.]+)<"),
+    "branche": re.compile(r"<nexus\.coverage\.branch\.minimum>([0-9.]+)<"),
+}
+OSV_WORKFLOW = ".github/workflows/osv-scanner.yml"
+OSV_PIN = re.compile(r"uses: google/osv-scanner-action/\S+@[0-9a-f]{40} # v(\d+\.\d+\.\d+)")
+# Only linking words may separate OSV from its version: "OSV scanne Quarkus v3.2.1" gives another version.
+OSV_COPY = re.compile(
+    r"\bosv(?:[-\s]scanner)?(?:-action)?\b"
+    r"(?:[\s`*(:,@]|\b(?:est|sont|épinglée?s?|fixée?s?|utilisée?s?|en|à|au|sur|la|le|version|tag)\b)*"
+    r"\bv(\d+\.\d+\.\d+)", re.IGNORECASE)
+PROFILE_SOURCE = "core/src/main/java/com/nexus/search/semantic/SemanticIndexingService.java"
+PROFILE_VERSION = re.compile(r"\bCONTENT_PROFILE_VERSION = (\d+);")
+PROFILE_NUMBER = re.compile(r"content-v\d+")
+# The three pages that may write a profile number, with the sentence that states the current one.
+PROFILE_PAGES = {
+    "docs/developer/semantic-search.md": re.compile(r"Le profil d'index sémantique est `content-v(\d+)`"),
+    "docs/developer/secret-redaction.md": re.compile(r"^`SensitiveContentRedactor` \(.*profil sémantique `content-v(\d+)`", re.MULTILINE),
+    "docs/developer/release-and-recovery.md": re.compile(r"Le profil de contenu sémantique courant est `content-v(\d+)`"),
+}
+
+
+def current_pages(root: Path) -> list[str]:
+    """README and pages of user/, developer/ and architecture/, without the ADRs and the traceability matrix."""
+    pages = [root / "README.md"]
+    for space in ("user", "developer", "architecture"):
+        pages.extend((root / "docs" / space).rglob("*.md"))
+    names = sorted(page.relative_to(root).as_posix() for page in pages)
+    return [name for name in names
+            if not name.startswith("docs/architecture/adr/") and name != "docs/developer/openspec-traceability.md"]
+
+
+def single_value(pattern: re.Pattern, source: str, name: str) -> str:
+    """The one value that `pattern` finds in a source file: none, or two different ones, is a contract error."""
+    values = set(pattern.findall(source))
+    if len(values) != 1:
+        raise SystemExit(f"{name}: expected one value for {pattern.pattern}, found {sorted(values)}")
+    return values.pop()
+
+
+def coverage_claims(page: str, source: str) -> list[tuple[str, str]]:
+    """Percentages of lines or branches in a sentence that gives both, or that names a threshold."""
+    claims = []
+    for sentence in SENTENCE_END.split(source):
+        if page == COVERAGE_GATES and COVERAGE_PROPERTY not in sentence:
+            continue
+        found = COVERAGE_METRIC.findall(sentence)
+        if len({metric for _, metric in found}) == 2 or COVERAGE_CLAIM.search(sentence):
+            claims += found
+    return claims
+
+
+def copied_value_errors(root: Path) -> list[str]:
+    """Coverage thresholds, OSV version and semantic profile, read from their source and compared to every page."""
+    def read(name: str) -> str:
+        return (root / name).read_text(encoding="utf-8")
+
+    pom = read("pom.xml")
+    coverage = {name: round(float(single_value(COVERAGE_MINIMUM[name], pom, "pom.xml")) * 100) for name in COVERAGE_MINIMUM}
+    osv = single_value(OSV_PIN, read(OSV_WORKFLOW), OSV_WORKFLOW)
+    profile = single_value(PROFILE_VERSION, read(PROFILE_SOURCE), PROFILE_SOURCE)
+
+    errors = []
+    for page in current_pages(root):
+        source = read(page)
+        errors += [f"{page} gives {copied} % of {metric}s, the common minimum of pom.xml is {coverage[metric]} % "
+                   f"(for the minimum of one module, link to {COVERAGE_GATES})"
+                   for copied, metric in coverage_claims(page, source) if float(copied.replace(",", ".")) != coverage[metric]]
+        errors += [f"{page} gives OSV v{copied}, {OSV_WORKFLOW} pins v{osv}"
+                   for copied in OSV_COPY.findall(source) if copied != osv]
+        if page not in PROFILE_PAGES:
+            errors += [f"{page} copies {copied}: link to docs/developer/semantic-search.md instead"
+                       for copied in sorted(set(PROFILE_NUMBER.findall(source)))]
+    for page, current in PROFILE_PAGES.items():
+        stated = current.findall(read(page))
+        if not stated:
+            errors.append(f"{page} must state the current semantic profile")
+        errors += [f"{page} gives content-v{copied}, {PROFILE_SOURCE} gives content-v{profile}"
+                   for copied in stated if copied != profile]
+    return errors
+
+
+DEVELOPER_INDEX = "docs/developer/README.md"
+VARIABLE_PAGE = "docs/user/environment-variables.md"
+VARIABLE_ROW = re.compile(r"^\| `(NEXUS_[A-Z0-9_]+)` \|")
+NUMERIC_DEFAULT = re.compile(r"`(\d+(?:\.\d+)?)`")
+# A number of its own, not a part of a model name, a version or an address.
+BARE_NUMBER = re.compile(r"(?<![\w.:-])\d")
+JAVA_LITERAL = re.compile(r"\d[\d_]*(?:\.\d+)?[LlDd]?")
+JAVA_SECONDS = re.compile(r"Duration\.ofSeconds\((.*)\)")
+
+
+def developer_index_errors(root: Path) -> list[str]:
+    """The index links to every other page of docs/developer/."""
+    index = root / DEVELOPER_INDEX
+    linked = set(re.findall(r"\]\(([\w.-]+\.md)(?:#[^)]*)?\)", index.read_text(encoding="utf-8")))
+    return [f"{DEVELOPER_INDEX} does not link to {page.name}"
+            for page in sorted(index.parent.glob("*.md")) if page != index and page.name not in linked]
+
+
+def java_number(root: Path, reference: str) -> float:
+    """Value of `Class#CONSTANT`: a numeric literal, a product of them, or `Duration.ofSeconds` of one, in seconds."""
+    name, _, constant = reference.partition("#")
+    sources = [source for pattern in SOURCE_ROOTS for directory in root.glob(pattern)
+               for source in directory.rglob(f"{name}.java")]
+    if len(sources) != 1:
+        raise ValueError(f"{reference}: expected one {name}.java, found {len(sources)}")
+    declared = re.search(rf"\bstatic final \w+ {re.escape(constant)}\s*=\s*([^;]+);", sources[0].read_text(encoding="utf-8"))
+    if declared is None:
+        raise ValueError(f"{reference}: no such constant")
+    expression = " ".join(declared[1].split())
+    seconds = JAVA_SECONDS.fullmatch(expression)
+    value = 1.0
+    for factor in (seconds[1] if seconds else expression).split("*"):
+        if JAVA_LITERAL.fullmatch(factor.strip()) is None:
+            raise ValueError(f"{reference}: cannot evaluate {expression!r}")
+        value *= float(factor.strip().rstrip("LlDd").replace("_", ""))
+    return value
+
+
+def variable_page_errors(root: Path) -> list[str]:
+    """The page lists the variables read by the code; a numeric default equals the constant that the row cites."""
+    rows: dict[str, list[str]] = {}
+    errors = []
+    for line in (root / VARIABLE_PAGE).read_text(encoding="utf-8").splitlines():
+        match = VARIABLE_ROW.match(line)
+        if match is None:
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if match[1] in rows:
+            errors.append(f"{VARIABLE_PAGE} describes {match[1]} twice")
+        if len(cells) != 5 or not all(cells):
+            errors.append(f"{VARIABLE_PAGE}: the row of {match[1]} must fill five cells")
+        rows[match[1]] = cells
+    read = set(environment_variables(root))
+    errors += [f"{VARIABLE_PAGE} does not describe {name}" for name in sorted(read - rows.keys())]
+    errors += [f"{VARIABLE_PAGE} describes {name}, which the code no longer reads" for name in sorted(rows.keys() - read)]
+    for name, cells in sorted(rows.items()):
+        if len(cells) != 5:
+            continue
+        default, reference = NUMERIC_DEFAULT.match(cells[2]), cells[4].strip("`")
+        if default is None and "#" not in reference and BARE_NUMBER.search(cells[2]) is None:
+            continue
+        if default is None or "#" not in reference:
+            errors.append(f"{VARIABLE_PAGE}: {name} needs both a numeric default between backticks and the constant that sets it")
+            continue
+        try:
+            expected = java_number(root, reference)
+        except ValueError as problem:
+            errors.append(f"{VARIABLE_PAGE}: {name}: {problem}")
+            continue
+        if float(default[1]) != expected:
+            errors.append(f"{VARIABLE_PAGE}: {name} defaults to {default[1]}, {reference} is {expected:g}")
+    return errors
 
 
 if __name__ == "__main__":

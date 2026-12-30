@@ -13,7 +13,7 @@
 - **THEN** il échoue en nommant la page
 
 ### Requirement: Une page de référence décrit chaque variable d'environnement lue par NEXUS
-`docs/user/environment-variables.md` SHALL décrire chaque variable `NEXUS_*` lue par le code de production, avec son rôle, sa valeur par défaut, ses bornes et ses surfaces. Le contrat documentaire SHALL comparer les noms au code, et chaque valeur par défaut numérique à la constante citée par la page.
+`docs/user/environment-variables.md` SHALL décrire chaque variable `NEXUS_*` lue par le code de production, avec son rôle, sa valeur par défaut et ses bornes, et nommer celles qui ne valent pas pour toutes les surfaces. Le contrat documentaire SHALL comparer les noms au code, et chaque valeur par défaut numérique à la constante citée par la page.
 
 #### Scenario: Page conforme
 - **WHEN** la page et le code ont les mêmes variables et les mêmes valeurs par défaut numériques

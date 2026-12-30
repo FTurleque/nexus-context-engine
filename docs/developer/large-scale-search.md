@@ -129,7 +129,7 @@ Les rapports sont des preuves du SHA qui les a produits, pas des garanties intem
 
 ## Moteurs externes
 
-Zoekt/OpenGrok/OpenSearch, FTS supplémentaire, vector DB, cache Git persistant ou lifecycle Lucene partagé ne sont introduits qu'après mesure reproductible démontrant un besoin réel.
+Zoekt/OpenGrok/OpenSearch, FTS supplémentaire, vector DB ou cache Git persistant ne sont introduits qu'après mesure reproductible démontrant un besoin réel.
 
 ## OpenSpec federated-search-bounds
 

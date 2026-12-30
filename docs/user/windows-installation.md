@@ -173,7 +173,7 @@ Si REST écoute hors loopback, un token est obligatoire.
 
 ### Token REST
 
-Sur loopback il peut rester vide. En Docker, le processus interne écoute nécessairement hors loopback ; si aucun token n'est fourni, le setup en génère un pour respecter la politique de sécurité NEXUS.
+REST exige un token, même sur loopback. Le champ peut rester vide : le setup en génère alors un, pour REST natif comme pour Docker, et l'écrit dans la configuration du poste.
 
 ## Écran 5 — Recherche sémantique
 

@@ -40,8 +40,18 @@ Les campagnes NXA3 et NXA4 constituent la baseline de hardening courante. Une an
 | JDT LS | [JDT Language Server](jdt-language-server.md) |
 | MCP | [MCP](mcp.md) |
 | Git | [Contexte Git](git-context.md) |
+| CLI | [CLI](cli.md) |
 | AI Skills Registry | [AI Skills Registry](ai-skills-registry.md) |
-| scale | [Recherche à grande échelle](large-scale-search.md) |
+| indexation | [Pipeline](indexing-pipeline.md), [bornes du corpus](indexing-corpus-limits.md), [autres langages](multi-language.md), [lectures bornées](bounded-file-io.md) |
+| SQLite | [Mise à niveau](sqlite-upgrade-recovery.md), [contention d'écriture](sqlite-write-contention.md) |
+| recherche et classement | [Classement](search-ranking.md), [taille des requêtes](query-size-policy.md), [portée fédérée](federated-scope-fail-fast.md) |
+| sources de contexte | [Sources natives](native-context-sources.md), [Agent Skills](agent-skills.md) |
+| secrets et exposition | [Redaction](secret-redaction.md), [exposition REST](rest-exposure-security.md) |
+| imports externes | [MINOS](minos-code-intelligence.md), [sécurité MINOS](minos-import-security.md), [sécurité SCIP](scip-import-security.md) |
+| tests et diagnostic | [Reproduire et déboguer](reproduce-and-debug.md), [couverture des adaptateurs](adapter-coverage-gates.md) |
+| scale | [Recherche à grande échelle](large-scale-search.md), [mesure de référence](large-scale-baseline-runbook.md), [garde de régression](scale-regression-benchmark.md) |
+| qualifications | [Cycle de vie Lucene](lucene-lifecycle-qualification.md), [options de la JVM](runtime-flags-qualification.md) |
+| publication | [Release immuable](immutable-release-publishing.md) |
 | outillage Claude Code | [Outillage Claude Code](claude-code.md) |
 | specs OpenSpec (schéma, conventions, contrôles) | [OpenSpec](openspec.md) |
 | traçabilité exigence → preuve | [Traçabilité OpenSpec](openspec-traceability.md) |

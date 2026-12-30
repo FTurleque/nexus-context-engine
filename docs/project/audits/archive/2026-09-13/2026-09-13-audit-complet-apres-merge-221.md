@@ -23,7 +23,7 @@ et leurs reproductions, sans correction du code de production.**
 ### A221-01 — P1 — Des mots de passe littéraux échappent à la rédaction
 
 Localisation :
-[`SensitiveContentRedactor.java:38–42`](../../../../../core/src/main/java/com/nexus/security/SensitiveContentRedactor.java).
+[`SensitiveContentRedactor.java:38–42`](../../../../../core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java).
 
 La reconnaissance des affectations accepte les guillemets doubles autour de
 la clé, mais pas les simples. La reconnaissance d'une valeur entre guillemets

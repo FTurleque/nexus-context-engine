@@ -51,9 +51,9 @@ context: |
   - contenu indexé ou schéma : nouvelle migration Vnnn, jamais une migration publiée modifiée, et reconstruction chez l'utilisateur (skill nexus-schema-migration) ;
   - contrat public : CLI, REST, MCP, leurs tests et docs/user/ ;
   - fait chiffré ou chemin de documentation : contrats scripts/release/test-*-contracts.sh ;
-  - insertion de lignes dans un script ou un workflow : références chemin:ligne de la documentation.
+  - insertion de lignes dans un script ou un workflow : références chemin:ligne qui restent dans la documentation.
 
-  FAITS CONSTATÉS (audit du 16 novembre 2026, état au 23 décembre : docs/project/audits/2026-11-16/). Ils sont datés ; les relire avant de s'appuyer dessus.
+  FAITS CONSTATÉS (audit du 16 novembre 2026, état au 23 décembre : docs/project/audits/archive/2026-11-16/). Ils sont datés ; les relire avant de s'appuyer dessus.
   - Masquer les secrets se fait par une liste fermée de formes. Trois vagues de correctifs ont chacune laissé des formes voisines en clair (AUD-SEC-02, 15, 17). Une spec de redaction énumère les formes couvertes ET les formes déclarées hors couverture.
   - Le masquage qui échoue fermé exclut des fichiers légitimes : une ligne de JavaScript minifié peut faire refuser un fichier entier. Tout refus a son scénario et son diagnostic.
   - La publication n'est pas atomique entre Lucene et SQLite ; seule la garde READY évite de servir un index décalé. Ne jamais spécifier une atomicité inexistante.
@@ -67,7 +67,7 @@ context: |
 
   Langue : artefacts en français ; les marqueurs OpenSpec (Requirement, Scenario, GIVEN/WHEN/THEN/AND, ADDED/MODIFIED/REMOVED/RENAMED, Why, What Changes, Capabilities, Impact), les identifiants de code, les commandes et les chemins restent en anglais.
 
-  Étiqueter chaque information : [Exigence], [Existant vérifié] (avec chemin:ligne ou test), [Décision], [Proposition], [Question], [Écart]. Le code prouve l'implémentation, pas l'intention métier ; un écart entre code, tests et specs se documente, il ne se masque pas.
+  Étiqueter chaque information : [Exigence], [Existant vérifié] (avec Classe#méthode, test, ou chemin:ligne à défaut), [Décision], [Proposition], [Question], [Écart]. Le code prouve l'implémentation, pas l'intention métier ; un écart entre code, tests et specs se documente, il ne se masque pas.
 
   Une spec ne contient que des exigences. Les diagrammes Mermaid vivent dans le design du changement, puis dans la page durable de la capacité ou dans arc42, jamais dans un delta : l'archivage ne les reporterait pas.
 

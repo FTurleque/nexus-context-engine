@@ -22,6 +22,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
@@ -30,7 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * Contrat REST de bout en bout : un test par endpoint public et par endpoint Quarkus attendu.
+ * Contrat REST de bout en bout des projets, de la recherche, du contexte et des endpoints Quarkus.
+ * Les autres endpoints publics sont dans {@link NexusProjectLifecycleResourceTest} et
+ * {@link ContextComparisonResourceTest}.
  *
  * <p>Le projet de test est enregistré et indexé une fois par classe ; la home NEXUS reste celle
  * isolée par Surefire ({@code nexus.home} sous {@code target/}). Aucun test ne suppose l'ordre
@@ -108,6 +111,32 @@ class NexusResourceTest {
                 .extract()
                 .asString();
         assertNoLeak(body);
+    }
+
+    @Test
+    void getProjectReturnsAKnownProjectWithoutRootPathAndRefusesAnUnknownOne() {
+        String known = given()
+                .when()
+                .get("/api/v1/projects/{projectId}", projectId)
+                .then()
+                .statusCode(200)
+                .body("id", equalTo(projectId))
+                .body("name", equalTo("api-validation-fixture"))
+                .body("indexStatus", equalTo("READY"))
+                .body("$", not(hasKey("rootPath")))
+                .extract()
+                .asString();
+        assertNoLeak(known);
+
+        String unknown = given()
+                .when()
+                .get("/api/v1/projects/{projectId}", UUID.randomUUID())
+                .then()
+                .statusCode(400)
+                .body("error", equalTo("bad_request"))
+                .extract()
+                .asString();
+        assertNoLeak(unknown);
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 **Verdict : socle sain et vérifié, dette concentrée sur cinq causes ; aucun constat critique ni élevé.** Le build complet passe, la CI de `develop` était verte le 17/10, les constats de sécurité du 14 septembre sont corrigés. Aucun code applicatif n'a été modifié pendant l'audit. **Au 15 novembre après-midi**, les 115 constats actionnables sont fermés, dont 52 avec réserve, les sprints 1 à 16 sont clôturés et la version 0.2.1 est publiée en release immuable ; il ne reste que des constats Info.
 
-> **Fermeture du 23 décembre 2026** (`origin/main` @ `c0c5a516`) : la réserve de `AUD-DEP-38` est levée par la release `v0.3.0`, dont le badge Latest a été posé après le contrôle d’immuabilité ([relevé](../../history/release-0.3.0-immuable-2026-12-23.md)). Il reste 51 constats fermés avec réserve.
+> **Fermeture du 23 décembre 2026** (`origin/main` @ `c0c5a516`) : la réserve de `AUD-DEP-38` est levée par la release `v0.3.0`, dont le badge Latest a été posé après le contrôle d’immuabilité ([relevé](../../../history/release-0.3.0-immuable-2026-12-23.md)). Il reste 51 constats fermés avec réserve.
 >
 > **Fermeture du 16 novembre 2026** (`origin/main` @ `a4dd3a32`) : le constat Info `AUD-QUA-34` est fermé par la PR #398 : ROADMAP.md exige la PR à jour avec `main` avant merge, et le contrat `governance_docs` de `scripts/release/test-final-audit-contracts.sh` refuse l’ancienne phrase. Il reste 44 constats Info.
 >

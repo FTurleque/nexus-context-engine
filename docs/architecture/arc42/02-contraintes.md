@@ -13,7 +13,7 @@
 | T7 | MCP transport : STDIO uniquement (pas de HTTP côté MCP) | Imposée | ARCH-0075, `NexusMcpServer.java` |
 | T8 | Le schéma SQLite est migré par des scripts SQL embarqués, forward-only | Imposée | DATA-0020 |
 | T9 | Les données locales sont stockées dans `NEXUS_HOME` configurable | Imposée | ARCH-0086 |
-| T10 | Toute ouverture de fichier final passe par `SafeFileIO` avec `NOFOLLOW_LINKS` | Imposée (hardening #16) | H1, `docs/project/governance/ROADMAP.md` |
+| T10 | Toute ouverture de fichier final passe par `SafeFileIO` avec `NOFOLLOW_LINKS` | Imposée | SEC-0082 |
 
 ## 2.2 Contraintes organisationnelles
 
@@ -22,7 +22,7 @@
 | O1 | Documentation rédigée en français ; identifiants de code en anglais | Imposée | `AGENTS.md` |
 | O2 | Toute décision architecturale durable doit faire l'objet d'un ADR au format Archgate ; le sens d'un ADR accepté ne change pas, une décision modifiée donne un nouvel ADR | Imposée | GEN-0095, `docs/architecture/adr/README.md` |
 | O3 | Avant toute itération validée : `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) puis `scripts/self-smoke.ps1` | Imposée | `AGENTS.md` |
-| O4 | Aucun merge dans `main` avant validation explicite du propriétaire | Imposée | `docs/project/governance/ROADMAP.md` § Gate #16 |
+| O4 | Aucun merge dans `main` avant validation explicite du propriétaire | Imposée | GEN-0089, `docs/developer/branch-governance.md` |
 
 ## 2.3 Contraintes réglementaires
 
@@ -42,4 +42,4 @@ Aucune contrainte réglementaire identifiée dans les sources disponibles.
 | JDT Language Server | **Préférence** — opt-in via `NEXUS_JDTLS_HOME`, borné par timeout |
 | MINOS | **Préférence** — enrichissement optionnel via JSON local |
 | Quarkus pour REST | **Contrainte** de l'adaptateur REST (ARCH-0075), pas du cœur |
-| 127.0.0.1 comme adresse d'écoute REST | **Contrainte** de sécurité (H6), configurable mais avec fail-fast |
+| 127.0.0.1 comme adresse d'écoute REST | **Contrainte** de sécurité, configurable mais avec fail-fast (`NexusRestExposureGuard`) |

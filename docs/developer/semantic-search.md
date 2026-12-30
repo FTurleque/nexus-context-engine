@@ -2,7 +2,7 @@
 
 ## Statut
 
-La capacité sémantique a été livrée à l'Itération 17 et reste **strictement opt-in**. Phase 6 rend son activation opérationnelle identique pour CLI, REST et MCP et réduit le coût d'indexation via batching.
+La capacité sémantique est **strictement opt-in**. Elle s'active de la même façon pour CLI, REST et MCP.
 
 Sans configuration :
 
@@ -79,7 +79,7 @@ résultats explicables
 
 ### Borne de réponse Ollama
 
-`OllamaEmbeddingProvider` ne matérialise plus directement la réponse HTTP avec `BodyHandlers.ofString()`. Le body est reçu comme `InputStream`, lu avec une limite stricte, puis seulement converti en UTF-8 et parsé en JSON.
+`OllamaEmbeddingProvider` lit la réponse HTTP comme un `InputStream`, sous une limite stricte, avant de la convertir en UTF-8 et de la parser.
 
 Le plafond par défaut est **1 MiB (1 048 576 octets)**. Le lot par défaut contient au plus 32 entrées et un embedding est borné à 1024 dimensions, soit 32 768 floats. En comptant environ 16 octets par valeur JSON (valeur, signe/exposant éventuel et séparateur), cette forme représente environ 512 KiB ; 1 MiB fournit donc une marge supérieure à 2× pour les crochets et métadonnées Ollama sans rendre la protection symbolique.
 
@@ -112,7 +112,7 @@ L'**indexation**, elle, reste fail-closed. Si la construction des embeddings ou 
 
 Pendant l'indexation, une indisponibilité transitoire (`EmbeddingProviderUnavailableException` : connexion impossible, HTTP 429 ou 5xx) est reprise : l'appel `embedAll` d'un lot est tenté trois fois au plus, après des attentes de 2 s puis 4 s (facteur 2, plafond 10 s), interruptibles. Un **délai dépassé** (`EmbeddingProviderTimeoutException`, sous-classe de la précédente) n'est **pas** repris : un nouvel appel attendrait de nouveau le délai entier et triplerait la durée de l'échec ; il dégrade toujours la recherche comme une indisponibilité. Chaque reprise journalise un avertissement `code=embedding_provider_unavailable` sans texte de document. Si la dernière tentative échoue, le projet passe `FAILED` comme avant, avec toutes les causes conservées. Une erreur de contrat (JSON invalide, dimension incorrecte, valeur non finie, HTTP 400) reste bloquante et n'est jamais reprise : un seul appel, projet `FAILED`.
 
-Pendant l'indexation d'un projet, l'index est tenu en écriture par `ProjectIndexLockManager` : **toute lecture de ce projet** (recherche, construction de contexte) passe par `acquireRead` (`ProjectIndexLockManager.java:126`, `processGate.acquireUninterruptibly()`) et **attend sans délai** la fin de l'indexation, reprises et attentes comprises. Le permis de `IndexingCapacityGate` reste aussi tenu pendant ce temps. Pire cas pour un lot, sans plafond cumulé par indexation : un délai dépassé coûte un seul délai (120 s par défaut) ; trois réponses 429 ou 5xx lentes coûtent 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`) ; et chaque lot suivant peut recommencer, la reprise n'ayant pas d'état d'un lot à l'autre.
+Pendant l'indexation d'un projet, l'index est tenu en écriture par `ProjectIndexLockManager` : **toute lecture de ce projet** (recherche, construction de contexte) passe par `acquireRead` (`ProjectIndexLockManager#acquireRead`, `processGate.acquireUninterruptibly()`) et **attend sans délai** la fin de l'indexation, reprises et attentes comprises. Le permis de `IndexingCapacityGate` reste aussi tenu pendant ce temps. Pire cas pour un lot, sans plafond cumulé par indexation : un délai dépassé coûte un seul délai (120 s par défaut) ; trois réponses 429 ou 5xx lentes coûtent 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`) ; et chaque lot suivant peut recommencer, la reprise n'ayant pas d'état d'un lot à l'autre.
 
 ### Procédure normale pour un index sémantique corrompu
 
@@ -295,32 +295,32 @@ Cette section relie les exigences de la spec au workflow, au test de corpus et a
 
 | Événement | Condition | Source |
 |---|---|---|
-| `pull_request` | branche `main`, filtre `paths` de cinq motifs (le workflow, l'action `ollama-embedding-runtime`, `config/tool-integrity.properties`, `core/src/main/java/com/nexus/search/semantic/**`, `core/src/test/java/com/nexus/search/semantic/RealSemantic*.java`) | `.github/workflows/semantic-search-qualification.yml:7-15` |
-| `push` | branche `main`, mêmes cinq motifs | `.github/workflows/semantic-search-qualification.yml:16-24` |
-| `workflow_dispatch` | input `corpus` (`full` par défaut, ou `pr`), input booléen `diagnostics` | `.github/workflows/semantic-search-qualification.yml:25-37` |
-| `schedule` | `17 3 3 * *` (mensuel) ; le commentaire d'en-tête le dit exécuté sur `main` | `.github/workflows/semantic-search-qualification.yml:3-5`, `:39-40` |
+| `pull_request` | branche `main`, filtre `paths` de cinq motifs (le workflow, l'action `ollama-embedding-runtime`, `config/tool-integrity.properties`, `core/src/main/java/com/nexus/search/semantic/**`, `core/src/test/java/com/nexus/search/semantic/RealSemantic*.java`) | `on.pull_request` du workflow |
+| `push` | branche `main`, mêmes cinq motifs | `on.push` |
+| `workflow_dispatch` | input `corpus` (`full` par défaut, ou `pr`), input booléen `diagnostics` | `on.workflow_dispatch` |
+| `schedule` | `17 3 3 * *` (mensuel) ; le commentaire d'en-tête le dit exécuté sur `main` | `on.schedule` |
 
 **[Existant vérifié]** Ce que le job `real-ollama` fixe selon l'événement :
 
-- corpus : `pr` sur `pull_request`, sinon `inputs.corpus`, sinon `full` (`.github/workflows/semantic-search-qualification.yml:69`) ;
-- `timeout-minutes` : 45 sur `pull_request`, 180 sinon ; l'expression ne regarde que `github.event_name`, donc un `workflow_dispatch` avec `corpus=pr` a aussi 180 (`.github/workflows/semantic-search-qualification.yml:66`) ;
-- SHA qualifié : `github.event.pull_request.head.sha` sur PR, `github.sha` sinon (`.github/workflows/semantic-search-qualification.yml:68`), vérifié par `git rev-parse HEAD` après checkout (`.github/workflows/semantic-search-qualification.yml:79-87`) ;
-- concurrence : groupe `pr-<numéro>` avec annulation sur PR, groupe `github.sha` sans annulation sinon (`.github/workflows/semantic-search-qualification.yml:53-55`). Un run en attente du même SHA peut être remplacé (commentaire `:52-53`) ; un run en cours n'est jamais annulé hors PR.
+- corpus : `pr` sur `pull_request`, sinon `inputs.corpus`, sinon `full` (`SEMANTIC_CORPUS`) ;
+- `timeout-minutes` : 45 sur `pull_request`, 180 sinon ; l'expression ne regarde que `github.event_name`, donc un `workflow_dispatch` avec `corpus=pr` a aussi 180 ;
+- SHA qualifié : `github.event.pull_request.head.sha` sur PR, `github.sha` sinon (`NEXUS_HEAD_SHA`), vérifié par `git rev-parse HEAD` à l'étape `Verify exact checkout` ;
+- concurrence : groupe `pr-<numéro>` avec annulation sur PR, groupe `github.sha` sans annulation sinon. Un run en attente du même SHA peut être remplacé ; un run en cours n'est jamais annulé hors PR.
 
-**[Existant vérifié]** Contrôle du rapport (étape `Enforce semantic quality floor`, `.github/workflows/semantic-search-qualification.yml:129-185`), identique pour les deux corpus : `snapshotCommit` égal au SHA attendu (`:142-144`), `corpus` égal à `SEMANTIC_CORPUS` (`:145-146`), `modelId` attendu (`:147-148`), endpoint loopback (`:149-150`), au moins 6 requêtes (`:151-152`), index sémantique non vide (`:156-157`), seuils `recallAt3` 0,25, `hitAt3` 0,33, `mrrAt3` 0,20 (`:159-167`), et aucune baisse de plus de 0,10 face au baseline lexical (`:169-175`). Le rapport est écrit par `RealSemanticSearchBenchmarkTest` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:85`, propriété `nexus.semantic.realBenchmark.commit` passée à `.github/workflows/semantic-search-qualification.yml:120`). Le rapport, les `.txt` et les `.log` sont téléversés avec `if: always()` et `retention-days: 90` (`.github/workflows/semantic-search-qualification.yml:243-253`).
+**[Existant vérifié]** Contrôle du rapport (étape `Enforce semantic quality floor` du job `real-ollama`), identique pour les deux corpus : `snapshotCommit` égal au SHA attendu, `corpus` égal à `SEMANTIC_CORPUS`, `modelId` attendu, endpoint loopback, au moins 6 requêtes, index sémantique non vide, seuils `recallAt3` 0,25, `hitAt3` 0,33, `mrrAt3` 0,20, et aucune baisse de plus de 0,10 face au baseline lexical. Le rapport est écrit par `RealSemanticSearchBenchmarkTest` (propriété `nexus.semantic.realBenchmark.commit`, passée à l'étape `Run real semantic benchmark`). Le rapport, les `.txt` et les `.log` sont téléversés avec `if: always()` et `retention-days: 90` (étape `Retain semantic qualification evidence`).
 
-**[Existant vérifié]** Le corpus `pr` est déclaré dans `RealSemanticBenchmarkCorpus` : sept tranches (`docs/developer/**`, ADR `BE-*.md` et `DATA-*.md`, classes de premier niveau de `com.nexus.context` et de `com.nexus.search`, `com.nexus.context.source.git`, `adapters/mcp-java/src/main`) (`core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpus.java:56-63`). La copie du corpus refuse un chemin pertinent absent (`:438-442`). Le paquet `com.nexus.search.semantic` lui-même n'est dans aucune tranche : seuls les `*.java` de premier niveau de `com.nexus.search` y sont.
+**[Existant vérifié]** Le corpus `pr` est déclaré dans `RealSemanticBenchmarkCorpus` : sept tranches (`docs/developer/**`, ADR `BE-*.md` et `DATA-*.md`, classes de premier niveau de `com.nexus.context` et de `com.nexus.search`, `com.nexus.context.source.git`, `adapters/mcp-java/src/main`) (`RealSemanticBenchmarkCorpus#PR_SLICES`). La copie du corpus refuse un chemin pertinent absent (`#missingRelevantPaths`). Le paquet `com.nexus.search.semantic` lui-même n'est dans aucune tranche : seuls les `*.java` de premier niveau de `com.nexus.search` y sont.
 
-**[Existant vérifié]** Rôle dans la release : le job `publish` de `release.yml` liste quinze `needs`, dont aucun n'est la qualification sémantique (`.github/workflows/release.yml:169-184`). Cette règle est écrite dans cette page (« Qualification réelle et release », ligne `La release n'exige pas la qualification sémantique réelle`) et épinglée par le contrat `scripts/release/test-final-audit-contracts.sh:193-211`.
+**[Existant vérifié]** Rôle dans la release : le job `publish` de `release.yml` liste quinze `needs`, dont aucun n'est la qualification sémantique (`jobs.publish.needs`). Cette règle est écrite dans cette page (« Qualification réelle et release », ligne `La release n'exige pas la qualification sémantique réelle`) et épinglée par le contrat `scripts/release/test-final-audit-contracts.sh`.
 
 **[Existant vérifié]** Ce qui s'exécute où :
 
 | Élément | Où | Source |
 |---|---|---|
-| Forme du workflow (déclencheurs, `NEXUS_HEAD_SHA`, borne 45/180, sélection du corpus, concurrence, absence dans les `needs` de `publish`) | local et CI, par `bash .claude/scripts/contracts.sh` et le job `Linux reactor Maven build` | `scripts/release/test-final-audit-contracts.sh:139-211`, `.github/workflows/ci.yml:96-100` |
+| Forme du workflow (déclencheurs, `NEXUS_HEAD_SHA`, borne 45/180, sélection du corpus, concurrence, absence dans les `needs` de `publish`) | local et CI, par `bash .claude/scripts/contracts.sh` et le job `Linux reactor Maven build` | `scripts/release/test-final-audit-contracts.sh`, `.github/workflows/ci.yml` |
 | Tranches du corpus `pr` et présence des chemins pertinents | local et CI, dans le build normal de `core` | `core/src/test/java/com/nexus/search/semantic/RealSemanticBenchmarkCorpusTest.java#repositoryPrCorpusContainsEveryRelevantPath`, `#materializationFailsWhenARelevantPathLeavesThePrCorpus`, `#corpusDefaultsToFullAndAcceptsOnlyFullOrPr` |
 | Jeu de requêtes `late` : fichiers dans le corpus `pr`, passages après la première fenêtre, jeu inconnu refusé | local et CI, dans le build normal de `core` | `RealSemanticBenchmarkCorpusTest#repositoryLateQueriesTargetPassagesBeyondTheFirstWindowOfAPrCorpusFile`, `#latePassageIsRefusedAtTheEndOfTheWindowAndAcceptedOneCharacterLater`, `#querySetDefaultsToTheQualificationQueriesAndAcceptsOnlyDefaultOrLate` |
-| Run Ollama réel, seuils, `snapshotCommit` du rapport, durée réelle | **preuve CI seulement** (runtime Ollama et modèle téléchargés ; `RealSemanticSearchBenchmarkTest` est désactivé sans `nexus.semantic.realBenchmark.enabled=true`, `core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:36`) | `.github/workflows/semantic-search-qualification.yml:111-185` |
+| Run Ollama réel, seuils, `snapshotCommit` du rapport, durée réelle | **preuve CI seulement** (runtime Ollama et modèle téléchargés ; `RealSemanticSearchBenchmarkTest` est désactivé sans `nexus.semantic.realBenchmark.enabled=true`) | étapes `Run real semantic benchmark` et `Enforce semantic quality floor` |
 
 ### Vues
 
@@ -380,14 +380,14 @@ flowchart TD
     C8 -- oui --> OK["JSON résumé imprimé, étape verte"]
 ```
 
-Le contrôle est le même quel que soit le corpus : aucune branche ne lit `SEMANTIC_CORPUS` pour choisir un seuil (`.github/workflows/semantic-search-qualification.yml:158-174`). La première garde (`snapshotCommit`) est celle du scénario « Rapport rattaché au SHA ».
+Le contrôle est le même quel que soit le corpus : aucune branche ne lit `SEMANTIC_CORPUS` pour choisir un seuil. La première garde (`snapshotCommit`) est celle du scénario « Rapport rattaché au SHA ».
 
 Exigences : `semantic-search-qualification › Une PR exécute un corpus réduit borné`, `semantic-search-qualification › Le corpus complet s'exécute sur main`.
 
 ### Écarts et limites
 
 - **[Écart]** Renvoi de la spec. L'exigence « Le rôle de la qualification dans la release est explicite » renvoie à « l'ADR qui complète ADR-0014 ». La décision est portée par [BE-0090](../architecture/adr/BE-0090-garder-la-recherche-semantique-optionnelle-et-qualifiee-hors-release.md) (`Accepted`), qui réunit la recherche sémantique optionnelle et la qualification en deux corpus ; la spec garde l'ancienne formulation.
-- **[Écart]** Seuils non épinglés par un contrat. Le contrat final d'audit vérifie le nom de l'étape (`scripts/release/test-final-audit-contracts.sh:151`) mais aucune valeur de seuil ; les valeurs 0,25 / 0,33 / 0,20 et 0,10 ne figurent que dans le workflow (`:150-166`), l'ADR et cette page. L'exigence « mêmes seuils » n'a donc pas de test local ; elle découle du fait que le script de contrôle ne dépend pas du corpus.
+- **[Écart]** Seuils non épinglés par un contrat. Le contrat final d'audit vérifie le nom de l'étape (`scripts/release/test-final-audit-contracts.sh`) mais aucune valeur de seuil ; les valeurs 0,25 / 0,33 / 0,20 et 0,10 ne figurent que dans le workflow, l'ADR et cette page. L'exigence « mêmes seuils » n'a donc pas de test local ; elle découle du fait que le script de contrôle ne dépend pas du corpus.
 - **Limite** « sous-ensemble représentatif » n'a pas de critère mesurable dans la spec : le seul invariant vérifié est que chaque chemin jugé pertinent par les six requêtes est dans le corpus `pr` (`RealSemanticBenchmarkCorpusTest#repositoryPrCorpusContainsEveryRelevantPath`).
 - **Limite** Ce qui s'exécute uniquement en CI n'a pas été rejoué pour cette section : durée réelle du job `pr`, échec effectif sous un seuil, `snapshotCommit` du rapport d'un run `full`. Les chiffres de débit et de durée de « Budget de temps » sont ceux de cette page et ne sont pas re-mesurés.
 
@@ -395,7 +395,7 @@ Exigences : `semantic-search-qualification › Une PR exécute un corpus réduit
 
 - **[Proposition]** Épingler dans `scripts/release/test-final-audit-contracts.sh` les trois seuils et la tolérance 0,10 du workflow, pour que l'exigence « mêmes seuils » ait une preuve locale.
 - **[Proposition]** Remplacer dans la spec « l'ADR qui complète ADR-0014 » par un renvoi à BE-0090.
-- **[Question]** Un `workflow_dispatch` avec `corpus=pr` doit-il être borné à 45 minutes comme une PR ? Aujourd'hui l'expression de `timeout-minutes` ne dépend que de `github.event_name` (`.github/workflows/semantic-search-qualification.yml:66`).
+- **[Question]** Un `workflow_dispatch` avec `corpus=pr` doit-il être borné à 45 minutes comme une PR ? Aujourd'hui l'expression de `timeout-minutes` ne dépend que de `github.event_name`.
 - **[Question]** Faut-il un critère mesurable pour « sous-ensemble représentatif » (part de tokens, de fichiers ou de requêtes) plutôt que la seule inclusion des chemins pertinents ?
 
 ## OpenSpec semantic-embedding-indexing
@@ -648,9 +648,9 @@ Exigences : `semantic-embedding-indexing › L'extrait sémantique ne normalise 
 - [Écart] Un délai dépassé n'est pas repris (revue de S4) : `EmbeddingProviderTimeoutException`, sous-classe de `EmbeddingProviderUnavailableException`, sort de `embedBatch` au premier appel ; la recherche la traite toujours comme une indisponibilité (dégradation).
 - [Écart] Le délai du fournisseur est lu par `OllamaEmbeddingProvider.timeout()`, accesseur public, et non par un accès de package : le test de configuration est dans le paquet `com.nexus.application`.
 - [Écart] `ProjectIndexingSemanticRetryTest` est dans le paquet `com.nexus.search.semantic` et non `com.nexus.index` : le constructeur de reprise du service est de package.
-- Limite : les trois tentatives, l'attente initiale de 2 s, le facteur 2 et le plafond de 10 s n'ont pas de source mesurée ; ce sont les valeurs de l'exemple de l'audit, retenues par défaut. L'attente ajoutée à un lot est de 6 s au plus, hors durée des appels. Un délai dépassé coûte un seul délai ; seules des réponses 429 ou 5xx lentes portent le pire cas à 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`), contre 60 s avant ce changement.
-- Limite : pendant ce temps, `acquireRead` (`ProjectIndexLockManager.java:126`, `processGate.acquireUninterruptibly()`) bloque sans délai toute lecture du projet (recherche, contexte) et le permis de `IndexingCapacityGate` reste tenu. Aucun plafond cumulé n'existe pour une indexation entière : chaque lot peut recommencer son cycle. C'est une limite de disponibilité (déni de service local par un fournisseur lent), non corrigée par ce changement.
-- Limite : le vecteur de requête (`SemanticSearchStrategy.java:195`) garde le délai de 120 s du fournisseur quand la requête n'a pas d'échéance globale (projet unique). Un délai propre de 60 s, remplaçable par `NEXUS_OLLAMA_TIMEOUT_SECONDS` explicite, aurait exigé un second délai dans le fournisseur, la fabrique et le contrat de configuration : écarté comme non petit. La recherche fédérée reste plafonnée par son échéance (`BE-0081`).
+- Limite : les trois tentatives, l'attente initiale de 2 s, le facteur 2 et le plafond de 10 s n'ont pas de source mesurée ; ce sont des valeurs retenues par défaut. L'attente ajoutée à un lot est de 6 s au plus, hors durée des appels. Un délai dépassé coûte un seul délai ; seules des réponses 429 ou 5xx lentes portent le pire cas à 3 × le délai + 6 s (366 s par défaut, 1 806 s avec `NEXUS_OLLAMA_TIMEOUT_SECONDS=600`).
+- Limite : pendant ce temps, `acquireRead` (`ProjectIndexLockManager#acquireRead`, `processGate.acquireUninterruptibly()`) bloque sans délai toute lecture du projet (recherche, contexte) et le permis de `IndexingCapacityGate` reste tenu. Aucun plafond cumulé n'existe pour une indexation entière : chaque lot peut recommencer son cycle. C'est une limite de disponibilité (déni de service local par un fournisseur lent) ouverte.
+- Limite : le vecteur de requête (`SemanticSearchStrategy`) garde le délai de 120 s du fournisseur quand la requête n'a pas d'échéance globale (projet unique). Un délai propre de 60 s, remplaçable par `NEXUS_OLLAMA_TIMEOUT_SECONDS` explicite, aurait exigé un second délai dans le fournisseur, la fabrique et le contrat de configuration : écarté comme non petit. La recherche fédérée reste plafonnée par son échéance (`BE-0081`).
 - Limite : la reprise est par lot, sans état conservé d'un lot à l'autre ; un fournisseur dont la connexion est refusée ou qui répond 429 ou 5xx pendant plus de 6 s fait passer le projet `FAILED`, de même qu'un seul délai dépassé, et le passage suivant reconstruit tout.
 
 ### Propositions et questions ouvertes

@@ -8,10 +8,12 @@ Sans dépendance externe : bibliothèque standard uniquement.
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = ROOT / "openspec" / "schemas" / "detailed-uml"
@@ -34,7 +36,15 @@ PATH_RE = re.compile(
     r"((?:core|adapters|scripts|\.github|\.claude|docs|distribution|packaging|openspec|config)/[^\s`<>#:|),;]+)"
 )
 METHOD_RE = re.compile(r"((?:core|adapters)/[^\s`<>#|]+\.java)#(\w+)")
-LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+LINK_RE = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}(?!.*`)|~{3,})")
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+# Deux caractères au moins : `C:/dossier` est un chemin local, pas une adresse.
+URL_SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]+:", re.IGNORECASE)
+LINE_ANCHOR = re.compile(r"L\d+(?:-L\d+)?")
+# Dossier local du superviseur de code, non suivi par Git.
+UNTRACKED_DOCS = "docs/project/rapport-supervisor"
 
 errors: list[str] = []
 
@@ -57,29 +67,63 @@ def slugify(heading: str) -> str:
     return text.replace(" ", "-")
 
 
+def split_fences(text: str) -> tuple[list[str], bool]:
+    """Lignes hors blocs de code clôturés (``` ou ~~~, de toute longueur, même indentés ou cités) ; vrai si un bloc reste ouvert."""
+    kept: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        m = FENCE_RE.match(line)
+        if fence:
+            if m and m.group(1).startswith(fence) and not line[m.end():].strip():
+                fence = ""
+        elif m:
+            fence = m.group(1)
+        else:
+            kept.append(line)
+    return kept, bool(fence)
+
+
+def lines_outside_fences(text: str) -> list[str]:
+    return split_fences(text)[0]
+
+
+def without_code(text: str) -> str:
+    """`text` sans ses blocs ni ses fragments de code, ni ses commentaires HTML : un lien qui y figure est un exemple."""
+    return HTML_COMMENT_RE.sub("", "\n".join(CODE_SPAN_RE.sub("", line) for line in lines_outside_fences(text)))
+
+
 def anchors(path: Path) -> set[str]:
+    """Ancres des titres (suffixe `-n` d'un titre répété compris) et des balises `<a id>`."""
     found: set[str] = set()
-    in_fence = False
-    for line in read(path).splitlines():
-        if line.startswith("```"):
-            in_fence = not in_fence
-        if not in_fence:
-            m = re.match(r"#{1,6}\s+(.*?)\s*#*\s*$", line)
-            if m:
-                found.add(slugify(m.group(1)))
+    seen: dict[str, int] = {}
+    for line in lines_outside_fences(read(path)):
+        found.update(re.findall(r'<a id="([^"]+)"', line))
+        m = re.match(r"#{1,6}\s+(.*?)\s*#*\s*$", line)
+        if m:
+            slug = slugify(re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", m.group(1)))
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            found.add(f"{slug}-{count}" if count else slug)
     return found
 
 
-def check_links(path: Path, text: str | None = None) -> None:
-    body = read(path) if text is None else text
+def check_links(path: Path) -> None:
     rel = path.relative_to(ROOT)
-    for target in LINK_RE.findall(body):
-        if re.match(r"^[a-z]+:", target):
+    text = read(path)
+    if split_fences(text)[1]:
+        fail(f"{rel}: bloc de code non fermé, la suite de la page échappe au contrôle des liens")
+    for target in LINK_RE.findall(without_code(text)):
+        if URL_SCHEME_RE.match(target):
             continue
-        file_part, _, anchor = target.partition("#")
-        dest = path if not file_part else (path.parent / file_part).resolve()
+        file_part, _, anchor = unquote(target).partition("#")
+        written = Path(os.path.normpath(path.parent.resolve() / file_part)) if file_part else path
+        dest = written.resolve()
         if not dest.exists():
             fail(f"{rel}: lien cassé {target}")
+        elif file_part and str(written) != str(dest) and str(written).lower() == str(dest).lower():
+            fail(f"{rel}: lien cassé {target} (la casse du fichier est {dest.name})")
+        elif LINE_ANCHOR.fullmatch(anchor):
+            continue
         elif anchor and dest.is_file() and dest.suffix == ".md" and anchor not in anchors(dest):
             fail(f"{rel}: ancre introuvable {target}")
 
@@ -294,13 +338,22 @@ def check_change_links(changes_dir: Path) -> None:
         check_links(page)
 
 
+def check_documentation_links(root: Path) -> None:
+    """Liens relatifs de la documentation du dépôt : `docs/`, `README.md` et `SECURITY.md`."""
+    pages = [page for page in (root / "README.md", root / "SECURITY.md") if page.is_file()]
+    pages += [page for page in sorted((root / "docs").rglob("*.md"))
+              if not page.relative_to(root).as_posix().startswith(UNTRACKED_DOCS)]
+    for page in pages:
+        check_links(page)
+
+
 def check_docs() -> None:
     for p in (MATRIX, GUIDE):
         if not p.is_file():
             fail(f"{p.relative_to(ROOT)} est absent")
             continue
-        check_links(p)
         check_mermaid(p)
+    check_documentation_links(ROOT)
     check_change_links(CHANGES_DIR)
     for design in sorted(CHANGES_DIR.glob("*/design.md")):
         if design.parent.name != "archive":
@@ -314,15 +367,15 @@ def check_docs() -> None:
         page = ROOT / reference.partition("#")[0]
         if page.is_file() and page not in seen:
             seen.add(page)
-            section = openspec_sections(page)
-            check_links(page, section)
-            check_mermaid(page, section)
+            check_mermaid(page, openspec_sections(page))
 
 
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "--links-under":
         # Fixtures de test-openspec-doc-contracts.sh : contrôle des liens seul, sous ROOT.
         check_change_links(Path(sys.argv[2]).resolve())
+    elif len(sys.argv) == 3 and sys.argv[1] == "--documentation-links":
+        check_documentation_links(Path(sys.argv[2]).resolve())
     else:
         check_schema_and_config()
         check_specs_and_matrix()

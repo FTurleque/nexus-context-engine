@@ -38,7 +38,7 @@ Les surfaces applicatives passent par `NexusApplication` et exigent `IndexStatus
 
 L'index et la requête passent par le même analyseur, `NexusTextAnalyzer` : découpage Unicode, minuscules, puis retrait des signes diacritiques. Une requête de plusieurs termes exige deux termes par document et retombe sur un seul quand aucun document n'en contient deux. Détail, vues et limites : [ci-dessous](#openspec-lexical-text-analysis).
 
-Le lifecycle Lucene par opération est conservé tant qu'un benchmark de runtime persistant ne démontre pas qu'un `SearcherManager`/writer partagé améliore matériellement p95/heap.
+En REST et en MCP, les lectures partagent un `SearcherManager` par projet, gardé ouvert par `BoundedLuceneSearcherCache` ([DATA-0074](../architecture/adr/DATA-0074-garantir-le-cycle-de-vie-et-la-coherence-des-index-derives.md)). Quand sa capacité est atteinte, la recherche ouvre un reader le temps de l'opération, comme le fait toujours la CLI. Le cache ne possède aucun `IndexWriter`.
 
 ## Recherche symbole bornée
 

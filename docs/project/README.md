@@ -31,7 +31,8 @@ Anciens chemins de `docs/` et leur emplacement courant. Les relevés figés cite
 | `docs/audits/2026-09-13-*` | `docs/project/audits/archive/2026-09-13/` |
 | `docs/audits/reproductions/2026-09-13/` | `docs/project/audits/archive/2026-09-13/reproductions/` |
 | `docs/audits/2026-09-14/` | `docs/project/audits/archive/2026-09-14/` |
-| `docs/audits/2026-10-17/` | `docs/project/audits/2026-10-17/` |
+| `docs/audits/2026-10-17/`, `docs/project/audits/2026-10-17/` | `docs/project/audits/archive/2026-10-17/` |
+| `docs/project/audits/2026-11-16/` | `docs/project/audits/archive/2026-11-16/` |
 | `docs/adr/` | `docs/architecture/adr/` |
 | `docs/architecture/adr/archive/` | `docs/project/history/adr/` |
 | `docs/sprints/` | `docs/project/sprints/` |

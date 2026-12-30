@@ -16,3 +16,4 @@ nexus project remove mon-projet   retire le projet et ses index, sans toucher à
 | installation Windows et assistant de déploiement | [Installation Windows](windows-installation.md) |
 | modèle de configuration de l'assistant Windows | [Template de l'assistant](deployment-wizard-template.md) |
 | image Docker | [Distribution Docker](docker-installation.md) |
+| réglages, valeurs par défaut et bornes | [Variables d'environnement](environment-variables.md) |

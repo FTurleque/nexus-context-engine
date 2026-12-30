@@ -49,13 +49,13 @@ Un test de `src/test` désactivé par défaut par une propriété système SHALL
 - **AND** `docs/developer/ci-and-supply-chain.md` nomme le workflow et le job qui le lancent
 
 ### Requirement: Le découpage d'un fichier en fenêtres de contexte est exécuté par la suite par défaut
-Les méthodes `queryRanges`, `queryTerms` et `mergeRanges` de `ContextFragmentFactory` SHALL être exécutées par au moins un test de la suite par défaut du module `core`, avec un fichier au-dessus du seuil plein.
+Le choix des termes de la requête, l'ouverture des fenêtres et la fusion des fenêtres voisines d'un fichier au-dessus du seuil plein SHALL être exécutés par au moins un test de la suite par défaut du module `core`. Une régression de l'un de ces trois comportements SHALL faire échouer au moins un test.
 
 #### Scenario: Couverture des trois méthodes
-- **WHEN** on lit les lignes `queryRanges`, `queryTerms` et `mergeRanges` du `jacoco.xml` de `core` après `./mvnw clean install`
-- **THEN** chacune a au moins une ligne couverte
+- **WHEN** on lit les lignes de `QueryWindowSelector` dans le `jacoco.xml` de `core` après `./mvnw clean install`
+- **THEN** le choix des termes, l'ouverture des fenêtres et leur fusion ont chacun au moins une ligne couverte
 
 #### Scenario: Régression de la fusion
-- **GIVEN** une modification de `mergeRanges` qui ne fusionne plus deux fenêtres contiguës
+- **GIVEN** une modification du découpage qui ne fusionne plus deux fenêtres contiguës
 - **WHEN** la suite par défaut du core s'exécute
 - **THEN** au moins un test échoue

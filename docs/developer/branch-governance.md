@@ -51,10 +51,10 @@ Il impose actuellement :
 
 À côté du ruleset des branches, [SEC-0068](../architecture/adr/SEC-0068-publier-les-releases-depuis-un-environnement-protege-avec-des-assets-attestes.md) exige pour les tags de version `refs/tags/v*` deux rulesets de cible `tag` :
 
-- « Immutable version tags » : règles `update`, `deletion` et `non_fast_forward`, aucun acteur de contournement ;
+- « Immutable version tags » (id 27049344) : règles `update`, `deletion` et `non_fast_forward`, aucun acteur de contournement ;
 - « Protect tags » (id 26777159) : règle `creation`, contournement par le rôle `Repository admin`.
 
-**[Existant vérifié]** Lecture du 2026-11-11 : seul « Protect tags » existe ; il porte les quatre règles `creation`, `update`, `deletion` et `non_fast_forward`, avec le contournement admin en mode `always`. La séparation en deux rulesets est un geste du mainteneur, consigné avec ses lectures `gh api` dans [le relevé du 2026-11-11](../project/history/releases-immuables-et-tags-2026-11-11.md) et dans les relevés qui le suivent. La lecture et la procédure de reprise d'une release sans recréer son tag sont décrites dans [immutable-release-publishing.md](immutable-release-publishing.md#politique-de-publication-cible-sec-0068-proposée) et [release-and-recovery.md](release-and-recovery.md#reprise-dune-release-échouée).
+**[Existant vérifié]** Les deux rulesets sont actifs, avec ces règles et ces contournements ([relevé du 2026-11-11](../project/history/releases-immuables-et-tags-reglages-2026-11-11.md)). La lecture et la procédure de reprise d'une release sans recréer son tag sont décrites dans [immutable-release-publishing.md](immutable-release-publishing.md#politique-de-publication-sec-0068) et [release-and-recovery.md](release-and-recovery.md#reprise-dune-release-échouée).
 
 ## Méthode d'intégration : merge commit uniquement
 
@@ -140,9 +140,9 @@ Le dépôt public est surveillé en continu, indépendamment des PR : les gates 
 ### Comportement existant vérifié
 
 - **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine --jq '.security_and_analysis'` renvoie `dependabot_security_updates`, `secret_scanning` et `secret_scanning_push_protection` à `enabled`, et `gh api repos/FTurleque/nexus-context-engine/vulnerability-alerts -i` répond `204` (lecture du 2026-11-05). Aucune alerte Dependabot ni secret scanning n'est ouverte à cette date.
-- **[Existant vérifié]** La procédure de traitement (délai de 7 jours, triage, fermeture `used_in_tests` d'une fixture de redaction avec son chemin) vit dans [`SECURITY.md`](../../SECURITY.md#traitement-des-alertes-de-sécurité) ; `scripts/release/operational_doc_contracts.py:514-525` exige ses sections, le motif `used_in_tests` et l'existence de la fixture citée.
+- **[Existant vérifié]** La procédure de traitement (délai de 7 jours, triage, fermeture `used_in_tests` d'une fixture de redaction avec son chemin) vit dans [`SECURITY.md`](../../SECURITY.md#traitement-des-alertes-de-sécurité) ; `scripts/release/operational_doc_contracts.py` exige ses sections, le motif `used_in_tests` et l'existence de la fixture citée.
 
-- **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py:541-548`.
+- **[Existant vérifié]** `gh api repos/FTurleque/nexus-context-engine/private-vulnerability-reporting` renvoie `{"enabled":true}` (lecture du 2026-11-09) ; `SECURITY.md` décrit ce canal, les versions prises en charge et le délai de réponse, exigés par `scripts/release/operational_doc_contracts.py`.
 
 - **[Existant vérifié]** Dependabot suit les images de base : l'entrée `docker` de `.github/dependabot.yml` vise `/packaging/docker` et ignore les montées majeures d'`eclipse-temurin`, car NEXUS livre Java 21 ([GEN-0002](../architecture/adr/GEN-0002-compiler-le-coeur-en-java-21.md)). `scripts/release/docker_contracts.py` échoue si l'une ou l'autre manque. Une PR de cette entrée ne met à jour que l'image : la reprendre avec le skill `nexus-dependency-bump`, section « JDK livré ».
 
@@ -190,7 +190,7 @@ Cette section reprend les règles des sections « Méthode d'intégration : merg
 
 - **[Existant vérifié]** Lecture du 2026-11-09 : `allowed_merge_methods` du ruleset 20503835 vaut `["merge"]` et `[allow_squash_merge, allow_rebase_merge]` vaut `[false,false]`.
 - **[Existant vérifié]** Lecture du 2026-11-12 : le ruleset 20503835 s'appelle « Protect main » et ne cible que `~DEFAULT_BRANCH`.
-- **[Existant vérifié]** `scripts/release/operational_doc_contracts.py:527-568` exige la politique merge commit dans cette page et dans le skill `nexus-pr-workflow`, et un propriétaire pour chaque chemin sensible de `.github/CODEOWNERS`.
+- **[Existant vérifié]** `scripts/release/operational_doc_contracts.py` exige la politique merge commit dans cette page et dans le skill `nexus-pr-workflow`, et un propriétaire pour chaque chemin sensible de `.github/CODEOWNERS`.
 
 ### Vues (repository-governance)
 

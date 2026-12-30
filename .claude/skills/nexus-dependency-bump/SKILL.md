@@ -104,4 +104,6 @@ Version `archgate.version` et ancre `archgate.<v>.linux-x64.sha256` dans `config
 
 ## Vulnérabilités
 
+Monter `osv-scanner-action` exige d'aligner `docs/developer/ci-and-supply-chain.md` (contrat).
+
 OSV (`osv-scanner`) et Trivy (job Docker) échouent sur une CVE High : identifier la version corrigée dans le rapport (`GHSA-…`, colonne « Fixed Version ») et prioriser cette montée avant les autres PR.

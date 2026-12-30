@@ -81,4 +81,4 @@ Périmètre : `SourceLanguage`, scan, décodage et indexation. Hors périmètre 
 - Changement OpenSpec : `indexation-universelle-des-fichiers-texte`.
 - Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
 - Étude ou PR : aucune.
-- Remplace : [BE-0038](BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) · Remplacé par : —
+- Remplace : [BE-0038](../../project/history/adr/BE-0038-indexer-les-langages-additionnels-lexicalement-et-enrichir-la-structure-via-providers.md) · Remplacé par : —

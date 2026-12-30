@@ -132,6 +132,6 @@ Retirer la matrice ne change aucun comportement du produit. La réexaminer lors 
 
 - Changement OpenSpec : `openspec/changes/archive/2026-12-18-audit-1116-s5-frontieres-coeur-api-index/`.
 - Vues arc42 : [section 5, vue des blocs](../arc42/05-vue-blocs.md).
-- Étude ou PR : audit `docs/project/audits/2026-11-16/` (AUD-ARC-01, 02, 04 et 12) ; [architecture d'implémentation](../../developer/architecture-implementation.md).
+- Étude ou PR : audit `docs/project/audits/archive/2026-11-16/` (AUD-ARC-01, 02, 04 et 12) ; [architecture d'implémentation](../../developer/architecture-implementation.md).
 - Complète : [ARCH-0076](ARCH-0076-garder-un-coeur-java-sans-framework-acyclique-et-verifie.md).
 - Remplace : — · Remplacé par : —

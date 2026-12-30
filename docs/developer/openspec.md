@@ -22,7 +22,7 @@ Chaque affirmation de proposition, de conception et de page durable porte une é
 | Étiquette | Sens |
 |---|---|
 | `[Exigence]` | comportement attendu, énoncé par une exigence SHALL/MUST |
-| `[Existant vérifié]` | constat relu dans le code, un test ou un document, avec sa source `chemin:ligne` |
+| `[Existant vérifié]` | constat relu dans le code, un test ou un document, avec sa source : `Classe#méthode`, nom d'étape ou de test, `chemin:ligne` à défaut |
 | `[Décision]` | choix de conception tranché |
 | `[Proposition]` | évolution à valider, jamais présentée comme disponible |
 | `[Question]` | point ouvert |
@@ -88,8 +88,6 @@ Une vue attendue mais sans objet garde sa ligne, « Non applicable » avec un fa
 | Syntaxe Mermaid | voir ci-dessous | chaque diagramme est parsé par Mermaid |
 | Revue sémantique | relecture humaine | complétude des règles métier ; aucune commande ne la prouve |
 
-Un contrôle qui réussit ne prouve pas que les règles métier soient complètes.
-
 Syntaxe Mermaid (hors CI : elle installe des paquets npm, à épingler) :
 
 ```bash
@@ -122,13 +120,13 @@ Une empreinte différente de la table signale un changement amont : relire le di
 
 ## Changements actifs et archives
 
-Un changement garde le schéma de son `.openspec.yaml`. Les changements `sprint-01`, `sprint-06` et `sprint-07` n'en avaient pas : un `.openspec.yaml` `schema: spec-driven` les épingle, sans quoi ils auraient suivi `config.yaml`. Les artefacts des changements actifs peuvent être enrichis selon les conventions ci-dessus sans changer de schéma. Les archives (`openspec/changes/archive/`) restent figées.
+Un changement garde le schéma de son `.openspec.yaml`. Les artefacts des changements actifs peuvent être enrichis selon les conventions ci-dessus sans changer de schéma. Les archives (`openspec/changes/archive/`) restent figées.
 
 ## Limites
 
 - Les commandes `openspec schema` sont expérimentales.
 - La CI documentaire est statique : elle n'exécute pas `openspec validate` (la CLI n'est pas installée par les workflows) et ne parse pas les diagrammes.
-- La matrice cite les tests lus à la rédaction ; elle n'établit pas qu'ils passent sur le HEAD courant (voir « Preuve » dans les [règles de documentation](../../.claude/rules/documentation.md)).
+- La matrice cite les tests lus à la rédaction ; elle n'établit pas qu'ils passent sur le HEAD courant.
 
 ## OpenSpec openspec-documentation-contracts
 
@@ -138,13 +136,13 @@ Spec : [`openspec/specs/openspec-documentation-contracts/spec.md`](../../openspe
 
 | Étiquette | Fait | Source |
 |---|---|---|
-| [Existant vérifié] | `check_links` vérifie qu'un lien relatif désigne un fichier existant et, pour une ancre vers un Markdown, un titre existant de ce fichier. | `scripts/release/openspec_doc_contracts.py:73-84` |
-| [Existant vérifié] | `check_change_links` l'applique à tous les `*.md` de `openspec/changes/`, archives comprises ; le contrôle Mermaid reste limité aux `design.md` actifs. | `scripts/release/openspec_doc_contracts.py:291-307` |
-| [Existant vérifié] | `scripts/release/test-openspec-doc-contracts.sh` exécute le contrat sur le dépôt, puis trois fixtures placées à la profondeur d'un changement archivé (`target/<fixture>/archive/<changement>/design.md`) : lien de fichier cassé et ancre absente, qui doivent échouer en nommant le fichier et le lien, et un lien valide. | `scripts/release/test-openspec-doc-contracts.sh:11-45` |
+| [Existant vérifié] | Un lien relatif désigne un fichier existant, à la casse près, et une ancre un titre existant. Un lien écrit dans du code ou un commentaire HTML est ignoré ; une ancre de ligne `#L<n>` ne demande que le fichier ; un bloc de code non fermé échoue. | `check_links` de `scripts/release/openspec_doc_contracts.py` |
+| [Existant vérifié] | Pages contrôlées : `docs/**/*.md`, `README.md`, `SECURITY.md` et `openspec/changes/**/*.md`, archives comprises. Le contrôle Mermaid reste limité aux `design.md` actifs. | `check_documentation_links` et `check_change_links`, même module |
+| [Existant vérifié] | `scripts/release/test-openspec-doc-contracts.sh` exécute le contrat sur le dépôt, puis trois fixtures placées à la profondeur d'un changement archivé (`target/<fixture>/archive/<changement>/design.md`) : lien de fichier cassé et ancre absente, qui doivent échouer en nommant le fichier et le lien, et un lien valide. Seize fixtures de documentation suivent, dix refusées et six acceptées. | `scripts/release/test-openspec-doc-contracts.sh` |
 
 ### Règle de citation des chemins dans les designs
 
-L'archivage déplace un changement de `openspec/changes/<nom>/` vers `openspec/changes/archive/<date>-<nom>/`, un niveau plus bas : un lien relatif écrit pour le dossier actif casse. Un design cite donc les pages durables et le code par leur chemin depuis la racine du dépôt, en code (`docs/developer/git-context.md`), pas par un lien relatif. Le contrat refuse tout lien cassé, actif ou archivé.
+L'archivage déplace un changement de `openspec/changes/<nom>/` vers `openspec/changes/archive/<date>-<nom>/`, un niveau plus bas : un lien relatif écrit pour le dossier actif casse. Un design cite donc les pages durables et le code par leur chemin depuis la racine du dépôt, en code (`docs/developer/git-context.md`), pas par un lien relatif.
 
 ### Écarts et limites (openspec-documentation-contracts)
 

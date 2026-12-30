@@ -120,6 +120,7 @@ Changer une clé, un code de sortie ou un flux casse les clients existants. Rée
 ### Écarts constatés
 
 - Constat du 2026-10-29, vérifié le 2026-12-22 : Jackson est importé hors de `com.nexus.cli`, dans `index.jdt`, `index.minos`, `search.semantic.ollama` et `persistence.sqlite`, alors que la décision le réserve à la CLI.
+- Constat du 2026-12-30 : les symboles et les usages se lisent sur les trois canaux, et d'autres divergences existent, comme l'import MINOS réservé à la CLI ou l'ajout et le retrait d'un projet absents de MCP. La liste courante est celle de `PublicOutputSchema`.
 
 ## References
 

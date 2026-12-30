@@ -80,7 +80,7 @@ Décision : [BE-0072](../architecture/adr/BE-0072-construire-le-contextbundle-so
 
 ## Recherche sémantique
 
-Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Le profil `content-v14` force la reconstruction d'un index d'un autre profil. Un candidat sémantique porte la plage de lignes de son meilleur segment ; quand aucune ligne du fichier ne contient un terme de la requête, le fragment part de la première ligne de cette plage et s'arrête à sa part de budget, sans garantie d'atteindre le sujet ([limite](semantic-search.md#openspec-semantic-embedding-indexing)).
+Lorsque le sémantique est activé, `SemanticIndexingService` applique la même redaction, une fois par document, avant l'appel au provider d'embeddings. Un index d'un autre [profil](semantic-search.md#protection-des-secrets) est reconstruit. Un candidat sémantique porte la plage de lignes de son meilleur segment ; quand aucune ligne du fichier ne contient un terme de la requête, le fragment part de la première ligne de cette plage et s'arrête à sa part de budget, sans garantie d'atteindre le sujet ([limite](semantic-search.md#openspec-semantic-embedding-indexing)).
 
 Voir [`semantic-search.md`](semantic-search.md).
 

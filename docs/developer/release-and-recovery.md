@@ -80,7 +80,7 @@ Un tag `v*` poussé désigne son commit pour toujours. La politique de publicati
 
 La relance du job `publish` d'une version finale plus ancienne que la dernière publiée repose le badge Latest puis le tag d'image `latest` sur cette version : aucune comparaison SemVer n'est faite. Ne relancer ce job que pour la dernière version finale, ou relancer ensuite celui de la version qui doit rester Latest. Après une release finale, `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` doit rendre le nouveau tag et `true`.
 
-Aucun tag `v*` n'est supprimé, déplacé ni recréé. Le détail des réglages GitHub et leurs commandes de lecture figurent dans [`immutable-release-publishing.md`](immutable-release-publishing.md#politique-de-publication-cible-sec-0068-proposée).
+Aucun tag `v*` n'est supprimé, déplacé ni recréé. Le détail des réglages GitHub et leurs commandes de lecture figurent dans [`immutable-release-publishing.md`](immutable-release-publishing.md#politique-de-publication-sec-0068).
 
 ## SQLite : autorité, migrations et recovery
 
@@ -131,13 +131,13 @@ Un backup/restauration doit conserver les protections adaptées au système cibl
 
 Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamais restaurer uniquement un index Lucene en ignorant SQLite.
 
-## Recovery sémantique / `content-v14`
+## Recovery sémantique
 
 Le profil de contenu sémantique courant est `content-v14` : un vecteur par segment de fichier, sous la politique de redaction `secret-redaction-v14`. Un index d'un autre profil est incompatible : NEXUS ne lit pas ses vecteurs et le reconstruit à l'indexation suivante ([montée](#mise-à-niveau-du-profil-sémantique-content-v14)).
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
-L'indisponibilité d'Ollama ou une corruption physique de l'index Lucene sémantique reste le watch item #54 pour des diagnostics/runbooks supplémentaires.
+Indisponibilité d'Ollama ou corruption physique de l'index Lucene sémantique : [dégradation et récupération](semantic-search.md#dégradation-et-récupération).
 
 ## Concurrence et providers externes
 

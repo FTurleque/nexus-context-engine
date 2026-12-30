@@ -13,35 +13,37 @@
 
 ## 10.2 Scénarios de qualité actifs
 
-### QS-01 — Déterminisme du ranking
+Les numéros QS sont ceux de [`scenarios.md`](../quality/scenarios.md), qui donne la couverture de chacun.
+
+### Déterminisme du ranking (QS-01)
 
 Deux appels identiques sans mutation du repository doivent produire les mêmes candidats, ordre, scores et budget consommé. Tolérance : 0 divergence non expliquée.
 
-### QS-02 — Confinement filesystem et stockage
+### Confinement filesystem et stockage (QS-02, QS-03)
 
 Un chemin sortant de la racine ou passant par un symlink sur une frontière durcie ne doit pas provoquer une lecture externe. Sur POSIX, le stockage NEXUS doit rester privé (`0700` répertoires, `0600` SQLite). Sur Windows, les ACL natives ne doivent pas être remplacées destructivement ; `NEXUS_REQUIRE_PRIVATE_STORAGE=true` permet d'exiger un échec fermé si la confidentialité ne peut pas être démontrée.
 
 Lorsque `SecureDirectoryStream` est absent, le fallback `SafeFileIO` doit capturer puis revalider chemin réel et identité filesystem autour de l'ouverture finale. Une substitution visible doit fermer le channel et échouer avant toute lecture.
 
-### QS-03 — Exclusion mutuelle inter-processus
+### Exclusion mutuelle inter-processus (QS-04)
 
 Deux processus partageant le même `NEXUS_HOME` local et le même projet ne doivent pas publier deux mutations concurrentes. Mutex JVM + `FileLock` OS ; 0 corruption tolérée.
 
-### QS-04 — Budget de contexte et découverte
+### Budget de contexte et découverte (QS-05)
 
 `ContextBundle.estimatedTokens` ne dépasse jamais le budget final. La découverte native consomme en plus `ContextDiscoveryBudget` (visites, candidats, octets, deadline) avant la sélection. Pour la fédération, le travail préparatoire est également borné.
 
-### QS-05 — Démarrage/distribution
+### Démarrage/distribution (QS-26)
 
 CLI, ZIP autonome et distribution Windows doivent démarrer sans checkout Maven sur la machine cible ; le setup Windows embarque son runtime Java.
 
-### QS-06 — Provider/importer en timeout ou non coopératif
+### Provider/importer en timeout ou non coopératif (QS-06, QS-07)
 
 Une dépendance externe lente ne doit pas bloquer indéfiniment l'appelant. `ExternalTaskRunner` borne le wall-clock et limite à **8 tâches externes réellement actives** à l'échelle JVM. Un provider explicitement demandé qui échoue fait échouer l'indexation et place le projet en `FAILED` ; il n'est pas silencieusement transformé en résultat `READY` dégradé.
 
 La composition de production courante n'exécute pas de provider Java tiers arbitraire : SCIP est importé et JDT LS est déjà un subprocess. Une isolation processus générique supplémentaire ne devient une exigence que si un futur provider in-process démontre de façon reproductible qu'il ignore durablement l'interruption.
 
-### QS-07 — Framing et confiance JDT LS
+### Framing et confiance JDT LS (QS-08)
 
 Avant allocation/accumulation, NEXUS doit imposer :
 
@@ -54,53 +56,53 @@ pending queue <= 256 messages
 
 Framing invalide/tronqué ou queue saturée ⇒ échec fermé de la session. Avant `Process.start()`, la racine canonique exacte doit être explicitement présente dans `NEXUS_JDTLS_TRUSTED_PROJECT_ROOTS`.
 
-### QS-08 — Qualité et scale de recherche
+### Qualité et scale de recherche (QS-09)
 
 Les optimisations doivent être justifiées par benchmark. Une requête Lucene à forte cardinalité est limitée à **128 termes analysés uniques** avant expansion multi-champs afin de ne pas dépasser le budget de clauses.
 
 Le Vector API n'est pas activé par défaut : la mesure ABBA same-runner historique n'a pas montré un gain robuste et univoque. Toute adoption nécessite une nouvelle preuve sans régression des chemins critiques.
 
-### QS-09 — Ajout d'un provider
+### Ajout d'un provider (QS-27)
 
 Un nouveau provider doit rester optionnel, borné, sans couplage imposé aux providers existants et sans introduire de dépendance adaptateur dans le cœur.
 
-### QS-10 — Recovery canonique
+### Recovery canonique (QS-19, QS-24)
 
 SQLite reste l'autorité. Un état persistant non-READY impose le chemin de reconstruction prévu ; Lucene reste reconstructible. Le recovery sémantique corrompu dispose d'une procédure rebuild/quarantaine et l'indisponibilité transitoire du provider dégrade la lecture de façon sûre.
 
-### QS-11 — Fédération bornée et fail-fast
+### Fédération bornée et fail-fast (QS-10)
 
 Maximum 100 projets uniques, validé avant résolution/readiness. Fair floor, déduplication, refill et budget de travail doivent éviter starvation et travail préparatoire non borné.
 
-### QS-12 — Mutation repository pendant indexation
+### Mutation repository pendant indexation (QS-11)
 
 Le snapshot canonique doit être revalidé avant publication. Si le repository change pendant l'opération, NEXUS échoue fail-closed au lieu de publier un état mixte.
 
-### QS-13 — Graphe et repositories ciblés
+### Graphe et repositories ciblés (QS-12)
 
 Le ranking graphe ne doit pas nécessiter de matérialiser tous les symboles/relations du projet ; projections/voisinages et recherches symbole/usages sont ciblés côté repository.
 
-### QS-14 — Limites cross-surface et contraintes
+### Limites cross-surface et contraintes (QS-13, QS-14)
 
 CLI, REST et MCP partagent les politiques centrales de limites. Les endpoints fédérés REST ne doivent pas contourner `ResultLimitPolicy`/`ContextBudgetPolicy`.
 
 Une map `constraints` non vide doit être rejetée explicitement tant qu'aucune sémantique de contrainte n'est implémentée.
 
-### QS-15 — Sécurité REST distante et management
+### Sécurité REST distante et management (QS-15, QS-16)
 
 Une écoute API hors loopback est refusée si auth, allowlist de racines ou transport effectif sont insuffisants. Le bearer token doit être généré par CSPRNG et satisfaire le gate structurel NEXUS ; ce gate rejette les chaînes manifestement faibles sans prétendre mesurer leur entropie cryptographique.
 
 Health/metrics doivent rester sur le listener management `127.0.0.1:9000`; `/q/*` doit retourner 404 sur le listener applicatif. Le reverse proxy métier ne doit pas publier le listener management.
 
-### QS-16 — Transport sémantique, secrets et qualité réelle
+### Transport sémantique, secrets et qualité réelle (QS-17, QS-18)
 
 Un endpoint Ollama distant doit utiliser HTTPS par défaut. HTTP distant exige `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`; une URI contenant des credentials est refusée.
 
-Les secrets à forte confiance sont redigés avant embeddings et fragments de contexte. Le profil `content-v14` force la reconstruction d'un index sémantique construit sous une politique de redaction autre que `secret-redaction-v14`. Une valeur sensible trop longue n'exclut que son fichier : le reste du projet s'indexe.
+Les secrets à forte confiance sont redigés avant embeddings et fragments de contexte. Le [profil sémantique](../../developer/semantic-search.md#protection-des-secrets) force la reconstruction d'un index sémantique construit sous une politique de redaction autre que `secret-redaction-v14`. Une valeur sensible trop longue n'exclut que son fichier : le reste du projet s'indexe.
 
 Une qualification périodique/manuelle doit exécuter `RealSemanticSearchBenchmarkTest` avec un runtime Ollama fixe vérifié par SHA-256, le modèle `qwen3-embedding:0.6b`, un endpoint loopback et des seuils de qualité/non-régression. Le rapport doit être conservé comme artefact.
 
-### QS-17 — Supply-chain reactor
+### Supply-chain reactor (QS-20, QS-22)
 
 - JaCoCo sous les seuils versionnés dans le POM ⇒ échec ;
 - vulnérabilité nouvelle en PR ⇒ OSV delta en échec ;
@@ -110,17 +112,17 @@ Une qualification périodique/manuelle doit exécuter `RealSemanticSearchBenchma
 - dérive d'un contrat documentaire machine-vérifiable ⇒ NEXUS CI en échec ;
 - Maven/JDT LS et les outils de qualification téléchargés à version fixe doivent correspondre à leurs ancres d'intégrité repository-pinned.
 
-### QS-18 — Supply-chain image Docker
+### Supply-chain image Docker (QS-21)
 
 - vulnérabilité conforme au seuil bloquant versionné du workflow Trivy ⇒ gate en échec ;
 - image publiée depuis `main` ⇒ SBOM et provenance attestés sur le digest publié ;
 - l'image publiée est l'image exacte déjà qualifiée, sans rebuild dans `release.yml`.
 
-### QS-19 — Gouvernance `main`
+### Gouvernance `main` (QS-23)
 
 Un merge dans `main` passe par une pull request et des checks verts sur le SHA candidat, imposés par le ruleset `Protect main` et non par les seuls workflows ; aucune seconde approbation humaine n'est exigée : [gouvernance](../overview.md#gouvernance).
 
-### QS-20 — Métadonnées Code Intelligence bornées
+### Métadonnées Code Intelligence bornées (QS-28)
 
 Tous les providers/importers doivent converger vers les plafonds communs : champs UTF-8 bornés, **100 000 symboles**, **250 000 relations**, **64 MiB de métadonnées UTF-8 cumulées** maximum par snapshot avant canonicalisation/déduplication.
 
@@ -128,7 +130,7 @@ Tous les providers/importers doivent converger vers les plafonds communs : champ
 
 - isolation processus plus forte uniquement pour un provider in-process concret et reproductiblement non coopératif ;
 - extension vers un filesystem réseau/distribué précis après qualification de ses vraies sémantiques ;
-- moteur FTS/trigram uniquement si les besoins substring et les benchmarks le justifient ;
+- moteur au-delà de l'index FTS5 trigram livré (V008) uniquement si les benchmarks le justifient ;
 - revue juridique des dépendances inhabituelles ;
 - réévaluation du Vector API uniquement après nouvelle mesure same-runner probante.
 

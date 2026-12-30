@@ -403,18 +403,7 @@ Le repository reste monté en lecture seule (`/workspace:ro`) et la sonde du Com
 
 ### Bornes et réglages facultatifs
 
-Le Compose transmet au conteneur les variables ci-dessous si elles figurent dans `.env`. Absentes ou vides, NEXUS garde ses valeurs par défaut.
-
-| Variable | Ce qu'elle règle | Défaut et maximum |
-|---|---|---|
-| `NEXUS_MAX_INDEX_FILES` | entrées parcourues par projet : fichiers, dossiers et entrées ignorées, pas seulement les fichiers indexés | [corpus](../developer/indexing-corpus-limits.md#limites-par-défaut) |
-| `NEXUS_MAX_INDEX_TOTAL_BYTES` | octets lus par projet | [corpus](../developer/indexing-corpus-limits.md#limites-par-défaut) |
-| `NEXUS_CONTEXT_DISCOVERY_MAX_VISITED_ENTRIES`, `NEXUS_CONTEXT_DISCOVERY_MAX_CANDIDATES`, `NEXUS_CONTEXT_DISCOVERY_MAX_BYTES`, `NEXUS_CONTEXT_DISCOVERY_MAX_MILLIS` | découverte des instructions et des skills | [découverte native](../developer/native-context-discovery-limits.md) |
-| `NEXUS_MAX_CONTEXT_MATERIALIZATION_FILES`, `NEXUS_MAX_CONTEXT_MATERIALIZATION_MILLIS` | lecture des fichiers d'un contexte | [contexte](../developer/context-building.md) |
-| `NEXUS_FEDERATION_DEADLINE_SECONDS` | durée d'une requête sur plusieurs projets | [fédération](../developer/large-scale-search.md#vecteur-de-requête-unique-et-échéance-globale) |
-| `NEXUS_SEMANTIC_RRF_WEIGHT` | poids de la recherche sémantique dans le classement | [recherche sémantique](../developer/semantic-search.md) |
-| `NEXUS_REQUIRE_PRIVATE_STORAGE`, `NEXUS_REQUIRE_STRICT_PATH_IO` | `true` exige un stockage privé et une lecture stricte des chemins, sinon NEXUS refuse | sans objet |
-| `NEXUS_LOG_LEVEL` | journaux de la CLI et du serveur MCP lancés dans le conteneur ; sans effet sur l'API REST | sans objet |
+Le Compose transmet au conteneur les réglages facultatifs présents dans `.env`. Absents ou vides, NEXUS garde ses valeurs par défaut. Noms, défauts et bornes : [variables d'environnement](environment-variables.md).
 
 ```env
 NEXUS_MAX_INDEX_FILES=200000

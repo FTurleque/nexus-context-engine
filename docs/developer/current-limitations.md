@@ -112,7 +112,7 @@ Le listener de management est volontairement loopback-only et ne doit pas être 
 - credentials intégrés dans `NEXUS_OLLAMA_BASE_URL` refusés ;
 - secrets à forte confiance redigés avant embeddings et avant restitution des fragments de contexte ;
 - les troncatures embedding/excerpt ne coupent plus une paire surrogate UTF-16 ;
-- le profil sémantique est `content-v14`, ce qui force le rebuild d'un index d'un autre profil ;
+- un index sémantique d'un autre [profil](semantic-search.md#protection-des-secrets) est reconstruit ;
 - un fichier donne au plus 32 vecteurs, un par segment de 12 000 caractères (`NEXUS_SEMANTIC_MAX_SEGMENTS_PER_FILE`, 256 au plus) ; au-delà, la fin du fichier n'est pas dans l'index sémantique et le rapport d'indexation porte `INDEX_SEMANTIC_SEGMENT_LIMIT` ; l'index lexical couvre tout le fichier ;
 - une recherche sémantique interroge l'index vectoriel au plus 16 fois ; si quelques fichiers très découpés occupent toutes ces requêtes, elle rend moins de fichiers que demandé ; seul le journal le signale, la sortie de recherche CLI, REST et MCP n'ayant pas de champ de diagnostic ;
 - le segment d'un candidat sémantique est servi depuis sa première ligne, dans la moitié du budget de tâche : avec le budget par défaut de 2 000 tokens, un sujet placé après les 3 500 premiers caractères environ d'un segment n'est pas dans le contexte ([budget nécessaire](semantic-search.md#openspec-semantic-embedding-indexing)) ;

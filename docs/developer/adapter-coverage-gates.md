@@ -169,7 +169,7 @@ La JVM enfant doit conserver l'agent défini via `nexus.mcp.child.jacoco.argLine
 
 ### assistant-clients
 
-Les tests couvrent désormais :
+Les tests couvrent :
 
 - les sorties structurées JSON/TOML ;
 - l'échappement des commandes portables : espaces, métacaractères, quotes, backslashes, arguments vides et Unicode ;
@@ -267,26 +267,31 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 
 ### Comportement existant vérifié
 
-- **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java:39-41`). Sa Javadoc annonce « un test par endpoint public et par endpoint Quarkus attendu » (`:32-38`).
-- **[Existant vérifié]** L'adaptateur REST publie 12 endpoints applicatifs : 1 dans `ContextComparisonResource` (tests dans `ContextComparisonResourceTest`), 9 dans `NexusResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/NexusResource.java:28-103`) et 2 dans `FederatedResource` (`adapters/rest-quarkus/src/main/java/com/nexus/api/FederatedResource.java:22-62`). Correspondance avec `NexusResourceTest` :
+- **[Existant vérifié]** `NexusResourceTest` est un `@QuarkusTest` à cycle de vie `PER_CLASS` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusResourceTest.java`). Les endpoints de cycle de vie, de symboles et de comparaison ont leurs tests dans `NexusProjectLifecycleResourceTest` et `ContextComparisonResourceTest`.
+- **[Existant vérifié]** L'adaptateur REST publie 16 endpoints applicatifs : 13 dans `NexusResource`, 2 dans `FederatedResource` et 1 dans `ContextComparisonResource`. Sans autre précision, le test cité est dans `NexusResourceTest` :
 
-| Endpoint | Test dans `NexusResourceTest` |
+| Endpoint | Test |
 |---|---|
 | `GET /api/v1/projects` | `listProjectsIncludesTheFixtureWithoutRootPaths` |
 | `POST /api/v1/projects` | `createProjectReturnsANotIndexedProjectWithoutRootPath` |
-| `GET /api/v1/projects/{projectId}` | **aucun** (voir Écarts) |
+| `GET /api/v1/projects/{projectId}` | `getProjectReturnsAKnownProjectWithoutRootPathAndRefusesAnUnknownOne` |
+| `DELETE /api/v1/projects/{projectId}` | `NexusProjectLifecycleResourceTest#deleteRemovesTheProjectAndKeepsItsFiles` |
 | `POST /api/v1/projects/{projectId}/index` | `indexMarksAFreshProjectReadyAndReportsStatistics` (et le `@BeforeEach` de la fixture) |
 | `GET /api/v1/projects/{projectId}/index` | `inspectIndexReturnsTheFixtureStatistics` |
+| `GET …/freshness` | `NexusProjectLifecycleResourceTest#freshnessCountsTheChangesWithoutNamingAFile` |
+| `POST …/symbols` | `NexusProjectLifecycleResourceTest#symbolsMatchThePublicContract` |
+| `POST …/usages` | `NexusProjectLifecycleResourceTest#usagesMatchThePublicContract` |
 | `POST …/search` | `searchReturnsExplainedResultsWithPublicPaths`, `searchRejectsBlankAndOversizedQueries` |
 | `POST …/explain/search` | `explainSearchForcesExplanation` |
 | `POST …/context` | `contextRespectsTheBudgetAndRedactsSecrets`, `contextRejectsConstraintsAndOversizedQueries` |
 | `POST …/explain/context` | `explainContextForcesExplanation` |
 | `POST /api/v1/federated/search` | `federatedSearchAcceptsTheMaximumLimitAndRejectsMaximumPlusOne` |
 | `POST /api/v1/federated/context` | `federatedContextRespectsTheBudgetAndRejectsMaximumPlusOne` |
+| `POST /api/v1/context/compare` | `ContextComparisonResourceTest#aProjectAbsentFromTheRegistryIsComparedAndNothingIsRegistered` |
 | `/q/health/ready` | `readinessIsNotPublishedOnTheApplicationListener` (attend `404`) |
 | `/q/metrics` | `metricsAreNotPublishedOnTheApplicationListener` (attend `404`) |
 
-- **[Existant vérifié]** Health et métriques ne sont plus servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
+- **[Existant vérifié]** Health et métriques ne sont pas servis par le listener applicatif : `quarkus.management.enabled=true`, hôte `127.0.0.1`, port `9000` (`adapters/rest-quarkus/src/main/resources/application.properties:11-13`). Leur exposition effective (`200`) est vérifiée dans une autre classe, `ManagementEndpointIsolationTest#exposesHealthAndMetricsOnlyOnTheDedicatedManagementListener` (`adapters/rest-quarkus/src/test/java/com/nexus/api/ManagementEndpointIsolationTest.java:24-25`).
 - **[Existant vérifié]** `NexusMcpServerIntegrationTest` lance un vrai serveur STDIO et a une méthode `@Test` au moins par outil. Le serveur enregistre 13 outils (`NexusMcpTools#specifications`). Chaque outil a au moins un test propre :
 
 | Outil MCP | Test dans `NexusMcpServerIntegrationTest` |
@@ -306,9 +311,9 @@ Cette section décrit la granularité des tests de contrat REST et MCP, les test
 | `compare_contexts` | `compareContextsAcceptsTheOutputsOfTheServerAndRefusesASearchOutput`, `compareContextsDeclaresThatItsTextsAreDataAndItsBound` |
 
   `listsExactlyTheExpectedTools` compare l'ensemble des outils exposés à `EXPECTED_TOOLS` (13 noms) : un outil ajouté sans mise à jour de ce test le fait échouer, mais il n'impose pas de méthode `@Test` dédiée au nouvel outil.
-- **[Existant vérifié]** Non-fuite REST : la plupart des tests appellent `assertNoLeak` sur les corps lus (`NexusResourceTest.java:460-469`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
+- **[Existant vérifié]** Non-fuite REST : la plupart des tests appellent `assertNoLeak` sur les corps lus (`NexusResourceTest#assertNoLeak`). Elle vérifie l'absence du répertoire de fixture (formes `\`, `\\` et `/`), de `synthetic-unquoted-secret-123456` et de six marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `IndexingReport`, `FederatedSearchHit`, `CodeSymbol`).
 - **[Existant vérifié]** Non-fuite MCP : `assertNoLeak` (méthode privée de `NexusMcpServerIntegrationTest`) inspecte la charge sérialisée et le texte décodé, avec la racine du projet, la home NEXUS, le répertoire de classe, les noms `Alice Smith` et `Build Secret`, le secret de fixture et cinq marqueurs de modèle interne (`com.nexus.`, `ProjectDescriptor`, `RankedCandidate`, `ContextBundle`, `FederatedSearchHit`). Les tests d'outils l'appellent ; `listsExactlyTheExpectedTools` ne lit aucune réponse d'outil et ne l'appelle pas.
-- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured (`NexusResourceTest.java:58-76`), et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
+- **[Existant vérifié]** Indépendance d'ordre : ni `@Order` ni `@TestMethodOrder` dans `adapters/*/src/test`, et aucune option d'ordre (`runOrder`, `junit.jupiter.testmethod.order`) dans les `pom.xml`, `.java` ou `.properties` du dépôt (recherche par Grep). Par construction, REST crée la fixture paresseusement dans un `@BeforeEach` car un `@BeforeAll` précède la fixation du port RestAssured, et les tests qui mutent l'état créent leur propre projet (`indexMarksAFreshProjectReadyAndReportsStatistics`). MCP prépare serveur et projet dans un `@BeforeAll` ; les tests mutants (`explainToolsDoNotLeakPathsWhenIndexedFilesHaveDisappeared`, `indexProjectRefreshesAStaleIndex`) démarrent leur propre home et leur propre serveur (Javadoc de classe, `NexusMcpServerIntegrationTest.java:42-49`).
 
 ### Vues (adapter-contract-tests)
 
@@ -354,9 +359,7 @@ Exigences : `adapter-contract-tests › Les tests de contrat ne dépendent pas d
 
 ### Écarts et limites
 
-- **[Écart]** `GET /api/v1/projects/{projectId}` (`NexusResource#getProject`, `NexusResource.java:57-58`) n'a pas de test dans `NexusResourceTest`, alors que l'exigence demande « une méthode `@Test` distincte pour chaque endpoint REST public ». Il est exercé ailleurs, dans `NexusRestOutputParityTest#indexAndProjectMatchThePublicContract` (`adapters/rest-quarkus/src/test/java/com/nexus/api/NexusRestOutputParityTest.java:154-164`), classe qui n'est pas celle visée. La tâche archivée 2.1 ne listait pas cet endpoint.
-- **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`. Le texte de l'exigence n'a pas été modifié.
-- **[Écart]** « Seul le test de cet endpoint échoue » : `POST …/search` et `POST …/context` sont chacun visés par deux méthodes (nominal et rejets) ; une régression de contrat sur l'un de ces endpoints peut donc faire échouer deux tests.
+- **[Écart]** Pour `/q/health/ready` et `/q/metrics`, l'exigence parle d'endpoints « exposés » ; `NexusResourceTest` vérifie au contraire qu'ils ne sont **pas** publiés sur le listener applicatif (`404`). La preuve d'exposition sur le listener de management vit dans `ManagementEndpointIsolationTest`, hors de `NexusResourceTest`.
 - **[Écart]** « Ni chemin absolu de la machine » : les assertions ne cherchent que les chemins de la fixture (répertoire de classe, racine projet, home NEXUS), pas un chemin absolu quelconque ; la liste des marqueurs de modèle interne est fermée (six en REST, cinq en MCP, listes différentes).
 - **[Existant vérifié]** Le job `random-order` de `.github/workflows/test-order-and-floor-proof.yml` exécute les tests de `adapters/mcp-java` et de `adapters/rest-quarkus` avec `ClassOrderer$Random`, `MethodOrderer$Random`, `-Dsurefire.runOrder=alphabetical` et une graine publiée (input `seed`, sinon l'identifiant du run) : [ci-and-supply-chain.md](ci-and-supply-chain.md#ordre-aléatoire-et-preuve-de-règle-de-classe). Preuves locales du change `rest-suite-independante-de-l-ordre` (Windows) : voir son `tasks.md` archivé, [openspec/changes/archive/2026-12-19-rest-suite-independante-de-l-ordre/tasks.md](../../openspec/changes/archive/2026-12-19-rest-suite-independante-de-l-ordre/tasks.md) (graines essayées, suites de classes à graine égale).
 - **[Existant vérifié]** La suite REST dépendait de l'ordre (état global partagé entre tests). Deux causes, corrigées à la source sans désactiver de test ni abaisser d'assertion : (1) l'assistant `rememberAndSet` de `NexusRestExposureGuardTest` restaurait, pour une propriété absente à l'origine, la valeur qu'il venait de poser (`Map.putIfAbsent` écrase une valeur `null`) : jeton, `nexus.rest.trust-local=false` ou `nexus.requireStrictPathIo=true` fuyaient vers les classes suivantes ; (2) `DriverManager` est global au processus et un test qui construit le core avant le démarrage de Quarkus y enregistre le pilote SQLite du chargeur applicatif, que le `QuarkusClassLoader` ne résout plus (`No suitable driver`) : `adapters/rest-quarkus/src/test/resources/application.properties` charge `org.xerial:sqlite-jdbc` côté parent (`quarkus.class-loading.parent-first-artifacts`). Le module REST est donc rejoué par le job `random-order`. Les exigences « les tests REST et MCP » et « ne dépendent pas de leur ordre » de `adapter-contract-tests` sont tenues localement ; deux `workflow_dispatch` à graine égale (runs 50407595266 et 50407611417 sur la branche du change) donnent le même ordre de classes ; le déclenchement planifié du lundi reste à observer.
@@ -365,6 +368,5 @@ Exigences : `adapter-contract-tests › Les tests de contrat ne dépendent pas d
 
 ### Propositions et questions ouvertes
 
-- **[Proposition]** Ajouter dans `NexusResourceTest` un test dédié à `GET /api/v1/projects/{projectId}` (avec `assertNoLeak`), ou préciser dans l'exigence que la couverture de cet endpoint peut résider dans `NexusRestOutputParityTest`.
 - **[Question]** L'exigence « un test par endpoint Quarkus exposé » doit-elle être reformulée pour distinguer le `404` du listener applicatif de l'exposition sur l'interface de management (port `9000`) ?
 - **[Proposition]** Un test de complétude qui dérive les endpoints JAX-RS (ou les outils MCP) par réflexion et exige un `@Test` référencé pour chacun, au lieu de la seule égalité d'ensemble de `listsExactlyTheExpectedTools`.

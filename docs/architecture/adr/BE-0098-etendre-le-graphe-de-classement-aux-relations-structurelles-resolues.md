@@ -72,6 +72,10 @@ Périmètre : `com.nexus.ranking.graph`, requêtes du voisinage et analyseur Jav
 
 - La revue vérifie la liste fermée des genres et l'absence d'appel déduit par l'analyseur embarqué.
 
+### Écarts constatés
+
+- Constat du 2026-12-30 : les relations structurelles sortantes se lisent au fil d'un curseur par fichier et par genre, et non par pages de clé ; seule leur résolution se fait par pages (`SqliteGraphQueries#projectStructuralOutgoingNeighbors`). Les entrantes se lisent en une requête bornée (`#projectStructuralIncomingNeighbors`).
+
 ## References
 
 - Changement OpenSpec : `graphe-de-relations-etendu`.

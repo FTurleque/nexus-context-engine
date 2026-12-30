@@ -48,7 +48,7 @@ documentaire
 - la prose des relevés datés et le sens des ADR acceptés ;
 - AUD-DOC-01 et AUD-DOC-04, traités ailleurs.
 
-**Ordre :** après tous les changes `audit-1227-s1-*` à `audit-1227-s6-*`, qui modifient ces mêmes pages, et après l'arrivée sur `main` du dossier `docs/project/audits/2026-12-27/`. L'extracteur `scripts/release/environment_variables.py` vient de `audit-1227-s6-distribution`. Chaque écart est donc revérifié au HEAD avant correction (groupe 1).
+**Ordre :** après tous les changes `audit-1227-s1-*` à `audit-1227-s6-*`, qui modifient ces mêmes pages. L'extracteur `scripts/release/environment_variables.py` vient de `audit-1227-s6-distribution`. Chaque écart est donc revérifié au HEAD avant correction (groupe 1).
 
 **Découpage :** environ 80 fichiers, dont 25 déplacés sans changement de texte, sauf leurs liens. Livrer une PR par groupe de tâches 2 à 8, dans l'ordre. Le groupe 1 précède la première PR ; les groupes 9 et 10 accompagnent la dernière. Chaque PR passe seule les contrats et reste sous une quarantaine de fichiers.
 
