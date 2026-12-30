@@ -15,7 +15,7 @@ Ce change réalise l'étape 7 de `docs/project/governance/ROADMAP.md` : publier 
 
 - [Existant vérifié] `pom.xml` porte 0.3.1, publiée le 24/12/2026. `README.md`, `docs/developer/cli.md` et `docs/user/README.md` présentent sous ce numéro `freshness`, `project remove`, `symbols` et `usages`, arrivées après elle.
 - [Décision] Numéro 0.4.0, publiée après S1 et S2 : choix du mainteneur, le 27/12/2026.
-- [Proposition] Une pré-version `0.4.0-rc.1` précède la version finale, car S1 change le Java, les images et les contrôles de la chaîne.
+- [Décision] Une pré-version `0.4.0-rc.1` précède la version finale, car S1 change le Java, les images et les contrôles de la chaîne : choix du mainteneur, le 30/12/2026.
 - [Écart] La demande citait les migrations V025 à V027. V025 est déjà dans la 0.3.0 et la 0.3.1. Depuis la 0.3.1, V026 et V027 invalident les index, plus celles que S2 ajouterait.
 
 ## Type de changement
@@ -56,4 +56,4 @@ Aucune : les exigences documentaires sont dans `notes-de-version-0-4-0`.
 
 ## Questions ouvertes
 
-- [Question] Le mainteneur veut-il la pré-version `0.4.0-rc.1` ? Recommandée ; sans elle, le groupe 3 est retiré et le groupe 4 reste inchangé.
+Aucune.
