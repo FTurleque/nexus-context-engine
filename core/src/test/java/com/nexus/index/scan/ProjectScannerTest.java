@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -139,6 +140,42 @@ class ProjectScannerTest {
         assertEquals("javascript", files.get("scripts/tool.js").language());
         assertEquals("ruby", files.get("legacy.rb").language());
         assertEquals(9, files.size());
+    }
+
+    /** Noms hors des répertoires de test : seule la règle du langage décide (BE-0096). */
+    @Test
+    void recognizesTestFilesByTheNamingRuleOfTheirLanguage() throws Exception {
+        List<String> tests = List.of(
+                "src/main/java/demo/OrderTest.java", "src/main/java/demo/OrderTests.java",
+                "src/main/java/demo/OrderIT.java",
+                "src/main/kotlin/demo/OrderTest.kt", "src/main/kotlin/demo/OrderTests.kt",
+                "src/main/kotlin/demo/OrderIT.kt", "src/main/kotlin/demo/OrderTest.kts",
+                "py/test_order.py", "py/order_test.py", "py/Test_Upper.py", "py/UPPER_TEST.py",
+                "web/a.test.js", "web/a.spec.js", "web/a.test.jsx", "web/a.spec.jsx",
+                "web/c.test.mjs", "web/c.spec.mjs", "web/d.test.cjs", "web/d.spec.cjs",
+                "web/a.test.ts", "web/a.spec.ts", "web/a.test.tsx", "web/a.spec.tsx",
+                "web/a.test.mts", "web/a.spec.mts", "web/b.test.cts", "web/b.spec.cts",
+                "web/Upper.TEST.TS");
+        List<String> sources = List.of(
+                "src/main/java/demo/Audit.java", "src/main/java/demo/Latest.java", "src/main/java/demo/TestOrder.java",
+                "src/main/kotlin/demo/Credit.kt", "src/main/kotlin/demo/Contest.kt",
+                "py/contest.py", "py/testing.py", "py/order_test.pyi", "py/test_order.pyw",
+                "web/latest.mts", "web/test.ts", "web/a.tests.js", "web/spec.cjs", "web/a-test.mjs",
+                "pkg/order_test.go", "pkg/OrderTest.cs", "pkg/order.test.vue");
+        for (String path : tests) {
+            write(path, "contenu\n");
+        }
+        for (String path : sources) {
+            write(path, "contenu\n");
+        }
+
+        Map<FileCategory, List<String>> byCategory = ProjectScanners.withDefaults().scan(temporaryDirectory).stream()
+                .collect(Collectors.groupingBy(ScannedFile::category,
+                        Collectors.mapping(ScannedFile::relativePath, Collectors.toList())));
+
+        assertEquals(tests.stream().sorted().toList(), byCategory.get(FileCategory.TEST).stream().sorted().toList());
+        assertEquals(sources.stream().sorted().toList(), byCategory.get(FileCategory.SOURCE).stream().sorted().toList());
+        assertEquals(Set.of(FileCategory.TEST, FileCategory.SOURCE), byCategory.keySet());
     }
 
     @Test

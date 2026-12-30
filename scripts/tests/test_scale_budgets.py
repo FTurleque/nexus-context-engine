@@ -27,7 +27,7 @@ class ScaleBudgetsTest(unittest.TestCase):
             'populationMs': 289, 'populationSamplesMs': [280, 289, 290], 'databaseBytes': 1_000,
             **{name: {'p95Ms': 1} for name in (
                 'symbolExact', 'symbolContains', 'symbolMissingWorstCase', 'symbolShort', 'relationContains',
-                'targeted100Files')},
+                'relationShort', 'relationShortMissing', 'targeted100Files')},
         }
         self.report = {
             'profile': 'full', 'protocol': {'version': 5}, 'populationWarmupSamplesMs': [990, 350],
@@ -118,6 +118,26 @@ class ScaleBudgetsTest(unittest.TestCase):
         del self.report['sqliteTiers'][2]['symbolShort']
         with self.assertRaisesRegex(AssertionError, '500000.*short-missing'):
             self.verify()
+
+    def test_short_usage_query_over_budget_names_the_tier_and_its_value(self):
+        budgets = {'relationShort': (10, 10, 10, 15), 'relationShortMissing': (8, 8, 8, 12)}
+        for measure, limits in budgets.items():
+            for tier, limit in zip(self.report['sqliteTiers'], limits):
+                with self.subTest(measure=measure, symbols=tier['symbols']):
+                    tier[measure]['p95Ms'] = limit
+                    self.verify()
+                    tier[measure]['p95Ms'] = limit + 0.5
+                    with self.assertRaisesRegex(AssertionError, rf"{tier['symbols']}, '{measure}', {limit}\.5"):
+                        self.verify()
+                    tier[measure]['p95Ms'] = 1
+
+    def test_short_usage_query_without_measure_fails(self):
+        for measure in ('relationShort', 'relationShortMissing'):
+            with self.subTest(measure=measure):
+                removed = self.report['sqliteTiers'][2].pop(measure)
+                with self.assertRaisesRegex(AssertionError, f"500000, '{measure}', 'missing'"):
+                    self.verify()
+                self.report['sqliteTiers'][2][measure] = removed
 
     def test_full_profile_total_duration_budget(self):
         self.report['totalDurationMs'] = 240_000

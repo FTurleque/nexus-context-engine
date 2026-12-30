@@ -242,6 +242,29 @@ class ContextFragmentFactoryFileWindowsTest {
     }
 
     @Test
+    void commentOpensAWindowInAnEnglishQuery() throws IOException {
+        Path source = write("EnglishComment.txt", content(200, FILLER, Map.of(100, "comment")));
+
+        List<ContextFragment> fragments = fragments(source, "strip the comment", BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 95, 105);
+    }
+
+    @Test
+    void commentDoesNotOpenAWindowInAFrenchQuestion() throws IOException {
+        Map<Integer, String> marked = new HashMap<>(IntStream.rangeClosed(1, 10).boxed()
+                .collect(Collectors.toMap(line -> line, line -> "comment")));
+        marked.put(150, "budget");
+        Path source = write("FrenchComment.txt", content(300, FILLER, marked));
+
+        List<ContextFragment> fragments = fragments(source, "comment calculer le budget", BUDGET);
+
+        assertEquals(1, fragments.size());
+        assertRange(fragments.getFirst(), 145, 155);
+    }
+
+    @Test
     void explainedWindowsGiveTheMatchingAndRetainedLineCounts() throws IOException {
         List<ContextItem> items = selectedItems(sevenMatches(), true);
 

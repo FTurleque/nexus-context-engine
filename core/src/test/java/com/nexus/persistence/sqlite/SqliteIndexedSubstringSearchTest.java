@@ -12,9 +12,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -201,7 +203,7 @@ class SqliteIndexedSubstringSearchTest {
     }
 
     @Test
-    void twoCharacterQueriesKeepCompatibilityFallback() throws Exception {
+    void twoCharacterQueriesFindTheSymbolAndItsUsagesByName() throws Exception {
         SqliteDatabase database = database("short-query");
         UUID projectId = UUID.randomUUID();
         try (Connection connection = database.openConnection()) {
@@ -213,6 +215,181 @@ class SqliteIndexedSubstringSearchTest {
         SqliteIndexRepository repository = new SqliteIndexRepository(database);
         assertFalse(repository.searchSymbols(projectId, "id", 20).isEmpty());
         assertFalse(repository.searchRelations(projectId, "id", 20).isEmpty());
+    }
+
+    // --- Usages d'un symbole de moins de trois points de code : nom exact, sans sous-chaîne ---------
+
+    @Test
+    void shortUsageQueryReturnsOnlyTheRelationsOfTheSymbolOfThatName() throws Exception {
+        SqliteDatabase database = database("short-usages-exact");
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        UUID projectId = UUID.randomUUID();
+        try (Connection connection = database.openConnection()) {
+            long fileId = insertProjectFile(connection, projectId);
+            insertSymbol(connection, fileId, "Id", "demo.Id");
+            insertSymbol(connection, fileId, "Grid", "demo.Grid");
+            insertRelation(connection, projectId, fileId, "demo.Order", "demo.Id");
+            insertRelation(connection, projectId, fileId, "demo.OrderId", "demo.Grid");
+            insertRelation(connection, projectId, fileId, "demo.Order", "demo.Id#value()");
+            insertRelation(connection, projectId, fileId, "demo.Id", "demo.Base");
+            insertRelation(connection, projectId, fileId, "demo.Id", "demo.Id");
+        }
+
+        List<String> expected = List.of("demo.Id -> demo.Base", "demo.Id -> demo.Id", "demo.Order -> demo.Id");
+        assertEquals(expected, usages(repository, projectId, "id", 20));
+        assertEquals(expected, usages(repository, projectId, " ID ", 20));
+        assertEquals(List.of(), usages(repository, projectId, "xy", 20));
+        assertEquals(List.of(), usages(repository, projectId, "i", 20));
+        assertEquals(List.of(), usages(repository, projectId, "%", 20));
+        assertEquals(List.of(), usages(repository, projectId, "__", 20));
+    }
+
+    @Test
+    void shortUsageQueryServesEveryHomonymInTheRelationOrder() throws Exception {
+        SqliteDatabase database = database("short-usages-homonyms");
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        UUID projectId = UUID.randomUUID();
+        try (Connection connection = database.openConnection()) {
+            long fileId = insertProjectFile(connection, projectId);
+            insertSymbol(connection, fileId, "Id", "b.Id");
+            insertSymbol(connection, fileId, "Id", "a.Id");
+            insertRelation(connection, projectId, fileId, "USES", "z.First", "a.Id", "javaparser");
+            insertRelation(connection, projectId, fileId, "USES", "y.Second", "b.Id", "scip");
+            insertRelation(connection, projectId, fileId, "USES", "y.Second", "b.Id", "javaparser");
+            insertRelation(connection, projectId, fileId, "USES", "y.Second", "a.Id", "scip");
+            insertRelation(connection, projectId, fileId, "CALLS", "z.Last", "b.Id", "scip");
+        }
+
+        assertEquals(List.of(
+                        "CALLS z.Last b.Id scip",
+                        "USES y.Second a.Id scip",
+                        "USES y.Second b.Id javaparser",
+                        "USES y.Second b.Id scip",
+                        "USES z.First a.Id javaparser"),
+                repository.searchRelations(projectId, "Id", 20).stream()
+                        .map(relation -> relation.kind() + " " + relation.source() + " " + relation.target()
+                                + " " + relation.sourceProvider())
+                        .toList());
+    }
+
+    @Test
+    void usageQueriesSwitchFromExactNameToSubstringAtThreeCodePoints() throws Exception {
+        SqliteDatabase database = database("short-usages-length");
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        UUID projectId = UUID.randomUUID();
+        String grin = Character.toString(0x1F600);
+        try (Connection connection = database.openConnection()) {
+            long fileId = insertProjectFile(connection, projectId);
+            insertSymbol(connection, fileId, "a" + grin, "demo.a" + grin);
+            insertRelation(connection, projectId, fileId, "demo.Order", "demo.OrderIdx");
+            insertRelation(connection, projectId, fileId, "demo.Emoji", "demo.a" + grin);
+            insertRelation(connection, projectId, fileId, "demo.Longer", "demo.xa" + grin + "b");
+            bumpGeneration(connection, projectId);
+        }
+
+        assertEquals(List.of(), usages(repository, projectId, "dx", 20));
+        assertEquals(List.of("demo.Order -> demo.OrderIdx"), usages(repository, projectId, "idx", 20));
+        // Un caractère hors plan de base compte pour un point de code : deux ici, puis trois.
+        assertEquals(List.of("demo.Emoji -> demo.a" + grin), usages(repository, projectId, "a" + grin, 20));
+        assertEquals(List.of("demo.Longer -> demo.xa" + grin + "b"),
+                usages(repository, projectId, "a" + grin + "b", 20));
+    }
+
+    @Test
+    void shortUsageQueryStopsAtTheLimitOfTheRelationOrder() throws Exception {
+        SqliteDatabase database = database("short-usages-limit");
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        UUID projectId = UUID.randomUUID();
+        try (Connection connection = database.openConnection()) {
+            long fileId = insertProjectFile(connection, projectId);
+            insertSymbol(connection, fileId, "Id", "demo.Id");
+            for (int index = 10; index >= 0; index--) {
+                insertRelation(connection, projectId, fileId, "demo.Caller%02d".formatted(index), "demo.Id");
+            }
+        }
+
+        List<String> ordered = IntStream.rangeClosed(0, 10)
+                .mapToObj(index -> "demo.Caller%02d -> demo.Id".formatted(index)).toList();
+        assertEquals(ordered.subList(0, 10), usages(repository, projectId, "id", 10));
+        assertEquals(ordered, usages(repository, projectId, "id", 11));
+    }
+
+    /** Le voisin a deux fichiers sur trois : le premier projet passe par l'index scopé, le voisin par l'index global. */
+    @Test
+    void shortUsageQueryStaysInItsProjectWithEitherNameIndex() throws Exception {
+        SqliteDatabase database = database("short-usages-neighbour");
+        SqliteIndexRepository repository = new SqliteIndexRepository(database);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        try (Connection connection = database.openConnection()) {
+            long firstFile = insertProjectFile(connection, first);
+            long secondFile = insertProjectFile(connection, second);
+            insertFile(connection, second, "src/Other.java");
+            insertSymbol(connection, firstFile, "Id", "demo.Id");
+            insertSymbol(connection, secondFile, "Id", "demo.Id");
+            insertRelation(connection, first, firstFile, "demo.First", "demo.Id");
+            insertRelation(connection, second, secondFile, "demo.Second", "demo.Id");
+            assertFalse(SqliteSymbolSearch.usesGlobalFuzzyPrefilter(connection, first));
+            assertTrue(SqliteSymbolSearch.usesGlobalFuzzyPrefilter(connection, second));
+        }
+
+        assertEquals(List.of("demo.First -> demo.Id"), usages(repository, first, "id", 20));
+        assertEquals(List.of("demo.Second -> demo.Id"), usages(repository, second, "id", 20));
+    }
+
+    /** Le plan se lit après ANALYZE sur une base peuplée : c'est là que SQLite parcourt les relations sans CROSS JOIN. */
+    @Test
+    void shortUsageQueryPlansSeekTheNameThenTheSourceAndTheTarget() throws Exception {
+        SqliteDatabase database = database("short-usages-plan");
+        UUID projectId = UUID.randomUUID();
+        try (Connection connection = database.openConnection(); Statement statement = connection.createStatement()) {
+            long fileId = insertProjectFile(connection, projectId);
+            connection.setAutoCommit(false);
+            for (int index = 0; index < 500; index++) {
+                insertSymbol(connection, fileId, "Id", "demo.p" + index + ".Id");
+                insertRelation(connection, projectId, fileId, "demo.Caller", "demo.p" + index + ".Id");
+            }
+            connection.commit();
+            connection.setAutoCommit(true);
+            statement.execute("ANALYZE");
+
+            assertExactNamePlan(connection, projectId, SqliteSymbolSearch.GLOBAL_LOWER_NAME_INDEX,
+                    "SEARCH s USING INDEX idx_symbols_lower_name (<expr>=?)");
+            assertExactNamePlan(connection, projectId, SqliteSymbolSearch.FILE_SCOPED_LOWER_NAME_INDEX,
+                    "SEARCH s USING INDEX idx_symbols_file_lower_name (file_id=? AND <expr>=?)");
+        }
+    }
+
+    private static void assertExactNamePlan(
+            Connection connection, UUID projectId, String nameIndex, String nameSeek) throws Exception {
+        List<String> plan = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "EXPLAIN QUERY PLAN " + SqliteRelationQueries.exactNameSql(nameIndex))) {
+            statement.setString(1, projectId.toString());
+            statement.setString(2, "id");
+            statement.setString(3, projectId.toString());
+            statement.setString(4, projectId.toString());
+            statement.setInt(5, 20);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    plan.add(resultSet.getString("detail").replace("COVERING ", ""));
+                }
+            }
+        }
+        for (String seek : List.of(nameSeek,
+                "SEARCH bySource USING INDEX idx_symbol_relations_source (project_id=? AND source_ref=?)",
+                "SEARCH byTarget USING INDEX idx_symbol_relations_target (project_id=? AND target_ref=?)",
+                "SEARCH r USING INTEGER PRIMARY KEY (rowid=?)")) {
+            assertTrue(plan.stream().anyMatch(detail -> detail.contains(seek)), () -> seek + " absent de " + plan);
+        }
+        assertTrue(plan.stream().noneMatch(detail -> detail.matches("SCAN (s|bySource|byTarget|r)\\b.*")),
+                () -> "parcours complet : " + plan);
+    }
+
+    private static List<String> usages(SqliteIndexRepository repository, UUID projectId, String symbol, int limit) {
+        return repository.searchRelations(projectId, symbol, limit).stream()
+                .map(relation -> relation.source() + " -> " + relation.target())
+                .toList();
     }
 
     private SqliteDatabase database(String suffix) throws Exception {
@@ -230,16 +407,7 @@ class SqliteIndexedSubstringSearchTest {
             project.setString(4, Instant.EPOCH.toString());
             project.executeUpdate();
         }
-        try (PreparedStatement file = connection.prepareStatement("""
-                INSERT INTO indexed_files(
-                    project_id, relative_path, language, size_bytes,
-                    content_hash, modified_at, estimated_tokens, category)
-                VALUES (?, 'src/Test.java', 'java', 64, 'hash', ?, 16, 'SOURCE')
-                """)) {
-            file.setString(1, projectId.toString());
-            file.setString(2, Instant.EPOCH.toString());
-            file.executeUpdate();
-        }
+        insertFile(connection, projectId, "src/Test.java");
         try (PreparedStatement select = connection.prepareStatement("""
                 SELECT id FROM indexed_files WHERE project_id = ?
                 """)) {
@@ -248,6 +416,20 @@ class SqliteIndexedSubstringSearchTest {
                 assertTrue(resultSet.next());
                 return resultSet.getLong(1);
             }
+        }
+    }
+
+    private static void insertFile(Connection connection, UUID projectId, String relativePath) throws Exception {
+        try (PreparedStatement file = connection.prepareStatement("""
+                INSERT INTO indexed_files(
+                    project_id, relative_path, language, size_bytes,
+                    content_hash, modified_at, estimated_tokens, category)
+                VALUES (?, ?, 'java', 64, 'hash', ?, 16, 'SOURCE')
+                """)) {
+            file.setString(1, projectId.toString());
+            file.setString(2, relativePath);
+            file.setString(3, Instant.EPOCH.toString());
+            file.executeUpdate();
         }
     }
 
@@ -273,16 +455,29 @@ class SqliteIndexedSubstringSearchTest {
             long fileId,
             String source,
             String target) throws Exception {
+        insertRelation(connection, projectId, fileId, "USES", source, target, "javaparser");
+    }
+
+    private static void insertRelation(
+            Connection connection,
+            UUID projectId,
+            long fileId,
+            String kind,
+            String source,
+            String target,
+            String provider) throws Exception {
         try (PreparedStatement statement = connection.prepareStatement("""
                 INSERT INTO symbol_relations(
                     project_id, file_id, kind, source_ref, target_ref,
                     confidence, source_provider)
-                VALUES (?, ?, 'USES', ?, ?, 1.0, 'javaparser')
+                VALUES (?, ?, ?, ?, ?, 1.0, ?)
                 """)) {
             statement.setString(1, projectId.toString());
             statement.setLong(2, fileId);
-            statement.setString(3, source);
-            statement.setString(4, target);
+            statement.setString(3, kind);
+            statement.setString(4, source);
+            statement.setString(5, target);
+            statement.setString(6, provider);
             statement.executeUpdate();
         }
     }

@@ -71,7 +71,7 @@ Le runtime SQLite embarqué est qualifié par `SqliteIndexedSubstringSearchTest`
 
 ## Usages bornés
 
-`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Les requêtes d'un ou deux points de code gardent une recherche `LIKE` par sous-chaîne sur les relations du projet, bornée en résultats, qui peut nécessiter un scan.
+`findUsages` délègue à `IndexRepository.searchRelations(projectId, symbol, limit)`. Depuis V008, les recherches source/cible de trois points de code ou plus passent par `relation_search_fts`, également en FTS5 trigram, au lieu de `LOWER(...) LIKE '%...%'` sur toute la table. L'index dérivé est backfillé à la migration et maintenu par triggers. Une requête d'un ou deux points de code ne trouve que les usages des symboles du projet [de ce nom exact](large-scale-search.md#openspec-symbol-search-scoping), par index.
 
 Les index B-tree de V002/V003 restent utilisés pour les parcours exacts du graphe et les projections `project/kind/source/target`; FTS5 ne les remplace pas.
 

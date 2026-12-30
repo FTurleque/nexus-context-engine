@@ -97,6 +97,20 @@ class QueryStopWordsTest {
     }
 
     @Test
+    void commentIsKeptUnlessAnotherFrenchStopWordAccompaniesIt() {
+        assertEquals(List.of("strip", "comment"), QueryStopWords.retainedTerms(List.of("strip", "the", "comment")));
+        assertEquals(List.of("COMMENT", "parser"), QueryStopWords.retainedTerms(List.of("COMMENT", "parser")));
+        assertEquals(List.of("comment"), QueryStopWords.retainedTerms(List.of("comment")));
+        assertEquals(List.of("comment"), QueryStopWords.retainedTerms(List.of("the", "comment")));
+
+        assertEquals(List.of("calculer", "budget"),
+                QueryStopWords.retainedTerms(List.of("comment", "calculer", "le", "budget")));
+        assertEquals(List.of("index"), QueryStopWords.retainedTerms(List.of("COMMENT", "ÊTRE", "index")));
+        assertEquals(List.of("indexation"), QueryStopWords.retainedTerms(List.of("comment", "l", "indexation")));
+        assertEquals(List.of("comment", "le"), QueryStopWords.retainedTerms(List.of("comment", "le")));
+    }
+
+    @Test
     void noStopWordIsAReservedWord() {
         Set<String> reserved = Stream.of(LANGUAGE_KEYWORDS, SQL_KEYWORDS)
                 .flatMap(words -> Stream.of(words.split("\\s+")))

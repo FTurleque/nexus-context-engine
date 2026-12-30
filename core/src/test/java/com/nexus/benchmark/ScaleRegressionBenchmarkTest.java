@@ -72,6 +72,8 @@ class ScaleRegressionBenchmarkTest {
     private static final int SYMBOLS_PER_FILE = 100;
     /** Requête de moins de trois points de code, préfixe de presque tous les symboles {@code BenchSymbol%08d}. */
     private static final String SHORT_QUERY = "be";
+    private static final String SHORT_USAGE_NAME = "Zq";
+    private static final String ABSENT_SHORT_USAGE_NAME = "qx";
     private static final int QUERY_WARMUPS = 2;
     private static final int QUERY_SAMPLES = 20;
     private static final int POPULATION_WARMUPS = 2;
@@ -255,6 +257,16 @@ class ScaleRegressionBenchmarkTest {
                 .collect(Collectors.toUnmodifiableSet());
         Measurement targetedFiles = measure(() -> repository.findFiles(projectId, targetedPaths));
 
+        long databaseBytes = sqliteFilesSize(population.database().databaseFile());
+        // Ajouté après les autres mesures et la taille de la base : aucune ne porte sur ces lignes.
+        insertShortNamedSymbolWithUsages(population.database(), projectId);
+        Measurement shortUsages =
+                measure(() -> repository.searchRelations(projectId, SHORT_USAGE_NAME, SEARCH_LIMIT));
+        Measurement missingShortUsages =
+                measure(() -> repository.searchRelations(projectId, ABSENT_SHORT_USAGE_NAME, SEARCH_LIMIT));
+
+        assertEquals(SEARCH_LIMIT, repository.searchRelations(projectId, SHORT_USAGE_NAME, SEARCH_LIMIT).size());
+        assertEquals(List.of(), repository.searchRelations(projectId, ABSENT_SHORT_USAGE_NAME, SEARCH_LIMIT));
         assertFalse(repository.searchSymbols(projectId, "ScaleNeedle", SEARCH_LIMIT).isEmpty());
         assertFalse(repository.searchSymbols(projectId, SHORT_QUERY, SEARCH_LIMIT).isEmpty());
         assertFalse(repository.searchRelations(projectId, "TargetNeedle", SEARCH_LIMIT).isEmpty());
@@ -266,14 +278,40 @@ class ScaleRegressionBenchmarkTest {
         result.put("journalMode", population.journalMode());
         result.put("populationMs", percentile(population.samplesMs(), 0.5d));
         result.put("populationSamplesMs", population.samplesMs());
-        result.put("databaseBytes", sqliteFilesSize(population.database().databaseFile()));
+        result.put("databaseBytes", databaseBytes);
         result.put("symbolExact", exact.asMap());
         result.put("symbolContains", contains.asMap());
         result.put("symbolMissingWorstCase", missing.asMap());
         result.put("symbolShort", shortQuery.asMap());
         result.put("relationContains", relations.asMap());
+        result.put("relationShort", shortUsages.asMap());
+        result.put("relationShortMissing", missingShortUsages.asMap());
         result.put("targeted100Files", targetedFiles.asMap());
         return result;
+    }
+
+    /** Un symbole de deux caractères, cible de plus de relations que la limite de recherche. */
+    private static void insertShortNamedSymbolWithUsages(SqliteDatabase database, UUID projectId) throws SQLException {
+        String qualified = "bench.generated." + SHORT_USAGE_NAME;
+        try (Connection connection = database.openConnection();
+             PreparedStatement file = connection.prepareStatement(
+                     "SELECT MIN(id) FROM indexed_files WHERE project_id = ?");
+             var symbols = new SqliteBatchInsert(connection, SqliteBatchInsert.Table.SYMBOLS);
+             var relations = new SqliteBatchInsert(connection, SqliteBatchInsert.Table.RELATIONS)) {
+            file.setString(1, projectId.toString());
+            long fileId;
+            try (ResultSet resultSet = file.executeQuery()) {
+                resultSet.next();
+                fileId = resultSet.getLong(1);
+            }
+            symbols.add(fileId, "CLASS", SHORT_USAGE_NAME, qualified, "class " + SHORT_USAGE_NAME, 1, 2, "javaparser");
+            symbols.flush();
+            for (int usage = 0; usage <= SEARCH_LIMIT; usage++) {
+                relations.add(projectId.toString(), fileId, "USES", "bench.generated.Usage" + usage, qualified,
+                        1.0, "javaparser");
+            }
+            relations.flush();
+        }
     }
 
     /** Peuple {@code sampleCount} bases du palier ; la dernière sert aux mesures de requête. */

@@ -13,6 +13,7 @@ on:
       - 'core/src/test/java/com/nexus/index/minos/MinosRealIntegrationTest.java'
       - 'core/src/test/java/com/nexus/search/LargeScaleSearchBaselineTest.java'
       - 'core/src/test/java/com/nexus/index/SmallDeltaIndexingBaselineTest.java'
+      - 'core/src/test/java/com/nexus/benchmark/ContextRedactionCostBenchmarkTest.java'
   workflow_dispatch:
   schedule:
     - cron: '23 4 * * 1'
@@ -161,6 +162,18 @@ jobs:
           for report in search-baseline.json small-delta.json; do
             test -s "$BASELINE_DIR/$report" || { echo "::error::Missing baseline report $report"; exit 1; }
           done
+
+      - name: Measure redaction in contexts
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -pl core \
+            -Dtest=ContextRedactionCostBenchmarkTest \
+            -Dnexus.context.redaction.corpus="$NEXUS_SNAPSHOT" \
+            -Dnexus.context.redaction.output="$GITHUB_WORKSPACE/$BASELINE_DIR/context-redaction.json" \
+            -Djacoco.skip=true \
+            test
+          test -s "$BASELINE_DIR/context-redaction.json"
 
       - name: Retain baseline reports
         if: always()

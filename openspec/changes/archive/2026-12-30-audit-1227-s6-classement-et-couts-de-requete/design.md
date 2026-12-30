@@ -94,7 +94,7 @@ Règle de nom d'un test, sur le nom sans sa dernière extension :
 |---|---|---|---|
 | JAVA | `.java` | finit par `Test`, `Tests` ou `IT` | exacte |
 | KOTLIN | `.kt`, `.kts` | finit par `Test`, `Tests` ou `IT` | exacte |
-| PYTHON | `.py`, `.pyi`, `.pyw` | commence par `test_` ou finit par `_test` | ignorée |
+| PYTHON | `.py` seulement | commence par `test_` ou finit par `_test` | ignorée |
 | JAVASCRIPT | `.js`, `.jsx`, `.mjs`, `.cjs` | finit par `.test` ou `.spec` | ignorée |
 | TYPESCRIPT | `.ts`, `.tsx`, `.mts`, `.cts` | finit par `.test` ou `.spec` | ignorée |
 
@@ -220,6 +220,15 @@ Essais locaux du 27/12/2026, SQLite 3.50.4 par Python, base synthétique de 1 00
 - Les budgets de chaque palier sont fixés sur la mesure du benchmark Java, avec la méthode décrite pour `symbolShort` dans `docs/developer/scale-regression-benchmark.md`. Ils ne sont pas inventés ici.
 - L'audit a mesuré la redaction seule : 172 ms de médiane pour 100 fichiers du dépôt (752 Ko), 2 662 ms pour un fichier de 8 Mio. Il manque sa part dans un contexte complet.
 
+### Résultats du 30/12/2026 (provisoires)
+
+Détail et dispersion : [relevé](../../../../docs/project/history/usages-courts-et-redaction-de-contexte-2026-12-30.md).
+
+- Usages courts, p95 à 1 000 000 de relations : 3,8 ms au plus pour un nom présent et 2,8 ms pour un nom absent, contre 472 et 723 ms avec `LIKE`.
+- Redaction d'un contexte, deux lancements de 25 contextes : part médiane de 0,79 à 0,88 de la matérialisation ; matérialisation médiane de 477 puis 393 ms au premier lancement, 316 puis 264 ms au second (premier et second passage).
+- La redaction est rejouée une fois, après les deux passages : elle leur est commune, et la part ne varie que par la matérialisation.
+- Règle de décision : la redaction est le premier poste. Recommandation : essayer un cache borné dans un change séparé, avec son ADR ; la dernière question de l'organigramme (gain contre dispersion) se tranche sur cet essai. Aucun cache n'est écrit ici.
+
 ## Compatibilité, migration et retour arrière
 
 - [Écart] Pour un ou deux caractères, `find_usages` ne rend plus :
@@ -261,28 +270,28 @@ Essais locaux du 27/12/2026, SQLite 3.50.4 par Python, base synthétique de 1 00
 
 | Exigence | Scénario | Conception ou diagramme | Tâche | Test ou preuve |
 |---|---|---|---|---|
-| `universal-text-indexing › Un fichier de test est reconnu par son nom selon son langage` | Suffixe IT en Kotlin | Modèle de domaine | 1.1 | `ProjectScannerTest`, test non écrit |
-| idem | Modules JavaScript et TypeScript | Modèle de domaine | 1.1 | `ProjectScannerTest`, test non écrit |
-| idem | Nom proche d'un test | Modèle de domaine | 1.1 | `ProjectScannerTest`, test non écrit |
-| idem | Langage sans règle de nom | Modèle de domaine | 1.1 | `ProjectScannerTest`, test non écrit |
-| idem | Projet indexé avant la règle | Persistance et intégrité | 1.2 | `ProjectIndexingServiceTest`, test non écrit |
-| `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | Requête en français avec mots vides | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest`, existant |
-| idem | Requête faite seulement de mots vides | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest`, existant |
-| idem | Mot vide inclus dans un identifiant | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest`, existant |
-| idem | Terme accentué proche d'un mot vide | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest`, existant |
-| idem | Comment dans une requête en anglais | Statut de « comment » | 2.1, 2.2 | tests non écrits |
-| idem | Comment dans une question en français | Statut de « comment » | 2.1, 2.2 | tests non écrits |
-| `symbol-search-scoping › Les usages d'un symbole de moins de trois caractères se cherchent par nom exact` | Nom exact | Recherche d'usages | 3.1 | `SqliteIndexedSubstringSearchTest`, test non écrit |
-| idem | Deux symboles de même nom | Recherche d'usages | 3.1 | test non écrit |
-| idem | Requête de trois caractères | Recherche d'usages | 3.1 | test non écrit |
-| idem | Limite atteinte | Recherche d'usages | 3.1 | test non écrit |
-| idem | Projet voisin | Sécurité et isolation | 3.1 | test non écrit |
-| idem | Plan de requête | Recherche d'usages | 3.2 | test de plan non écrit |
-| `› La recherche courte d'usages est mesurée sous budget` | Rapport du benchmark | Performance et mesure | 3.4 | `ScaleRegressionBenchmarkTest`, mesure non écrite |
-| idem | Mesure absente | Performance et mesure | 3.5 | `scripts/tests/test_scale_budgets.py`, test non écrit |
-| idem | Budget dépassé | Performance et mesure | 3.5 | `scripts/tests/test_scale_budgets.py`, test non écrit |
-| `query-path-performance › Le coût de la redaction d'un contexte est mesuré` | Rapport du benchmark | Décision sur le cache | 4.1 | benchmark non écrit |
-| idem | Contenu servi inchangé par la mesure | Sécurité et isolation | 4.1 | test non écrit |
+| `universal-text-indexing › Un fichier de test est reconnu par son nom selon son langage` | Suffixe IT en Kotlin | Modèle de domaine | 1.1 | `ProjectScannerTest` |
+| idem | Modules JavaScript et TypeScript | Modèle de domaine | 1.1 | `ProjectScannerTest` |
+| idem | Nom proche d'un test | Modèle de domaine | 1.1 | `ProjectScannerTest` |
+| idem | Langage sans règle de nom | Modèle de domaine | 1.1 | `ProjectScannerTest` |
+| idem | Projet indexé avant la règle | Persistance et intégrité | 1.2 | `ProjectIndexingServiceTest` |
+| `context-file-fragments › Un mot vide de la requête n'est pas un terme retenu` | Requête en français avec mots vides | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest` |
+| idem | Requête faite seulement de mots vides | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest` |
+| idem | Mot vide inclus dans un identifiant | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest` |
+| idem | Terme accentué proche d'un mot vide | Statut de « comment » | 2.2 | `ContextFragmentFactoryFileWindowsTest` |
+| idem | Comment dans une requête en anglais | Statut de « comment » | 2.1, 2.2 | `QueryStopWordsTest`, `ContextFragmentFactoryFileWindowsTest` |
+| idem | Comment dans une question en français | Statut de « comment » | 2.1, 2.2 | `QueryStopWordsTest`, `ContextFragmentFactoryFileWindowsTest` |
+| `symbol-search-scoping › Les usages d'un symbole de moins de trois caractères se cherchent par nom exact` | Nom exact | Recherche d'usages | 3.1 | `SqliteIndexedSubstringSearchTest` |
+| idem | Deux symboles de même nom | Recherche d'usages | 3.1 | `SqliteIndexedSubstringSearchTest` |
+| idem | Requête de trois caractères | Recherche d'usages | 3.1 | `SqliteIndexedSubstringSearchTest` |
+| idem | Limite atteinte | Recherche d'usages | 3.1 | `SqliteIndexedSubstringSearchTest` |
+| idem | Projet voisin | Sécurité et isolation | 3.1 | `SqliteIndexedSubstringSearchTest` |
+| idem | Plan de requête | Recherche d'usages | 3.2 | `SqliteIndexedSubstringSearchTest` |
+| `› La recherche courte d'usages est mesurée sous budget` | Rapport du benchmark | Performance et mesure | 3.4 | `ScaleRegressionBenchmarkTest` |
+| idem | Mesure absente | Performance et mesure | 3.5 | `scripts/tests/test_scale_budgets.py` |
+| idem | Budget dépassé | Performance et mesure | 3.5 | `scripts/tests/test_scale_budgets.py` |
+| `query-path-performance › Le coût de la redaction d'un contexte est mesuré` | Rapport du benchmark | Décision sur le cache | 4.1 | `ContextRedactionCostBenchmarkTest` |
+| idem | Contenu servi inchangé par la mesure | Sécurité et isolation | 4.1 | `ContextRedactionCostBenchmarkTest` |
 
 ## Questions ouvertes
 

@@ -68,6 +68,20 @@ class EmbeddedSupertypeRelationsTest {
         assertEquals(List.of(expected), repository.searchRelations(projectId, "PaymentGateway", 10));
     }
 
+    /** Un nom de deux caractères se cherche par égalité : {@code Grid} et ses usages n'en font pas partie. */
+    @Test
+    void usagesOfATwoCharacterTypeAreFoundByItsExactName() throws IOException {
+        Path root = tempDir.resolve("project");
+        Files.writeString(root.resolve("src/Id.java"), "package pay;\ninterface Id {}\n");
+        Files.writeString(root.resolve("src/Grid.java"), "package pay;\ninterface Grid {}\n");
+        Files.writeString(root.resolve("src/OrderId.java"), "package pay;\nclass OrderId implements Id {}\n");
+        Files.writeString(root.resolve("src/Cells.java"), "package pay;\nclass Cells implements Grid {}\n");
+        indexing.index(projectId);
+
+        assertEquals(List.of(new SymbolRelation(RelationKind.IMPLEMENTS, "pay.OrderId", "pay.Id")),
+                repository.searchRelations(projectId, "id", 10));
+    }
+
     @Test
     void theSameRelationFromAProviderKeepsItsProvenanceAndAddsNoEdge() {
         SymbolRelation provided = new SymbolRelation(

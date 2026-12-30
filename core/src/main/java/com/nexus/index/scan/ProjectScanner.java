@@ -141,41 +141,20 @@ public final class ProjectScanner {
         if (language == SourceLanguage.TEXT && lowerFileName.endsWith(".txt")) {
             return FileCategory.DOCUMENTATION;
         }
-        if (language.category() == FileCategory.SOURCE && isTestFile(lowerPath, fileName, lowerFileName)) {
+        if (language.category() == FileCategory.SOURCE && isTestFile(lowerPath, fileName, language)) {
             return FileCategory.TEST;
         }
         return language.category();
     }
 
-    private static boolean isTestFile(String lowerPath, String fileName, String lowerFileName) {
+    private static boolean isTestFile(String lowerPath, String fileName, SourceLanguage language) {
         String paddedPath = "/" + lowerPath + "/";
-        if (paddedPath.contains("/src/test/")
+        return paddedPath.contains("/src/test/")
                 || paddedPath.contains("/src/it/")
                 || paddedPath.contains("/test/")
                 || paddedPath.contains("/tests/")
-                || paddedPath.contains("/__tests__/")) {
-            return true;
-        }
-        if (fileName.endsWith("Test.java") || fileName.endsWith("Tests.java") || fileName.endsWith("IT.java")) {
-            return true;
-        }
-        if (fileName.endsWith("Test.kt") || fileName.endsWith("Tests.kt")) {
-            return true;
-        }
-        if (lowerFileName.startsWith("test_") && lowerFileName.endsWith(".py")) {
-            return true;
-        }
-        if (lowerFileName.endsWith("_test.py")) {
-            return true;
-        }
-        return lowerFileName.endsWith(".test.ts")
-                || lowerFileName.endsWith(".test.tsx")
-                || lowerFileName.endsWith(".spec.ts")
-                || lowerFileName.endsWith(".spec.tsx")
-                || lowerFileName.endsWith(".test.js")
-                || lowerFileName.endsWith(".test.jsx")
-                || lowerFileName.endsWith(".spec.js")
-                || lowerFileName.endsWith(".spec.jsx");
+                || paddedPath.contains("/__tests__/")
+                || TestFileNaming.isTest(language, fileName);
     }
 
     private static boolean isAgentProfile(String lowerPath, String lowerFileName) {

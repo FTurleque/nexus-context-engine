@@ -6,7 +6,7 @@ Ce registre décrit les risques **courants**. Les documents d'itération conserv
 
 ### Scale SQLite lexical
 
-Les recherches substring peuvent se dégrader sur des corpus plus grands. Mitigation : Scale Benchmark et optimisations locales avant tout FTS/trigram/autre moteur.
+Symboles et usages se cherchent par index, mesurés jusqu'à un million de symboles. Au-delà, ces index peuvent ralentir. Mitigation : budgets du Scale Benchmark.
 
 ### Filesystem local hostile
 

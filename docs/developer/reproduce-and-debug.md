@@ -578,13 +578,14 @@ Cette section complète la procédure de test ci-dessus par les propriétés de 
 
 **Tests opt-in** (exigence `Chaque test opt-in a un lanceur automatisé`)
 
-- **[Existant vérifié]** Dix-huit classes de `core/src/test` sont désactivées par défaut : trois par `Assumptions` (les trois premières lignes du tableau), quinze par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
+- **[Existant vérifié]** Dix-neuf classes de `core/src/test` ont une mesure désactivée par défaut : trois par `Assumptions` (les trois premières lignes du tableau), seize par `@EnabledIfSystemProperty`. Chacune a un lanceur dans un workflow :
 
 | Test | Désactivé tant que | Lanceur (workflow, job) |
 |---|---|---|
-| `MinosRealIntegrationTest` | `nexus.minos.integration.replay` n'est pas `true` (`core/src/test/java/com/nexus/index/minos/MinosRealIntegrationTest.java:46`) | `measurement-tools.yml`, job `minos-replay` → `scripts/validate-minos-integration.ps1` (`.github/workflows/measurement-tools.yml:105`), qui passe `-Dtest=MinosRealIntegrationTest` et `-Dnexus.minos.integration.replay=true` (`scripts/validate-minos-integration.ps1:107-109`) |
-| `LargeScaleSearchBaselineTest` | aucun dépôt fourni par `nexus.baseline.projects` ou `nexus.baseline.input` (`core/src/test/java/com/nexus/search/LargeScaleSearchBaselineTest.java:49`) | `measurement-tools.yml`, job `index-baselines` (`:152`) |
+| `MinosRealIntegrationTest` | `nexus.minos.integration.replay` n'est pas `true` (`core/src/test/java/com/nexus/index/minos/MinosRealIntegrationTest.java:46`) | `measurement-tools.yml`, job `minos-replay` → `scripts/validate-minos-integration.ps1` (`.github/workflows/measurement-tools.yml:106`), qui passe `-Dtest=MinosRealIntegrationTest` et `-Dnexus.minos.integration.replay=true` (`scripts/validate-minos-integration.ps1:107-109`) |
+| `LargeScaleSearchBaselineTest` | aucun dépôt fourni par `nexus.baseline.projects` ou `nexus.baseline.input` (`core/src/test/java/com/nexus/search/LargeScaleSearchBaselineTest.java:49`) | `measurement-tools.yml`, job `index-baselines` (`:153`) |
 | `SmallDeltaIndexingBaselineTest` | `nexus.delta.source` vide (`core/src/test/java/com/nexus/index/SmallDeltaIndexingBaselineTest.java:44`) | idem |
+| `ContextRedactionCostBenchmarkTest` (un de ses deux tests) | `nexus.context.redaction.corpus` vide | idem |
 | `SemanticSearchBenchmarkTest` | `nexus.semantic.benchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/SemanticSearchBenchmarkTest.java:33`) | `semantic-search-qualification.yml`, job `semantic-diagnostics`, `if: github.event_name == 'workflow_dispatch' && inputs.diagnostics` (job `:255`, condition `:259`, commande `:299`) |
 | `RealSemanticRetrievalDiagnosticTest` | `nexus.semantic.realDiagnostic.enabled` (`core/src/test/java/com/nexus/search/semantic/RealSemanticRetrievalDiagnosticTest.java:30`) | idem |
 | `RealSemanticSearchBenchmarkTest` | `nexus.semantic.realBenchmark.enabled` (`core/src/test/java/com/nexus/search/semantic/RealSemanticSearchBenchmarkTest.java:36`) | `semantic-search-qualification.yml`, job `real-ollama` (`:117-118`) |
@@ -635,7 +636,7 @@ flowchart LR
     TR3["PR de recherche, workflow_dispatch"] --> SQ
 ```
 
-Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les trois workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-20 du workflow) ; `search-quality.yml` sur PR touchant la recherche ou l'indexation et à la demande ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
+Le diagramme répond à la question « un test opt-in nommé par la spec est-il lancé, et quand ? ». Les trois workflows se déclenchent sur des conditions différentes : `measurement-tools.yml` sur PR touchant ses chemins, à la demande et chaque lundi (bloc `on:` des lignes 6-21 du workflow) ; `search-quality.yml` sur PR touchant la recherche ou l'indexation et à la demande ; `semantic-diagnostics` uniquement à la demande avec l'entrée `diagnostics`. Exigences : `test-suite-reliability › Chaque test opt-in a un lanceur automatisé`.
 
 ### Écarts et limites
 

@@ -383,6 +383,29 @@ class ProjectIndexingServiceTest {
         assertEquals(1, luceneDocumentCount(paths, project));
     }
 
+    /** Projet indexé avant la règle de nom de Kotlin : la catégorie seule du fichier inchangé a changé. */
+    @Test
+    void aFileIndexedBeforeItsTestNamingRuleIsStaleThenRecategorizedAlone() throws Exception {
+        IndexedProjectFixture project = new IndexedProjectFixture(
+                temporaryDirectory, ProjectScanners.withDefaults(), new MarkdownLanguageAnalyzer());
+        project.write("src/main/kotlin/demo/OrderIT.kt", "class OrderIT\n");
+        project.write("src/main/kotlin/demo/Order.kt", "class Order\n");
+        project.write("README.md", "# Commande\n");
+        project.index();
+        String expected = project.content();
+        assertTrue(expected.contains("OrderIT.kt=kotlin TEST"));
+        project.overwriteIndexedFile("src/main/kotlin/demo/OrderIT.kt", "category", "SOURCE");
+
+        IndexFreshness freshness = project.freshness();
+        assertEquals(new IndexFreshness(true, 0, 1, 0, freshness.lastIndexedAt()), freshness);
+
+        IndexingReport report = project.index();
+        assertEquals(1, report.changedFiles());
+        assertFalse(report.fullSearchRebuild());
+        assertEquals(expected, project.content());
+        assertFalse(project.freshness().stale());
+    }
+
     @Test
     void everyPublishedDiagnosticStartsWithItsCode() throws Exception {
         IndexedProjectFixture project = new IndexedProjectFixture(

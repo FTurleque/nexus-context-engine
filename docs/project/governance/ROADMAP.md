@@ -1,6 +1,6 @@
 # Feuille de route — NEXUS
 
-Mise à jour : 27 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
+Mise à jour : 30 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 
 ## En bref
 
@@ -166,6 +166,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 | Date | Résultat |
 |---|---|
+| 30 décembre 2026 | Usages d'un nom très court trouvés sans parcourir le projet, à publier |
 | 26 décembre 2026 | Recherche plus juste, sur `main` |
 | 24 décembre 2026 | Version 0.3.1 |
 | 23 décembre 2026 | Version 0.3.0 et constats de l'audit fermés |
@@ -177,7 +178,6 @@ Ce qui marche déjà et pourrait marcher mieux, sans engagement.
 
 | Amélioration | Ce qu'elle change | Condition de départ | Origine |
 |---|---|---|---|
-| Recherche rapide d'un morceau de mot | Moins d'attente sur un gros projet (issue #216) | Lenteur mesurée | [Projet](../../architecture/risks/register.md) |
 | Mieux isoler les outils externes | Une panne reste sans effet | Un cas réel qui échoue | [Projet](../../architecture/risks/register.md) |
 
 ## Idées de fonctionnalités

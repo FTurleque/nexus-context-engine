@@ -86,6 +86,7 @@ Pour chaque palier, `ScaleRegressionBenchmarkTest` mesure :
 - substring présent : `ScaleNeedle` ;
 - substring absent : `DefinitelyAbsentScaleToken` ;
 - relation substring : `TargetNeedle` ;
+- usages d'un symbole de deux caractères : `Zq`, cible de 21 relations, puis `qx`, absent ; ce symbole est ajouté après les autres mesures ;
 - chargement ciblé de 100 chemins via `findFiles(projectId, paths)` ;
 - population et taille des fichiers SQLite.
 
@@ -104,7 +105,7 @@ Le repository transforme une requête en intersection de trigrams de trois point
 
 Le préfiltre fuzzy reste compatible avec la sémantique historique (premier caractère + longueur ±3), mais son jeu de candidats est borné **avant** son union avec les candidats FTS. Depuis V015, le préfiltre part des fichiers du projet et sonde `idx_symbols_file_fuzzy_prefilter` (première colonne `file_id`) ; la sélection reste déterministe (tri par nom qualifié, chemin, ligne, fournisseur) et son coût ne dépend que du projet ciblé ([large-scale-search.md](large-scale-search.md#sqlite-et-symboles)).
 
-Un trigram ne peut pas indexer une chaîne d'un ou deux points de code. Une requête de symboles aussi courte cherche l'égalité puis le préfixe du nom par index (V024) ; une requête de relations garde une recherche `LIKE` par sous-chaîne.
+Un trigram ne peut pas indexer une chaîne d'un ou deux points de code. Une requête de symboles aussi courte cherche l'égalité puis le préfixe du nom par index (V024) ; une requête de relations cherche les symboles de ce nom exact, puis leurs relations, par index.
 
 `SqliteIndexedSubstringSearchTest` qualifie explicitement :
 
@@ -116,7 +117,7 @@ Un trigram ne peut pas indexer une chaîne d'un ou deux points de code. Une requ
 - plan `VIRTUAL TABLE INDEX` ;
 - flush de génération ;
 - maintien de 5 000 lignes en attente jusqu'au flush de génération ;
-- fallback des requêtes très courtes.
+- recherche par nom des requêtes très courtes.
 
 Le scénario de recovery vérifie qu'une ancienne table `schema_migrations` sans `script_sha256` est complétée additivement avant la reprise du migrateur. Les FTS sont dérivés : une reconstruction commence par `delete-all` puis les reconstruit depuis les tables canoniques.
 
@@ -141,12 +142,16 @@ Le gate est exécutable localement avec `python scripts/verify-scale-budgets.py 
 
 ### Budgets SQLite p95
 
-| Palier | Exact | Contains | Miss | Relation | Short |
-|---:|---:|---:|---:|---:|---:|
-| 10k | 50 ms | 30 ms | 30 ms | 25 ms | 30 ms |
-| 100k | 250 ms | 150 ms | 150 ms | 100 ms | 60 ms |
-| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms | 120 ms |
-| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms | 150 ms |
+| Palier | Exact | Contains | Miss | Relation | Short | Usage court | Usage court absent |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 10k | 50 ms | 30 ms | 30 ms | 25 ms | 30 ms | 10 ms | 8 ms |
+| 100k | 250 ms | 150 ms | 150 ms | 100 ms | 60 ms | 10 ms | 8 ms |
+| 500k | 1 000 ms | 600 ms | 600 ms | 400 ms | 120 ms | 10 ms | 8 ms |
+| 1M | 2 000 ms | 1 200 ms | 1 200 ms | 800 ms | 150 ms | 15 ms | 12 ms |
+
+#### Usages d'un nom court (`relationShort`, `relationShortMissing`)
+
+Les deux budgets valent environ quatre fois le plus grand p95 de deux lancements locaux ([relevé du 2026-12-30](../project/history/usages-courts-et-redaction-de-contexte-2026-12-30.md)). Ils sont provisoires : à relire au premier run complet sur `ubuntu-24.04`. L'ancienne recherche `LIKE` les dépasse à chaque palier. Le protocole reste en version 6 : la population et les mesures existantes ne changent pas.
 
 #### Recherche courte (`symbolShort`)
 
@@ -159,7 +164,7 @@ Source des budgets `Short` (mesure locale du 2026-12-18, sqlite-jdbc, profil `ci
 | 10k | 12,4 ms | 7,8 ms (7,6 à 8,8 sur trois lancements) |
 | 100k | 106,8 ms | 7,5 ms (7,0 à 9,4 sur trois lancements) |
 
-Les budgets 10k et 100k valent environ quatre fois la mesure après V024 (30 et 60 ms), de même ordre que le rapport entre budget et mesure des autres requêtes. Les budgets 500k et 1M (120 et 150 ms) ne sont pas mesurés : ils extrapolent un coût indépendant de la taille de la base, parce que le bras trié lit au plus 10 001 candidats avant de passer au parcours ordonné qui s'arrête à la limite. Ils sont à relire au premier run complet du benchmark.
+Les budgets 10k et 100k valent environ quatre fois la mesure après V024 (30 et 60 ms), de même ordre que le rapport entre budget et mesure des autres requêtes. Les budgets 500k et 1M (120 et 150 ms) étaient extrapolés d'un coût indépendant de la taille de la base : le bras trié lit au plus 10 001 candidats avant de passer au parcours ordonné. Deux lancements locaux du 2026-12-30 le confirment, à 10 ms au plus.
 
 Coût des deux index de V024 : voir [Coût de peuplement des index de V024](#coût-de-peuplement-des-index-de-v024).
 
@@ -284,7 +289,7 @@ Spec : [`openspec/specs/scale-benchmark-gate/spec.md`](../../openspec/specs/scal
 - **[Existant vérifié]** Le déclencheur `pull_request` de `.github/workflows/scale-benchmark.yml:11-13` ne filtre aucun chemin. L'étape `Detect scale-sensitive changes` (`:49-109`) compare le diff de la PR à `WATCHED_PATHS` (`:59`) et écrit `measure=false` avec la notice « Aucun chemin surveillé n'est touché » (`:106-109`) ; les étapes de mesure sont conditionnées par `measure == 'true'` (`:112` à `:228`).
 - **[Existant vérifié]** `scripts/release/operational_doc_contracts.py:454-473` fait échouer les contrats si le filtre push de `main-push-scale-benchmark.yml` diverge de `WATCHED_PATHS` ou si le déclencheur `pull_request` retrouve un filtre `paths` ; l'auto-test `:429-450` vérifie que les trois dérives sont détectées, dont un chemin ajouté à `WATCHED_PATHS` seul.
 - **[Existant vérifié]** Le ruleset `Protect main` (20503835) liste `Hermetic scale benchmark` dans sa règle `required_status_checks` (lecture `gh api repos/FTurleque/nexus-context-engine/rulesets/20503835` du 2026-11-12).
-- **[Existant vérifié]** `scripts/verify-scale-budgets.py:127-129` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:177-183` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
+- **[Existant vérifié]** `scripts/verify-scale-budgets.py:127-129` déclare `population_hard_ceiling = {1_000_000: 48_906}` ; `:181-187` borne le plafond de 1M par `min(48 906, max(40 000, int(population 500k × 2,6)))` et l'`AssertionError` `population-safety` porte la population, le plafond appliqué, le plafond proportionnel et le plafond absolu. La règle s'applique au rapport général comme à la courbe dédiée, avec ou sans base comparable. La valeur vaut 1,20 fois la plus grande des seize mesures du [relevé du 2026-11-11](../project/history/population-1m-runners-2026-11-11.md) (40 755 ms).
 - **[Existant vérifié]** `scripts/tests/test_scale_budgets.py` refuse le ralentissement uniforme 20 000 / 52 000 ms sur le rapport général (`test_uniform_slowdown_fails_on_million_symbol_hard_ceiling`) et sur la courbe dédiée répétée (`test_uniform_slowdown_on_repeated_curve_fails_on_million_symbol_hard_ceiling`), vérifie la borne incluse (`test_million_symbol_hard_ceiling_is_inclusive`) et son application avec une base comparable (`test_million_symbol_hard_ceiling_also_bounds_comparable_base_runs`) ; il admet le run de release v0.2.0 (`test_slow_runner_million_symbol_population_follows_same_report_scaling`, 16 810 / 40 755 ms) et refuse la croissance plus que proportionnelle (`test_super_linear_million_symbol_slowdown_still_fails`, plafond 43 706 ms).
 - **[Existant vérifié]** `scripts/release/test-operational-doc-contracts.sh` (fonction `check_population_hard_ceiling`) relit la valeur de `population_hard_ceiling` dans le script, exige que cette page l'énonce une seule fois comme plafond absolu de 1M et la reprenne dans la formule, et refuse toute affirmation que les plafonds de population sont inchangés ; son auto-test vérifie la détection d'une valeur changée dans la page, d'une valeur changée dans le script et de l'affirmation rétablie.
 
