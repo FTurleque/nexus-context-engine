@@ -13,6 +13,9 @@ DEPENDABOT_JAVA_IGNORE = re.compile(
     r"^      - dependency-name: \"?eclipse-temurin\"?\n        update-types: \[\"version-update:semver-major\"\]$",
     re.MULTILINE,
 )
+# No update-types: the Java line is in the tag suffix, which Dependabot moves on a minor update.
+DEPENDABOT_MAVEN_IGNORE = re.compile(r"^      - dependency-name: \"?maven\"?\n(?!        )", re.MULTILINE)
+BUILDER_IMAGE = re.compile(r"^FROM\s+maven:[\w.]+-eclipse-temurin-21@sha256:", re.MULTILINE)
 
 
 def instructions(source: str):
@@ -75,6 +78,8 @@ def dependabot_errors(relative: str, source: str) -> list[str]:
         return [f"{relative} must declare one docker entry on /packaging/docker"]
     if not DEPENDABOT_JAVA_IGNORE.search(entries[0]):
         return [f"{relative}: the docker entry must ignore version-update:semver-major of eclipse-temurin"]
+    if not DEPENDABOT_MAVEN_IGNORE.search(entries[0]):
+        return [f"{relative}: the docker entry must ignore every update of maven"]
     return []
 
 
@@ -243,6 +248,8 @@ def check_base_images(checks: Checker) -> None:
             fail(error)
     if images != 3:
         fail(f"expected 3 external base images in packaging/docker, found {images}")
+    if not BUILDER_IMAGE.search(text("packaging/docker/Dockerfile")):
+        fail("packaging/docker/Dockerfile: the builder must be a maven image on eclipse-temurin 21")
     for error in dependabot_errors(".github/dependabot.yml", text(".github/dependabot.yml")):
         fail(error)
 
