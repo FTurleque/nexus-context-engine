@@ -22,7 +22,7 @@ Alternatives, analyse du 2026-12-31 :
 
 ## Decision
 
-**Statut : proposée (2026-12-31).** Responsable : propriétaire du dépôt.
+**Statut : acceptée (2026-12-31).** Responsable : propriétaire du dépôt.
 
 Le corpus `full` exclut `openspec/specs/`. Ce choix rend environ 11 % de marge sans retirer du code de production ni une page de `docs/`.
 
