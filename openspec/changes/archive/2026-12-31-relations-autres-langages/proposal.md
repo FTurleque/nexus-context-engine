@@ -1,5 +1,9 @@
 # Proposition
 
+## Clôture
+
+Clos sans réalisation le 31/12/2026 : le mainteneur a arrêté `structure-multi-langage`, dont ce change dépend.
+
 ## Why
 
 Le voisinage de graphe rapproche un fichier de ceux qu'il importe. Hors de Java, il est vide, sauf si le projet fournit un index SCIP ou MINOS. L'étape 6 (`structure-multi-langage`) apporte les symboles d'autres langages, pas leurs relations : elle les écarte faute d'étude (`openspec/changes/structure-multi-langage/proposal.md`, « What Changes »).

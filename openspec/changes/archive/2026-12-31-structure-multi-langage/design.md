@@ -261,8 +261,66 @@ Trois diagnostics par fichier, aucun n'échoue l'indexation. Un module absent ou
 - Retour arrière : retirer l'analyseur de la composition ; les symboles `tree-sitter` déjà en base disparaissent à la reconstruction suivante. Aucune migration.
 - Mise à jour d'une grammaire : nouveau module, nouvelle empreinte, et les symboles peuvent changer ; la reconstruction est conseillée, pas imposée.
 
+## Étude du groupe 1 (relevé du 31/12/2026, au commit `affa8534`)
+
+### Bibliothèques
+
+| Composant | Coordonnées | Version (date) | Licence | JDK |
+|---|---|---|---|---|
+| `treesitter4j` | `io.roastedroot:treesitter4j` | 0.1.1 (07/12/2026) | Apache-2.0 | 17 |
+| Endive | `run.endive:runtime`, `wasm`, `wasi`, `compiler`, `build-time-compiler` | 1.3.1 (10/12/2026) | Apache-2.0 | 21 vérifié |
+
+Sources : <https://github.com/roastedroot/treesitter4j>, <https://repo1.maven.org/maven2/io/roastedroot/treesitter4j/0.1.1/>, <https://repo1.maven.org/maven2/run/endive/>.
+
+`treesitter4j` 0.1.1 prend en charge les requêtes tree-sitter, mais ne convient pas tel quel :
+
+- ses sept grammaires (JSON, Java, Properties, HTML, XML, Markdown, YAML) ne comptent ni Python ni TypeScript ;
+- son POM tire `com.github.jnr:jffi` avec son classificateur `native` et les exécuteurs `redline`, ce que l'exigence « aucun code natif » refuse.
+
+NEXUS construirait donc son module sur Endive seul.
+
+### Grammaires
+
+Crates publiées sur <https://crates.io> pour toute la liste cible, sous licence MIT (Apache-2.0 pour Elixir) : Python 0.25.0, TypeScript et TSX 0.23.2, JavaScript 0.25.0, Kotlin (`kotlin-ng`) 1.2.0, Go 0.25.0, Rust 0.24.2, C 0.24.2, C++ 0.23.4, C# 0.25.2, PHP 0.26.0, Ruby 0.23.1, Swift 0.7.8, Scala 0.26.15, Bash 0.25.1, PowerShell 0.26.6, Lua 0.5.0, Dart 0.3.0, Elixir 0.3.5, SQL (`sequel`) 0.3.13.
+
+Compilation en WebAssembly vérifiée pour Python, TypeScript et TSX seulement (tree-sitter 0.27.3, wasi-sdk 33, rustc 1.101.0). La compilation et les requêtes de définitions des autres langages ne sont pas vérifiées.
+
+### Mesures
+
+Machine : AMD Ryzen 7 5700G, 48 Go, Windows 10, Java 21.0.13.1. Prototype hors du cœur, un seul fil, sans écriture des symboles ; module Python et TypeScript compilé à l'avance en classes Java, avec découpage des grandes méthodes. Le prototype est sur la branche locale `mesure/structure-multi-langage`, non fusionnée.
+
+| Corpus | Fichiers Python et TypeScript | Analyse à froid | Indexation actuelle | Surcoût de durée estimé |
+|---|---|---|---|---|
+| NEXUS | 51 (493 Ko), 631 définitions | 3,8 s | 39,2 s | environ +10 % |
+| Bibliothèque standard Python 3.13 | 1 753 (33 Mo), 76 984 définitions | 57,5 s | 65,7 s | environ +88 % |
+| `zod` (`43ef1883`) | 518 (3,7 Mo), 4 471 définitions | 16,8 à 17,1 s | 29,6 s | environ +57 % |
+
+- Aucun échec d'analyse. Fichier le plus long : 1,0 s (TypeScript de 101 Ko, à froid).
+- Débit à froid : 0,13 à 0,57 Mo/s. Avec une compilation au chargement et trois passes : jusqu'à 0,66 Mo/s, et `zod` en 9,3 s à la première passe (+31 %). L'écart avec la compilation à l'avance sur TypeScript n'est pas expliqué.
+- Sans découpage des grandes méthodes, les analyseurs lexicaux sont interprétés et le débit tombe à 0,16 Mo/s. Une fonction de compilation des requêtes (`regex_syntax`) reste interprétée.
+- Mémoire : le processus du prototype culmine à 380 à 400 Mo, contre 98 Mo pour la JVM et le moteur sans fichier, avec un tas sous 256 Mo. L'indexation actuelle culmine à 620 à 680 Mo. Le pic cumulé n'est pas mesuré ; le surcoût peut dépasser les +20 % admis.
+- Taille : environ 1,5 Mo (classes et données compilées 1,0 Mo, moteur 0,5 Mo), pour les grammaires Python et TypeScript. Bien sous les 30 Mio ; la taille avec les autres grammaires n'est pas mesurée.
+
+**Lecture au regard des critères du 27/12/2026** : le critère de durée est tenu sur NEXUS, qui compte peu de Python et de TypeScript, et ne l'est pas sur un projet écrit dans ces langages. Pistes non mesurées : analyse parallèle des fichiers, liaison native dans un sous-processus.
+
+**Analyse en parallèle** (même machine, 8 cœurs et 16 fils matériels ; une instance du moteur par fil, création comprise ; deux essais par cas, à froid). Durée ajoutée : analyse rapportée à l'indexation actuelle.
+
+| Fils | NEXUS | `zod` | Bibliothèque standard Python |
+|---|---|---|---|
+| 1 | 4,3 à 5,3 s (+11 à +14 %) | 16,6 à 16,8 s (+57 %) | 64,6 à 64,8 s (+98 %) |
+| 2 | 3,6 à 3,8 s (+9 à +10 %) | 11,5 à 11,7 s (+39 %) | 46 à 51 s (+71 à +78 %) |
+| 4 | 3,0 à 3,3 s (+8 %) | 8,2 à 8,6 s (+28 %) | 22,9 à 24,0 s (+35 à +37 %) |
+| 8 | 3,1 à 3,4 s (+8 à +9 %) | 6,9 à 7,2 s (+23 à +24 %) | 15,5 à 16,0 s (+24 %) |
+
+- Le critère de durée n'est tenu sur les trois projets qu'avec 8 fils, à un point près, sans l'écriture des symboles. À 4 fils, il est dépassé sur `zod` et sur la bibliothèque standard.
+- Le pic mémoire du prototype monte à 700 à 850 Mo sur les deux gros projets à 8 fils (un essai à 1,46 Go), contre 620 à 680 Mo pour l'indexation actuelle. Le critère de +20 % reste non tranché et risque d'être dépassé.
+- L'indexation analyse les fichiers un par un (`IndexDocumentPublisher`) : le parallèle demande de modifier ce traitement, hors du périmètre actuel du change.
+
+[Proposition] Délai par fichier par défaut : 30 s. Un fichier à la borne d'indexation (8 Mio) prendrait 15 à 60 s aux débits mesurés. L'interruption d'une analyse en cours par le moteur n'est pas vérifiée.
+
 ## Décisions
 
+- [Décision] **Arrêt du change, décidé par le mainteneur le 31/12/2026** au vu de l'Étude du groupe 1 : le moteur mesuré ne tient pas les critères du 27/12/2026 de façon fiable (durée tenue à un point près avec 8 fils, dépassée en dessous ; mémoire non tranchée, avec risque de dépassement). Aucun ADR n'est rédigé, aucune dépendance ajoutée. Le repli (liaison native isolée dans un sous-processus) reste à étudier si le besoin est avéré ; aucun change n'est ouvert. `relations-autres-langages`, qui en dépend, est clos avec lui.
 - [Décision] Moteur : tree-sitter en WebAssembly sur un runtime Java pur, choisi par le mainteneur le 25/12/2026 parmi trois options. Écartées : liaison JNI (`tree-sitter-ng`), mûre et riche en grammaires, mais code natif exécuté sur un contenu non fiable dans la JVM, et une bibliothèque par plateforme dans un JAR autonome ; `universal-ctags` en outil externe, qui ne donne rien par défaut et aucune relation ; liaison officielle `jtreesitter`, qui exige JDK 22.
 - [Décision] ADR « Extraire la structure des langages par tree-sitter compilé en WebAssembly », au prochain numéro d'ADR libre, statut « proposée » jusqu'à la mesure ; il complète BE-0096 et cite ARCH-0080 (port et provenance), GEN-0031 (JAR autonome) et SEC-0094.
 - [Décision] Cherché avant d'ajouter une dépendance : JDK 21 (aucun analyseur multi-langage) ; JavaParser 3.29.0 (`pom.xml:43`, Java seulement) ; Lucene (aucun) ; port `CodeIndexImporter` et SCIP (demandent un outil externe par langage, donc rien par défaut). La solution vit dans une dépendance absente : l'ajout a été arbitré par le mainteneur, sous la condition de mesure du groupe 1.
