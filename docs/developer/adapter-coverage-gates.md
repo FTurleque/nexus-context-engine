@@ -68,7 +68,7 @@ Le niveau `BUNDLE` laisse une marge de plusieurs centaines de lignes dans le cor
 | core | `PACKAGE` | `com.nexus.persistence.sqlite` | 88 % | 81 % |
 | core | `PACKAGE` | `com.nexus.search.lucene` | 85 % | 70 % |
 | core | `PACKAGE` | `com.nexus.context` | 92 % | 81 % |
-| core | `PACKAGE` | `com.nexus.cli` | 84 % | 69 % |
+| core | `PACKAGE` | `com.nexus.cli` | 86 % | 73 % |
 | core | `PACKAGE` | `com.nexus.application` | 90 % | 74 % |
 | core | `PACKAGE` | `com.nexus.index.scan` | 90 % | 85 % |
 | core | `PACKAGE` | `com.nexus.scan.rules` | 86 % | 80 % |
@@ -105,7 +105,7 @@ NEXUS CI l'exécute après le build du reactor dans les jobs `Linux reactor Mave
 
 ### Mesure de référence
 
-Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. Les lignes `com.nexus.index.jdt` et `JdtStdioSession` viennent du module `core` sur le code de `corrections-de-campagne-1227`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `comparer-deux-contextes`. Les lignes `rest-quarkus` `com.nexus.api` et `NexusApiApplicationService` et le `BUNDLE` de ce module sont mesurés sur `sante-rest-et-empreinte-du-modele` : sous Windows 10 par le build local, sous Linux par les totaux de NEXUS CI ; les cellules Linux de `NexusApiApplicationService`, que le journal ne détaille qu'en pourcentage de lignes, reprennent les compteurs Windows. Hors ces dernières, aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
+Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) au commit `48552bb1` : colonnes Windows relevées sous Windows 10, colonnes Linux dans un conteneur `eclipse-temurin:21-jdk-noble` (JDK 21.0.11) avec un utilisateur non root. Les artefacts `nexus-ci-evidence-<sha>` et `nexus-windows-coverage-<sha>` de NEXUS CI les remplacent après la fusion. Les lignes `com.nexus.security` et `com.nexus.security.redaction` font exception : elles sont mesurées par le même build sur le code de `audit-1227-s5-frontieres-et-contrats-types`, qui sépare ces paquets. Les lignes `com.nexus.index.jdt` et `JdtStdioSession` viennent du module `core` sur le code de `corrections-de-campagne-1227`, la ligne `com.nexus.index.scan` est mesurée sur `audit-1227-s6-classement-et-couts-de-requete`, et la ligne `com.nexus.cli` sur `fix/context-fragment-line-endings`, sous Windows 10 ; ses cellules Linux reprennent ces compteurs, le job Linux de NEXUS CI donnant le même pourcentage de branches. Les lignes `rest-quarkus` `com.nexus.api` et `NexusApiApplicationService` et le `BUNDLE` de ce module sont mesurés sur `sante-rest-et-empreinte-du-modele` : sous Windows 10 par le build local, sous Linux par les totaux de NEXUS CI ; les cellules Linux de `NexusApiApplicationService`, que le journal ne détaille qu'en pourcentage de lignes, reprennent les compteurs Windows. Hors ces dernières et la ligne `com.nexus.cli`, aucune cellule n'est recopiée d'une autre plate-forme. Le contrôle `coverage_floors.py` de chaque job signale toute cellule éloignée de plus de 3 points de la mesure du build.
 
 | Module | Élément | Cible | Lignes Linux | Branches Linux | Lignes Windows | Branches Windows |
 |---|---|---|---:|---:|---:|---:|
@@ -115,7 +115,7 @@ Mesures **locales et provisoires** du reactor complet (`./mvnw clean install`) a
 | `core` | `PACKAGE` | `com.nexus.persistence.sqlite` | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) | 1 432 / 1 577 (90,81 %) | 459 / 552 (83,15 %) |
 | `core` | `PACKAGE` | `com.nexus.search.lucene` | 444 / 508 (87,40 %) | 120 / 165 (72,73 %) | 443 / 508 (87,20 %) | 120 / 165 (72,73 %) |
 | `core` | `PACKAGE` | `com.nexus.context` | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) | 1 054 / 1 117 (94,36 %) | 283 / 338 (83,73 %) |
-| `core` | `PACKAGE` | `com.nexus.cli` | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) | 471 / 542 (86,90 %) | 166 / 233 (71,24 %) |
+| `core` | `PACKAGE` | `com.nexus.cli` | 502 / 567 (88,54 %) | 193 / 257 (75,10 %) | 502 / 567 (88,54 %) | 193 / 257 (75,10 %) |
 | `core` | `PACKAGE` | `com.nexus.application` | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) | 460 / 496 (92,74 %) | 104 / 136 (76,47 %) |
 | `core` | `PACKAGE` | `com.nexus.index.scan` | 271 / 283 (95,76 %) | 162 / 182 (89,01 %) | 263 / 283 (92,93 %) | 159 / 182 (87,36 %) |
 | `core` | `PACKAGE` | `com.nexus.scan.rules` | 214 / 242 (88,43 %) | 160 / 194 (82,47 %) | 229 / 242 (94,63 %) | 178 / 194 (91,75 %) |
