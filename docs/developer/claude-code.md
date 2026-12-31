@@ -47,7 +47,7 @@ Enregistrer et indexer :
 Brancher Claude Code : le générateur affiche la commande `claude mcp add` à exécuter, sans rien modifier. Il écrit des chemins absolus propres au poste : la configuration se range dans la portée utilisateur, jamais dans un fichier suivi.
 
 ```powershell
-java -jar .\adapters\assistant-clients\target\nexus-assistant-clients-0.3.1-runner.jar claude-cli .\adapters\mcp-java\target\nexus-mcp-java-0.3.1-runner.jar command
+java -jar .\adapters\assistant-clients\target\nexus-assistant-clients-0.4.0-runner.jar claude-cli .\adapters\mcp-java\target\nexus-mcp-java-0.4.0-runner.jar command
 ```
 
 Un poste où NEXUS est installé par l'installateur Windows a déjà cette entrée si Claude Code y a été coché ; il suffit d'enregistrer et d'indexer le dépôt avec la commande `nexus` installée, sous le même `NEXUS_HOME`. Une liste de projets vide rendue par `list_projects` signifie que le serveur lit un `NEXUS_HOME` où rien n'est enregistré.

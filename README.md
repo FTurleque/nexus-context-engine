@@ -50,7 +50,7 @@ Références culturelles et citations :
 repository  FTurleque/nexus-context-engine
 visibility  public
 main        intégration, qualification et release (tags v*)
-version     0.3.1
+version     0.4.0
 Java        runtime >=21 / release 21
 Maven       3.10.3 via wrapper vérifié par SHA-512 versionné
 ```
@@ -75,7 +75,7 @@ La stratégie de branche est explicite : `main` est la seule branche d'intégrat
 
 ## Démarrage rapide
 
-1. **Obtenir NEXUS** : installateur Windows, ZIP multiplateforme (Java 21 ou plus récent) ou image Docker, publiés avec chaque [release](https://github.com/FTurleque/nexus-context-engine/releases) ; ou construire le dépôt ([Build](#build)). `nexus` désigne ci-dessous la commande installée ; depuis un build, c'est `.\scripts\nexus.cmd` sous Windows ou `java -jar target/nexus-context-engine-0.3.1-cli.jar` ailleurs.
+1. **Obtenir NEXUS** : installateur Windows, ZIP multiplateforme (Java 21 ou plus récent) ou image Docker, publiés avec chaque [release](https://github.com/FTurleque/nexus-context-engine/releases) ; ou construire le dépôt ([Build](#build)). `nexus` désigne ci-dessous la commande installée ; depuis un build, c'est `.\scripts\nexus.cmd` sous Windows ou `java -jar target/nexus-context-engine-0.4.0-cli.jar` ailleurs.
 2. **Enregistrer et indexer un projet** :
 
    ```text
@@ -197,7 +197,7 @@ Pour l'installateur Windows, tout `ISCC.exe` réutilisé doit correspondre à la
 Après build :
 
 ```powershell
-java -jar .\target\nexus-context-engine-0.3.1-cli.jar --help
+java -jar .\target\nexus-context-engine-0.4.0-cli.jar --help
 ```
 
 Commandes principales :
@@ -228,10 +228,10 @@ Pour `--deep-java`, configurez `NEXUS_JDTLS_HOME` **et** la racine canonique app
 `clean install` produit notamment :
 
 ```text
-target/nexus-context-engine-0.3.1-cli.jar
-target/nexus-context-engine-0.3.1-cli.jar.sha256
-target/distribution/nexus-context-engine-0.3.1.zip
-target/distribution/nexus-context-engine-0.3.1.zip.sha256
+target/nexus-context-engine-0.4.0-cli.jar
+target/nexus-context-engine-0.4.0-cli.jar.sha256
+target/distribution/nexus-context-engine-0.4.0.zip
+target/distribution/nexus-context-engine-0.4.0.zip.sha256
 target/licenses/THIRD_PARTY_NOTICES.txt
 target/sbom/bom.json
 ```
