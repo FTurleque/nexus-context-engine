@@ -42,7 +42,7 @@ class FragmentMergerTest {
         assertEquals(1, merged.size());
         assertEquals(1, merged.getFirst().startLine());
         assertEquals(5, merged.getFirst().endLine());
-        assertEquals("line1\nline2\nline3\nline4\nline5", merged.getFirst().content().replace("\r\n", "\n"));
+        assertEquals("line1\nline2\nline3\nline4\nline5", merged.getFirst().content());
         assertEquals(0.4d, merged.getFirst().score());
         assertTrue(merged.getFirst().scoreComponents().containsKey("lexicalScore"));
         assertFalse(merged.getFirst().scoreComponents().containsKey("graphScore"));

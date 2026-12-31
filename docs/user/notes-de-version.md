@@ -50,6 +50,7 @@ Avec la recherche sémantique, l'étape 3 recalcule tous les vecteurs : prévoir
 
 ### Ce qui change
 
+- **Fins de ligne du contexte** : les extraits de fichiers et les instructions et skills écrits en `CRLF` sont servis en `LF`, sous Windows aussi. La sortie texte n’y montre plus `\u000D`, et le contenu JSON ainsi que les tokens estimés peuvent différer de ceux de la 0.3.1 sous Windows.
 - **Plus de fichiers indexés** : un projet peut atteindre `NEXUS_MAX_INDEX_TOTAL_BYTES` ([bornes](environment-variables.md)). Écarter le superflu par `.nexusignore`. Les verrous de dépendances et les fichiers minifiés sont écartés d'office.
 - **Diagnostics d'indexation** : chaque ligne commence par un code stable, comme `INDEX_FILE_TOO_LARGE`. Adapter un script qui lisait l'ancien texte.
 - **Type des documents** : un document trouvé par ses relations a le type `DOCUMENTATION`, et non plus `FILE`.

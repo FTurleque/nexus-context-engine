@@ -98,8 +98,8 @@ class BudgetedContextSelectorTruncationTest {
         StringBuilder builder = new StringBuilder();
         int includedLines = 0;
         for (String line : lines) {
-            String candidate = builder.isEmpty() ? line : builder + System.lineSeparator() + line;
-            String withMarker = candidate + System.lineSeparator() + TRUNCATION_MARKER;
+            String candidate = builder.isEmpty() ? line : builder + "\n" + line;
+            String withMarker = candidate + "\n" + TRUNCATION_MARKER;
             if (estimator.estimate(withMarker) > budget) {
                 break;
             }
@@ -112,7 +112,7 @@ class BudgetedContextSelectorTruncationTest {
             return new BudgetedContextSelector.TruncatedContent(value, estimator.estimate(value), includedLines);
         }
         if (includedLines > 0) {
-            String value = builder + System.lineSeparator() + TRUNCATION_MARKER;
+            String value = builder + "\n" + TRUNCATION_MARKER;
             return new BudgetedContextSelector.TruncatedContent(value, estimator.estimate(value), includedLines);
         }
         return characterReference(estimator, content, budget);
@@ -126,7 +126,7 @@ class BudgetedContextSelectorTruncationTest {
         while (low <= high) {
             int middle = (low + high) >>> 1;
             String candidate = content.substring(0, content.offsetByCodePoints(0, middle))
-                    + System.lineSeparator() + TRUNCATION_MARKER;
+                    + "\n" + TRUNCATION_MARKER;
             if (estimator.estimate(candidate) <= budget) {
                 best = candidate;
                 low = middle + 1;

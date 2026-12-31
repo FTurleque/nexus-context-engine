@@ -295,7 +295,7 @@ public final class ContextFragmentFactory {
             return List.of();
         }
 
-        String fullContent = String.join(System.lineSeparator(), lines);
+        String fullContent = String.join("\n", lines);
         int fullFileThreshold = Math.max(120, Math.min(800, tokenBudget / 4));
         if (tokenEstimator.estimate(fullContent) <= fullFileThreshold) {
             return List.of(new ContextFragment(
@@ -342,7 +342,7 @@ public final class ContextFragmentFactory {
     }
 
     private static String joinLines(List<String> lines, int startLine, int endLine) {
-        return String.join(System.lineSeparator(), lines.subList(startLine - 1, endLine));
+        return String.join("\n", lines.subList(startLine - 1, endLine));
     }
 
     record MaterializationResult(List<ContextFragment> fragments, List<String> diagnostics) {
