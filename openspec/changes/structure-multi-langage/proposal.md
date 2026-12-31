@@ -16,7 +16,7 @@ Faits relus au HEAD `9701c2c8` de `main` (25/12/2026) ; faits externes relus le 
 - [Existant vérifié] Les genres de symboles sont fermés : classe, interface, record, énumération, annotation, méthode, constructeur, type (`core/src/main/java/com/nexus/index/SymbolKind.java`) ; l'import SCIP range déjà les fonctions sous `METHOD` (`core/src/main/java/com/nexus/index/scip/ScipSnapshotMapper.java`, `mapKind`).
 - [Existant vérifié] L'analyse d'un fichier est bornée à 20 000 symboles et 10 000 relations (`core/src/main/java/com/nexus/index/AnalysisLimits.java`).
 - [Existant vérifié] La CLI est livrée en JAR autonome (GEN-0031, `core/pom.xml:449-460`) et les outils téléchargés ont une empreinte versionnée (`config/tool-integrity.properties`).
-- [Existant vérifié] Source externe : `treesitter4j` compile tree-sitter et ses grammaires en un module WebAssembly unique exécuté par Endive, runtime WebAssembly en Java pur, sans JNI ni binaire natif ; licence Apache-2.0 ; JDK 17 ou plus ; sept grammaires fournies (JSON, Java, Properties, HTML, XML, Markdown, YAML) ; une grammaire s'ajoute en recompilant le module avec la chaîne Rust et le WASI SDK ; une instance n'est pas partageable entre fils et un pool est fourni (https://github.com/roastedroot/treesitter4j, https://foojay.io/today/endive-1-0-wasm/).
+- [Existant vérifié] Source externe : `treesitter4j` compile tree-sitter et ses grammaires en un module WebAssembly exécuté par Endive ; licence Apache-2.0. Ses grammaires et ses dépendances ne conviennent pas telles quelles (`design.md`, Étude du groupe 1).
 - [Existant vérifié] Source externe : la liaison officielle `jtreesitter` exige JDK 22 (https://tree-sitter.github.io/java-tree-sitter/io/github/treesitter/jtreesitter/package-summary.html), incompatible avec le cœur en Java 21 (GEN-0002).
 - [Exigence] Un fichier d'un langage doté d'une grammaire produit des symboles (types et fonctions) avec leur plage de lignes et leur provenance.
 - [Exigence] Java reste analysé par l'analyseur embarqué existant.
@@ -67,7 +67,6 @@ Aucune. Si `indexation-universelle-des-fichiers-texte` est archivé avant ce cha
 
 ## Questions ouvertes
 
-- [Question] Publication de `treesitter4j` : coordonnées Maven, version, date de dernière version et prise en charge des requêtes tree-sitter n'ont pas pu être relevées le 25/12/2026. À relever à la tâche 1.2 ; si la bibliothèque n'est pas publiée ou ne couvre pas le besoin, NEXUS construit son propre module sur Endive.
 - [Question] Liste des langages dotés d'une grammaire à la première livraison. Cible proposée, à confirmer par la disponibilité de chaque grammaire en WebAssembly : Python, TypeScript, TSX, JavaScript, Kotlin, Go, Rust, C, C++, C#, PHP, Ruby, Swift, Scala, Bash, PowerShell, Lua, Dart, Elixir, SQL. Arrêtée à la tâche 1.4.
 - [Question] Délai d'analyse par fichier par défaut : aucune source. Fixé à la tâche 1.3 à partir de la mesure.
 - [Question] Qui maintient la compilation des grammaires. Un mainteneur unique doit pouvoir la reconstruire ; si la chaîne Rust et WASI est jugée trop lourde, le repli (liaison native isolée dans un sous-processus) fait l'objet d'un autre change.

@@ -1,13 +1,13 @@
 # Feuille de route — NEXUS
 
-Mise à jour : 30 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
+Mise à jour : 31 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 
 ## En bref
 
 - **But** : donner à un assistant IA le contexte utile d'un ou plusieurs projets, court, expliqué et préparé sur le poste.
 - **Où on en est** : le moteur est publié, et sa recherche vient d'être nettement améliorée sur `main`. Cinq étapes sur sept sont livrées.
 - **Prochaine étape** : reconnaître les fonctions et les classes d'autres langages que Java.
-- **Ce qui bloque** : les critères de réussite de la mesure préalable, que le propriétaire doit fixer.
+- **Ce qui bloque** : poursuivre ou non, car la mesure préalable dépasse le critère de durée sur des projets Python et TypeScript.
 
 ## Vue d'ensemble
 
@@ -18,7 +18,7 @@ Mise à jour : 30 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 | 3. S'en servir partout | Ligne de commande, API REST, MCP, Windows et Docker | Livré | |
 | 4. Sécurité et fiabilité | Secrets masqués, accès bornés, publications vérifiées | Livré | |
 | 5. Une recherche plus juste | Accents, pertinence, relations et tous les fichiers texte | Livré | |
-| 6. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | À décider | 0 / 29 |
+| 6. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | À décider | 2 / 29 |
 | 7. Prochaine version | Mettre l'étape 5 entre les mains des utilisateurs | À faire | |
 
 L'avancement compte les tâches du changement OpenSpec.
@@ -35,9 +35,8 @@ flowchart LR
 
 | Ordre | Action | Qui | Étape |
 |---|---|---|---|
-| 1 | Fixer les critères de la mesure : vitesse, mémoire, taille ajoutée | Propriétaire | 6 |
+| 1 | Décider de la suite au vu de la mesure : arrêter, réduire ou chercher plus rapide | Propriétaire | 6 |
 | 2 | Décider de publier l'étape 5 dans une nouvelle version | Propriétaire | 7 |
-| 3 | Mesurer l'analyse de Python et de TypeScript | Assistant | 6 |
 
 ## Étapes en détail
 
@@ -113,11 +112,12 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 **Fait**
 
 - Changement spécifié, moteur d'analyse à étudier retenu.
+- Critères de réussite fixés le 27 décembre 2026.
+- Mesure sur Python et TypeScript : durée tenue sur NEXUS, dépassée sur des projets écrits dans ces langages ([relevé](../../../openspec/changes/structure-multi-langage/design.md)).
 
 **Reste**
 
-- [ ] Fixer les critères de réussite avant toute mesure
-- [ ] Mesurer sur du Python et du TypeScript, puis décider de poursuivre ou non
+- [ ] Décider de poursuivre ou non, et avec quels langages
 - [ ] Contrôler les licences, faire accepter la décision, puis intégrer l'analyse
 
 **Terminée quand** : une fonction d'un langage retenu se trouve par son nom, avec ses lignes exactes.
@@ -145,7 +145,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 | N° | Décision du propriétaire | Ce qu'elle débloque | Sans réponse |
 |---|---|---|---|
-| 1 | Fixer les critères de la mesure des autres langages | L'étape 6 | Les symboles restent réservés à Java et aux index importés |
+| 1 | Poursuivre, réduire ou arrêter les autres langages | L'étape 6 | Les symboles restent réservés à Java et aux index importés |
 | 2 | Publier une nouvelle version | L'étape 7 | L'étape 5 reste sur `main` |
 
 ## Risques
