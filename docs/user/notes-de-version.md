@@ -2,9 +2,7 @@
 
 Ce que chaque version apporte, ce qu'elle change et ce qu'il faut faire en l'installant.
 
-## 0.4.0 — non publiée
-
-Version en préparation : son contenu peut encore changer.
+## 0.4.0
 
 ### À faire après la mise à niveau
 

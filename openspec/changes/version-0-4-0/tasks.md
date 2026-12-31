@@ -4,8 +4,8 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 
 ## 2. Conditions de départ
 
-- [ ] 2.1 Vérifier que tous les changes S1 et S2 et `notes-de-version-0-4-0` sont fusionnés et qu'aucune PR prévue pour la 0.4.0 n'est ouverte ; vérifier : `gh pr list --base main --state open` et `openspec list`
-- [ ] 2.2 Vérifier les runs du HEAD de `main`, dont la qualification sémantique `full` et le contrôle de fraîcheur de Java ; vérifier : `gh run list --branch main` sans run rouge ni en cours sur ce HEAD
+- [x] 2.1 Vérifier que tous les changes S1 et S2 et `notes-de-version-0-4-0` sont fusionnés et qu'aucune PR prévue pour la 0.4.0 n'est ouverte ; vérifier : `gh pr list --base main --state open` et `openspec list` Preuve : au 31/12/2026, aucune PR ouverte sur `main`, seul `version-0-4-0` actif.
+- [x] 2.2 Vérifier les runs du HEAD de `main`, dont la qualification sémantique `full` et le contrôle de fraîcheur de Java ; vérifier : `gh run list --branch main` sans run rouge ni en cours sur ce HEAD Preuve : runs de `903ecaa1` verts (NEXUS CI, CodeQL, OSV) ; qualification sémantique `full` verte sur `affa8534`, dont il ne diffère que par des documents ; `workflow_hygiene.py java-upstream` PASS.
 
 ## 3. Pré-version 0.4.0-rc.1
 
@@ -21,10 +21,10 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 
 ## 4. Version finale 0.4.0
 
-- [ ] 4.1 Préparer la PR de version : cinq `pom.xml`, `outputTimestamp`, et tous les documents courants à la version, sur le modèle du commit `3ddccc5b`, avec `docs/developer/claude-code.md` ; vérifier : `git grep -n "0\.3\.1"` hors `docs/project/`, archives, tests et faits datés ne rend rien, et contrats verts
-- [ ] 4.9 Retirer la marque « non publiée » de la section 0.4.0 de `docs/user/notes-de-version.md` dans la même PR ; vérifier : `bash .claude/scripts/contracts.sh`
-- [ ] 4.2 Prouver la reproductibilité ; vérifier : comme 3.2
-- [ ] 4.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes
+- [x] 4.1 Préparer la PR de version : cinq `pom.xml`, `outputTimestamp`, et tous les documents courants à la version, sur le modèle du commit `3ddccc5b`, avec `docs/developer/claude-code.md` ; vérifier : `git grep -n "0\.3\.1"` hors `docs/project/`, archives, tests et faits datés ne rend rien, et contrats verts Preuve : `0.3.1` ne reste que dans des faits datés, la feuille de route (5.2), les notes de version et les tests.
+- [x] 4.9 Retirer la marque « non publiée » de la section 0.4.0 de `docs/user/notes-de-version.md` dans la même PR ; vérifier : `bash .claude/scripts/contracts.sh` Preuve : section « 0.4.0 » sans marque, contrats verts.
+- [x] 4.2 Prouver la reproductibilité ; vérifier : comme 3.2 Preuve : deux `clean verify -DskipTests` sous Windows, SHA-256 identiques (JAR, runners, ZIP).
+- [x] 4.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes Preuve : groupe 6 vert sous Windows sur la version 0.4.0.
 - [ ] 4.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts, dont la qualification sémantique `full`
 - [ ] 4.5 Mainteneur : poser et pousser le tag `v0.4.0` sur ce HEAD ; vérifier : `release.yml` démarre
 - [ ] 4.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
@@ -40,10 +40,10 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 
 À passer sur le HEAD de chaque PR de version ; les cases se cochent sur la version finale.
 
-- [ ] 6.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) ; vérifier : `BUILD SUCCESS`, décomptes de tests consignés
-- [ ] 6.2 `scripts/self-smoke.ps1` ; vérifier : sortie sans erreur
-- [ ] 6.3 `bash .claude/scripts/contracts.sh` ; vérifier : code 0
-- [ ] 6.4 `archgate check --base HEAD` ; vérifier : aucune violation
+- [x] 6.1 `./mvnw clean install` (`.\mvnw.cmd clean install` sous Windows) ; vérifier : `BUILD SUCCESS`, décomptes de tests consignés Preuve : `BUILD SUCCESS` ; 3 502 (36 sautés), 160, 103 et 24 tests, aucun échec.
+- [x] 6.2 `scripts/self-smoke.ps1` ; vérifier : sortie sans erreur Preuve : sortie sans erreur.
+- [x] 6.3 `bash .claude/scripts/contracts.sh` ; vérifier : code 0 Preuve : code 0.
+- [x] 6.4 `archgate check --base HEAD` ; vérifier : aucune violation Preuve : 44 règles, aucune violation.
 
 ## Workflow follow-up
 
