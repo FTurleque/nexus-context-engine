@@ -113,7 +113,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 - Changement spécifié, moteur d'analyse à étudier retenu.
 - Critères de réussite fixés le 27 décembre 2026.
-- Mesure sur Python et TypeScript : durée tenue sur NEXUS, dépassée sur des projets écrits dans ces langages ([relevé](../../../openspec/changes/structure-multi-langage/design.md)).
+- Mesure sur Python et TypeScript : durée tenue sur NEXUS, dépassée sur des projets écrits dans ces langages avec un fil, tenue de justesse avec huit ([relevé](../../../openspec/changes/structure-multi-langage/design.md)).
 
 **Reste**
 

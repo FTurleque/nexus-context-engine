@@ -303,6 +303,19 @@ Machine : AMD Ryzen 7 5700G, 48 Go, Windows 10, Java 21.0.13.1. Prototype hors d
 
 **Lecture au regard des critères du 27/12/2026** : le critère de durée est tenu sur NEXUS, qui compte peu de Python et de TypeScript, et ne l'est pas sur un projet écrit dans ces langages. Pistes non mesurées : analyse parallèle des fichiers, liaison native dans un sous-processus.
 
+**Analyse en parallèle** (même machine, 8 cœurs et 16 fils matériels ; une instance du moteur par fil, création comprise ; deux essais par cas, à froid). Durée ajoutée : analyse rapportée à l'indexation actuelle.
+
+| Fils | NEXUS | `zod` | Bibliothèque standard Python |
+|---|---|---|---|
+| 1 | 4,3 à 5,3 s (+11 à +14 %) | 16,6 à 16,8 s (+57 %) | 64,6 à 64,8 s (+98 %) |
+| 2 | 3,6 à 3,8 s (+9 à +10 %) | 11,5 à 11,7 s (+39 %) | 46 à 51 s (+71 à +78 %) |
+| 4 | 3,0 à 3,3 s (+8 %) | 8,2 à 8,6 s (+28 %) | 22,9 à 24,0 s (+35 à +37 %) |
+| 8 | 3,1 à 3,4 s (+8 à +9 %) | 6,9 à 7,2 s (+23 à +24 %) | 15,5 à 16,0 s (+24 %) |
+
+- Le critère de durée n'est tenu sur les trois projets qu'avec 8 fils, à un point près, sans l'écriture des symboles. À 4 fils, il est dépassé sur `zod` et sur la bibliothèque standard.
+- Le pic mémoire du prototype monte à 700 à 850 Mo sur les deux gros projets à 8 fils (un essai à 1,46 Go), contre 620 à 680 Mo pour l'indexation actuelle. Le critère de +20 % reste non tranché et risque d'être dépassé.
+- L'indexation analyse les fichiers un par un (`IndexDocumentPublisher`) : le parallèle demande de modifier ce traitement, hors du périmètre actuel du change.
+
 [Proposition] Délai par fichier par défaut : 30 s. Un fichier à la borne d'indexation (8 Mio) prendrait 15 à 60 s aux débits mesurés. L'interruption d'une analyse en cours par le moteur n'est pas vérifiée.
 
 ## Décisions
