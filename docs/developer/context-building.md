@@ -59,6 +59,8 @@ Les fichiers sont lus via les frontières filesystem durcies. Les ressources de 
 
 ## Fragments et sélection sous budget
 
+Les lignes d’un fragment sont jointes par `LF`, quel que soit le système. Les instructions et les skills écrits en `CRLF` sont ramenés à `LF` avant la redaction et l’estimation des tokens : contenu et compteurs sont les mêmes sous Windows et sous Linux, en CLI, REST et MCP. Un `CR` isolé reste dans le contenu des instructions et des skills ; la sortie texte de la CLI le neutralise.
+
 `ContextFragmentFactory` regroupe les candidats classés par chemin :
 
 - un chemin qui a des candidats symboles ne produit que des fragments symboliques : plage AST `startLine..endLine` élargie de 2 lignes de chaque côté ;

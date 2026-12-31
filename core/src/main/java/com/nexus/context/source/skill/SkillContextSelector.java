@@ -39,7 +39,7 @@ public final class SkillContextSelector {
         List<String> contents = new ArrayList<>();
         for (ActivatedSkill skill : activatedSkills) {
             try {
-                contents.add(SensitiveContentRedactor.redact(skill.content()));
+                contents.add(SensitiveContentRedactor.redact(skill.content().replace("\r\n", "\n")));
                 redactable.add(skill);
             } catch (OversizedSecretException exception) {
                 oversized.add(repositoryPath(skill.descriptor().definitionPath()) + " exclu : "

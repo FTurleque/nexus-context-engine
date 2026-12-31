@@ -397,7 +397,7 @@ class ContextFragmentFactoryFileWindowsTest {
 
         assertEquals(1, fragments.size());
         assertRange(fragments.getFirst(), 2_400, 2_650);
-        assertTrue(fragments.getFirst().content().startsWith(FILLER + " 2400" + System.lineSeparator()));
+        assertTrue(fragments.getFirst().content().startsWith(FILLER + " 2400" + "\n"));
         assertEquals(List.of("fixture"), fragments.getFirst().reasons());
     }
 
