@@ -84,7 +84,7 @@ class SemanticSegmentationIntegrationTest {
             ProjectDescriptor project = indexed(application);
             LineRange range = application.search(project.id(), QUERY, 5, true).results().getFirst()
                     .candidate().semanticRange();
-            String segment = String.join(System.lineSeparator(), Files.readAllLines(root.resolve("long.txt"))
+            String segment = String.join("\n", Files.readAllLines(root.resolve("long.txt"))
                     .subList(range.startLine() - 1, range.endLine()));
             int sufficient = 2 * new HeuristicTokenEstimator().estimate(segment);
 

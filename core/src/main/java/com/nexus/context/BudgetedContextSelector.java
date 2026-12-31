@@ -187,7 +187,7 @@ public final class BudgetedContextSelector {
         int bestTokens = 0;
         while (low <= high) {
             int middle = (low + high) >>> 1;
-            String withMarker = joinLines(lines, firstNonEmpty, middle) + System.lineSeparator() + TRUNCATION_MARKER;
+            String withMarker = joinLines(lines, firstNonEmpty, middle) + "\n" + TRUNCATION_MARKER;
             int tokens = tokenEstimator.estimate(withMarker);
             if (tokens <= budget) {
                 includedLines = middle;
@@ -213,7 +213,7 @@ public final class BudgetedContextSelector {
 
     private static String joinLines(String[] lines, int firstNonEmpty, int count) {
         int from = Math.min(firstNonEmpty, count);
-        return String.join(System.lineSeparator(), Arrays.asList(lines).subList(from, count));
+        return String.join("\n", Arrays.asList(lines).subList(from, count));
     }
 
     private TruncatedContent truncateByCharacters(String content, int budget) {
@@ -224,7 +224,7 @@ public final class BudgetedContextSelector {
             int middleCodePoints = (low + high) >>> 1;
             int prefixEnd = content.offsetByCodePoints(0, middleCodePoints);
             String prefix = content.substring(0, prefixEnd);
-            String candidate = prefix + System.lineSeparator() + TRUNCATION_MARKER;
+            String candidate = prefix + "\n" + TRUNCATION_MARKER;
             if (tokenEstimator.estimate(candidate) <= budget) {
                 best = candidate;
                 low = middleCodePoints + 1;

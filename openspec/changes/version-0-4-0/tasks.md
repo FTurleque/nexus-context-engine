@@ -12,12 +12,12 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 - [x] 3.1 Préparer la PR de version : cinq `pom.xml`, `project.build.outputTimestamp` à la date UTC du commit ; vérifier : `git grep -n "0\.3\.1" -- "*pom.xml"` vide et contrats verts ; si un contrat exige la version dans les documents, les aligner dans la même PR
 - [x] 3.2 Prouver la reproductibilité ; vérifier : deux `./mvnw -B -ntp clean verify -DskipTests` donnent les mêmes SHA-256, selon `docs/developer/release-and-recovery.md`
 - [x] 3.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes
-- [ ] 3.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts sur le nouveau HEAD de `main`
-- [ ] 3.5 Mainteneur : poser et pousser le tag `v0.4.0-rc.1` sur ce HEAD ; vérifier : `release.yml` démarre et `validate-release-tag.sh` passe
-- [ ] 3.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
+- [x] 3.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts sur le nouveau HEAD de `main`
+- [x] 3.5 Mainteneur : poser et pousser le tag `v0.4.0-rc.1` sur ce HEAD ; vérifier : `release.yml` démarre et `validate-release-tag.sh` passe
+- [x] 3.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
 - [ ] 3.7 Vérifier la pré-version : `immutable` et `prerelease` à `true`, `latest` toujours sur 0.3.1, attestations de l'image, du ZIP et de l'installateur, version de Java embarquée ; vérifier : sorties `gh api` et `gh attestation verify` consignées
-- [ ] 3.8 Installer la pré-version sur une copie d'un `NEXUS_HOME` de la 0.3.1 ; vérifier : projets conservés, état `NOT_INDEXED`, `nexus index` puis recherche réussis, retour à la 0.3.1 par la sauvegarde
-- [ ] 3.9 Écrire le relevé daté de la pré-version dans `docs/project/history/` et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh`
+- [x] 3.8 Installer la pré-version sur une copie d'un `NEXUS_HOME` de la 0.3.1 ; vérifier : projets conservés, état `NOT_INDEXED`, `nexus index` puis recherche réussis, retour à la 0.3.1 par la sauvegarde
+- [x] 3.9 Écrire le relevé daté de la pré-version dans `docs/project/history/` et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh`
 
 ## 4. Version finale 0.4.0
 

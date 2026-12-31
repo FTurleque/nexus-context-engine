@@ -86,12 +86,12 @@ public final class FragmentMerger {
         if (start >= rightLines.length) {
             return left.content();
         }
-        String suffix = String.join(System.lineSeparator(),
+        String suffix = String.join("\n",
                 Arrays.asList(rightLines).subList(start, rightLines.length));
         if (suffix.isEmpty()) {
             return left.content();
         }
-        return left.content() + System.lineSeparator() + suffix;
+        return left.content() + "\n" + suffix;
     }
 
     private static List<String> mergeReasons(List<String> left, List<String> right) {

@@ -42,7 +42,7 @@ public final class ContextSourceFragmentFactory {
                     null,
                     1,
                     lineCount,
-                    source.content(),
+                    source.content().replace("\r\n", "\n"),
                     normalizedPriority,
                     components,
                     reasons));
