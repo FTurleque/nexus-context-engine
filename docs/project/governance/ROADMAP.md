@@ -6,8 +6,8 @@ Mise à jour : 31 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 
 - **But** : donner à un assistant IA le contexte utile d'un ou plusieurs projets, court, expliqué et préparé sur le poste.
 - **Où on en est** : le moteur est publié, et sa recherche vient d'être nettement améliorée sur `main`. Cinq étapes sur sept sont livrées.
-- **Prochaine étape** : reconnaître les fonctions et les classes d'autres langages que Java.
-- **Ce qui bloque** : poursuivre ou non, car la mesure préalable dépasse le critère de durée sur des projets Python et TypeScript.
+- **Prochaine étape** : publier la version 0.4.0.
+- **Ce qui bloque** : la décision de publier.
 
 ## Vue d'ensemble
 
@@ -18,7 +18,7 @@ Mise à jour : 31 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 | 3. S'en servir partout | Ligne de commande, API REST, MCP, Windows et Docker | Livré | |
 | 4. Sécurité et fiabilité | Secrets masqués, accès bornés, publications vérifiées | Livré | |
 | 5. Une recherche plus juste | Accents, pertinence, relations et tous les fichiers texte | Livré | |
-| 6. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | À décider | 2 / 29 |
+| 6. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | Arrêtée | |
 | 7. Prochaine version | Mettre l'étape 5 entre les mains des utilisateurs | À faire | |
 
 L'avancement compte les tâches du changement OpenSpec.
@@ -26,17 +26,14 @@ L'avancement compte les tâches du changement OpenSpec.
 ```mermaid
 flowchart LR
     acquis["Étapes 1 à 5<br/>Livrées"] --> version["Étape 7 : prochaine version<br/>À faire"]
-    acquis --> langages["Étape 6 : autres langages<br/>À décider"]
-    criteres(["Décision n° 1"]) --> langages
-    licences(["Contrôle des licences<br/>issue #55"]) --> langages
+    acquis -.-> langages["Étape 6 : autres langages<br/>Arrêtée"]
 ```
 
 ## Prochaines actions
 
 | Ordre | Action | Qui | Étape |
 |---|---|---|---|
-| 1 | Décider de la suite au vu de la mesure : arrêter, réduire ou chercher plus rapide | Propriétaire | 6 |
-| 2 | Décider de publier l'étape 5 dans une nouvelle version | Propriétaire | 7 |
+| 1 | Décider de publier l'étape 5 dans une nouvelle version | Propriétaire | 7 |
 
 ## Étapes en détail
 
@@ -105,26 +102,13 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 </details>
 
-### 6. Symboles des autres langages — À décider
+### 6. Symboles des autres langages — Arrêtée
 
 **Pourquoi** : hors de Java, NEXUS trouve un fichier mais ne sait pas où commence une fonction.
 
-**Fait**
+**Arrêtée le 31 décembre 2026** : le moteur mesuré ralentit trop l'indexation des projets Python et TypeScript. NEXUS garde les symboles de Java et des index importés.
 
-- Changement spécifié, moteur d'analyse à étudier retenu.
-- Critères de réussite fixés le 27 décembre 2026.
-- Mesure sur Python et TypeScript : durée tenue sur NEXUS, dépassée sur des projets écrits dans ces langages avec un fil, tenue de justesse avec huit ([relevé](../../../openspec/changes/structure-multi-langage/design.md)).
-
-**Reste**
-
-- [ ] Décider de poursuivre ou non, et avec quels langages
-- [ ] Contrôler les licences, faire accepter la décision, puis intégrer l'analyse
-
-**Terminée quand** : une fonction d'un langage retenu se trouve par son nom, avec ses lignes exactes.
-
-**Dépend de** : décision n° 1, puis issue #55.
-
-**Détail** : [changement](../../../openspec/changes/structure-multi-langage/proposal.md).
+**Détail** : [relevé et décision](../../../openspec/changes/archive/2026-12-31-structure-multi-langage/design.md).
 
 ### 7. Prochaine version — À faire
 
@@ -137,7 +121,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 **Terminée quand** : une version publiée contient l'étape 5.
 
-**Dépend de** : décision n° 2.
+**Dépend de** : décision n° 1.
 
 **Détail** : [publication et reprise](../../developer/release-and-recovery.md).
 
@@ -145,8 +129,7 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 | N° | Décision du propriétaire | Ce qu'elle débloque | Sans réponse |
 |---|---|---|---|
-| 1 | Poursuivre, réduire ou arrêter les autres langages | L'étape 6 | Les symboles restent réservés à Java et aux index importés |
-| 2 | Publier une nouvelle version | L'étape 7 | L'étape 5 reste sur `main` |
+| 1 | Publier une nouvelle version | L'étape 7 | L'étape 5 reste sur `main` |
 
 ## Risques
 
@@ -187,6 +170,7 @@ Ce que l'application ne fait pas encore. Une idée retenue devient une étape.
 
 | Idée | Intérêt | Condition de départ | Origine |
 |---|---|---|---|
-| Relations entre fichiers des autres langages | Suivre les appels hors de Java | Étape 6 livrée | [Projet](../../../openspec/changes/structure-multi-langage/proposal.md) |
+| Symboles des autres langages par une version native isolée | Trouver une fonction Python ou TypeScript par son nom | Un besoin avéré | [Projet](../../../openspec/changes/archive/2026-12-31-structure-multi-langage/design.md) |
+| Relations entre fichiers des autres langages | Suivre les imports hors de Java | Symboles des autres langages livrés | [Projet](../../../openspec/changes/archive/2026-12-31-structure-multi-langage/proposal.md) |
 
 **Origine** : « Projet » vient d'un document du dépôt ; « Proposition » est une suggestion de l'assistant, que le propriétaire n'a pas encore examinée.
