@@ -22,9 +22,10 @@ import java.util.stream.Stream;
  * Corpus et requêtes du benchmark sémantique réel (BE-0090).
  *
  * <p>Le corpus {@code full} est le snapshot NEXUS sans les documents datés ou archivés
- * (changements OpenSpec, audits, relevés d'historique, ADR remplacés), ni les sources
- * de test, ni les sources de contrôle (BE-0099), que les requêtes ne visent pas. Il contient le code de production, la
- * documentation courante, les ADR en vigueur et les spécifications.
+ * (changements OpenSpec, audits, relevés d'historique, ADR remplacés), ni les
+ * spécifications OpenSpec de référence (BE-0102), ni les sources de test, ni les sources
+ * de contrôle (BE-0099), que les requêtes ne visent pas. Il contient le code de production, la
+ * documentation courante et les ADR en vigueur.
  * Le corpus {@code pr} est un sous-ensemble déclaré plus petit : il contient tous les
  * chemins jugés pertinents par les requêtes, avec la documentation développeur, les
  * ADR backend et data et les classes de premier niveau des paquets de contexte et de
@@ -71,12 +72,14 @@ final class RealSemanticBenchmarkCorpus {
      * {@code .claude/agent-memory/} est produit par la clôture des sprints, et la matrice
      * {@code openspec-traceability.md} par l'archivage des changements ; {@code scripts/archive/} est archivé, et
      * le runbook de baseline date de l'itération 16.
+     * {@code openspec/specs/} grossit à chaque changement archivé et aucune requête ne le vise (BE-0102).
      */
     static final List<String> FULL_EXCLUDED_PREFIXES = List.of(
             ".claude/agent-memory/",
             "docs/developer/large-scale-baseline-runbook.md",
             "docs/developer/openspec-traceability.md",
             "openspec/changes/",
+            "openspec/specs/",
             "docs/project/audits/",
             "docs/project/history/",
             "docs/project/rapport-supervisor/",
@@ -87,9 +90,11 @@ final class RealSemanticBenchmarkCorpus {
 
     /**
      * Suffixes des sources de contrôle laissées hors du corpus {@code full} : règles exécutables des ADR et
-     * contrats de CI. Comme un test, elles cherchent une violation et échouent. La liste est fermée (BE-0099).
+     * contrats de CI. Comme un test, elles cherchent une violation et échouent (BE-0099). {@code rules.d.ts}
+     * est le fichier de types qu'{@code archgate check} écrit à côté d'elles, ignoré par Git (BE-0102).
+     * La liste est fermée.
      */
-    static final List<String> FULL_EXCLUDED_SUFFIXES = List.of(".rules.ts", "_contracts.py");
+    static final List<String> FULL_EXCLUDED_SUFFIXES = List.of(".rules.ts", "_contracts.py", "/rules.d.ts");
 
     /**
      * Extensions des sept langages du corpus (Java, Markdown, Kotlin, TypeScript, JavaScript, Python, SQL).

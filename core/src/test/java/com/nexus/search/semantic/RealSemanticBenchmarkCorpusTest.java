@@ -205,6 +205,7 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "openspec/changes/archive/2026-11-16-sprint/design.md");
         write(root, "openspec/changes/en-cours/proposal.md");
         write(root, "openspec/specs/semantic-search-qualification/spec.md");
+        write(root, "openspec/schemas/detailed-uml/templates/spec.md");
         write(root, "core/src/test/java/com/nexus/search/SearchServiceTest.java");
         write(root, "adapters/rest-quarkus/src/test/java/com/nexus/rest/RestTest.java");
         write(root, "core/src/main/java/com/nexus/search/lucene/LuceneIndex.java");
@@ -223,7 +224,8 @@ class RealSemanticBenchmarkCorpusTest {
 
         assertTrue(files.contains("docs/architecture/adr/GEN-0099-en-vigueur.md"));
         assertTrue(files.contains("docs/project/governance/STATUS.md"));
-        assertTrue(files.contains("openspec/specs/semantic-search-qualification/spec.md"));
+        assertTrue(files.contains("openspec/schemas/detailed-uml/templates/spec.md"));
+        assertFalse(files.contains("openspec/specs/semantic-search-qualification/spec.md"));
         assertTrue(files.contains("core/src/main/java/com/nexus/search/lucene/LuceneIndex.java"));
         assertTrue(files.contains(".gitignore"));
         assertTrue(files.contains("docs/.nexusignore"));
@@ -263,6 +265,9 @@ class RealSemanticBenchmarkCorpusTest {
         write(root, "scripts/release/workflow_hygiene.py");
         write(root, "client/src/rules.ts");
         write(root, "client/src/nexus.rules.tsx");
+        write(root, ".archgate/rules.d.ts");
+        write(root, "docs/architecture/rules.d.ts");
+        write(root, "client/src/eslint-rules.d.ts");
 
         Set<String> files = RealSemanticBenchmarkCorpus.fullCorpusFiles(root);
 
@@ -270,6 +275,9 @@ class RealSemanticBenchmarkCorpusTest {
         assertTrue(files.contains("scripts/release/workflow_hygiene.py"));
         assertTrue(files.contains("client/src/rules.ts"));
         assertTrue(files.contains("client/src/nexus.rules.tsx"));
+        assertTrue(files.contains("client/src/eslint-rules.d.ts"));
+        assertFalse(files.contains(".archgate/rules.d.ts"));
+        assertFalse(files.contains("docs/architecture/rules.d.ts"));
         assertEquals(List.of(), files.stream()
                 .filter(file -> file.endsWith(".rules.ts") || file.endsWith("_contracts.py"))
                 .toList());
