@@ -102,7 +102,7 @@ Les contenus à forte probabilité de secret sont redigés avant les embeddings 
 
 Ollama HTTP est accepté sans opt-in uniquement sur loopback. Une URI distante doit utiliser HTTPS ; HTTP distant exige `NEXUS_ALLOW_INSECURE_REMOTE_OLLAMA=true`. Les credentials intégrés à l'URI sont refusés.
 
-La qualité du chemin sémantique réel est qualifiée sur les PR qui touchent la recherche sémantique (corpus réduit), sur `main` après fusion (corpus `full` : le dépôt sans documents datés, archives d'ADR, tests ni sources de contrôle, BE-0090 complété par BE-0091 et BE-0099), manuellement et chaque mois, avec un runtime Ollama épinglé et vérifié par SHA-256, `qwen3-embedding:0.6b`, le vrai corpus NEXUS et des seuils explicites de qualité/non-régression. Ce workflow reste séparé des PR ordinaires en raison du coût du runtime et du modèle, et la release ne l'exige pas.
+La qualité du chemin sémantique réel est qualifiée sur les PR qui touchent la recherche sémantique (corpus réduit), sur `main` après fusion (corpus `full` : le dépôt sans documents datés, archives d'ADR, specs OpenSpec de référence, tests ni sources de contrôle, BE-0090 complété par BE-0091, BE-0099 et BE-0102), manuellement et chaque mois, avec un runtime Ollama épinglé et vérifié par SHA-256, `qwen3-embedding:0.6b`, le vrai corpus NEXUS et des seuils explicites de qualité/non-régression. Ce workflow reste séparé des PR ordinaires en raison du coût du runtime et du modèle, et la release ne l'exige pas.
 
 ## Code Intelligence externe
 

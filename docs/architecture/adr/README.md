@@ -79,3 +79,4 @@ Non pour un durcissement d'implémentation, un refactoring sans changement de co
 | [BE-0099](BE-0099-exclure-les-sources-de-controle-du-corpus-full.md) | Exclure du corpus full les règles d'ADR et les contrats de CI, qui sont des sources de contrôle | 2026-12-28 | Acceptée |
 | [DATA-0100](DATA-0100-identifier-le-modele-d-embeddings-par-son-empreinte.md) | Identifier le modèle d'embeddings par son empreinte dans la provenance de l'index sémantique | 2026-12-30 | Acceptée |
 | [BE-0101](BE-0101-ponderer-a-la-moitie-le-score-des-fichiers-de-test.md) | Pondérer à la moitié le score des fichiers de test dans le classement | 2026-12-30 | Acceptée |
+| [BE-0102](BE-0102-exclure-les-specs-de-reference-du-corpus-full.md) | Exclure du corpus full les spécifications OpenSpec de référence | 2026-12-31 | Acceptée |
