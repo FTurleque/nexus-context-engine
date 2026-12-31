@@ -95,7 +95,7 @@ class ContextLineEndingsCliTest {
         }
     }
 
-    private String cli(String... arguments) throws Exception {
+    private String cli(String... arguments) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         int code;
