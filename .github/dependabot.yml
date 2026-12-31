@@ -11,6 +11,8 @@ updates:
       # JGit 8 exige Java 25 ; NEXUS cible Java 21 (GEN-0002).
       - dependency-name: "org.eclipse.jgit:*"
         update-types: ["version-update:semver-major"]
+      # Les wrappers mvnw du dépôt vérifient Maven ; Dependabot les remplacerait par ceux d'Apache.
+      - dependency-name: "org.apache.maven.wrapper:maven-wrapper"
 
   - package-ecosystem: github-actions
     # `/` ne couvre que .github/workflows ; les actions composites sont à lister.
