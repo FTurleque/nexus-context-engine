@@ -64,7 +64,14 @@ class SensitiveFilesTest {
             "credentials.schema.yaml", "credentials-prod.json", "credentials_old.csv", "secrets-prod",
             "secrets.prod.yaml", "kubeconfig-staging", "kubeconfig.prod.conf", "credentials.txt",
             "terraform.tfstate.lock.info", "server.key.old", "#.env#", ".id_rsa.swp", "shadow-",
-            "credentials.json.2024-01-31"})
+            "credentials.json.2024-01-31",
+            "password", "passwords", "pwd", "token", "tokens", "password.csv", "passwords.txt", "passwords.csv",
+            "pwd.txt", "pwd.csv", "token.txt", "token.csv", "tokens.txt", "tokens.csv", "passwords.json",
+            "passwords.yml", "passwords.yaml", "passwords.toml", "passwords.ini", "passwords.properties",
+            "passwords.xml", "passwords.conf", "secret.json", "secret.yaml", "secret.txt", "secret.csv",
+            "client_secret.json", "client_secret_12.apps.json", "gcp-credentials.json", "my_credentials.json",
+            "passwords (1).txt", "passwords.txt.bak",
+            ".rediscli_history", "fish_history", ".sqlite_history", ".node_repl_history", ".irb_history"})
     void excludesTheFileAtAnyDepthAndInAnyCase(String path) throws Exception {
         ProjectIgnoreMatcher matcher = new ProjectIgnoreMatcher(root);
 
@@ -83,7 +90,10 @@ class SensitiveFilesTest {
             ".yarnrc.yml", "NuGet.Config", "pip.conf", "history.sh", "#notes#", "-", "~",
             "src/config.env.ts", "vite.env.d.ts", "src/Test.env.java", "docs/process.env.md",
             ".azure/pipelines/build.yml", ".azure/README.md", ".azure/cli/state.py", "credentials-store",
-            "secrets-rotation", "credentials.schema.json", "secrets-prod.schema.json", "notes - Copie.md", "Copie de notes.md", "copy of", ".azure/config.md", "plan (1).json"})
+            "secrets-rotation", "credentials.schema.json", "secrets-prod.schema.json", "notes - Copie.md", "Copie de notes.md", "copy of", ".azure/config.md", "plan (1).json",
+            "tokens.json", "tokens.css", "Token.java", "passwords.md", "password-policy.txt", "secret.md",
+            "external-secret.yaml", "use-credentials.ts", "my-credentials.schema.json", "pwd.sh", "token.json",
+            "password.md", "client_secret.md", "history.fish", "docs/history.md"})
     void keepsNeighbouringFiles(String path) throws Exception {
         assertFalse(new ProjectIgnoreMatcher(root).isIgnored(root.resolve(path), false));
     }
