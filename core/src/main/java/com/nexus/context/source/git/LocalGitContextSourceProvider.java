@@ -3,6 +3,7 @@ package com.nexus.context.source.git;
 import com.nexus.paths.RepositoryPath;
 
 import com.nexus.context.model.ContextFragment;
+import com.nexus.context.source.ContextDiscoveryBudget;
 import com.nexus.context.source.ContextDiscoveryLimitExceededException;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -48,14 +49,36 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
     private static final Path GIT_HISTORY_WORK = Path.of(NEXUS_DIRECTORY, "git", "history");
     static final Path GIT_DIFF_WORK = Path.of(NEXUS_DIRECTORY, "git", "working-tree-diff");
 
+    static final String FILTERED_OMITTED_PREFIX =
+            "contexte Git partiel : statut et diff locaux omis pour ";
+    static final String FILTERED_OMITTED_SUFFIX = " fichier(s) soumis à un filtre Git";
+    static final String COMMAND_REFUSED =
+            "contexte Git partiel : statut et diff locaux omis, commande externe refusée";
+
+    /** Recherche des candidats filtrés, injectable pour atteindre le refus d'exécution. */
+    @FunctionalInterface
+    interface FilterDetector {
+        Set<String> filtered(Repository repository, Collection<String> gitTargets, ContextDiscoveryBudget budget)
+                throws IOException;
+    }
+
     private final GitPathExclusions exclusions;
     private final GitRepositoryLocator repositoryLocator;
+    private final FilterDetector filterDetector;
 
     public LocalGitContextSourceProvider(GitPathExclusions exclusions) {
         this(exclusions, GitRepositoryLocator.system());
     }
 
     LocalGitContextSourceProvider(GitPathExclusions exclusions, GitRepositoryLocator repositoryLocator) {
+        this(exclusions, repositoryLocator, GitFilteredTargets::of);
+    }
+
+    LocalGitContextSourceProvider(
+            GitPathExclusions exclusions,
+            GitRepositoryLocator repositoryLocator,
+            FilterDetector filterDetector) {
+        this.filterDetector = Objects.requireNonNull(filterDetector, "filterDetector");
         this.exclusions = Objects.requireNonNull(exclusions, "exclusions");
         this.repositoryLocator = Objects.requireNonNull(repositoryLocator, "repositoryLocator");
     }
@@ -172,7 +195,7 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         }
     }
 
-    private static GitContextResult assemble(
+    private GitContextResult assemble(
             Git git,
             GitContextQuery query,
             TargetMapping targets,
@@ -181,13 +204,7 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
         List<ContextFragment> fragments = new ArrayList<>();
         addRecentCommitsFragment(fragments, scan.related, targets.projectTargets());
         addHistoryFragment(fragments, scan.history);
-        addWorkingTreeFragment(
-                fragments,
-                git,
-                targetStatus(git, targets.gitTargets()),
-                targets.projectPathByGitTarget(),
-                targets.projectPrefix(),
-                query);
+        addUnfilteredWorkingTree(fragments, git, query, targets, diagnostics);
         int coChangeLinks = addCoChangesFragment(fragments, scan.coChanges);
 
         return new GitContextResult(
@@ -198,6 +215,42 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
                 scan.related.size(),
                 coChangeLinks,
                 diagnostics);
+    }
+
+    /**
+     * Statut et diff des seuls candidats sans filtre Git. Aucun appel s'il n'en reste pas : sans
+     * chemin, JGit calculerait le statut de tout le dépôt.
+     */
+    private void addUnfilteredWorkingTree(
+            List<ContextFragment> fragments,
+            Git git,
+            GitContextQuery query,
+            TargetMapping targets,
+            List<String> diagnostics) throws IOException, GitAPIException {
+        try {
+            Set<String> filtered = filterDetector.filtered(
+                    git.getRepository(), targets.gitTargets(), query.discoveryBudget());
+            if (!filtered.isEmpty()) {
+                diagnostics.add(FILTERED_OMITTED_PREFIX + filtered.size() + FILTERED_OMITTED_SUFFIX);
+            }
+            Map<String, String> unfiltered = new LinkedHashMap<>(targets.projectPathByGitTarget());
+            unfiltered.keySet().removeAll(filtered);
+            if (unfiltered.isEmpty()) {
+                return;
+            }
+            addWorkingTreeFragment(
+                    fragments,
+                    git,
+                    targetStatus(git, unfiltered.keySet()),
+                    unfiltered,
+                    targets.projectPrefix(),
+                    query);
+        } catch (GitAPIException | RuntimeException failure) {
+            if (!NonExecutingFileSystem.isRefusal(failure)) {
+                throw failure;
+            }
+            diagnostics.add(COMMAND_REFUSED);
+        }
     }
 
     private static Set<String> changedPaths(

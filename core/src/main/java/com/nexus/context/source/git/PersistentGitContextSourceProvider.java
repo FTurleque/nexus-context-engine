@@ -33,8 +33,8 @@ import java.util.Set;
  * Cache mémoire borné du contexte Git pour les processus NEXUS longue durée.
  *
  * <p>Le résultat n'est réutilisé que si l'index du projet, HEAD, le statut ciblé et les diffs
- * staged/unstaged des chemins cibles sont inchangés : une règle d'ignore modifiée prend effet
- * à l'indexation suivante. Le cache ne persiste rien
+ * staged/unstaged des chemins cibles sont inchangés, comme la liste des cibles soumises à un filtre
+ * Git : une règle d'ignore modifiée prend effet à l'indexation suivante. Le cache ne persiste rien
  * sur disque et ne remplace jamais {@link LocalGitContextSourceProvider} comme
  * source de vérité.</p>
  */
@@ -153,6 +153,7 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
             Instant lastIndexedAt,
             String workTree,
             String head,
+            List<String> filtered,
             String status,
             String stagedDiff,
             String unstagedDiff) {
@@ -178,16 +179,26 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
                 ObjectId headId = repository.resolve(Constants.HEAD);
                 String head = headId == null ? "unborn" : headId.name();
 
-                query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
-                String status = statusSignature(git, targets);
-                query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
-                String staged = diffDigest(git, targets, true, query.discoveryBudget());
-                query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
-                String unstaged = diffDigest(git, targets, false, query.discoveryBudget());
+                List<String> filtered = List.copyOf(
+                        GitFilteredTargets.of(repository, targets, query.discoveryBudget()));
+                List<String> unfiltered = targets.stream().filter(target -> !filtered.contains(target)).toList();
+
+                // Liste vide : JGit porterait le statut et le diff sur tout le dépôt.
+                String status = "";
+                String staged = "";
+                String unstaged = "";
+                if (!unfiltered.isEmpty()) {
+                    query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
+                    status = statusSignature(git, unfiltered);
+                    query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
+                    staged = diffDigest(git, unfiltered, true, query.discoveryBudget());
+                    query.discoveryBudget().visit(CACHE_VALIDATION_WORK);
+                    unstaged = diffDigest(git, unfiltered, false, query.discoveryBudget());
+                }
                 query.discoveryBudget().checkpoint();
 
-                return new Fingerprint(
-                        query.project().lastIndexedAt(), workTree.toString(), head, status, staged, unstaged);
+                return new Fingerprint(query.project().lastIndexedAt(), workTree.toString(), head, filtered,
+                        status, staged, unstaged);
             } catch (GitAPIException exception) {
                 throw new IOException("Impossible de valider le cache de contexte Git", exception);
             }

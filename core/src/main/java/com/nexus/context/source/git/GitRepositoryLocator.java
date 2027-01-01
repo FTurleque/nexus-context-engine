@@ -110,6 +110,7 @@ final class GitRepositoryLocator {
             }
         }
         Repository repository = new FileRepositoryBuilder()
+                .setFS(NonExecutingFileSystem.create())
                 .setGitDir(gitDir.toFile())
                 .setMustExist(true)
                 .build();
@@ -139,7 +140,9 @@ final class GitRepositoryLocator {
     }
 
     private static Path resolveGitLink(Path directory) throws IOException {
-        FileRepositoryBuilder resolver = new FileRepositoryBuilder().setWorkTree(directory.toFile());
+        FileRepositoryBuilder resolver = new FileRepositoryBuilder()
+                .setFS(NonExecutingFileSystem.create())
+                .setWorkTree(directory.toFile());
         try {
             resolver.setup();
         } catch (IllegalArgumentException invalidGitLink) {

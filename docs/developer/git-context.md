@@ -33,9 +33,10 @@ Avant chaque hit, le cache recalcule un fingerprint borné :
 ```text
 worktree réel
 HEAD exact
-status des chemins cibles
-SHA-256 du diff staged ciblé
-SHA-256 du diff unstaged ciblé
+liste triée des chemins cibles soumis à un filtre Git
+status des chemins cibles sans filtre
+SHA-256 du diff staged de ces chemins
+SHA-256 du diff unstaged de ces chemins
 ```
 
 Toute variation provoque un miss puis un recalcul via `LocalGitContextSourceProvider`. Cela couvre notamment commit/rebase, index, working tree, rename et isolation des worktrees liés.
@@ -57,6 +58,30 @@ Après conversion UTF-8, le texte reste limité à 6 000 caractères et reçoit 
 ```
 
 si la sortie a dépassé l'une des bornes.
+
+## Aucune commande du dépôt
+
+Un dépôt peut définir des commandes que Git lance de lui-même. NEXUS n'en lance aucune.
+
+| Mécanisme du dépôt | Effet dans NEXUS |
+|---|---|
+| `filter.<nom>.clean`, y compris apporté par `include.path` ou dans un sous-module | jamais lancé |
+| attribut `filter` présent seulement dans l'index Git | jamais lancé |
+| `filter.<nom>.smudge`, `filter.<nom>.process`, `diff.external`, `textconv`, `core.fsmonitor`, `core.pager`, hooks | non appelés par le contexte Git |
+
+Deux mesures se complètent :
+
+- tout dépôt est ouvert avec `NonExecutingFileSystem`, qui refuse `runInShell` avant la création du processus ;
+- un candidat dont l'attribut `filter` a une valeur est omis du statut, du diff indexé et du diff non indexé, que la commande soit configurée ou non. `-filter` et `filter` sans valeur ne comptent pas.
+
+Commits récents, historique, co-changements et récence restent servis. Un dépôt Git LFS perd donc le statut et le diff de ses fichiers LFS. Les diagnostics, sans commande, nom de filtre ni chemin, sont :
+
+```text
+gitDiagnostics   contexte Git partiel : statut et diff locaux omis pour N fichier(s) soumis à un filtre Git
+gitDiagnostics   contexte Git partiel : statut et diff locaux omis, commande externe refusée
+```
+
+`GitExternalCommandTest` le prouve avec un filtre qui crée un fichier témoin ; ses contrôles positifs lisent le même dépôt avec le système de fichiers standard de JGit.
 
 ## Fragments
 
@@ -260,6 +285,94 @@ flowchart TD
 Notation : organigramme, pas UML.
 
 Exigences : `git-context-discovery › La découverte Git est plafonnée à la racine du projet`, `git-context-discovery › Un dépôt écarté produit un diagnostic public`, `git-context-discovery › Les trois usages de Git appliquent la même règle`.
+
+Vue de composants (organigramme à sous-graphes) — Qui interdit l'exécution et qui omet les fichiers filtrés ?
+
+```mermaid
+flowchart LR
+    subgraph contexte["Contexte (com.nexus.context.source.git)"]
+        persistent["PersistentGitContextSourceProvider"]
+        local["LocalGitContextSourceProvider"]
+        recency["GitRecencyCandidateEnricher"]
+        working["GitWorkingTreeContext"]
+        filtered["GitFilteredTargets"]
+        locator["GitRepositoryLocator"]
+        sealed["NonExecutingFileSystem"]
+    end
+    subgraph jgit["JGit 7.8.1"]
+        repository["FileRepository"]
+        clean["WorkingTreeIterator.filterClean"]
+    end
+    persistent -->|contexte absent du cache| local
+    persistent --> filtered
+    local --> filtered
+    local --> working
+    persistent --> locator
+    local --> locator
+    recency --> locator
+    locator -->|setFS| sealed
+    locator --> repository
+    working -->|statut et diff| clean
+    clean -->|runInShell refusé| sealed
+```
+
+Vue d'activité (organigramme, adaptation UML) — Quel sort pour un candidat ?
+
+```mermaid
+flowchart TD
+    A["fichier candidat"] --> B{"attribut filter avec valeur dans le répertoire de travail ?"}
+    B -- oui --> O["omis du statut et du diff, compté"]
+    B -- non --> C{"attribut filter avec valeur dans l'index Git ?"}
+    C -- oui --> O
+    C -- non --> K["statut et diff demandés à JGit"]
+    O --> D{"reste-t-il un candidat non filtré ?"}
+    D -- non --> N["ni statut ni diff demandés"]
+    D -- oui --> K
+```
+
+Vue UML séquence — Que se passe-t-il pour un dépôt filtré, avec cache et refus ?
+
+```mermaid
+sequenceDiagram
+    participant P as PersistentGitContextSourceProvider
+    participant L as LocalGitContextSourceProvider
+    participant R as GitRepositoryLocator
+    participant F as GitFilteredTargets
+    participant W as GitWorkingTreeContext
+    participant J as JGit
+
+    P->>R: open(racine)
+    R-->>P: dépôt avec NonExecutingFileSystem
+    P->>F: séparer(candidats)
+    F-->>P: filtrés, non filtrés
+    P->>J: statut et diffs des non filtrés
+    P->>P: empreinte avec la liste des filtrés
+    alt empreinte identique
+        P-->>P: contexte en cache
+    else empreinte différente ou impossible à calculer
+        P->>L: discover(query)
+        L->>R: open(racine)
+        L->>J: historique et co-changements
+        L->>F: séparer(candidats)
+        F-->>L: filtrés, non filtrés
+        alt aucun candidat non filtré
+            L->>L: ni statut ni diff
+        else au moins un
+            L->>W: statut et diff des non filtrés
+            W->>J: status et diff
+            alt JGit tente une commande
+                J->>J: runInShell lève le refus
+                J-->>L: ExternalCommandRefusedException
+                L->>L: statut et diff omis, diagnostic de refus
+            else aucune commande
+                J-->>W: statut et patchs
+            end
+        end
+        L-->>P: fragments et diagnostics
+    end
+```
+
+Exigences : `git-context-discovery › Le contexte Git ne lance aucune commande définie par un dépôt`, `git-context-discovery › Un fichier soumis à un filtre Git est omis du statut et du diff`, `git-context-cache › Le cache de contexte Git suit la liste des fichiers filtrés`.
 
 ### Écarts et limites
 
