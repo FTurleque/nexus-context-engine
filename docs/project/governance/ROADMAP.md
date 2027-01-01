@@ -31,9 +31,7 @@ flowchart LR
 
 ## Prochaines actions
 
-| Ordre | Action | Qui | Étape |
-|---|---|---|---|
-| 1 | Reprendre la section 0.4.0 des notes de version sur la page de la release | Propriétaire | 7 |
+Aucune.
 
 ## Étapes en détail
 
