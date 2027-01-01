@@ -29,7 +29,7 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 - [x] 4.5 Mainteneur : poser et pousser le tag `v0.4.0` sur ce HEAD ; vérifier : `release.yml` démarre Preuve : tag `v0.4.0` sur `2f8e60c7`.
 - [x] 4.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert Preuve : run 53055543341 vert.
 - [x] 4.7 Vérifier la publication : `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` rend `v0.4.0` et `true`, attestations valides, image `latest` au digest de `0.4.0` ; vérifier : sorties consignées Preuve : relevé de la 0.4.0.
-- [ ] 4.8 Mainteneur : remplacer les notes de la release par la section 0.4.0 (`gh release edit v0.4.0 --notes-file <fichier>`) ; vérifier : la page de la release affiche la consigne de réindexation
+- [x] 4.8 Mainteneur : remplacer les notes de la release par la section 0.4.0 (`gh release edit v0.4.0 --notes-file <fichier>`) ; vérifier : la page de la release affiche la consigne de réindexation Preuve : notes de la release remplacées, consigne de réindexation affichée, lu par `gh release view v0.4.0` le 2027-01-01.
 
 ## 5. Après la publication
 
