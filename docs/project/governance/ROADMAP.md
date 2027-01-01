@@ -1,13 +1,13 @@
 # Feuille de route — NEXUS
 
-Mise à jour : 31 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
+Mise à jour : 1er janvier 2027 · Version publiée : 0.4.0 (1er janvier 2027)
 
 ## En bref
 
 - **But** : donner à un assistant IA le contexte utile d'un ou plusieurs projets, court, expliqué et préparé sur le poste.
-- **Où on en est** : le moteur est publié, et sa recherche vient d'être nettement améliorée sur `main`. Cinq étapes sur sept sont livrées.
-- **Prochaine étape** : publier la version 0.4.0.
-- **Ce qui bloque** : la décision de publier.
+- **Où on en est** : la version 0.4.0 est publiée, avec une recherche nettement améliorée. Six étapes sur sept sont livrées, une est arrêtée.
+- **Prochaine étape** : aucune étape engagée.
+- **Ce qui bloque** : rien.
 
 ## Vue d'ensemble
 
@@ -19,13 +19,13 @@ Mise à jour : 31 décembre 2026 · Version publiée : 0.3.1 (24 décembre 2026)
 | 4. Sécurité et fiabilité | Secrets masqués, accès bornés, publications vérifiées | Livré | |
 | 5. Une recherche plus juste | Accents, pertinence, relations et tous les fichiers texte | Livré | |
 | 6. Symboles des autres langages | Trouver une fonction Python ou TypeScript par son nom | Arrêtée | |
-| 7. Prochaine version | Mettre l'étape 5 entre les mains des utilisateurs | À faire | |
+| 7. Version 0.4.0 | Mettre l'étape 5 entre les mains des utilisateurs | Livré | |
 
 L'avancement compte les tâches du changement OpenSpec.
 
 ```mermaid
 flowchart LR
-    acquis["Étapes 1 à 5<br/>Livrées"] --> version["Étape 7 : prochaine version<br/>À faire"]
+    acquis["Étapes 1 à 5<br/>Livrées"] --> version["Étape 7 : version 0.4.0<br/>Livrée"]
     acquis -.-> langages["Étape 6 : autres langages<br/>Arrêtée"]
 ```
 
@@ -33,7 +33,7 @@ flowchart LR
 
 | Ordre | Action | Qui | Étape |
 |---|---|---|---|
-| 1 | Décider de publier l'étape 5 dans une nouvelle version | Propriétaire | 7 |
+| 1 | Reprendre la section 0.4.0 des notes de version sur la page de la release | Propriétaire | 7 |
 
 ## Étapes en détail
 
@@ -96,8 +96,6 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 - Accents ignorés, extraits centrés sur le passage utile et tous les fichiers texte indexés.
 - Relations du code plus complètes et qualité mesurée sur des questions de référence.
 
-**Limite connue** : livré sur `main` les 25 et 26 décembre 2026, après la version 0.3.1.
-
 **Détail** : [sprints](../sprints/README.md).
 
 </details>
@@ -110,26 +108,20 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 **Détail** : [relevé et décision](../../../openspec/changes/archive/2026-12-31-structure-multi-langage/design.md).
 
-### 7. Prochaine version — À faire
+<details>
+<summary><strong>7. Version 0.4.0 — Livré</strong></summary>
 
-**Pourquoi** : l'étape 5 n'est disponible qu'en construisant le projet.
+**Pourquoi** : l'étape 5 n'était disponible qu'en construisant le projet.
 
-**Reste**
+- Archive, installateur Windows et image Docker publiés, immuables et attestés.
 
-- [ ] Confirmer le numéro 0.4.0, puis relire les [notes de version](../../user/notes-de-version.md), déjà rédigées
-- [ ] Publier l'archive, l'installateur et l'image
+**Détail** : [relevé de la publication](../history/release-0.4.0-immuable-2027-01-01.md).
 
-**Terminée quand** : une version publiée contient l'étape 5.
-
-**Dépend de** : décision n° 1.
-
-**Détail** : [publication et reprise](../../developer/release-and-recovery.md).
+</details>
 
 ## Décisions attendues
 
-| N° | Décision du propriétaire | Ce qu'elle débloque | Sans réponse |
-|---|---|---|---|
-| 1 | Publier une nouvelle version | L'étape 7 | L'étape 5 reste sur `main` |
+Aucune.
 
 ## Risques
 
@@ -149,9 +141,10 @@ Les étapes livrées sont repliées : un clic sur leur titre les ouvre.
 
 | Date | Résultat |
 |---|---|
-| 30 décembre 2026 | Comparaison de deux contextes, à publier |
-| 30 décembre 2026 | Usages d'un nom très court trouvés sans parcourir le projet, à publier |
-| 26 décembre 2026 | Recherche plus juste, sur `main` |
+| 1er janvier 2027 | Version 0.4.0 |
+| 30 décembre 2026 | Comparaison de deux contextes |
+| 30 décembre 2026 | Usages d'un nom très court trouvés sans parcourir le projet |
+| 26 décembre 2026 | Recherche plus juste |
 | 24 décembre 2026 | Version 0.3.1 |
 | 23 décembre 2026 | Version 0.3.0 et constats de l'audit fermés |
 | 11 novembre 2026 | Versions 0.2.0 et 0.2.1 |

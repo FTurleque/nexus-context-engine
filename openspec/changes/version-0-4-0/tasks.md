@@ -15,7 +15,7 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 - [x] 3.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts sur le nouveau HEAD de `main`
 - [x] 3.5 Mainteneur : poser et pousser le tag `v0.4.0-rc.1` sur ce HEAD ; vérifier : `release.yml` démarre et `validate-release-tag.sh` passe
 - [x] 3.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
-- [ ] 3.7 Vérifier la pré-version : `immutable` et `prerelease` à `true`, `latest` toujours sur 0.3.1, attestations de l'image, du ZIP et de l'installateur, version de Java embarquée ; vérifier : sorties `gh api` et `gh attestation verify` consignées
+- [x] 3.7 Vérifier la pré-version : `immutable` et `prerelease` à `true`, `latest` toujours sur 0.3.1, attestations de l'image, du ZIP et de l'installateur, version de Java embarquée ; vérifier : sorties `gh api` et `gh attestation verify` consignées Preuve : installateur rc.1 téléchargé sans exécution, SHA-256 et attestation conformes ; le reste dans le relevé de la rc.1.
 - [x] 3.8 Installer la pré-version sur une copie d'un `NEXUS_HOME` de la 0.3.1 ; vérifier : projets conservés, état `NOT_INDEXED`, `nexus index` puis recherche réussis, retour à la 0.3.1 par la sauvegarde
 - [x] 3.9 Écrire le relevé daté de la pré-version dans `docs/project/history/` et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh`
 
@@ -25,16 +25,16 @@ Les tâches « Mainteneur » demandent son accord explicite au moment de l'actio
 - [x] 4.9 Retirer la marque « non publiée » de la section 0.4.0 de `docs/user/notes-de-version.md` dans la même PR ; vérifier : `bash .claude/scripts/contracts.sh` Preuve : section « 0.4.0 » sans marque, contrats verts.
 - [x] 4.2 Prouver la reproductibilité ; vérifier : comme 3.2 Preuve : deux `clean verify -DskipTests` sous Windows, SHA-256 identiques (JAR, runners, ZIP).
 - [x] 4.3 Passer la validation du groupe 6 sur ce HEAD ; vérifier : quatre commandes vertes Preuve : groupe 6 vert sous Windows sur la version 0.4.0.
-- [ ] 4.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts, dont la qualification sémantique `full`
-- [ ] 4.5 Mainteneur : poser et pousser le tag `v0.4.0` sur ce HEAD ; vérifier : `release.yml` démarre
-- [ ] 4.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert
-- [ ] 4.7 Vérifier la publication : `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` rend `v0.4.0` et `true`, attestations valides, image `latest` au digest de `0.4.0` ; vérifier : sorties consignées
+- [x] 4.4 Mainteneur : fusionner la PR de version ; vérifier : runs post-merge verts, dont la qualification sémantique `full` Preuve : PR #508 fusionnée (`2f8e60c7`), runs post-merge verts, qualification `full` 53044936545 verte.
+- [x] 4.5 Mainteneur : poser et pousser le tag `v0.4.0` sur ce HEAD ; vérifier : `release.yml` démarre Preuve : tag `v0.4.0` sur `2f8e60c7`.
+- [x] 4.6 Mainteneur : approuver l'environnement `release` ; vérifier : run `release.yml` vert Preuve : run 53055543341 vert.
+- [x] 4.7 Vérifier la publication : `gh api repos/FTurleque/nexus-context-engine/releases/latest --jq '{tag_name, immutable}'` rend `v0.4.0` et `true`, attestations valides, image `latest` au digest de `0.4.0` ; vérifier : sorties consignées Preuve : relevé de la 0.4.0.
 - [ ] 4.8 Mainteneur : remplacer les notes de la release par la section 0.4.0 (`gh release edit v0.4.0 --notes-file <fichier>`) ; vérifier : la page de la release affiche la consigne de réindexation
 
 ## 5. Après la publication
 
-- [ ] 5.1 Écrire le relevé daté de la 0.4.0 dans `docs/project/history/`, sur le modèle de `release-0.3.1-immuable-2026-12-24.md`, et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh`
-- [ ] 5.2 Mettre à jour `docs/project/governance/ROADMAP.md` : version publiée, étape 7 livrée, limite de l'étape 5 retirée, décision n° 2 retirée, ligne dans « Livré » ; vérifier : `bash .claude/scripts/contracts.sh`
+- [x] 5.1 Écrire le relevé daté de la 0.4.0 dans `docs/project/history/`, sur le modèle de `release-0.3.1-immuable-2026-12-24.md`, et l'ajouter à son `README.md` ; vérifier : `bash .claude/scripts/contracts.sh` Preuve : `release-0.4.0-immuable-2027-01-01.md`.
+- [x] 5.2 Mettre à jour `docs/project/governance/ROADMAP.md` : version publiée, étape 7 livrée, limite de l'étape 5 retirée, décision n° 2 retirée, ligne dans « Livré » ; vérifier : `bash .claude/scripts/contracts.sh` Preuve : feuille de route à la 0.4.0, étape 7 livrée.
 
 ## 6. Validation complète
 
