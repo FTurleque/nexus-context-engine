@@ -9,7 +9,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.treewalk.filter.TreeFilter;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -65,7 +64,7 @@ final class GitFilteredTargets {
             if (head != null) {
                 walk.addTree(revWalk.parseCommit(head).getTree());
             }
-            walk.setFilter(new Targets(targets));
+            walk.setFilter(new ExactPaths(targets));
             walk.setRecursive(true);
             while (walk.next()) {
                 budget.visit(WORK);
@@ -78,32 +77,6 @@ final class GitFilteredTargets {
                     filtered.add(path);
                 }
             }
-        }
-    }
-
-    /** Chemins exacts et leurs répertoires parents. */
-    private static final class Targets extends TreeFilter {
-        private final Set<String> paths;
-
-        private Targets(Set<String> paths) {
-            this.paths = paths;
-        }
-
-        @Override
-        public boolean include(TreeWalk walk) {
-            String path = walk.getPathString();
-            return paths.contains(path)
-                    || (walk.isSubtree() && paths.stream().anyMatch(target -> target.startsWith(path + "/")));
-        }
-
-        @Override
-        public boolean shouldBeRecursive() {
-            return true;
-        }
-
-        @Override
-        public TreeFilter clone() {
-            return this;
         }
     }
 }

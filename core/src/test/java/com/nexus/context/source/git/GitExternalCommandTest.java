@@ -5,6 +5,7 @@ import com.nexus.project.IndexStatus;
 import com.nexus.project.ProjectDescriptor;
 import com.nexus.project.ProjectSourceType;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -106,7 +107,7 @@ class GitExternalCommandTest {
         try (Repository repository = GitRepositoryLocator.system().open(root);
              Git git = new Git(repository)) {
             GitWorkingTreeContext.targetStatus(git, Set.of("sub"));
-        } catch (Exception refused) {
+        } catch (GitAPIException | RuntimeException refused) {
             assertTrue(NonExecutingFileSystem.isRefusal(refused), refused.toString());
         }
 
