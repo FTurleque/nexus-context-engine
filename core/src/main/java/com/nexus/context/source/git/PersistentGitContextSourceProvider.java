@@ -110,7 +110,9 @@ public final class PersistentGitContextSourceProvider implements GitContextSourc
         GitContextResult result = delegate.discover(query);
         synchronized (entries) {
             misses++;
-            if (!result.repositoryAvailable()) {
+            // Un patch omis peut tenir au budget de cette requête : la suivante le recalcule.
+            if (!result.repositoryAvailable() || result.diagnostics().stream()
+                    .anyMatch(line -> line.startsWith(LocalGitContextSourceProvider.DIFF_OMITTED_PREFIX))) {
                 entries.remove(key);
                 return result;
             }

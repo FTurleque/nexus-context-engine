@@ -52,6 +52,8 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
     static final String FILTERED_OMITTED_PREFIX =
             "contexte Git partiel : statut et diff locaux omis pour ";
     static final String FILTERED_OMITTED_SUFFIX = " fichier(s) soumis à un filtre Git";
+    static final String DIFF_OMITTED_PREFIX = "diff Git omis pour ";
+    static final String DIFF_OMITTED_SUFFIX = " : version non redigeable";
     static final String COMMAND_REFUSED =
             "contexte Git partiel : statut et diff locaux omis, commande externe refusée";
 
@@ -244,7 +246,8 @@ public final class LocalGitContextSourceProvider implements GitContextSourceProv
                     targetStatus(git, unfiltered.keySet()),
                     unfiltered,
                     targets.projectPrefix(),
-                    query);
+                    query,
+                    diagnostics);
         } catch (GitAPIException | RuntimeException failure) {
             if (!NonExecutingFileSystem.isRefusal(failure)) {
                 throw failure;
