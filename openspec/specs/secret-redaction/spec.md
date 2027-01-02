@@ -229,6 +229,11 @@ Un élément XML sur une ligne, dont le nom se termine par une clé sensible pla
 - **WHEN** il est redigé
 - **THEN** le texte rendu est identique au contenu
 
+#### Scenario: Autre élément à préfixe sensible
+- **GIVEN** `<secret:Value>FAKE1</secret:Value>` et `<credentials:Key>FAKE2</credentials:Key>`
+- **WHEN** la redaction est appliquée
+- **THEN** les deux valeurs sont masquées
+
 ### Requirement: Une option de ligne de commande au nom composé est redigée
 Une option `-` ou `--` dont le nom se termine par une clé sensible placée en début de nom ou après un `-` SHALL voir sa valeur, séparée par des espaces, remplacée par `[REDACTED]`.
 
@@ -905,7 +910,7 @@ Les composants `passphrase`, `encryption_key`, `signing_key`, `master_key`, `pas
 - **THEN** le texte rendu est identique au contenu
 
 ### Requirement: Une option sensible écrite en élément de liste voit l'élément suivant redigé
-Quand un élément de liste est formé d'une seule option au nom sensible, la redaction SHALL remplacer par `[REDACTED]` l'élément suivant : littéral cité ou élément nu derrière une virgule, ou élément derrière le tiret de liste suivant au même retrait. Un élément suivant qui commence par `-` SHALL rester visible. Un élément de plus de 4 096 caractères SHALL faire refuser le contenu.
+Quand un élément de liste est formé d'une seule option au nom sensible, la redaction SHALL remplacer par `[REDACTED]` l'élément suivant : littéral cité ou élément nu derrière une virgule, ou élément derrière le tiret de liste suivant au même retrait. Un élément suivant qui commence par `-` SHALL rester visible. Une quote doublée reste dans le littéral et un préfixe `b`, `r`, `f` ou `u` en fait partie. Derrière `(` ou `{`, seul un littéral cité est masqué. Un élément de plus de 4 096 caractères SHALL faire refuser le contenu.
 
 #### Scenario: Forme exec et tableau JSON
 - **GIVEN** `ENTRYPOINT ["app","--password","FAKE1"]`, `{"args": ["--api-key", "FAKE1"]}` et `args: [--password, FAKE1]`
@@ -928,8 +933,19 @@ Quand un élément de liste est formé d'une seule option au nom sensible, la re
 - **THEN** la valeur est remplacée par `[REDACTED]`
 - **AND** avec 4 097 caractères, la redaction est refusée et le message ne contient aucune partie de la valeur
 
+#### Scenario: Quotes doublées et littéral préfixé
+- **GIVEN** `['--password', 'FAKE1''FAKE2']` et `["--password", b"FAKE3,FAKE4"]`
+- **WHEN** la redaction est appliquée
+- **THEN** aucune des valeurs ne reste visible
+
+#### Scenario: Option derrière une parenthèse ou une accolade
+- **GIVEN** `List.of("--password","FAKE1")` et `new String[]{"--password", "FAKE2"}`
+- **WHEN** la redaction est appliquée
+- **THEN** les deux valeurs sont masquées
+- **AND** `add_argument("--password", help="x")` reste inchangé
+
 ### Requirement: Une liste affectée à une clé sensible est redigée en entier
-La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDACTED]` jusqu'au `]` correspondant, sur la même ligne ou une ligne suivante, avec l'expression qui lui est collée. Les séparateurs de lignes SHALL être conservés. Sans `]` correspondant, le masquage va jusqu'à la fin de la ligne. Une liste de plus de 4 096 caractères SHALL faire refuser le contenu.
+La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDACTED]` jusqu'au `]` correspondant, sur la même ligne ou une ligne suivante, avec l'expression qui lui est collée. Les séparateurs de lignes SHALL être conservés. Sans `]` correspondant, le masquage va jusqu'à la fin de la ligne. Une apostrophe sans fermeture sur sa ligne et le contenu d'un commentaire ne cachent pas le `]`. Une liste de plus de 4 096 caractères dont le premier élément est un littéral cité SHALL faire refuser le contenu ; tout autre groupe de plus de 4 096 caractères SHALL être lu comme une valeur ordinaire. `[^` et, dans du code cité, ``[` `` n'ouvrent pas une liste. Des accolades de littéraux affectées à un tableau déclaré (`x[16] = {…}`) ou à un nom en `passwords` ou `tokens` SHALL être masquées comme une liste.
 
 #### Scenario: Liste sur une ligne
 - **GIVEN** `passwords: [FAKE1, FAKE2]` et `{"password": ["FAKE1","FAKE2"], "user": "bob"}`
@@ -951,6 +967,21 @@ La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDAC
 - **WHEN** il est redigé
 - **THEN** le texte rendu vaut `password = [REDACTED]`
 - **AND** avec 4 097 caractères, la redaction est refusée
+
+#### Scenario: Long contenu ordinaire
+- **GIVEN** un tableau de routes de plus de 4 096 caractères derrière `const auth = [`, l'expression `s/token=[^"]*//` et `"password": [` cité en code dans une page
+- **WHEN** la redaction est appliquée
+- **THEN** le contenu n'est pas refusé
+
+#### Scenario: Liste dont la fermeture est masquée par un commentaire ou une apostrophe
+- **GIVEN** `password = [` suivi de `/* l'un */ "FAKE1"]`, puis `passwords: [` suivi de `hunter'2, FAKE2 ]`
+- **WHEN** la redaction est appliquée
+- **THEN** aucune des valeurs ne reste visible
+
+#### Scenario: Accolades de littéraux
+- **GIVEN** `passwords = {"bob": "FAKE1", "eve": "FAKE2"}` et `char password[16] = {"FAKE3"}`
+- **WHEN** la redaction est appliquée
+- **THEN** aucune des valeurs ne reste visible
 
 ### Requirement: Une valeur non citée en tête de ligne est redigée au-delà de ses séparateurs internes
 Pour une clé sensible non citée, seule en tête de ligne et hors de tout groupe ouvert, la valeur non citée SHALL être masquée jusqu'à la fin de la ligne ou jusqu'à un commentaire. Une virgule ou un point-virgule SHALL terminer la valeur seulement s'il finit la ligne ou précède une autre paire nom et séparateur. Dans un groupe ouvert, `,`, `;`, `}` et `]` SHALL continuer de terminer la valeur.
@@ -1043,7 +1074,7 @@ Un jeton `gldt-`, `glrt-`, `hvs.`, `dop_v1_`, `shpat_`, `pypi-AgE`, `xapp-` suiv
 - **THEN** le texte rendu est identique au contenu
 
 ### Requirement: Le jeton d'un webhook Discord et la signature d'une URL sont masqués
-La redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/api/webhooks/` sur `discord.com` ou `discordapp.com`, et la valeur du paramètre `sig` d'une URL. Le reste de l'URL reste visible. Au-delà de 4 096 caractères, le contenu SHALL être refusé.
+La redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/api/webhooks/`, numéro de version admis (`/api/v10/webhooks/`), sur `discord.com` ou `discordapp.com`, et la valeur du paramètre `sig` d'une URL. Le reste de l'URL reste visible. Au-delà de 4 096 caractères, le contenu SHALL être refusé.
 
 #### Scenario: Webhook et URL signée
 - **GIVEN** `https://discord.com/api/webhooks/1/FAKE1` et `https://acct.blob.core.windows.net/c?sv=1&sig=FAKE2%3D&se=2027`
@@ -1060,6 +1091,11 @@ La redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/api/webhooks/
 - **WHEN** chacun est redigé
 - **THEN** la valeur est remplacée par `[REDACTED]`
 - **AND** avec 4 097 caractères, la redaction est refusée
+
+#### Scenario: Webhook Discord versionné
+- **GIVEN** `https://discord.com/api/v10/webhooks/1/FAKE1`
+- **WHEN** la redaction est appliquée
+- **THEN** le chemin qui suit `/webhooks/` est masqué
 
 ### Requirement: Le diff Git servi en contexte est masqué d'après les versions complètes
 Les lignes d'un diff Git local placé dans un contexte SHALL être celles des versions complètes du fichier après redaction : une valeur masquée dans le fichier entier SHALL l'être dans le diff, même quand son ouverture est hors du hunk. Les hunks et leurs numéros de ligne SHALL rester ceux des versions d'origine. Une ligne dont seul le secret change SHALL figurer dans le diff, valeurs masquées.

@@ -88,7 +88,7 @@ public final class SensitiveContentRedactor {
     private static final String WEBHOOK_SECRET_CHAR = "[A-Za-z0-9_+/=-]";
     /** Chemin d'un webhook Discord : l'hôte reste visible. */
     private static final String DISCORD_WEBHOOK_PREFIX =
-            "(?<=(?i:discord(?:app)?\\.com)\\\\?/api\\\\?/webhooks\\\\?/)";
+            "(?<=(?i:discord(?:app)?\\.com)\\\\?/api(?:\\\\?/v\\d{1,2}+)?\\\\?/webhooks\\\\?/)";
     private static final String DISCORD_WEBHOOK_CHAR = "[A-Za-z0-9_./\\\\-]";
     /** Signature d'une URL, paramètre {@code sig}. */
     private static final String URL_SIGNATURE_PREFIX = "(?<=(?:[?&]|&amp;)(?i:sig)=)";

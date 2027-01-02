@@ -1215,6 +1215,13 @@ Cette matrice cite les preuves lues ; elle n'établit pas qu'elles passent sur l
 | Le secret passé à une commande reconnue est redigé | Littéraux de plusieurs lignes devant les identifiants | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15Test.java#curlRefusesIdentifiersBeyondItsMultilineLiteralBound | couvert |
 | Le secret passé à une commande reconnue est redigé | Littéraux nombreux sans identifiants | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15Test.java#ordinaryContentStaysIntact | couvert |
 | Le secret passé à une commande reconnue est redigé | Commandes emboîtées | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15Test.java#nestedCurlCommandsNeverPublishTheirIdentifiers | couvert |
+| Une liste affectée à une clé sensible est redigée en entier | Long contenu ordinaire | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#aLongOrdinaryContentIsNotRefused | couvert |
+| Une liste affectée à une clé sensible est redigée en entier | Liste dont la fermeture est masquée par un commentaire ou une apostrophe | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#aPartlyCoveredFormIsMaskedWhole | couvert |
+| Une liste affectée à une clé sensible est redigée en entier | Accolades de littéraux | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#aPartlyCoveredFormIsMaskedWhole | couvert |
+| Une option sensible écrite en élément de liste voit l'élément suivant redigé | Quotes doublées et littéral préfixé | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#anOptionElementIsMaskedWhole | couvert |
+| Une option sensible écrite en élément de liste voit l'élément suivant redigé | Option derrière une parenthèse ou une accolade | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#anOptionAfterAParenthesisOrABraceIsRead | couvert |
+| Le jeton d'un webhook Discord et la signature d'une URL sont masqués | Webhook Discord versionné | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#aVersionedDiscordWebhookIsMasked | couvert |
+| Un élément XML au nom composé est redigé | Autre élément à préfixe sensible | — | tâche non identifiée | core/src/test/java/com/nexus/security/redaction/SecretRedactionV15ReviewTest.java#aSensitivePrefixOfAnyOtherElementStaysMasked | couvert |
 
 ## semantic-embedding-indexing
 

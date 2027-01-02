@@ -191,7 +191,9 @@ final class CommandSecretScanner {
         if (close >= 0) return close;
         if (multilineLiterals == MAX_MULTILINE_LITERALS) {
             // La commande ne sera pas lue plus loin : des identifiants qui suivent resteraient en clair.
-            if (credentialsFollow(start) && multilineClose(start) >= 0) throw new OversizedSecretException();
+            if (credentialsFollow(start) && isShellWord(start, multilineClose(start))) {
+                throw new OversizedSecretException();
+            }
             return -1;
         }
         close = multilineClose(start);
@@ -199,6 +201,20 @@ final class CommandSecretScanner {
         multilineLiterals++;
         if (resumeAt < 0) resumeAt = lineEnd(text, start);
         return close;
+    }
+
+    /**
+     * Vrai quand le littéral {@code [start, close]} est un mot d'interpréteur : précédé d'un blanc ou de
+     * {@code =}, suivi d'un blanc, d'un séparateur de commandes ou de la fin. Des apostrophes de prose ou
+     * de code ne le sont pas et ne font pas refuser le contenu.
+     */
+    private boolean isShellWord(int start, int close) {
+        if (close < 0 || start == 0) return false;
+        char before = text.charAt(start - 1);
+        if (before != '=' && !SecretAssignmentScanner.blank(before)) return false;
+        int after = close + 1;
+        return after >= text.length() || SecretAssignmentScanner.blank(text.charAt(after))
+                || ";|&".indexOf(text.charAt(after)) >= 0;
     }
 
     /** La position trouvée est retenue : le contenu n'est cherché qu'une fois. */

@@ -23,10 +23,14 @@ final class ListOptionSecretScanner {
     /** Retrait, signe de diff et tiret de liste d'un élément YAML. */
     private static final Pattern ITEM_PREFIX = Pattern.compile("[ \\t]*+(?:[+-][ \\t]*+)?-[ \\t]++");
     private static final int MAX_ITEM_PREFIX = 64;
+    /** Littéral préfixé : {@code b"…"}, {@code rb'…'}. */
+    private static final Pattern PREFIXED_LITERAL = Pattern.compile("[rbfuRBFU]{1,2}+(?=[\"'])");
 
     private final String text;
     private final StringBuilder output = new StringBuilder();
     private int copied;
+    /** Caractères relus vers l'arrière, pour vérifier que le coût reste linéaire. */
+    private long steps;
 
     private ListOptionSecretScanner(String text) {
         this.text = text;
@@ -36,31 +40,42 @@ final class ListOptionSecretScanner {
         if (text.indexOf('-') < 0) {
             return text;
         }
+        ListOptionSecretScanner scanner = scan(text);
+        return scanner.copied == 0 ? text : scanner.output.append(text, scanner.copied, text.length()).toString();
+    }
+
+    private static ListOptionSecretScanner scan(String text) {
         ListOptionSecretScanner scanner = new ListOptionSecretScanner(text);
         Matcher option = OPTION.matcher(text);
         while (option.find()) {
             scanner.maskFollowing(option.start(), option.end());
         }
-        return scanner.copied == 0 ? text : scanner.output.append(text, scanner.copied, text.length()).toString();
+        return scanner;
+    }
+
+    /** Caractères relus vers l'arrière sur {@code text} : un nombre borné par option. */
+    static long backwardSteps(String text) {
+        return scan(text).steps;
     }
 
     private void maskFollowing(int start, int end) {
         int lineStart = lineStart(start);
-        boolean item = start - lineStart <= MAX_ITEM_PREFIX
-                && ITEM_PREFIX.matcher(text).region(lineStart, start).matches();
+        boolean item = lineStart >= 0 && ITEM_PREFIX.matcher(text).region(lineStart, start).matches();
         int before = start - 1;
         while (before >= 0 && blank(text.charAt(before))) {
             before--;
         }
-        boolean flow = before >= 0 && (text.charAt(before) == '[' || text.charAt(before) == ',');
+        boolean flow = before >= 0 && "[,({".indexOf(text.charAt(before)) >= 0;
+        // Derrière une parenthèse ou une accolade, seul un littéral est une valeur : help=… reste.
+        boolean literalOnly = !item && before >= 0 && "({".indexOf(text.charAt(before)) >= 0;
         if (!item && !flow) {
             return;
         }
         int after = skipHorizontal(text, end);
         if (after < text.length() && text.charAt(after) == ',') {
-            maskElement(afterBlankLines(after + 1), true);
+            maskElement(afterBlankLines(after + 1), true, literalOnly);
         } else if (item && (after >= text.length() || newline(text.charAt(after)) || text.charAt(after) == '#')) {
-            maskElement(nextItem(text.indexOf('-', lineStart) - lineStart, lineEnd(text, after)), false);
+            maskElement(nextItem(text.indexOf('-', lineStart) - lineStart, lineEnd(text, after)), false, false);
         }
     }
 
@@ -92,12 +107,17 @@ final class ListOptionSecretScanner {
         return text.length();
     }
 
-    private void maskElement(int start, boolean flow) {
-        if (start >= text.length()) {
+    private void maskElement(int element, boolean flow, boolean literalOnly) {
+        if (element >= text.length()) {
             return;
         }
+        Matcher prefix = PREFIXED_LITERAL.matcher(text).region(element, text.length());
+        int start = prefix.lookingAt() ? prefix.end() : element;
         char first = text.charAt(start);
         boolean quoted = isQuote(first);
+        if (literalOnly && !quoted) {
+            return;
+        }
         int from = quoted ? start + 1 : start;
         if (from >= text.length() || text.charAt(from) == '-' || text.startsWith(REDACTED, from)
                 || !quoted && (newline(first) || "[]{}#,".indexOf(first) >= 0)) {
@@ -114,10 +134,16 @@ final class ListOptionSecretScanner {
 
     private int quotedEnd(int from, char quote) {
         int index = from;
-        while (index < text.length() && !newline(text.charAt(index)) && text.charAt(index) != quote) {
+        while (index < text.length() && !newline(text.charAt(index))) {
+            // Une quote doublée reste dans le littéral (YAML, littéraux collés).
+            boolean doubled = index > from && text.charAt(index) == quote
+                    && index + 1 < text.length() && text.charAt(index + 1) == quote;
+            if (text.charAt(index) == quote && !doubled) {
+                break;
+            }
             SecretAssignmentScanner.requireWithinLimit(index - from + 1);
-            index += text.charAt(index) == '\\' && index + 1 < text.length() && !newline(text.charAt(index + 1))
-                    ? 2 : 1;
+            index += doubled || text.charAt(index) == '\\' && index + 1 < text.length()
+                    && !newline(text.charAt(index + 1)) ? 2 : 1;
         }
         return Math.min(index, text.length());
     }
@@ -136,10 +162,15 @@ final class ListOptionSecretScanner {
         return index;
     }
 
+    /** Début de la ligne de {@code index}, ou -1 quand il est plus loin que le préfixe d'un élément. */
     private int lineStart(int index) {
         int start = index;
         while (start > 0 && !newline(text.charAt(start - 1))) {
+            if (index - start >= MAX_ITEM_PREFIX) {
+                return -1;
+            }
             start--;
+            steps++;
         }
         return start;
     }

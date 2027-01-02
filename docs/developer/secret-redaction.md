@@ -69,12 +69,12 @@ Formes propres aux fichiers de configuration, de déploiement et de script (poli
 | Forme | Exemple | Rendu |
 |---|---|---|
 | Noms composés | `passphrase`, `encryption_key`, `signing_key`, `master_key`, `passwords`, `api_tokens`, `access_tokens`, `auth_tokens`, séparateurs facultatifs | sensibles dans une affectation, une option (`--passphrase`) et un élément XML. Les pluriels isolés `tokens` et `secrets` et les noms génériques en `_KEY` restent ordinaires |
-| Option en élément de liste | `["app","--password","FAKE"]`, `args: [--password, FAKE]`, `- --password` puis `- FAKE` | l'élément suivant est masqué, 4 096 caractères au plus ; un élément qui commence par `-` reste visible |
-| Liste affectée à une clé sensible | `passwords: [FAKE, FAKE]`, `"password": [` sur plusieurs lignes, `password := []byte("FAKE")` | `[REDACTED]` jusqu'au `]` correspondant avec l'expression collée, séparateurs de lignes conservés ; jusqu'à la fin de la ligne sans `]` ; 4 096 caractères au plus ; une liste vide reste visible |
+| Option en élément de liste | `["app","--password","FAKE"]`, `args: [--password, FAKE]`, `- --password` puis `- FAKE` | l'élément suivant est masqué, 4 096 caractères au plus ; un élément qui commence par `-` reste visible ; derrière `(` ou `{` (`List.of(…)`, `new String[]{…}`), seul un littéral est masqué |
+| Liste affectée à une clé sensible | `passwords: [FAKE, FAKE]`, `"password": [` sur plusieurs lignes, `password := []byte("FAKE")` | `[REDACTED]` jusqu'au `]` correspondant avec l'expression collée, séparateurs de lignes conservés ; jusqu'à la fin de la ligne sans `]` ; au-delà de 4 096 caractères, refus si le premier élément est un littéral cité, lecture ordinaire de la valeur sinon ; une liste vide reste visible ; les accolades de littéraux d'un tableau déclaré ou d'un nom en `passwords` ou `tokens` sont traitées de même |
 | Tableau et déclaration typée | `char password[16] = "FAKE";`, `var dbPassword string = "FAKE"` | le littéral est masqué, nom, indice et type restent visibles ; `==` est ignoré |
 | Accent grave | `` password = `FAKE` `` | masqué jusqu'à la fermeture non échappée, même sur une ligne suivante ; sans fermeture, jusqu'à la fin de la ligne ; 4 096 caractères au plus |
 | Familles de jetons | `gldt-`, `glrt-`, `hvs.`, `dop_v1_`, `shpat_`, `pypi-AgE`, `xapp-<chiffre>-`, `whsec_`, `GOCSPX-`, `dckr_pat_` | corps de 20 à 255 caractères, refus à 256 ; le point fait partie du corps de `glpat-`, `gldt-` et `glrt-` |
-| Webhook Discord et signature d'URL | `https://discord.com/api/webhooks/…`, `discordapp.com`, `?sig=…` | le chemin ou la valeur (4 096 au plus) est masqué ; hôte, autres paramètres et `&` restent visibles |
+| Webhook Discord et signature d'URL | `https://discord.com/api/webhooks/…`, `discordapp.com`, `/api/v10/webhooks/…`, `?sig=…` | le chemin ou la valeur (4 096 au plus) est masqué ; hôte, autres paramètres et `&` restent visibles |
 | Élément XML à espace de noms | `<wsse:Password Type="…">FAKE</wsse:Password>` | le contenu est masqué |
 | `curl` au-delà de ses bornes | cinq littéraux multilignes puis `-u nom:motdepasse` | le contenu entier est refusé (`OversizedSecretException`) : la commande ne serait pas lue jusqu'aux identifiants |
 
@@ -112,7 +112,15 @@ une liste YAML sous `passwords:` dont les éléments sont sur les lignes suivant
 255 caractères ; un scalaire à trois propriétés de nœud ; un préfixe de littéral de trois lettres (`rbf"""`) ; une URL
 de webhook Teams (`webhook.office.com/webhookb2/…`). En contrepartie, la redaction masque en trop le `}}` qui ferme une
 expression `${{ … }}` en fin de ligne, `$env:` devant un nom de variable PowerShell affectée à un mot de passe, et
-l'élément qui suit une option sensible citée dans une liste en prose. Une valeur vide suivie de `#`
+l'élément qui suit une option sensible citée dans une liste en prose.
+
+Restent aussi visibles : le dictionnaire d'un nom au singulier au-delà de sa première virgule
+(`password = {"a": "x", "b": "y"}`) ; une liste de plus de 4 096 caractères dont le premier élément n'est pas
+un littéral, au-delà de sa première ligne ; les identifiants de `curl` placés derrière huit littéraux
+multilignes quand le dernier n'est pas un mot d'interpréteur (`a'…'`). Entre un élément à préfixe sensible et
+une affectation, la règle ne distingue que `Name` : `<token:Name>x</token:Name>` reste visible, y compris si
+`x` est un secret ; les autres éléments sont masqués. Un accent grave ouvert derrière une clé sensible et
+refermé plus de 4 096 caractères plus loin fait refuser le contenu, même en prose. Une valeur vide suivie de `#`
 (`passwords: #`) ou collée à `[]byte` peut être masquée davantage à une seconde passe, jamais moins.
 
 Pour `curl` et `ConvertTo-SecureString`, une variable seule (`$PASS`, `${PASS}`, `$env:PASS`, `%PASS%`,
