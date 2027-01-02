@@ -159,7 +159,7 @@ final class RedactedFileDiff {
         }
         ObjectLoader loader = sources.open(side, entry);
         try (InputStream input = loader.openStream()) {
-            byte[] content = input.readNBytes((int) Math.min(allowed + 1, Integer.MAX_VALUE - 8));
+            byte[] content = input.readNBytes((int) Math.min(allowed + 1, Integer.MAX_VALUE - 8L));
             if (content.length > allowed) {
                 return Optional.empty();
             }
