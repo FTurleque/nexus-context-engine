@@ -17,6 +17,18 @@ const FORBIDDEN: { pattern: RegExp; what: string }[] = [
   { pattern: /\bio\s*\.\s*modelcontextprotocol\b/g, what: "SDK MCP (démarrage ou client d'un serveur MCP)" },
 ];
 
+// Seule mention admise de ProcessBuilder : JGit impose ce type de retour à la méthode qui refuse de lancer une
+// commande. La signature n'est ignorée que dans ce fichier, et seulement si le corps lève le refus sans rien faire
+// d'autre ; toute autre mention reste une violation.
+const REFUSAL_FILE = "core/src/main/java/com/nexus/context/source/git/NonExecutingFileSystem.java";
+const REFUSAL_METHOD =
+  /\bProcessBuilder\s+runInShell\s*\([^)]*\)\s*\{\s*throw\s+new\s+ExternalCommandRefusedException\s*\(\s*\)\s*;\s*\}/g;
+
+function sansRefus(file: string, code: string): string {
+  if (file.replace(/\\/g, "/") !== REFUSAL_FILE) return code;
+  return code.replace(REFUSAL_METHOD, (method) => method.replace(/[^\r\n]/g, " "));
+}
+
 // Fonctions communes : copie conforme de gabarit/fonctions-communes.ts (contrôlée par GEN-0095).
 
 type Jeton =
@@ -82,7 +94,7 @@ export default {
           return;
         }
         for (const file of files.sort()) {
-          const code = masquerJava(await ctx.readFile(file));
+          const code = sansRefus(file, masquerJava(await ctx.readFile(file)));
           for (const { pattern, what } of FORBIDDEN) {
             for (const match of code.matchAll(pattern)) {
               ctx.report.violation({
