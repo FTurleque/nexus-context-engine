@@ -22,6 +22,12 @@ La redaction SHALL masquer la valeur des 19 formats retenus par l'audit : en-tê
 - **WHEN** la sonde contient une clé séparée de sa valeur par un blanc (`password hunter2`), une valeur placée sur la ligne suivant sa clé sans continuation ni indicateur de bloc, ou l'option courte `sshpass -p`
 - **THEN** le test les épingle comme limite connue, conformément à `docs/developer/secret-redaction.md`
 
+#### Scenario: Limites déclarées de la politique v15
+- **GIVEN** `tokens = FAKE1`, `secrets: FAKE1`, `APP_KEY=FAKE1`, `OPENAI_KEY=FAKE1`, une liste YAML `passwords:` dont l'élément `- FAKE1` est sur la ligne suivante, un nom de paire de 255 caractères, un scalaire YAML à trois propriétés de nœud et une URL de webhook Teams `webhook.office.com/webhookb2/FAKE1`
+- **WHEN** la sonde s'exécute
+- **THEN** le test épingle chaque valeur visible comme limite connue
+- **AND** `docs/developer/secret-redaction.md` nomme chacune de ces formes
+
 ### Requirement: Une valeur sensible trop longue n'exclut que son fichier
 Quand la redaction refuse un fichier parce qu'une valeur sensible dépasse la borne de son motif (4 096 caractères pour une assignation, une option, un élément XML ou un jeton `Bearer` ; sinon, voir « Les bornes étroites de redaction refusent le contenu »), NEXUS SHALL exclure ce seul fichier des index lexical et sémantique, le conserver dans l'index structurel, ajouter au rapport un diagnostic public `INDEX_REDACTION_LIMIT` sans valeur ni contenu, et poursuivre l'indexation des autres fichiers.
 
@@ -55,12 +61,12 @@ Quand la redaction refuse un fichier parce qu'une valeur sensible dépasse la bo
 Toute modification du comportement de redaction SHALL incrémenter `SensitiveContentRedactor.POLICY_VERSION` et le profil sémantique `content-vN`, et SHALL être accompagnée d'une migration qui repasse les projets indexés en `NOT_INDEXED`.
 
 #### Scenario: Mise à jour d'une base existante
-- **GIVEN** une base migrée avec la politique `secret-redaction-v13`
+- **GIVEN** une base migrée avec la politique `secret-redaction-v14`
 - **WHEN** la nouvelle version l'ouvre
 - **THEN** la migration d'invalidation incrémente la génération d'index des projets, les repasse en `NOT_INDEXED` et conserve le registre des projets
 
 #### Scenario: Index lexical d'une ancienne politique
-- **GIVEN** un index Lucene dont la version de politique diffère de `secret-redaction-v14`
+- **GIVEN** un index Lucene dont la version de politique diffère de `secret-redaction-v15`
 - **WHEN** l'indexation d'un projet vérifie la présence de l'index lexical
 - **THEN** il est traité comme invalide et reconstruit
 
@@ -190,7 +196,7 @@ Un JWT, formé de trois segments base64url séparés par `.` dont le premier com
 - **AND** aucun segment du JWT n'apparaît dans le texte rendu
 
 ### Requirement: Un élément XML au nom composé est redigé
-Un élément XML sur une ligne, dont le nom se termine par une clé sensible placée en début de nom ou après `.`, `-` ou `_`, SHALL voir sa valeur ou son CDATA remplacé par `[REDACTED]`. Si cette valeur dépasse 4 096 caractères, la redaction SHALL refuser le contenu sans publier la valeur.
+Un élément XML sur une ligne, dont le nom se termine par une clé sensible placée en début de nom ou après `.`, `-`, `_` ou `:`, SHALL voir sa valeur ou son CDATA remplacé par `[REDACTED]`. Si cette valeur dépasse 4 096 caractères, la redaction SHALL refuser le contenu sans publier la valeur.
 
 #### Scenario: Nom composé par un tiret ou un tiret bas
 - **GIVEN** les contenus `<db-password>v</db-password>`, `<db_password>v</db_password>`, `<my-token>v</my-token>` et `<app.db-password>v</app.db-password>`, où `v` vaut `hunter2-value`
@@ -212,6 +218,16 @@ Un élément XML sur une ligne, dont le nom se termine par une clé sensible pla
 - **WHEN** chacun est redigé
 - **THEN** le premier contenu est refusé et le message d'erreur ne contient aucune partie de la valeur
 - **AND** la valeur du second est remplacée par `[REDACTED]`
+
+#### Scenario: Préfixe d'espace de noms
+- **GIVEN** le contenu `<wsse:Password Type="PasswordText">FAKE1</wsse:Password>`
+- **WHEN** il est redigé
+- **THEN** le texte rendu vaut `<wsse:Password Type="PasswordText">[REDACTED]</wsse:Password>`
+
+#### Scenario: Préfixe d'espace de noms sensible
+- **GIVEN** le contenu `<token:Name>visible</token:Name>`
+- **WHEN** il est redigé
+- **THEN** le texte rendu est identique au contenu
 
 ### Requirement: Une option de ligne de commande au nom composé est redigée
 Une option `-` ou `--` dont le nom se termine par une clé sensible placée en début de nom ou après un `-` SHALL voir sa valeur, séparée par des espaces, remplacée par `[REDACTED]`.
@@ -461,8 +477,14 @@ Une valeur sensible ouverte par `"""` ou `'''` SHALL être remplacée par `[REDA
 - **WHEN** il est redigé
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu et la ligne `visible` est conservée
 
+#### Scenario: Préfixe de chaîne à la borne
+- **GIVEN** une ligne `password: str = rb"""FAKE1` suivie d'une ligne `FAKE2"""`
+- **WHEN** le contenu est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans le texte rendu
+- **AND** avec le préfixe de trois lettres `rbf`, qu'aucune version de Python n'admet, la seconde ligne reste visible : limite connue
+
 ### Requirement: Une valeur sensible concaténée ou parenthésée est redigée jusqu'à la fin de l'expression
-La redaction d'une valeur sensible citée SHALL s'étendre à chaque littéral cité relié par `+`, y compris derrière un opérande non littéral ou un retour à la ligne, sans supprimer de séparateur de lignes. Une valeur ouverte par `(`, ou un appel `Nom(…)` dont un argument est un littéral cité, SHALL être masqué jusqu'à la `)` correspondante sur sa ligne, ou jusqu'à la fin de la ligne. Hors de ces parenthèses, une virgule SHALL terminer la valeur.
+La redaction d'une valeur sensible citée SHALL s'étendre à chaque littéral cité relié par `+`, y compris derrière un opérande non littéral ou un retour à la ligne, sans supprimer de séparateur de lignes. Une valeur ouverte par `(`, ou un appel `Nom(…)` dont un argument est un littéral cité, SHALL être masqué jusqu'à la `)` correspondante sur sa ligne, ou jusqu'à la fin de la ligne. Hors de ces parenthèses, une virgule SHALL terminer la valeur, sauf pour une valeur non citée en tête de ligne.
 
 #### Scenario: Concaténation
 - **GIVEN** le contenu `password = "abc" + "FAKEtail123";`
@@ -606,10 +628,15 @@ Le mot de passe littéral de `new PasswordAuthentication(utilisateur, "…")` SH
 - **THEN** les trois premiers contenus sont rendus tels quels, sans refus ni marqueur (la valeur est vide), et une seconde redaction rend le même texte ; les deux derniers sont refusés (`OversizedSecretException`) : une valeur non citée derrière trop de blancs, et un `#` collé au séparateur, qui n'est pas un commentaire faute de blanc avant lui
 
 ### Requirement: Les familles ajoutées en v12 ne coupent pas une valeur masquée en entier
-Les passes des familles `ya29.`, `SG.`, `hf_` et du chemin de webhook Slack SHALL s'appliquer après les passes de la v11 (jetons, `Bearer`, option, XML, affectations, URL) : une valeur que la v11 masquait en entier ne SHALL pas être coupée par le `[REDACTED]` d'une famille ajoutée, et nulle valeur masquée sous la v11 ne SHALL devenir visible.
+Les passes des familles ajoutées depuis la v12 (`ya29.`, `SG.`, `hf_`, webhook Slack, puis celles de la v15) SHALL s'appliquer après les passes de la v11 (jetons, `Bearer`, option, XML, affectations, URL) : une valeur que la politique précédente masquait en entier ne SHALL pas être coupée par le `[REDACTED]` d'une famille ajoutée, et nulle valeur masquée par elle ne SHALL devenir visible.
 
 #### Scenario: Famille ajoutée dans une valeur masquée par la v11
 - **GIVEN** `password = a hf_<24 caractères> b` et `Authorization: Bearer hf_<24 caractères>-suite`
+- **WHEN** chacun est redigé
+- **THEN** aucune partie de la valeur n'apparaît dans le texte rendu
+
+#### Scenario: Famille de la v15 dans une valeur déjà masquée
+- **GIVEN** `password = a dckr_pat_<27 caractères> b` et `Authorization: Bearer hvs.<24 caractères>-suite`
 - **WHEN** chacun est redigé
 - **THEN** aucune partie de la valeur n'apparaît dans le texte rendu
 
@@ -760,6 +787,18 @@ Quand une entrée `name` ou `key` porte une clé sensible, la valeur de l'entré
 - **WHEN** le contenu est redigé
 - **THEN** le texte est inchangé
 
+#### Scenario: Nom à la borne de longueur
+- **GIVEN** le contenu `{"name": "<nom>", "value": "FAKE1"}`, dont le nom compte 254 caractères et se termine par `_password`
+- **WHEN** il est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu
+- **AND** avec un nom de 255 caractères, `FAKE1` reste visible : limite connue
+
+#### Scenario: Propriétés de nœud devant le nom
+- **GIVEN** les lignes `- name: !!str &x DB_PASSWORD` et `  value: FAKE1`
+- **WHEN** le contenu est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu
+- **AND** avec trois propriétés (`!!str &x !y`), que YAML n'admet pas, `FAKE1` reste visible : limite connue
+
 ### Requirement: Une valeur sensible écrite sur plusieurs lignes est redigée en entier
 La valeur d'une clé sensible écrite en scalaire YAML de bloc, en heredoc ou derrière une continuation de ligne SHALL être masquée sur toutes ses lignes, séparateurs de lignes conservés.
 
@@ -778,6 +817,12 @@ La valeur d'une clé sensible écrite en scalaire YAML de bloc, en heredoc ou de
 - **GIVEN** une ligne `db.password=\` suivie d'une ligne `  FAKEpass123`
 - **WHEN** le contenu est redigé
 - **THEN** `FAKEpass123` n'apparaît pas dans le texte rendu
+
+#### Scenario: Propriétés de nœud devant un scalaire de bloc
+- **GIVEN** une ligne `password: !!str &x |` suivie d'une ligne `  FAKE1`
+- **WHEN** le contenu est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu
+- **AND** avec trois propriétés (`!!str &x !y |`), que YAML n'admet pas, `FAKE1` reste visible : limite connue
 
 ### Requirement: Une déclaration de déploiement à nom sensible est redigée
 La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une affectation `?=` ou du `default` d'un bloc Terraform `variable` SHALL être masquée quand le nom déclaré est une clé sensible. Une directive `#define` à paramètres l'est quand sa valeur est un littéral cité simple.
@@ -810,7 +855,7 @@ La valeur d'une instruction `ENV` ou `ARG`, d'une directive `#define`, d'une aff
 - **THEN** le texte est inchangé
 
 ### Requirement: Le secret passé à une commande reconnue est redigé
-Le mot de passe de l'option `-u` ou `--user` de `curl` et le littéral passé à `ConvertTo-SecureString` SHALL être masqués. Une variable passée à ces commandes reste visible.
+Le mot de passe de l'option `-u` ou `--user` de `curl` et le littéral passé à `ConvertTo-SecureString` SHALL être masqués. Une variable passée à ces commandes reste visible. Quand les littéraux de plusieurs lignes d'une commande `curl` dépassent la borne de lecture et qu'une option d'identifiants les suit, la redaction SHALL refuser le contenu.
 
 #### Scenario: Identifiants curl
 - **WHEN** le contenu `curl -u admin:FAKEpass123 https://exemple.test` est redigé
@@ -823,3 +868,238 @@ Le mot de passe de l'option `-u` ou `--user` de `curl` et le littéral passé à
 #### Scenario: Variable
 - **WHEN** le contenu `ConvertTo-SecureString $value -AsPlainText` est redigé
 - **THEN** le texte est inchangé
+
+#### Scenario: Littéraux de plusieurs lignes devant les identifiants
+- **GIVEN** une commande `curl` qui porte quatre options `-d` à littéral de deux lignes, puis `-u admin:FAKE1`
+- **WHEN** le contenu est redigé
+- **THEN** le texte rendu porte `-u admin:[REDACTED]`
+- **AND** avec cinq littéraux de deux lignes, la redaction est refusée (`OversizedSecretException`) et le message ne contient pas `FAKE1`
+
+#### Scenario: Littéraux nombreux sans identifiants
+- **GIVEN** une commande `curl` qui porte cinq options `-d` à littéral de deux lignes, sans option `-u` ni `--user`
+- **WHEN** le contenu est redigé
+- **THEN** le texte rendu est identique au contenu, sans refus
+
+#### Scenario: Commandes emboîtées
+- **GIVEN** quatre commandes `curl` ouvertes chacune dans le littéral de la précédente, dont la dernière porte un littéral de deux lignes puis `-u admin:FAKE1`
+- **WHEN** le contenu est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu
+- **AND** avec cinq commandes emboîtées, `FAKE1` n'est jamais publié : le contenu est refusé
+
+### Requirement: Les noms de phrase de passe, de clé de chiffrement et les pluriels composés sont sensibles
+Les composants `passphrase`, `encryption_key`, `signing_key`, `master_key`, `passwords`, `api_tokens`, `access_tokens` et `auth_tokens`, avec séparateurs facultatifs comme les autres composants, SHALL être sensibles dans une affectation, une option de ligne de commande et un élément XML. Les pluriels isolés `tokens` et `secrets` et les noms génériques en `_KEY` SHALL rester ordinaires.
+
+#### Scenario: Affectations
+- **GIVEN** `SSH_PASSPHRASE=FAKE1`, `passphrase: FAKE1`, `ENCRYPTION_KEY=FAKE1`, `JWT_SIGNING_KEY=FAKE1`, `masterKey = "FAKE1"`, `db_passwords=FAKE1` et `api_tokens=FAKE1`
+- **WHEN** chacun est redigé
+- **THEN** `FAKE1` n'apparaît dans aucun texte rendu et chaque clé reste visible
+
+#### Scenario: Option et élément XML
+- **GIVEN** `gpg --passphrase FAKE1 -d x` et `<passphrase>FAKE1</passphrase>`
+- **WHEN** chacun est redigé
+- **THEN** les textes rendus valent `gpg --passphrase [REDACTED] -d x` et `<passphrase>[REDACTED]</passphrase>`
+
+#### Scenario: Témoins ordinaires
+- **GIVEN** `maxTokens = 4096`, `max_tokens: 4096`, `tokens = 12`, `secrets: inherit`, `primary_key: id`, `masterKeyboard = 1` et `passphraseLength = 12`
+- **WHEN** chacun est redigé
+- **THEN** le texte rendu est identique au contenu
+
+### Requirement: Une option sensible écrite en élément de liste voit l'élément suivant redigé
+Quand un élément de liste est formé d'une seule option au nom sensible, la redaction SHALL remplacer par `[REDACTED]` l'élément suivant : littéral cité ou élément nu derrière une virgule, ou élément derrière le tiret de liste suivant au même retrait. Un élément suivant qui commence par `-` SHALL rester visible. Un élément de plus de 4 096 caractères SHALL faire refuser le contenu.
+
+#### Scenario: Forme exec et tableau JSON
+- **GIVEN** `ENTRYPOINT ["app","--password","FAKE1"]`, `{"args": ["--api-key", "FAKE1"]}` et `args: [--password, FAKE1]`
+- **WHEN** chacun est redigé
+- **THEN** `FAKE1` n'apparaît dans aucun texte rendu, et l'option, les quotes et les crochets restent visibles
+
+#### Scenario: Éléments sur des lignes successives
+- **GIVEN** les lignes `args:`, `  - --password`, `  - FAKE1` et `  - --verbose`, puis un tableau JSON dont `"--password",` et `"FAKE1"` sont sur deux lignes, en LF, CRLF et CR
+- **WHEN** chacun est redigé
+- **THEN** `FAKE1` n'apparaît dans aucun texte rendu, `--verbose` reste visible et chaque séparateur de lignes est conservé
+
+#### Scenario: Témoins ordinaires
+- **GIVEN** `["--password-file", "conf.txt"]`, `["--tokenizer", "simple"]` et `["--password", "--verbose"]`
+- **WHEN** chacun est redigé
+- **THEN** le texte rendu est identique au contenu
+
+#### Scenario: Élément à la borne
+- **GIVEN** `["--password", "<valeur>"]` avec une valeur de 4 096 caractères
+- **WHEN** il est redigé
+- **THEN** la valeur est remplacée par `[REDACTED]`
+- **AND** avec 4 097 caractères, la redaction est refusée et le message ne contient aucune partie de la valeur
+
+### Requirement: Une liste affectée à une clé sensible est redigée en entier
+La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDACTED]` jusqu'au `]` correspondant, sur la même ligne ou une ligne suivante, avec l'expression qui lui est collée. Les séparateurs de lignes SHALL être conservés. Sans `]` correspondant, le masquage va jusqu'à la fin de la ligne. Une liste de plus de 4 096 caractères SHALL faire refuser le contenu.
+
+#### Scenario: Liste sur une ligne
+- **GIVEN** `passwords: [FAKE1, FAKE2]` et `{"password": ["FAKE1","FAKE2"], "user": "bob"}`
+- **WHEN** chacun est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans les textes rendus et `"user": "bob"` reste visible
+
+#### Scenario: Liste sur plusieurs lignes
+- **GIVEN** un objet JSON dont `"password": [`, `"FAKE1",`, `"FAKE2"`, `],` et `"user": "bob"` occupent cinq lignes
+- **WHEN** il est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans le texte rendu, `"user": "bob"` reste visible et le nombre de lignes est conservé
+
+#### Scenario: Conversion Go
+- **GIVEN** `password := []byte("FAKE1")`
+- **WHEN** il est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu
+
+#### Scenario: Liste à la borne
+- **GIVEN** `password = [<contenu>]` dont la liste, crochets compris, compte 4 096 caractères
+- **WHEN** il est redigé
+- **THEN** le texte rendu vaut `password = [REDACTED]`
+- **AND** avec 4 097 caractères, la redaction est refusée
+
+### Requirement: Une valeur non citée en tête de ligne est redigée au-delà de ses séparateurs internes
+Pour une clé sensible non citée, seule en tête de ligne et hors de tout groupe ouvert, la valeur non citée SHALL être masquée jusqu'à la fin de la ligne ou jusqu'à un commentaire. Une virgule ou un point-virgule SHALL terminer la valeur seulement s'il finit la ligne ou précède une autre paire nom et séparateur. Dans un groupe ouvert, `,`, `;`, `}` et `]` SHALL continuer de terminer la valeur.
+
+#### Scenario: Séparateur dans la valeur
+- **GIVEN** `db.password=FAKE1,FAKE2`, `db.password=FAKE1;FAKE2`, `password: FAKE1}FAKE2`, `- DB_PASSWORD=FAKE1,FAKE2`, `export DB_PASSWORD=FAKE1,FAKE2` et `ENV DB_PASSWORD=FAKE1,FAKE2`
+- **WHEN** chacun est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans les textes rendus
+
+#### Scenario: Collections en ligne et objets
+- **GIVEN** `{password: FAKE1, user: bob}`, `{"password": "FAKE1", "user": "bob"}` et un objet ouvert sur la ligne précédente qui contient `  password: FAKE1, user: bob`
+- **WHEN** chacun est redigé
+- **THEN** `FAKE1` n'apparaît dans aucun texte rendu, et `user`, `bob` et les accolades restent visibles
+
+#### Scenario: Paire suivante d'une chaîne de connexion
+- **GIVEN** la ligne `Password=FAKE1;User=sa`
+- **WHEN** elle est redigée
+- **THEN** le texte rendu vaut `Password=[REDACTED];User=sa`
+
+#### Scenario: Séparateur ou commentaire final
+- **GIVEN** `password = FAKE1;` et `password: FAKE1,FAKE2 # note`
+- **WHEN** chacun est redigé
+- **THEN** les textes rendus valent `password = [REDACTED];` et `password: [REDACTED] # note`
+
+#### Scenario: Ligne prolongée
+- **GIVEN** une ligne `db.password=FAKE1,FAKE2\` suivie d'une ligne `  FAKE3`
+- **WHEN** le contenu est redigé
+- **THEN** ni `FAKE1`, ni `FAKE2`, ni `FAKE3` n'apparaît dans le texte rendu
+
+#### Scenario: Valeur à la borne
+- **GIVEN** `db.password=` suivi d'une valeur de 4 096 caractères qui contient une virgule
+- **WHEN** le contenu est redigé
+- **THEN** la valeur est remplacée par `[REDACTED]`
+- **AND** avec 4 097 caractères, la redaction est refusée
+
+### Requirement: Une déclaration de tableau ou une déclaration typée à nom sensible est redigée
+La redaction SHALL masquer le littéral cité affecté par `=` à un nom sensible suivi d'un indice de tableau (`[]`, `[16]`, `[MAX]`) ou d'un type d'un mot. Le nom, l'indice et le type restent visibles. Une comparaison (`==`) SHALL laisser le contenu inchangé.
+
+#### Scenario: Déclarations C et Go
+- **GIVEN** `char password[] = "FAKE1";`, `char password[16] = "FAKE1";`, `var dbPassword string = "FAKE1"` et `const password string = "FAKE1"`
+- **WHEN** chacun est redigé
+- **THEN** `FAKE1` n'apparaît dans aucun texte rendu, et le nom, l'indice et le type restent visibles
+
+#### Scenario: Témoins ordinaires
+- **GIVEN** `if (token[i] == "x")`, `char name[] = "visible";`, `var userName string = "visible"` et `password string`
+- **WHEN** chacun est redigé
+- **THEN** le texte rendu est identique au contenu
+
+### Requirement: Une valeur sensible entre accents graves est redigée jusqu'à sa fermeture
+Une valeur sensible ouverte par un accent grave SHALL être masquée au moins jusqu'à l'accent grave non échappé qui la ferme, sur la même ligne ou une ligne suivante, séparateurs de lignes conservés. Sans fermeture dans le contenu, elle SHALL être masquée jusqu'à la fin de la ligne. Au-delà de 4 096 caractères avant la fermeture, le contenu SHALL être refusé.
+
+#### Scenario: Littéral JavaScript sur deux lignes
+- **GIVEN** une ligne ``const password = `FAKE1`` , une ligne ``FAKE2`;`` et une ligne `const region = "eu";`
+- **WHEN** le contenu est redigé, en LF, CRLF et CR
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans le texte rendu, et `const region = "eu";` et chaque séparateur de lignes sont conservés
+
+#### Scenario: Fermeture absente
+- **GIVEN** une ligne ``password = `FAKE1`` suivie d'une ligne `visible`, sans autre accent grave
+- **WHEN** le contenu est redigé
+- **THEN** `FAKE1` n'apparaît pas dans le texte rendu et `visible` y reste
+
+#### Scenario: Littéral à la borne
+- **GIVEN** un littéral de 4 096 caractères ouvert par ``password = ` `` et refermé
+- **WHEN** le contenu est redigé
+- **THEN** la valeur est remplacée par `[REDACTED]`
+- **AND** avec 4 097 caractères, la redaction est refusée
+
+### Requirement: Les familles de jetons ajoutées en v15 sont masquées ou refusées
+Un jeton `gldt-`, `glrt-`, `hvs.`, `dop_v1_`, `shpat_`, `pypi-AgE`, `xapp-` suivi d'un chiffre et d'un tiret, `whsec_`, `GOCSPX-` ou `dckr_pat_` SHALL être remplacé par `[REDACTED]` quand son corps compte de 20 à 255 caractères. Dès 256 caractères, le contenu SHALL être refusé. Le point SHALL faire partie du corps d'un jeton `glpat-`, `gldt-` ou `glrt-`.
+
+#### Scenario: Jetons nominaux
+- **GIVEN** la phrase `see <jeton> here` pour un jeton factice de chaque famille, assemblé à l'exécution du test
+- **WHEN** chacune est redigée
+- **THEN** le texte rendu vaut `see [REDACTED] here`
+
+#### Scenario: Jeton GitLab à points
+- **GIVEN** `see glpat-<27 caractères>.01.<9 caractères> here`
+- **WHEN** il est redigé
+- **THEN** le texte rendu vaut `see [REDACTED] here`, sans suffixe visible
+
+#### Scenario: Corps à la borne
+- **GIVEN** pour chaque famille, un jeton dont le corps compte 255 caractères
+- **WHEN** il est redigé
+- **THEN** le jeton est remplacé par `[REDACTED]`
+- **AND** avec 256 caractères, la redaction est refusée et le message ne contient aucune partie du jeton
+
+#### Scenario: Identifiants voisins
+- **GIVEN** `pypi-publish-with-attestations-v2`, `xapp-configuration-of-the-client`, `whsec_short` et `my-dckr_pat`
+- **WHEN** chacun est redigé
+- **THEN** le texte rendu est identique au contenu
+
+### Requirement: Le jeton d'un webhook Discord et la signature d'une URL sont masqués
+La redaction SHALL remplacer par `[REDACTED]` le chemin qui suit `/api/webhooks/` sur `discord.com` ou `discordapp.com`, et la valeur du paramètre `sig` d'une URL. Le reste de l'URL reste visible. Au-delà de 4 096 caractères, le contenu SHALL être refusé.
+
+#### Scenario: Webhook et URL signée
+- **GIVEN** `https://discord.com/api/webhooks/1/FAKE1` et `https://acct.blob.core.windows.net/c?sv=1&sig=FAKE2%3D&se=2027`
+- **WHEN** chacun est redigé
+- **THEN** ni `FAKE1` ni `FAKE2` n'apparaît dans les textes rendus, et l'hôte, `sv=1` et `se=2027` restent visibles
+
+#### Scenario: Paramètre voisin
+- **GIVEN** `https://example.test/?design=1&signal=2`
+- **WHEN** il est redigé
+- **THEN** le texte rendu est identique au contenu
+
+#### Scenario: Valeurs à la borne
+- **GIVEN** un chemin de webhook Discord, puis une valeur `sig`, de 4 096 caractères
+- **WHEN** chacun est redigé
+- **THEN** la valeur est remplacée par `[REDACTED]`
+- **AND** avec 4 097 caractères, la redaction est refusée
+
+### Requirement: Le diff Git servi en contexte est masqué d'après les versions complètes
+Les lignes d'un diff Git local placé dans un contexte SHALL être celles des versions complètes du fichier après redaction : une valeur masquée dans le fichier entier SHALL l'être dans le diff, même quand son ouverture est hors du hunk. Les hunks et leurs numéros de ligne SHALL rester ceux des versions d'origine. Une ligne dont seul le secret change SHALL figurer dans le diff, valeurs masquées.
+
+#### Scenario: Ouverture hors du hunk
+- **GIVEN** un fichier suivi qui porte un scalaire YAML `token: |` de cinq lignes factices, un bloc de clé privée ou un heredoc sensible, et une modification de la seule ligne qui le suit
+- **WHEN** un contexte qui retient ce fichier est construit, pour une modification non indexée puis indexée
+- **THEN** aucune ligne factice de la valeur n'apparaît dans le contexte
+- **AND** la ligne modifiée et l'en-tête `@@` du hunk sont présents
+
+#### Scenario: Secret modifié
+- **GIVEN** une ligne `password=FAKE1` remplacée par `password=FAKE2`
+- **WHEN** le diff est servi
+- **THEN** il porte une ligne supprimée et une ligne ajoutée `password=[REDACTED]`, sans `FAKE1` ni `FAKE2`
+
+#### Scenario: Fichier ajouté ou supprimé
+- **GIVEN** un fichier ajouté à l'index et un fichier supprimé de l'arbre de travail, chacun avec un secret factice
+- **WHEN** le diff est servi
+- **THEN** la version absente compte pour vide et aucun secret factice n'apparaît
+
+#### Scenario: Diff sans secret
+- **GIVEN** un fichier sans valeur sensible, dont une ligne change
+- **WHEN** le diff est servi
+- **THEN** ses hunks sont identiques à ceux que JGit produit pour les versions d'origine
+
+### Requirement: Une version de fichier non redigeable retire son seul patch du diff
+Quand une version d'un fichier du diff dépasse la taille maximale par fichier ou le reste du budget de découverte, est illisible, manque du dépôt ou est refusée par la redaction, le contexte Git SHALL omettre le patch de ce fichier, servir ceux des autres et ajouter un diagnostic avec son chemin relatif. Aucun extrait non redigé SHALL NOT être servi à sa place.
+
+#### Scenario: Taille maximale
+- **GIVEN** une taille maximale par fichier de `N` octets et un fichier modifié de `N` octets
+- **WHEN** le diff est servi
+- **THEN** son patch est présent
+- **AND** avec `N + 1` octets, le patch est absent, les autres patchs sont présents et `gitDiagnostics` porte un diagnostic avec le chemin relatif
+
+#### Scenario: Valeur sensible trop longue hors du hunk
+- **GIVEN** un fichier qui porte une valeur sensible de 4 097 caractères et une modification sur une ligne éloignée
+- **WHEN** le diff est servi
+- **THEN** le patch de ce fichier est absent et le diagnostic ne contient aucune partie de la valeur
+
+#### Scenario: Objet Git manquant
+- **GIVEN** un dépôt dont l'objet de la version `HEAD` d'un fichier modifié est absent
+- **WHEN** un contexte est construit
+- **THEN** le patch de ce fichier est absent, les autres éléments Git restent servis et un diagnostic nomme ce fichier

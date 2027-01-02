@@ -111,3 +111,35 @@ Le scan SHALL écarter une jonction Windows non ignorée qui ne mène à aucun r
 - **GIVEN** sous Windows, une jonction vers elle-même, deux jonctions croisées et une vers un fichier
 - **WHEN** le projet est indexé
 - **THEN** le projet est `READY` et un diagnostic `INDEX_ENTRY_UNSAFE` nomme chaque jonction
+
+### Requirement: Un fichier nommé d'après des mots de passe, des jetons ou des identifiants est exclu
+Le scan SHALL exclure sans l'ouvrir, quelle que soit la casse et à toute profondeur, un fichier `password`, `passwords`, `pwd`, `token` ou `tokens` sans extension ou en `.txt` ou `.csv`, un fichier `passwords` ou `secret` à extension de données, un fichier `client_secret*.json` et un fichier dont le nom finit par `-credentials.json` ou `_credentials.json`. Une copie SHALL suivre la règle de son original.
+
+#### Scenario: Valeurs nues et exports
+- **GIVEN** un projet qui contient `passwords.txt`, `passwords.csv`, `pwd.txt`, `token.txt`, `tokens.csv`, `conf/Secret.yaml`, `gcp-credentials.json`, `client_secret.json`, `client_secret_12.apps.json`, `passwords (1).txt` et `App.java`
+- **WHEN** le projet est indexé
+- **THEN** seul `App.java` fait partie des fichiers indexés
+- **AND** le rapport d'indexation contient `fichiers sensibles non indexés : 10`, sans nom ni chemin
+
+#### Scenario: Noms voisins
+- **GIVEN** un projet qui contient `tokens.json`, `tokens.css`, `Token.java`, `passwords.md`, `password-policy.txt`, `secret.md`, `external-secret.yaml`, `use-credentials.ts`, `my-credentials.schema.json` et `pwd.sh`
+- **WHEN** le projet est indexé
+- **THEN** les dix fichiers font partie des fichiers indexés
+
+#### Scenario: Négation sans effet
+- **GIVEN** un `.nexusignore` qui contient `!passwords.txt`
+- **WHEN** le projet est indexé
+- **THEN** `passwords.txt` ne fait pas partie des fichiers indexés
+
+#### Scenario: Fichier indexé par une version antérieure
+- **GIVEN** un projet dont l'index contient `token.txt`, puis une mise à niveau vers cette version
+- **WHEN** le projet est réindexé
+- **THEN** la recherche ne renvoie plus `token.txt` et l'index structurel ne le contient plus
+
+### Requirement: Les historiques de commandes courants sont exclus
+Le scan SHALL exclure sans les ouvrir les fichiers `.rediscli_history`, `fish_history`, `.sqlite_history`, `.node_repl_history` et `.irb_history`, comme les historiques déjà exclus.
+
+#### Scenario: Historiques et voisins
+- **GIVEN** un projet qui contient ces cinq fichiers, `history.fish` et `docs/history.md`
+- **WHEN** le projet est indexé
+- **THEN** seuls `history.fish` et `docs/history.md` font partie des fichiers indexés

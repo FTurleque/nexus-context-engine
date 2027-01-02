@@ -59,6 +59,57 @@ Après conversion UTF-8, le texte reste limité à 6 000 caractères et reçoit 
 
 si la sortie a dépassé l'une des bornes.
 
+### Diff redigé d'après les versions complètes
+
+Un hunk isolé perd l'ouverture d'un scalaire YAML, d'un heredoc ou d'un bloc de clé privée. Le diff servi est donc
+construit d'après les deux versions entières : `RedactedFileDiff` calcule les hunks sur les octets d'origine et écrit
+leurs lignes à partir des versions redigées par `RedactedFileVersion` (même nombre de lignes). Chaque version est
+bornée par la taille maximale d'un fichier et par le budget de découverte, qui en est débité en entier.
+
+Le patch d'un fichier est **omis**, avec le diagnostic `diff Git omis pour <chemin> : version non redigeable`, quand une
+version est trop grosse, dépasse le budget restant, manque, ou est refusée par la redaction. Les autres patchs restent
+servis, et un résultat avec omission n'est pas mis en cache. Un fichier binaire ne montre que son en-tête. Les
+en-têtes de hunk ne portent plus le nom de fonction d'un attribut `diff=`.
+
+```mermaid
+flowchart LR
+    subgraph git["context.source.git"]
+        gwt["GitWorkingTreeContext"] --> rfd["RedactedFileDiff"]
+    end
+    subgraph source["context.source"]
+        rfv["RedactedFileVersion"]
+        budget["ContextDiscoveryBudget"]
+    end
+    subgraph security["security"]
+        content["RedactedFileContent"] --> redactor["SensitiveContentRedactor"]
+    end
+    rfd --> rfv --> content
+    rfd --> budget
+```
+
+Vue organigramme de composants (non UML, lecture C4 simplifiée).
+
+```mermaid
+sequenceDiagram
+    participant G as GitWorkingTreeContext
+    participant D as RedactedFileDiff
+    participant J as JGit
+    participant B as ContextDiscoveryBudget
+    participant V as RedactedFileVersion
+    G->>D: write(chemins, indexé ou non)
+    D->>J: taille des deux versions
+    alt trop grosse, budget insuffisant ou objet absent
+        D-->>G: patch omis et diagnostic
+    else versions lisibles
+        D->>J: lire les octets des deux versions
+        D->>B: débiter les octets lus
+        D->>V: rediger chaque version entière
+        V-->>D: version redigée, ou vide
+        D-->>G: patch redigé, ou omission
+    end
+```
+
+
 ## Aucune commande du dépôt
 
 Un dépôt peut définir des commandes que Git lance de lui-même. NEXUS n'en lance aucune.
