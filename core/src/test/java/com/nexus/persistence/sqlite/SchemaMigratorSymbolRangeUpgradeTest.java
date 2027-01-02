@@ -77,7 +77,7 @@ class SchemaMigratorSymbolRangeUpgradeTest {
         verifyV005BeforeCurrentUpgrade(databaseFile, 4, 12);
         SqliteDatabase upgraded = new SqliteDatabase(paths);
 
-        assertProjectState(upgraded, projectId, "NOT_INDEXED", null, 25, 0, 0, 0);
+        assertProjectState(upgraded, projectId, "NOT_INDEXED", null, 26, 0, 0, 0);
         List<IndexedSymbol> symbols = SqliteIndexReader.symbols(upgraded, projectId);
         assertTrue(symbols.isEmpty(), "V007 supprime aussi les faits aux plages valides mais aux chemins ambigus");
         assertMigrationApplied(upgraded, 5, "db/migration/V005__enforce_symbol_range_constraints.sql");
@@ -89,7 +89,7 @@ class SchemaMigratorSymbolRangeUpgradeTest {
             connection.setAutoCommit(true);
             assertDoesNotThrow(() -> SchemaMigrator.migrate(connection));
         }
-        assertMigrationCount(upgraded, 27L);
+        assertMigrationCount(upgraded, 28L);
     }
 
     @Test
@@ -107,8 +107,8 @@ class SchemaMigratorSymbolRangeUpgradeTest {
         verifyV005BeforeCurrentUpgrade(databaseFile, 3, 7);
         SqliteDatabase upgraded = new SqliteDatabase(paths);
 
-        assertProjectState(upgraded, invalidProject, "NOT_INDEXED", null, 20, 0, 0, 0);
-        assertProjectState(upgraded, validProject, "NOT_INDEXED", null, 25, 0, 0, 0);
+        assertProjectState(upgraded, invalidProject, "NOT_INDEXED", null, 21, 0, 0, 0);
+        assertProjectState(upgraded, validProject, "NOT_INDEXED", null, 26, 0, 0, 0);
         assertTrue(SqliteIndexReader.symbols(upgraded, invalidProject).isEmpty(),
                 "la lecture domaine ne doit jamais reconstruire un ancien CodeSymbol invalide");
         assertTrue(SqliteIndexReader.symbols(upgraded, validProject).isEmpty());
