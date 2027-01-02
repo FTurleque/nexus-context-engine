@@ -823,11 +823,29 @@ final class SecretAssignmentScanner {
             return afterNewline == end ? end : skipHorizontal(text, afterNewline);
         }
 
+        /**
+         * Vrai pour le préfixe d'espace de noms d'un élément fermé sur sa ligne
+         * ({@code <token:Name>x</token:Name>}) : ce n'est pas une affectation.
+         */
+        private boolean isPrefixOfElementName(int begin, int colon) {
+            boolean closingTag = begin >= 2 && text.startsWith("</", begin - 2);
+            if (text.charAt(colon) != ':' || !closingTag && (begin == 0 || text.charAt(begin - 1) != '<')) return false;
+            int end = colon + 1;
+            while (end < text.length() && end - colon <= MAX_PAIR_NAME && keyCharacter(text.charAt(end))) end++;
+            if (end == colon + 1 || end >= text.length() || text.charAt(end) != '>') return false;
+            if (closingTag) return true;
+            int lineEnd = MultilineSecretValue.lineEnd(text, end);
+            String closing = "</" + text.substring(begin, end + 1);
+            return end - begin <= MAX_PAIR_NAME && text.substring(end + 1, Math.min(lineEnd, end + 1 + MAX_SECRET_CHARS))
+                    .contains(closing);
+        }
+
         /** Valeur après une clé non citée : {@code :} ou {@code =}, ou littéral SQL après un mot-clé. */
         private int unquotedKeyValueStart(int begin, int end, boolean sensitiveKey) {
             int separator = structuralBlanks(end);
             if (sensitiveKey && separator < text.length()
                     && (text.charAt(separator) == ':' || text.charAt(separator) == '=')) {
+                if (isPrefixOfElementName(begin, separator)) return -1;
                 unquotedKey = begin;
                 return structuralBlanks(separator + 1);
             }

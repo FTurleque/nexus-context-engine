@@ -67,7 +67,7 @@ class SecretRedactionV15Test {
     @ParameterizedTest
     @ValueSource(strings = {
             "maxTokens = 4096", "max_tokens: 4096", "tokens = 12", "secrets: inherit", "primary_key: id",
-            "masterKeyboard = 1", "passphraseLength = 12", "<wsse:Username>visible</wsse:Username>",
+            "masterKeyboard = 1", "passphraseLength = 12", "<token:Name>visible</token:Name>",
             "[\"--password-file\", \"conf.txt\"]", "[\"--tokenizer\", \"simple\"]", "[\"--password\", \"--verbose\"]",
             "if (token[i] == \"x\")", "char name[] = \"visible\";", "var userName string = \"visible\"",
             "password string", "see ?design=1&signal=2 at https://example.test/?design=1&signal=2",
