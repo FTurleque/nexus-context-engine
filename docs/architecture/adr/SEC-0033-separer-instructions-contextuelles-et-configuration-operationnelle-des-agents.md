@@ -93,7 +93,7 @@ Une source passe d'une catégorie à l'autre par son provider, sans migration. R
 
 ### Automated Enforcement
 
-- Règle Archgate `SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.rules.ts` / `context-build-runs-no-hook-or-mcp-server` : aucun processus ni SDK MCP dans `com.nexus.context`.
+- Règle Archgate `SEC-0033-separer-instructions-contextuelles-et-configuration-operationnelle-des-agents.rules.ts` / `context-build-runs-no-hook-or-mcp-server` : aucun processus ni SDK MCP dans `com.nexus.context`. La signature `ProcessBuilder runInShell(…)` de `NonExecutingFileSystem` est admise quand son corps ne fait que lever le refus : le type est imposé par JGit et aucun processus n'est construit.
 - `NativeContextSourcesIntegrationTest` : `.claude/CLAUDE.md` retenu, contenu de `.claude/settings.json` absent, présence signalée.
 - `NativeProjectCustomizationDetectorTest` : symlinks finaux et d'ancêtre refusés.
 

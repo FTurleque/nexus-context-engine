@@ -31,6 +31,7 @@ final class SensitiveFiles {
             "password.txt", "db_password.txt",
             // Historiques de commandes
             ".bash_history", ".zsh_history", ".sh_history", ".psql_history", ".mysql_history", ".python_history",
+            ".rediscli_history", "fish_history", ".sqlite_history", ".node_repl_history", ".irb_history",
             // Coffres et orchestrateurs
             ".vault_pass", ".vault-pass", ".vault_password", ".vault_pass.txt", "vault_pass.txt", ".vault-token",
             "kubeconfig", "k3s.yaml",
@@ -64,6 +65,17 @@ final class SensitiveFiles {
                     + "|-(?:[^.]*[-_])?(?:prod|production|preprod|staging|stage|dev|development|test|qa|uat|int"
                     + "|integration|recette|sandbox|demo|local|live|ci|default)\\d*(?:[-_][^.]*)?"
                     + "|[-._](?:.*\\.)?(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt)))");
+
+    /**
+     * Nom qui annonce des mots de passe, des jetons ou des identifiants : valeur nue ou export, données
+     * nommées {@code passwords} ou {@code secret}, client OAuth et clé de compte de service.
+     * {@code tokens.json} désigne le plus souvent des couleurs et des tailles : il reste indexé.
+     */
+    private static final Pattern NAMED_VALUES = Pattern.compile(
+            "(?:passwords?|pwd|tokens?)(?:\\.(?:txt|csv))?"
+                    + "|(?:passwords|secret)\\.(?:json|yml|yaml|toml|ini|properties|xml|csv|conf|txt)"
+                    + "|client_secret.*\\.json"
+                    + "|.*[-_]credentials\\.json");
 
     /** Liste fermée : {@code scan.rules} ne dépend pas de {@code SourceLanguage}. Un script peut porter des valeurs. */
     static final Set<String> CODE_EXTENSIONS = Set.of(
@@ -125,6 +137,7 @@ final class SensitiveFiles {
                 || SUFFIXES.stream().anyMatch(fileName::endsWith)
                 || PREFIXES.stream().anyMatch(fileName::startsWith)
                 || NAMED_SECRETS.matcher(fileName).matches()
+                || NAMED_VALUES.matcher(fileName).matches()
                 || isNamedEnvironment(fileName)
                 || fileName.contains(TERRAFORM_STATE_COPY)
                 || endsWith(directories, fileName, DOCKER_CONFIGURATION)

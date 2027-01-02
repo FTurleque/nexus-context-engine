@@ -137,7 +137,7 @@ Avant une migration de production, sauvegarder SQLite service arrêté. Ne jamai
 
 ## Recovery sémantique
 
-Le profil de contenu sémantique courant est `content-v14` : un vecteur par segment de fichier, sous la politique de redaction `secret-redaction-v14`. Un index d'un autre profil est incompatible : NEXUS ne lit pas ses vecteurs et le reconstruit à l'indexation suivante ([montée](#mise-à-niveau-du-profil-sémantique-content-v14)).
+Le profil de contenu sémantique courant est `content-v15` : un vecteur par segment de fichier, sous la politique de redaction `secret-redaction-v15`. Un index d'un autre profil est incompatible : NEXUS ne lit pas ses vecteurs et le reconstruit à l'indexation suivante ([montée](#mise-à-niveau-du-profil-sémantique-content-v14)).
 
 La redaction de secrets réduit la fuite accidentelle de tokens/clés/mots de passe structurés, mais n'est pas une sauvegarde ni un scanner de secrets complet.
 
@@ -551,6 +551,20 @@ Retour arrière : V027 ne change pas le schéma ; un binaire antérieur ouvre la
 reconstruit ses dérivés sous sa propre politique, qui laisse ces valeurs en clair. Pour
 revenir en arrière sans rouvrir ces cas, restaurer la sauvegarde de `NEXUS_HOME` prise
 avant la mise à niveau.
+
+## Mise à niveau V028 — formes de valeur
+
+`V028__invalidate_redacted_value_form_indexes.sql` accompagne la politique `secret-redaction-v15`. La politique v14
+laisse en clair des noms de phrase de passe, de clé et des pluriels composés, des options et des listes, des valeurs
+non citées au-delà d'un séparateur, des tableaux et déclarations typées, des accents graves, de nouvelles familles de
+jetons, les webhooks Discord et les signatures d'URL : les index dérivés peuvent les contenir.
+
+La migration incrémente la génération de chaque projet et le repasse en `NOT_INDEXED` ; le registre est conservé. Les
+fichiers désormais exclus (mots de passe, jetons, historiques de commandes) disparaissent à la reconstruction. Après la
+mise à niveau, réindexer chaque projet (`nexus index <projet>`). Le profil sémantique passe à `content-v15`.
+
+Retour arrière : V028 ne change pas le schéma ; un binaire antérieur ouvre la base et reconstruit les index sous sa
+propre politique, avec les formes ci-dessus de nouveau en clair.
 
 ## OpenSpec installer-client-configuration
 

@@ -5,8 +5,6 @@ import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
 import org.eclipse.jgit.api.StatusCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.treewalk.TreeWalk;
-import org.eclipse.jgit.treewalk.filter.TreeFilter;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -17,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 
 import static com.nexus.context.source.git.LocalGitContextSourceProvider.*;
 import static com.nexus.context.source.git.GitContextFragments.fragment;
@@ -37,7 +37,8 @@ final class GitWorkingTreeContext {
             Status status,
             Map<String, String> projectPathByGitTarget,
             String projectPrefix,
-            GitContextQuery query) throws IOException, GitAPIException {
+            GitContextQuery query,
+            List<String> diagnostics) throws IOException {
         List<String> changes = new ArrayList<>();
         collectStatus(changes, "ajouté", status.getAdded(), projectPathByGitTarget);
         collectStatus(changes, "modifié", status.getModified(), projectPathByGitTarget);
@@ -47,8 +48,11 @@ final class GitWorkingTreeContext {
         collectStatus(changes, "non suivi", status.getUntracked(), projectPathByGitTarget);
 
         Set<String> gitTargets = projectPathByGitTarget.keySet();
-        String unstagedPatch = formatTargetDiff(git, gitTargets, projectPrefix, false, query);
-        String stagedPatch = formatTargetDiff(git, gitTargets, projectPrefix, true, query);
+        Set<String> omitted = new TreeSet<>();
+        Consumer<String> omit = path -> omitted.add(projectPathByGitTarget.getOrDefault(path, path));
+        String unstagedPatch = formatTargetDiff(git, gitTargets, projectPrefix, false, query, omit);
+        String stagedPatch = formatTargetDiff(git, gitTargets, projectPrefix, true, query, omit);
+        omitted.forEach(path -> diagnostics.add(DIFF_OMITTED_PREFIX + path + DIFF_OMITTED_SUFFIX));
 
         if (changes.isEmpty() && unstagedPatch.isBlank() && stagedPatch.isBlank()) {
             return;
@@ -87,19 +91,16 @@ final class GitWorkingTreeContext {
             Set<String> gitTargets,
             String projectPrefix,
             boolean cached,
-            GitContextQuery query) throws IOException, GitAPIException {
+            GitContextQuery query,
+            Consumer<String> omitted) throws IOException {
         if (gitTargets.isEmpty()) {
             return "";
         }
 
         BoundedOutput output = new BoundedOutput(MAX_LOCAL_DIFF_BYTES);
-        git.diff()
-                .setCached(cached)
-                .setPathFilter(new ExactPaths(gitTargets))
-                .setOutputStream(output)
-                .call();
+        new RedactedFileDiff(git.getRepository(), query.discoveryBudget())
+                .write(new ExactPaths(gitTargets), cached, output, omitted);
 
-        query.discoveryBudget().bytes(GIT_DIFF_WORK, output.size());
         String patch = relativizePatch(projectPrefix, output.toUtf8String());
         boolean truncated = output.truncated() || patch.length() > MAX_LOCAL_DIFF_CHARS;
         if (patch.length() > MAX_LOCAL_DIFF_CHARS) {
@@ -130,35 +131,6 @@ final class GitWorkingTreeContext {
                 .map(projectPathByGitTarget::get)
                 .sorted()
                 .forEach(path -> output.add("- " + label + " : " + path));
-    }
-
-    /**
-     * Chemins exacts, là où {@code PathFilterGroup} filtre par préfixe : un répertoire suivi {@code deploy/}
-     * remplacé par un fichier {@code deploy} servirait le contenu supprimé de tout ce répertoire.
-     */
-    private static final class ExactPaths extends TreeFilter {
-        private final Set<String> paths;
-
-        private ExactPaths(Set<String> paths) {
-            this.paths = paths;
-        }
-
-        @Override
-        public boolean include(TreeWalk walk) {
-            String path = walk.getPathString();
-            return paths.contains(path)
-                    || (walk.isSubtree() && paths.stream().anyMatch(target -> target.startsWith(path + "/")));
-        }
-
-        @Override
-        public boolean shouldBeRecursive() {
-            return true;
-        }
-
-        @Override
-        public TreeFilter clone() {
-            return this;
-        }
     }
 
     private static final class BoundedOutput extends OutputStream {

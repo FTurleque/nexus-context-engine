@@ -72,6 +72,7 @@ def main() -> int:
         "core/src/main/resources/db/migration/V025__invalidate_concatenation_and_call_form_indexes.sql",
         "core/src/main/resources/db/migration/V026__invalidate_lexical_analysis_indexes.sql",
         "core/src/main/resources/db/migration/V027__invalidate_configuration_format_indexes.sql",
+        "core/src/main/resources/db/migration/V028__invalidate_redacted_value_form_indexes.sql",
         "core/src/test/java/com/nexus/application/NexusApplicationSemanticConfigurationTest.java",
     ):
         if not (root / path).is_file():
@@ -82,7 +83,7 @@ def main() -> int:
             raise SystemExit(f"core layout drift: core/pom.xml still contains {stale!r}")
 
     migrations = sorted((root / "core/src/main/resources/db/migration").glob("V*.sql"))
-    if not migrations or migrations[-1].name != "V027__invalidate_configuration_format_indexes.sql":
+    if not migrations or migrations[-1].name != "V028__invalidate_redacted_value_form_indexes.sql":
         raise SystemExit(f"schema contract drift: latest migration is {migrations[-1].name if migrations else 'none'}")
     require("docs/developer/release-and-recovery.md", "V005__enforce_symbol_range_constraints.sql")
     require("docs/developer/release-and-recovery.md", "V006__invalidate_unredacted_lexical_indexes.sql")
@@ -234,9 +235,9 @@ def main() -> int:
 
     require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", "[REDACTED]")
 
-    # AUD-SEC-01/02/20/25/26/27: redaction policy v14, V011, V018 to V023, V025 and V027 invalidation, per-file exclusion.
-    require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", '"secret-redaction-v14"')
-    require("docs/developer/secret-redaction.md", "secret-redaction-v14")
+    # AUD-SEC-01/02/20/25/26/27: redaction policy v15, V011, V018 to V023, V025, V027 and V028 invalidation, per-file exclusion.
+    require("core/src/main/java/com/nexus/security/redaction/SensitiveContentRedactor.java", '"secret-redaction-v15"')
+    require("docs/developer/secret-redaction.md", "secret-redaction-v15")
     require("docs/developer/secret-redaction.md", "INDEX_REDACTION_LIMIT")
     require("docs/developer/secret-redaction.md", "SecretRedactionProbeTest")
     require("docs/developer/release-and-recovery.md", "V011__invalidate_secret_format_indexes.sql")
@@ -255,6 +256,7 @@ def main() -> int:
     require("docs/developer/release-and-recovery.md", "V025__invalidate_concatenation_and_call_form_indexes.sql")
     require("docs/developer/release-and-recovery.md", "V026__invalidate_lexical_analysis_indexes.sql")
     require("docs/developer/release-and-recovery.md", "V027__invalidate_configuration_format_indexes.sql")
+    require("docs/developer/release-and-recovery.md", "V028__invalidate_redacted_value_form_indexes.sql")
     require("docs/developer/current-limitations.md", "INDEX_REDACTION_LIMIT")
 
     # NXA4 + audit follow-up: lexical content is redacted before Lucene tokenization.

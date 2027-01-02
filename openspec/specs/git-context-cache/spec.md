@@ -30,3 +30,16 @@ L'enrichissement par récence Git SHALL réutiliser les chemins modifiés des de
 #### Scenario: Nouveau commit
 - **WHEN** un commit modifiant `src/Nouveau.java` est ajouté entre deux recherches
 - **THEN** la seconde recherche attribue un signal de récence à `src/Nouveau.java`
+
+### Requirement: Le cache de contexte Git suit la liste des fichiers filtrés
+L'empreinte qui valide une entrée du cache de contexte Git SHALL contenir la liste triée des fichiers candidats soumis à un filtre Git. Elle SHALL être calculée sans statut ni diff de ces fichiers. Un contexte produit avec une autre liste MUST NOT être servi depuis le cache.
+
+#### Scenario: Attribut de filtre ajouté
+- **GIVEN** un contexte Git en cache pour `A.java`, modifié et sans filtre
+- **WHEN** `.gitattributes` applique ensuite `filter=x` à `A.java` et que le même contexte est demandé
+- **THEN** le cache compte un échec de plus et le contexte servi ne contient ni statut ni diff de `A.java`
+
+#### Scenario: Dépôt filtré inchangé
+- **GIVEN** un contexte Git en cache dont un candidat est soumis à un filtre
+- **WHEN** le même contexte est demandé sans aucune modification du dépôt
+- **THEN** le cache compte un succès de plus et le diagnostic de filtre est servi à l'identique

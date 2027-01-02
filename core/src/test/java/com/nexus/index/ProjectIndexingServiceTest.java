@@ -406,6 +406,45 @@ class ProjectIndexingServiceTest {
         assertFalse(project.freshness().stale());
     }
 
+    /** Spec {@code project-indexing-exclusions} : compte exact des fichiers nommés d'après leur contenu. */
+    @Test
+    void filesNamedAfterPasswordsTokensOrCredentialsAreNeverIndexed() throws Exception {
+        IndexedProjectFixture project = new IndexedProjectFixture(
+                temporaryDirectory, ProjectScanners.withDefaults(), new MarkdownLanguageAnalyzer());
+        for (String name : List.of("passwords.txt", "passwords.csv", "pwd.txt", "token.txt", "tokens.csv",
+                "conf/Secret.yaml", "gcp-credentials.json", "client_secret.json", "client_secret_12.apps.json",
+                "passwords (1).txt")) {
+            project.write(name, "FAKE\n");
+        }
+        project.write(".nexusignore", "!passwords.txt\n");
+        project.write(".gitignore", ".gitignore\n.nexusignore\n");
+        project.write("App.java", "class App {}\n");
+
+        IndexingReport report = project.index();
+
+        assertEquals(List.of("App.java"), project.indexedPaths());
+        assertEquals(List.of("INDEX_FILES_SENSITIVE: fichiers sensibles non indexés : 10"), project.published(report));
+    }
+
+    /** Un fichier resté dans l'index d'une version antérieure disparaît à la réindexation. */
+    @Test
+    void aSensitiveFileIndexedByAnEarlierVersionDisappearsWhenReindexed() throws Exception {
+        IndexedProjectFixture project = new IndexedProjectFixture(
+                temporaryDirectory, ProjectScanners.withDefaults(), new MarkdownLanguageAnalyzer());
+        project.write("notes.md", "marqueurtemoin\n");
+        project.write("ancien.md", "marqueurancien\n");
+        project.index();
+        Files.delete(project.root.resolve("ancien.md"));
+        project.write("token.txt", "marqueurancien\n");
+        project.overwriteIndexedFile("ancien.md", "relative_path", "token.txt");
+
+        project.rebuild();
+
+        assertEquals(List.of("notes.md"), project.indexedPaths());
+        assertFalse(project.finds("marqueurancien"));
+        assertTrue(project.finds("marqueurtemoin"));
+    }
+
     @Test
     void everyPublishedDiagnosticStartsWithItsCode() throws Exception {
         IndexedProjectFixture project = new IndexedProjectFixture(

@@ -32,7 +32,7 @@ public final class SemanticIndexingService implements SemanticIndexing {
      * extraits, en-tête, découpage. Une indexation incrémentale garde les vecteurs des fichiers inchangés : sans
      * incrément, l'index mêlerait deux préparations.
      */
-    private static final int CONTENT_PROFILE_VERSION = 14;
+    private static final int CONTENT_PROFILE_VERSION = 15;
 
     private final EmbeddingProvider embeddingProvider;
     private final SemanticSearchIndex semanticSearchIndex;

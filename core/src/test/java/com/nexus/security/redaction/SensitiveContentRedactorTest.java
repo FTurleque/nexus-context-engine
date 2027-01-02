@@ -39,7 +39,7 @@ class SensitiveContentRedactorTest {
                 + "ordinary: keep" + newline + "password: abc#def:ghi]";
         String expected = "{\"password\": [REDACTED],\"api_key\":[REDACTED]}" + newline
                 + "'client_secret': [REDACTED] # public comment" + newline
-                + "ordinary: keep" + newline + "password: [REDACTED]]";
+                + "ordinary: keep" + newline + "password: [REDACTED]";
         assertEquals(expected, SensitiveContentRedactor.redact(input));
         assertEquals(expected, SensitiveContentRedactor.redact(expected));
     }
@@ -2004,7 +2004,7 @@ class SensitiveContentRedactorTest {
         assertEquals("auth=[REDACTED]\nvisible", nested);
         assertEquals("token = [REDACTED];",
                 SensitiveContentRedactor.redact("token = decode(\"a\", \"FAKEb\") + \"FAKEc\";"));
-        assertEquals("token = [REDACTED], b)", SensitiveContentRedactor.redact("token = read(a, b)"));
+        assertEquals("token = [REDACTED]", SensitiveContentRedactor.redact("token = read(a, b)"));
     }
 
     @Test

@@ -59,6 +59,13 @@ Une fixture de redaction n'utilise jamais un identifiant réel, même expiré : 
 
 Quand la push protection bloque un push, le secret est retiré du commit avant de pousser à nouveau. Le contournement n'est admis que pour une fixture de redaction, avec le motif « It's used in tests » ; l'alerte que GitHub ouvre alors est fermée comme indiqué ci-dessus.
 
+## Modèle de menace : configuration Git d'un dépôt indexé
+
+- **Acteur** : l'auteur d'un dépôt livré avec son répertoire `.git` (archive, partage, copie). `git clone` ne transporte pas `.git/config`.
+- **Vecteur** : une commande de filtre Git, que la lecture du statut ou d'un diff déclencherait avec les droits du compte NEXUS.
+- **Barrières** : aucune commande définie par un dépôt n'est lancée, et les fichiers soumis à un filtre sont omis du statut et du diff ([détail](docs/developer/git-context.md#aucune-commande-du-dépôt)).
+- **Limites restantes** : un `.git` à la racine du projet est lu sans contrôle de propriétaire ; JGit lance de lui-même des commandes `git` trouvées par le `PATH`, sans lien avec le dépôt.
+
 ## Modèle de menace : injection d'instructions par un dépôt indexé
 
 - **Acteur** : l'auteur d'un dépôt cloné, d'une dépendance vendorisée, d'un sous-module ou d'une contribution externe, qui écrit du texte destiné à un agent.

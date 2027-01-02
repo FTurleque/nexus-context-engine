@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class SensitiveContentRedactor {
 
     /** Version persistée dans les index dérivés ; toute évolution impose leur reconstruction. */
-    public static final String POLICY_VERSION = "secret-redaction-v14";
+    public static final String POLICY_VERSION = "secret-redaction-v15";
 
     /** Passes au plus de {@link #redactMarked} : au moins les deux que chaque index dérivé recevait, plus une de marge. */
     private static final int MAX_MARKED_PASSES = 3;
@@ -46,13 +46,15 @@ public final class SensitiveContentRedactor {
      * qui suivent ne servent que dans des motifs {@code (?i)} : leurs classes s'écrivent en minuscules.
      */
     private static final String SENSITIVE_NAME = "(?:password|passwd|pwd|token|secret|api[_-]?key"
-            + "|client[_-]?secret|access[_-]?key|access[_-]?token|private[_-]?key)";
+            + "|client[_-]?secret|access[_-]?key|access[_-]?token|private[_-]?key|passphrase|passwords"
+            + "|encryption[_-]?key|signing[_-]?key|master[_-]?key|api[_-]?tokens|access[_-]?tokens"
+            + "|auth[_-]?tokens)";
     /**
      * Nom d'option ({@code --password}, {@code --db-password}, {@code --api-key}, {@code -token}) : le
      * nom est consommé en entier sans retour arrière, puis un lookbehind de longueur bornée vérifie
      * qu'il se termine par une clé sensible précédée d'un {@code -}.
      */
-    private static final String OPTION_NAME = "(?<![\\w-])--?+[a-z0-9_-]++(?<=-" + SENSITIVE_NAME + ")";
+    static final String OPTION_NAME = "(?<![\\w-])--?+[a-z0-9_-]++(?<=-" + SENSITIVE_NAME + ")";
     /**
      * Début d'une valeur d'option non citée. Un séparateur isolé ({@code -token = "…"}, ligne supprimée
      * d'un diff) annonce une affectation, que {@link SecretAssignmentScanner} masque.
@@ -60,10 +62,10 @@ public final class SensitiveContentRedactor {
     private static final String UNQUOTED_OPTION_VALUE_START = "(?![-\\s\"'`]|[:=]{1,2}+>?+[ \\t])";
     /**
      * Nom d'élément XML qui se termine par une clé sensible placée en début de nom ou après
-     * {@code .}, {@code -} ou {@code _} ({@code db.password}, {@code db-password}, {@code api_key}),
+     * {@code .}, {@code -}, {@code _} ou {@code :} ({@code wsse:Password}, {@code db.password}, {@code db-password}, {@code api_key}),
      * puis ses attributs. Même construction que {@link #OPTION_NAME} : nom possessif, lookbehind borné.
      */
-    private static final String XML_OPEN = "<([a-z0-9._-]++(?<=[<._-]" + SENSITIVE_NAME + "))"
+    private static final String XML_OPEN = "<([a-z0-9._:-]++(?<=[<._:-]" + SENSITIVE_NAME + "))"
             + "(?:[ \\t][^<>\\r\\n]{0,256}+)?+>";
 
     /**
@@ -79,6 +81,23 @@ public final class SensitiveContentRedactor {
     private static final String ABOVE_TOKEN_BOUND = "{256}";
     /** Corps d'un jeton d'accès Google {@code ya29.} : le point en fait partie ({@code ya29.c.…}). */
     private static final String GOOGLE_TOKEN_CHAR = "[A-Za-z0-9._-]";
+
+    /** Corps d'un jeton GitLab : le point sépare les parties d'un jeton routable. */
+    private static final String GITLAB_TOKEN_CHAR = "[A-Za-z0-9_.-]";
+    /** Corps d'un secret de webhook, éventuellement en base64. */
+    private static final String WEBHOOK_SECRET_CHAR = "[A-Za-z0-9_+/=-]";
+    /** Chemin d'un webhook Discord : l'hôte reste visible. */
+    private static final String DISCORD_WEBHOOK_PREFIX =
+            "(?<=(?i:discord(?:app)?\\.com)\\\\?/api(?:\\\\?/v\\d{1,2}+)?\\\\?/webhooks\\\\?/)";
+    private static final String DISCORD_WEBHOOK_CHAR = "[A-Za-z0-9_./\\\\-]";
+    /** Signature d'une URL, paramètre {@code sig}. */
+    private static final String URL_SIGNATURE_PREFIX = "(?<=(?:[?&]|&amp;)(?i:sig)=)";
+    private static final String URL_SIGNATURE_CHAR = "[A-Za-z0-9%+/=_.~-]";
+
+    private static final Pattern DISCORD_WEBHOOK =
+            Pattern.compile(DISCORD_WEBHOOK_PREFIX + DISCORD_WEBHOOK_CHAR + "{1," + MAX_SECRET_CHARS + "}+");
+    private static final Pattern URL_SIGNATURE =
+            Pattern.compile(URL_SIGNATURE_PREFIX + URL_SIGNATURE_CHAR + "{1," + MAX_SECRET_CHARS + "}+");
 
     /**
      * Jetons à préfixe fixe, un motif par famille. {@code sk-}, {@code xox?-}, {@code glpat-} et
@@ -102,7 +121,7 @@ public final class SensitiveContentRedactor {
             dashToken("sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + "{20,255}+"),
             dashToken("xox[abposr]-" + DASH_TOKEN_CHAR + "{10,255}+"),
             dashToken("AIza" + DASH_TOKEN_CHAR + "{35}"),
-            dashToken("glpat-" + DASH_TOKEN_CHAR + "{20,255}+"),
+            classToken("glpat-", GITLAB_TOKEN_CHAR),
             wordToken("gh[pousr]_\\w{20,255}+"),
             wordToken("github_pat_\\w{20,255}+"),
             wordToken("(?:AKIA|ASIA)[0-9A-Z]{16}"),
@@ -111,7 +130,17 @@ public final class SensitiveContentRedactor {
             Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + "{20,255}+(?!" + GOOGLE_TOKEN_CHAR + ")"),
             dashToken("SG\\." + DASH_TOKEN_CHAR + "{22}\\." + DASH_TOKEN_CHAR + "{43}"),
             wordToken("hf_\\w{20,255}+"),
-            Pattern.compile(SLACK_WEBHOOK_PATH));
+            Pattern.compile(SLACK_WEBHOOK_PATH),
+            classToken("gldt-", GITLAB_TOKEN_CHAR),
+            classToken("glrt-", GITLAB_TOKEN_CHAR),
+            classToken("hvs\\.", DASH_TOKEN_CHAR),
+            wordToken("dop_v1_\\w{20,255}+"),
+            wordToken("shpat_\\w{20,255}+"),
+            classToken("pypi-AgE", DASH_TOKEN_CHAR),
+            classToken("xapp-\\d-", DASH_TOKEN_CHAR),
+            classToken("whsec_", WEBHOOK_SECRET_CHAR),
+            classToken("GOCSPX-", DASH_TOKEN_CHAR),
+            classToken("dckr_pat_", DASH_TOKEN_CHAR));
     /** Nombre de motifs de {@link #STRUCTURED_TOKENS} appliqués avant les autres passes. */
     private static final int EARLY_TOKEN_COUNT = 9;
     /**
@@ -123,7 +152,9 @@ public final class SensitiveContentRedactor {
             List.of("sk-"), List.of("xox"), List.of("AIza"), List.of("glpat-"),
             List.of("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),
             List.of("github_pat_"), List.of("AKIA", "ASIA"), List.of("npm_"), List.of("sk_", "rk_"),
-            List.of("ya29."), List.of("SG."), List.of("hf_"), List.of("hooks.slack.com"));
+            List.of("ya29."), List.of("SG."), List.of("hf_"), List.of("hooks.slack.com"),
+            List.of("gldt-"), List.of("glrt-"), List.of("hvs."), List.of("dop_v1_"), List.of("shpat_"),
+            List.of("pypi-AgE"), List.of("xapp-"), List.of("whsec_"), List.of("GOCSPX-"), List.of("dckr_pat_"));
     /** Schéma {@code Bearer} d'un en-tête HTTP, quelle que soit la clé qui le porte. */
     private static final Pattern BEARER = Pattern.compile(
             "(?i)\\b(Bearer[ \\t]++)[A-Za-z0-9._~+/-]{16," + MAX_SECRET_CHARS + "}+=*+");
@@ -203,10 +234,25 @@ public final class SensitiveContentRedactor {
     private static final List<Pattern> OVERSIZED_TOKENS = List.of(
             Pattern.compile("\\b(?:gh[pousr]_|github_pat_|hf_|(?:sk|rk)_(?:live|test)_)\\w" + ABOVE_TOKEN_BOUND),
             Pattern.compile(notAfterDashToken() + "sk-(?:proj-|ant-)?+" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
-            Pattern.compile(notAfterDashToken() + "(?:glpat-|xox[abposr]-)" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "xox[abposr]-" + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "(?:glpat|gldt|glrt)-" + GITLAB_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "(?:hvs\\.|pypi-AgE|xapp-\\d-|GOCSPX-|dckr_pat_)"
+                    + DASH_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile(notAfterDashToken() + "whsec_" + WEBHOOK_SECRET_CHAR + ABOVE_TOKEN_BOUND),
+            Pattern.compile("\\b(?:dop_v1_|shpat_)\\w" + ABOVE_TOKEN_BOUND),
+            Pattern.compile(DISCORD_WEBHOOK_PREFIX + DISCORD_WEBHOOK_CHAR + "{" + (MAX_SECRET_CHARS + 1) + "}"),
+            Pattern.compile(URL_SIGNATURE_PREFIX + URL_SIGNATURE_CHAR + "{" + (MAX_SECRET_CHARS + 1) + "}"),
             Pattern.compile(notAfterDashToken() + "ya29\\." + GOOGLE_TOKEN_CHAR + ABOVE_TOKEN_BOUND),
             // Un chemin de webhook de plus de MAX_SECRET_CHARS caractères serait tronqué : refus du contenu.
             Pattern.compile(SLACK_WEBHOOK_PREFIX + SLACK_WEBHOOK_CHAR + "{" + (MAX_SECRET_CHARS + 1) + "}"));
+
+    /** Sous-chaînes sans lesquelles le motif d'{@link #OVERSIZED_TOKENS} de même rang ne peut rien trouver. */
+    private static final List<List<String>> OVERSIZED_TOKEN_PREFIXES = List.of(
+            List.of("gh", "github_pat_", "hf_", "k_live_", "k_test_"), List.of("sk-"), List.of("xox"),
+            List.of("glpat-", "gldt-", "glrt-"),
+            List.of("hvs.", "pypi-AgE", "xapp-", "GOCSPX-", "dckr_pat_"), List.of("whsec_"),
+            List.of("dop_v1_", "shpat_"), List.of("webhooks"), List.of("="), List.of("ya29."),
+            List.of("hooks.slack.com"));
 
     private SensitiveContentRedactor() {
     }
@@ -218,7 +264,7 @@ public final class SensitiveContentRedactor {
         String redacted = replacePuttyPrivateLines(replacePrivateKeyBlocks(content));
         // Les motifs d'URL ne tournent que sur un contenu qui contient un schéma.
         boolean uri = redacted.contains("://");
-        if (containsMatch(OVERSIZED_TOKENS, redacted) || OVERSIZED_VALUE.matcher(redacted).find()
+        if (containsOversizedToken(redacted) || OVERSIZED_VALUE.matcher(redacted).find()
                 || uri && OVERSIZED_URI.matcher(redacted).find()) {
             throw new OversizedSecretException();
         }
@@ -246,9 +292,15 @@ public final class SensitiveContentRedactor {
      * les précédentes ont masqué et n'y remplacent que des valeurs : aucune valeur masquée ne redevient visible.
      */
     private static String redactConfigurationForms(String content) {
-        String redacted = NamedValueSecretScanner.redact(content);
+        String redacted = ListOptionSecretScanner.redact(content);
+        redacted = NamedValueSecretScanner.redact(redacted);
         redacted = DeploymentSecretScanner.redact(redacted);
-        return CommandSecretScanner.redact(redacted);
+        redacted = CommandSecretScanner.redact(redacted);
+        // Les secrets d'URL passent après les commandes : leur [REDACTED] ne doit en cacher aucune.
+        if (redacted.contains("webhooks")) {
+            redacted = DISCORD_WEBHOOK.matcher(redacted).replaceAll(REDACTED);
+        }
+        return redacted.contains("=") ? URL_SIGNATURE.matcher(redacted).replaceAll(REDACTED) : redacted;
     }
 
     private static String redactStructuredTokens(String content, int from, int to) {
@@ -481,6 +533,11 @@ public final class SensitiveContentRedactor {
         return Pattern.compile("\\b" + token + "\\b");
     }
 
+    /** Famille bornée dont le corps a sa propre classe : ni précédée d'un jeton à tirets ni suivie de sa classe. */
+    private static Pattern classToken(String prefix, String body) {
+        return Pattern.compile(notAfterDashToken() + prefix + body + "{20,255}+(?!" + body + ")");
+    }
+
     private static String notAfterDashToken() {
         return "(?<!" + DASH_TOKEN_CHAR + ")";
     }
@@ -494,9 +551,10 @@ public final class SensitiveContentRedactor {
         return false;
     }
 
-    private static boolean containsMatch(List<Pattern> patterns, String content) {
-        for (Pattern pattern : patterns) {
-            if (pattern.matcher(content).find()) {
+    private static boolean containsOversizedToken(String content) {
+        for (int index = 0; index < OVERSIZED_TOKENS.size(); index++) {
+            if (containsAny(content, OVERSIZED_TOKEN_PREFIXES.get(index))
+                    && OVERSIZED_TOKENS.get(index).matcher(content).find()) {
                 return true;
             }
         }

@@ -35,6 +35,7 @@ Limite résiduelle : sur les providers Java ne fournissant pas `SecureDirectoryS
 
 - commits, historique et chemins modifiés sont bornés ;
 - les statuts sont filtrés aux cibles ;
+- un fichier soumis à un filtre Git (Git LFS compris) n'a ni statut ni diff, avec un diagnostic ([détail](git-context.md#aucune-commande-du-dépôt)) ;
 - les diffs utilisent un sink à capacité fixe et sont tronqués déterministiquement ;
 - un test de diff massif empêche le retour à un buffer extensible non borné ;
 - l'enrichisseur de récence de recherche ne scanne plus les diffs complets : il refuse plus de 512 chemins candidats et borne les entrées modifiées par commit/cumul avant de dégrader fail-open vers les candidats non enrichis ; il mémorise les chemins modifiés par (dépôt, HEAD) dans ces bornes et, au-delà, filtre Git aux chemins candidats ([détail](git-context.md#cache-des-runtimes-longue-durée)) ;

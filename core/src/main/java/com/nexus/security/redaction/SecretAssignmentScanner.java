@@ -2,6 +2,7 @@ package com.nexus.security.redaction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Scan linéaire des affectations sensibles, limité à une ligne et 4096 caractères par valeur.
@@ -25,6 +26,7 @@ final class SecretAssignmentScanner {
     private static final String SECRET = "secret";
     private static final String TOKEN = "token";
     private static final String AUTH = "auth";
+    private static final String TOKENS = "tokens";
     private static final String PASSWORD = "password";
     /**
      * Composants de clé sensibles, mot par mot. Chaque jointure entre deux mots accepte rien, {@code _}
@@ -36,7 +38,10 @@ final class SecretAssignmentScanner {
         {"api", KEY}, {ACCESS, TOKEN}, {AUTH, TOKEN}, {"client", SECRET},
         {SECRET, ACCESS, KEY}, {"shared", ACCESS, KEY}, {ACCESS, KEY}, {"account", KEY},
         {"private", KEY}, {SECRET, KEY}, {"pgpassword"}, {PASSWORD}, {"passwd"}, {"pwd"}, {"pass"},
-        {SECRET}, {TOKEN}, {AUTH}, {"credentials"}, {"authorization"}};
+        {SECRET}, {TOKEN}, {AUTH}, {"credentials"}, {"authorization"},
+        // Noms composés seulement : tokens et secrets isolés restent ordinaires.
+        {"passphrase"}, {"encryption", KEY}, {"signing", KEY}, {"master", KEY}, {"passwords"},
+        {"api", TOKENS}, {ACCESS, TOKENS}, {AUTH, TOKENS}};
     /**
      * Les composants développés en minuscules. Un composant est compris comme segment entier d'une clé
      * délimité par {@code _ . -}, pour ne pas viser {@code tokenizer}, {@code author} ou
@@ -50,6 +55,15 @@ final class SecretAssignmentScanner {
     /** Plus long nom d'appel reconnu pour le second argument ({@code setProperty}). */
     private static final int MAX_CALL_NAME = 11;
     private static final int MAX_BLANKS = 32;
+    /** Ce qui précède une clé seule en tête de ligne : retrait, signe de diff, tiret de liste, mot-clé. */
+    private static final Pattern HEAD_PREFIX =
+            Pattern.compile("[ \\t]*+(?:[+-][ \\t]*+)?(?:-[ \\t]++)?(?:(?:export|ENV)[ \\t]++)?");
+    private static final int MAX_HEAD_PREFIX = 64;
+    /** Plus long nom de paire reconnu derrière un séparateur, et plus long indice de tableau. */
+    private static final int MAX_PAIR_NAME = 128;
+    private static final int MAX_INDEX = 64;
+    private static final int TOO_LONG = -2;
+    private static final String[] PLURAL_NAMES = {"passwords", "tokens"};
     /** Résultat de {@code literalArgumentEnd} pour un littéral non refermé. */
     private static final int UNCLOSED_LITERAL = -2;
 
@@ -60,21 +74,338 @@ final class SecretAssignmentScanner {
         StringBuilder output = new StringBuilder(content.length());
         int cursor = 0;
         int start;
+        GroupDepth groups = new GroupDepth(content);
         while ((start = scan.nextValueStart(cursor)) >= 0) {
             output.append(content, cursor, start);
-            cursor = appendMaskedValue(content, start, scan.enclosingQuote, output);
+            boolean head = scan.enclosingQuote == 0 && scan.unquotedKey >= 0
+                    && isHeadKey(content, scan.unquotedKey) && !groups.openBefore(scan.unquotedKey);
+            cursor = appendMaskedValue(content, start, scan.enclosingQuote, head, output);
+            // Une valeur masquée ne compte pas dans l'imbrication, sauf quand elle ouvre un groupe.
+            if (head && start < content.length() && "{[(".indexOf(content.charAt(start)) < 0) {
+                groups.skipTo(cursor);
+            }
         }
         return output.append(content, cursor, content.length()).toString();
     }
 
     /** Écrit le masque de la valeur placée en {@code start}, dans la chaîne ouverte par {@code enclosing} (0 sans chaîne) ; retourne sa fin. */
     static int appendMaskedValue(String content, int start, char enclosing, StringBuilder output) {
+        return appendMaskedValue(content, start, enclosing, false, output);
+    }
+
+    /** Variante qui connaît la valeur non citée d'une clé seule en tête de ligne ({@code head}). */
+    private static int appendMaskedValue(
+            String content, int start, char enclosing, boolean head, StringBuilder output) {
         char first = start < content.length() ? content.charAt(start) : 0;
         return switch (first) {
             case '\'', '"' -> redactQuoted(content, start, first, output);
             case '(' -> redactParenthesized(content, start, enclosing, output);
-            default -> redactScalar(content, start, enclosing, output);
+            case '[' -> enclosing != 0 || content.startsWith(REDACTED, start) || isCodeOrPattern(content, start)
+                    ? redactScalar(content, start, enclosing, head, output)
+                    : redactList(content, start, enclosing, head, output);
+            case '{' -> enclosing == 0 && isLiteralBraceGroup(content, start)
+                    ? redactList(content, start, enclosing, head, output)
+                    : redactScalar(content, start, enclosing, head, output);
+            case '`' -> enclosing != 0 || content.startsWith("```", start) || closesInlineCode(content, start)
+                    ? redactScalar(content, start, enclosing, head, output)
+                    : redactBacktick(content, start, head, output);
+            default -> redactScalar(content, start, enclosing, head, output);
         };
+    }
+
+    /**
+     * Masque une liste jusqu'à son crochet fermant, sur sa ligne ou plus loin, avec l'expression qui lui
+     * est collée ; jusqu'à la fin de la ligne sans crochet fermant. Une liste vide reste visible.
+     */
+    private static int redactList(
+            String content, int start, char enclosing, boolean head, StringBuilder output) {
+        int end = listEnd(content, start);
+        // Trop long sans être une liste de littéraux : lecture ordinaire de la valeur.
+        if (end < 0) return redactScalar(content, start, enclosing, head, output);
+        if (end == start + 2 && content.startsWith("[]", start)) {
+            output.append("[]");
+            return end;
+        }
+        return appendMaskedUpTo(content, start, head ? headScalarEnd(content, end) : end, output);
+    }
+
+    private static int appendMaskedUpTo(String content, int start, int end, StringBuilder output) {
+        int trimmed = end;
+        while (trimmed > start && horizontal(content.charAt(trimmed - 1))) trimmed--;
+        output.append(REDACTED);
+        MultilineSecretValue.appendNewlines(content, start, trimmed, output);
+        output.append(content, trimmed, end);
+        return end;
+    }
+
+    /** Caractères examinés par la lecture des groupes ouverts dans {@code content}, refus ignorés. */
+    static long groupReadSteps(String content) {
+        long[] steps = {0};
+        for (int open = 0; open < content.length(); open++) {
+            char c = content.charAt(open);
+            if (c != '[' && c != '{') continue;
+            afterFiller(content, open + 1, steps);
+            try {
+                closing(content, open, c, c == '{' ? '}' : ']', steps);
+            } catch (OversizedSecretException refused) {
+                // Seule la lecture est comptée.
+            }
+        }
+        return steps[0];
+    }
+
+    /** Classe niée et quantifiée d'une expression rationnelle, ou {@code [`} à l'intérieur d'un code cité. */
+    private static boolean isCodeOrPattern(String content, int start) {
+        return content.startsWith("[^", start) && isQuantifiedClass(content, start)
+                || content.startsWith("[`", start) && closesInlineCode(content, start);
+    }
+
+    /** {@code [^"]*} : sans quantificateur, {@code [^a,b]} peut être une liste de valeurs. */
+    private static boolean isQuantifiedClass(String content, int start) {
+        int limit = Math.min(content.length() - 1, start + MAX_INDEX);
+        for (int index = start + 3; index < limit && !newline(content.charAt(index)); index++) {
+            if (content.charAt(index) == ']') return "*+{?".indexOf(content.charAt(index + 1)) >= 0;
+        }
+        return false;
+    }
+
+    /** Accolades de littéraux affectées à un tableau déclaré ({@code x[16] = {"a"}}) ou à un nom au pluriel. */
+    private static boolean isLiteralBraceGroup(String content, int start) {
+        int first = afterFiller(content, start + 1, null);
+        // Rien de lisible dans la borne : le doute fait refuser.
+        boolean unread = first < content.length() && first - start > MAX_SECRET_CHARS;
+        if (!unread && (first >= content.length() || !Scan.isQuote(content.charAt(first)))) return false;
+        int before = start - 1;
+        while (before >= 0 && start - before <= MAX_BLANKS && blank(content.charAt(before))) before--;
+        if (before < 0 || content.charAt(before) != '=' && content.charAt(before) != ':') return false;
+        before--;
+        while (before >= 0 && start - before <= MAX_BLANKS
+                && (blank(content.charAt(before)) || Scan.isQuote(content.charAt(before)))) before--;
+        if (before < 0) return false;
+        boolean literals = content.charAt(before) == ']';
+        for (String plural : PLURAL_NAMES) {
+            literals |= content.regionMatches(true, before + 1 - plural.length(), plural, 0, plural.length());
+        }
+        if (literals && unread) throw new OversizedSecretException();
+        return literals;
+    }
+
+    /** Position après les blancs, fins de ligne et commentaires. */
+    private static int afterFiller(String content, int from, long[] steps) {
+        int limit = Math.min(content.length(), from + MAX_SECRET_CHARS);
+        int index = from;
+        while (index < limit) {
+            char c = content.charAt(index);
+            int next;
+            if (blank(c) || newline(c)) next = index + 1;
+            else if (content.startsWith("/*", index)) next = afterBlockComment(content, index, steps);
+            else if (opensComment(content, index)) next = MultilineSecretValue.lineEnd(content, index, limit);
+            else break;
+            count(steps, next - index);
+            index = next;
+        }
+        return index;
+    }
+
+    private static void count(long[] steps, int read) {
+        if (steps != null) steps[0] += read;
+    }
+
+    private static int afterBlockComment(String content, int start, long[] steps) {
+        int limit = Math.min(content.length(), start + MAX_SECRET_CHARS);
+        for (int index = start + 2; index + 1 < limit; index++) {
+            if (content.charAt(index) == '*' && content.charAt(index + 1) == '/') return index + 2;
+        }
+        count(steps, limit - start);
+        return start + 2;
+    }
+
+    /**
+     * Vrai pour la seule forme lue sans refus au-delà de la borne : un tableau de routes ou de fonctions
+     * affecté à {@code auth}, dont le premier élément est un objet ou un nom suivi d'une virgule.
+     */
+    private static boolean isRouteList(String content, int open) {
+        if (content.charAt(open) != '[') return false;
+        int before = open - 1;
+        while (before >= 0 && open - before <= MAX_BLANKS && blank(content.charAt(before))) before--;
+        if (before < 0 || content.charAt(before) != '=' && content.charAt(before) != ':') return false;
+        before--;
+        while (before >= 0 && open - before <= MAX_BLANKS
+                && (blank(content.charAt(before)) || Scan.isQuote(content.charAt(before)))) before--;
+        int name = before + 1 - "auth".length();
+        if (name < 0 || !content.regionMatches(true, name, "auth", 0, "auth".length())
+                || name > 0 && isIdentifierCharacter(content.charAt(name - 1))) return false;
+        int first = afterFiller(content, open + 1, null);
+        if (first >= content.length()) return false;
+        if (content.charAt(first) == '{') return true;
+        int end = first;
+        while (end < content.length() && end - first < MAX_SECRET_CHARS && isIdentifierCharacter(content.charAt(end))) end++;
+        int after = afterFiller(content, end, null);
+        return end > first && after < content.length() && content.charAt(after) == ',';
+    }
+
+    /**
+     * Fin de la liste ouverte en {@code open} et de ce qui lui est collé, ou {@code -1} quand un tableau de
+     * routes dépasse la borne.
+     */
+    private static int listEnd(String content, int open) {
+        char opening = content.charAt(open);
+        int close = closing(content, open, opening, opening == '{' ? '}' : ']', null);
+        if (close == TOO_LONG) return -1;
+        if (close < 0) return MultilineSecretValue.lineEnd(content, open);
+        int end = operandEnd(content, close + 1, close + 1);
+        if (end < content.length() && content.charAt(end) == '{') {
+            int brace = closing(content, end, '{', '}', null);
+            if (brace == TOO_LONG) return -1;
+            if (brace >= 0) return brace + 1;
+        }
+        return end;
+    }
+
+    /**
+     * Position du fermant du groupe ouvert en {@code open}, littéraux et commentaires passés, ou {@code -1}
+     * en fin de contenu. Au-delà de {@code MAX_SECRET_CHARS} caractères, le contenu est refusé, sauf pour un
+     * tableau de routes qui retourne {@code TOO_LONG}. Une quote sans fermeture sur sa ligne est un caractère
+     * ordinaire ({@code hunter'2}).
+     */
+    private static int closing(String content, int open, char opening, char closer, long[] steps) {
+        int depth = 0;
+        int index = open;
+        int unclosedSingle = 0;
+        int unclosedDouble = 0;
+        int bound = Math.min(content.length(), open + MAX_SECRET_CHARS);
+        /* Une fois un {@code /*} resté sans fin, les suivants ne sont plus cherchés. */
+        boolean unterminated = false;
+        while (index < content.length()) {
+            if (index - open >= MAX_SECRET_CHARS) {
+                if (!isRouteList(content, open)) throw new OversizedSecretException();
+                return TOO_LONG;
+            }
+            char c = content.charAt(index);
+            if (Scan.isQuote(c) && index >= (c == '"' ? unclosedDouble : unclosedSingle)) {
+                int end = index + 1;
+                while (end < bound && content.charAt(end) != c && !newline(content.charAt(end))) {
+                    end += content.charAt(end) == '\\' ? 2 : 1;
+                }
+                count(steps, end - index);
+                if (end < bound && content.charAt(end) == c) {
+                    index = end + 1;
+                } else if (end >= bound && bound < content.length()) {
+                    index = bound;
+                } else {
+                    if (c == '"') unclosedDouble = end;
+                    else unclosedSingle = end;
+                    index++;
+                }
+                continue;
+            }
+            if (!unterminated && content.startsWith("/*", index)) {
+                int after = afterBlockComment(content, index, steps);
+                unterminated = after == index + 2;
+                count(steps, after - index);
+                index = after;
+                continue;
+            }
+            if (index > open && opensComment(content, index)) {
+                int after = MultilineSecretValue.lineEnd(content, index, bound);
+                count(steps, after - index);
+                index = after;
+                continue;
+            }
+            if (c == opening) depth++;
+            if (c == closer && --depth == 0) return index;
+            count(steps, 1);
+            index++;
+        }
+        return -1;
+    }
+
+    /** {@code #} ou {@code //} précédé d'un blanc, d'une virgule, d'un ouvrant ou d'un début de ligne. */
+    private static boolean opensComment(String content, int index) {
+        if (content.charAt(index) != '#' && !content.startsWith("//", index)) return false;
+        if (index == 0) return true;
+        char before = content.charAt(index - 1);
+        return blank(before) || before == ',' || before == '[' || before == '{';
+    }
+
+    /** Vrai quand un nombre impair d'accents graves précède sur la ligne : celui-ci ferme un extrait cité. */
+    private static boolean closesInlineCode(String content, int start) {
+        int count = 0;
+        for (int i = start - 1; i >= 0 && start - i <= MAX_SECRET_CHARS && !newline(content.charAt(i)); i--) {
+            if (content.charAt(i) == '`') count++;
+        }
+        return (count & 1) == 1;
+    }
+
+    /**
+     * Masque un littéral entre accents graves jusqu'à sa fermeture non échappée, sur sa ligne ou plus loin ;
+     * jusqu'à la fin de la ligne sans fermeture dans le contenu.
+     */
+    private static int redactBacktick(String content, int start, boolean head, StringBuilder output) {
+        int index = start + 1;
+        while (index < content.length() && content.charAt(index) != '`') {
+            if (index - start > MAX_SECRET_CHARS) {
+                if (content.indexOf('`', index) >= 0) throw new OversizedSecretException();
+                index = content.length();
+                break;
+            }
+            index += content.charAt(index) == '\\' ? 2 : 1;
+        }
+        int end = index < content.length()
+                ? index + 1 : MultilineSecretValue.lineEnd(content, start);
+        int tail = head ? headScalarEnd(content, end) : scalarEnd(content, end, (char) 0);
+        return appendMaskedUpTo(content, start, tail, output);
+    }
+
+    /** Fin d'une valeur non citée ; la règle de tête de ligne ne masque jamais moins que la lecture ordinaire. */
+    private static int unquotedEnd(String content, int start, char enclosing, boolean head) {
+        int end = scalarEnd(content, start, enclosing);
+        return head ? Math.max(end, headScalarEnd(content, start)) : end;
+    }
+
+    /**
+     * Fin d'une valeur non citée en tête de ligne : fin de ligne, commentaire, ou virgule et
+     * point-virgule qui finissent la ligne ou précèdent une autre paire nom et séparateur.
+     */
+    private static int headScalarEnd(String text, int start) {
+        int end = text.startsWith(REDACTED, start) ? start + REDACTED.length() : start;
+        while (end < text.length()) {
+            char c = text.charAt(end);
+            if (newline(c) || end > start && horizontal(text.charAt(end - 1)) && startsLineComment(text, end)
+                    || c == '#' && end == start
+                    || (c == ',' || c == ';') && endsHeadValue(text, end + 1)) {
+                return end;
+            }
+            requireWithinLimit(end - start + 1);
+            end++;
+        }
+        return end;
+    }
+
+    private static boolean startsLineComment(String text, int index) {
+        return text.charAt(index) == '#' || text.startsWith("//", index);
+    }
+
+    private static boolean endsHeadValue(String text, int from) {
+        int index = skipHorizontal(text, from);
+        if (index >= text.length() || newline(text.charAt(index)) || startsLineComment(text, index)) return true;
+        char quote = Scan.isQuote(text.charAt(index)) ? text.charAt(index++) : 0;
+        int name = index;
+        while (index < text.length() && index - name < MAX_PAIR_NAME && Scan.keyCharacter(text.charAt(index))) index++;
+        if (index == name) return false;
+        if (quote != 0) {
+            if (index >= text.length() || text.charAt(index) != quote) return false;
+            index++;
+        }
+        index = skipHorizontal(text, index);
+        return index < text.length() && (text.charAt(index) == '=' || text.charAt(index) == ':');
+    }
+
+    /** Vrai quand la clé non citée placée en {@code key} est seule en tête de sa ligne. */
+    static boolean isHeadKey(String content, int key) {
+        int start = key;
+        while (start > 0 && key - start <= MAX_HEAD_PREFIX && !newline(content.charAt(start - 1))) start--;
+        return key - start <= MAX_HEAD_PREFIX && HEAD_PREFIX.matcher(content).region(start, key).matches();
     }
 
     /** Vrai quand {@code [begin, end)}, formé de caractères de clé, porte un composant sensible. */
@@ -107,10 +438,15 @@ final class SecretAssignmentScanner {
         return new Scan(content).asciiEquals(offset, expected);
     }
 
-    /** Vrai quand la valeur sans quote englobante placée en {@code start} court jusqu'à {@code lineEnd}. */
-    static boolean reachesLineEnd(String content, int start, int lineEnd) {
+    /**
+     * Vrai quand la valeur sans quote englobante placée en {@code start} court jusqu'à {@code lineEnd} ;
+     * {@code head} est celle d'une clé seule en tête de ligne.
+     */
+    static boolean reachesLineEnd(String content, int start, int lineEnd, boolean head) {
         boolean quoted = start < lineEnd && Scan.isQuote(content.charAt(start));
-        int end = quoted ? quotedEnd(content, start, content.charAt(start)) : scalarEnd(content, start, (char) 0);
+        int end;
+        if (quoted) end = quotedEnd(content, start, content.charAt(start));
+        else end = unquotedEnd(content, start, (char) 0, head);
         return end >= lineEnd;
     }
 
@@ -120,14 +456,21 @@ final class SecretAssignmentScanner {
      * valeur ouverte en tête de chaîne se prolonge dans les littéraux que {@code +} relie à cette
      * chaîne. Les séparateurs de lignes sont conservés. Retourne la fin de la valeur.
      */
-    private static int redactScalar(String content, int start, char enclosing, StringBuilder output) {
+    private static int redactScalar(
+            String content, int start, char enclosing, boolean head, StringBuilder output) {
         int literalEnd = content.startsWith("(", start)
                 ? castEnd(content, start, enclosing) : literalCallEnd(content, start, enclosing);
-        int end = Math.max(scalarEnd(content, start, enclosing), literalEnd);
+        // Conversion Go : password := []byte("…").
+        int list = content.startsWith("=", start) ? skipHorizontal(content, start + 1) : -1;
+        if (enclosing == 0 && list >= 0 && content.startsWith("[", list) && !content.startsWith(REDACTED, list)
+                && !isCodeOrPattern(content, list)) {
+            literalEnd = Math.max(literalEnd, listEnd(content, list));
+        }
+        int end = Math.max(unquotedEnd(content, start, enclosing, head), literalEnd);
         int trimmed = end;
         while (trimmed > start && horizontal(content.charAt(trimmed - 1))) trimmed--;
         output.append(REDACTED);
-        appendNewlines(content, start, trimmed, output);
+        MultilineSecretValue.appendNewlines(content, start, trimmed, output);
         output.append(content, trimmed, end);
         if (enclosing == 0 || end >= content.length() || content.charAt(end) != enclosing) return end;
         int chainEnd = concatenationEnd(content, start, end + 1);
@@ -397,7 +740,7 @@ final class SecretAssignmentScanner {
         int index = closed ? stop + 1 : stop;
         int tailEnd = scalarEnd(content, start, enclosing);
         if (tailEnd > index && hasMoreThanClosers(content, index, tailEnd)) {
-            return redactScalar(content, start, enclosing, output);
+            return redactScalar(content, start, enclosing, false, output);
         }
         output.append('(').append(REDACTED);
         if (closed) output.append(')');
@@ -470,6 +813,8 @@ final class SecretAssignmentScanner {
         private int next;
         /** Vrai quand une suite de blancs de la forme examinée dépasse {@code MAX_BLANKS}. */
         private boolean blankOverflow;
+        /** Début de la clé non citée de la dernière valeur trouvée derrière {@code :} ou {@code =}, sinon -1. */
+        int unquotedKey = -1;
 
         Scan(String text) {
             this.text = text;
@@ -478,6 +823,7 @@ final class SecretAssignmentScanner {
         /** Les noms composites sont parcourus sans répétition regex récursive ni copie de sous-chaîne. */
         int nextValueStart(int from) {
             enclosingQuote = 0;
+            unquotedKey = -1;
             next = from;
             while (next < text.length()) {
                 int value = examine(next);
@@ -631,12 +977,35 @@ final class SecretAssignmentScanner {
             return afterNewline == end ? end : skipHorizontal(text, afterNewline);
         }
 
+        /**
+         * Vrai pour le préfixe d'espace de noms d'un élément fermé sur sa ligne
+         * ({@code <token:Name>x</token:Name>}) : ce n'est pas une affectation.
+         */
+        private boolean isPrefixOfElementName(int begin, int colon) {
+            boolean closingTag = begin >= 2 && text.startsWith("</", begin - 2);
+            if (text.charAt(colon) != ':' || !closingTag && (begin == 0 || text.charAt(begin - 1) != '<')) return false;
+            // Seul l'élément Name garde son préfixe : la règle ne distingue pas un nom d'élément d'une valeur.
+            int end = colon + 5;
+            if (!text.startsWith("Name>", colon + 1)) return false;
+            if (closingTag) return true;
+            int lineEnd = MultilineSecretValue.lineEnd(text, end);
+            String closing = "</" + text.substring(begin, end + 1);
+            return end - begin <= MAX_PAIR_NAME && text.substring(end + 1, Math.min(lineEnd, end + 1 + MAX_SECRET_CHARS))
+                    .contains(closing);
+        }
+
         /** Valeur après une clé non citée : {@code :} ou {@code =}, ou littéral SQL après un mot-clé. */
         private int unquotedKeyValueStart(int begin, int end, boolean sensitiveKey) {
             int separator = structuralBlanks(end);
             if (sensitiveKey && separator < text.length()
                     && (text.charAt(separator) == ':' || text.charAt(separator) == '=')) {
+                if (isPrefixOfElementName(begin, separator)) return -1;
+                unquotedKey = begin;
                 return structuralBlanks(separator + 1);
+            }
+            int declared = sensitiveKey ? declaredValueStart(begin, end, separator) : -1;
+            if (declared >= 0) {
+                return declared;
             }
             if (sensitiveKey && end - begin == PASSWORD.length() && asciiEquals(begin, PASSWORD)) {
                 int literal = sqlLiteral(end);
@@ -650,6 +1019,43 @@ final class SecretAssignmentScanner {
                 if (by > end && asciiEquals(by, "by")) return sqlLiteral(by + 2);
             }
             return -1;
+        }
+
+        /**
+         * Littéral cité affecté par {@code =} derrière un indice de tableau ({@code password[16] = "…"}) ou
+         * un type d'un mot ({@code password string = "…"}), ou {@code -1}.
+         */
+        private int declaredValueStart(int begin, int end, int separator) {
+            // Un nom d'élément XML suivi d'un attribut n'est pas une déclaration.
+            int open = begin;
+            while (open > 0 && begin - open < MAX_PAIR_NAME
+                    && (keyCharacter(text.charAt(open - 1)) || text.charAt(open - 1) == ':')) {
+                open--;
+            }
+            if (open > 0 && text.charAt(open - 1) == '<') return -1;
+            int index = separator;
+            if (index < text.length() && text.charAt(index) == '[') {
+                while (index < text.length() && index - separator <= MAX_INDEX && text.charAt(index) != ']'
+                        && !newline(text.charAt(index))) index++;
+                if (index >= text.length() || text.charAt(index) != ']') return -1;
+                index++;
+            } else if (separator > end) {
+                while (index < text.length() && index - separator <= MAX_INDEX
+                        && (text.charAt(index) == '*' || text.charAt(index) == '&')) index++;
+                if (index >= text.length() || !asciiLetter(text.charAt(index))) return -1;
+            } else {
+                return -1;
+            }
+            // Type d'un mot, seul ou derrière [] ({@code []string}).
+            while (index < text.length() && index - separator <= MAX_INDEX && keyCharacter(text.charAt(index))) index++;
+            int equals = skipHorizontal(text, index);
+            if (equals >= text.length() || text.charAt(equals) != '=' || text.startsWith("==", equals)) return -1;
+            int value = skipHorizontal(text, equals + 1);
+            if (value < text.length() && (text.charAt(value) == '`' || text.startsWith("[]", value)
+                    || text.charAt(value) == '{' && quoteAt(skipHorizontal(text, value + 1)) >= 0)) {
+                return value;
+            }
+            return quoteAt(value);
         }
 
         /**
@@ -942,6 +1348,62 @@ final class SecretAssignmentScanner {
 
         private static boolean identifierCharacter(char c) {
             return Character.isLetterOrDigit(c) || isSeparator(c);
+        }
+    }
+
+    /**
+     * Groupes {@code {}, {@code [} et {@code (} ouverts avant une position, comptés en une seule passe vers
+     * l'avant. Littéraux et commentaires sont passés ; un doute compte comme un groupe ouvert.
+     */
+    static final class GroupDepth {
+        private final String text;
+        private int position;
+        private int depth;
+        /** Fin de la ligne où une apostrophe, puis un guillemet, n'a trouvé aucune fermeture. */
+        private int unclosedSingle;
+        private int unclosedDouble;
+        /** Caractères examinés, pour vérifier que le coût reste linéaire. */
+        long steps;
+
+        GroupDepth(String text) {
+            this.text = text;
+        }
+
+        boolean openBefore(int limit) {
+            while (position < limit) {
+                advance();
+            }
+            return depth > 0;
+        }
+
+        void skipTo(int index) {
+            position = Math.max(position, index);
+        }
+
+        private void advance() {
+            char c = text.charAt(position);
+            steps++;
+            if (Scan.isQuote(c) && position >= (c == '"' ? unclosedDouble : unclosedSingle)
+                    && (position == 0 || !Character.isLetterOrDigit(text.charAt(position - 1)))) {
+                int close = position + 1;
+                while (close < text.length() && text.charAt(close) != c && !newline(text.charAt(close))) {
+                    close += text.charAt(close) == '\\' ? 2 : 1;
+                    steps++;
+                }
+                if (close < text.length() && text.charAt(close) == c) {
+                    position = close + 1;
+                    return;
+                }
+                // Les quotes suivantes de la ligne sont échappées : les relire serait quadratique.
+                if (c == '"') unclosedDouble = close;
+                else unclosedSingle = close;
+            } else if (opensComment(text, position)) {
+                position = MultilineSecretValue.lineEnd(text, position);
+                return;
+            }
+            if (c == '{' || c == '[' || c == '(') depth++;
+            else if ((c == '}' || c == ']' || c == ')') && depth > 0) depth--;
+            position++;
         }
     }
 

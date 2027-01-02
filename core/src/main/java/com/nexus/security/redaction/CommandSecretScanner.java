@@ -1,5 +1,6 @@
 package com.nexus.security.redaction;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.nexus.security.redaction.MultilineSecretValue.lineEnd;
@@ -32,8 +33,14 @@ final class CommandSecretScanner {
     private static final Pattern VARIABLE = Pattern.compile(
             "\"?+(?:\\$(?:env:)?+\\w++|\\$\\{[\\w:]++}|%\\w++%|\\$?+\\{\\{[^{}]*+}})\"?+");
 
+    /** Option d'identifiants de {@code curl} suivie d'un nom et d'un mot de passe. */
+    private static final Pattern CREDENTIALS = Pattern.compile("(?<![^\\s'\"])(?:--user(?:=|[ \\t]++)"
+            + "|-[sSkLfvigGjnOJRNIlaBpq#0-9]{0,32}+u[ \\t]*+)[\"']?+[^\\s\"':]{0,256}+:[^\\s\"']");
+
     private final String text;
     private final StringBuilder output;
+    /** Première option d'identifiants à partir de la dernière position demandée, ou -1 avant toute recherche. */
+    private int credentialsAt = -1;
     private int copied;
     /** Première option {@code -AsPlainText} à partir de la dernière position demandée, lue une seule fois. */
     private int plainTextOption = -1;
@@ -42,6 +49,9 @@ final class CommandSecretScanner {
     private final int[] unclosedQuote = new int[2];
     /** Fin de la première ligne d'un littéral multiligne de la commande lue, ou {@code -1}, et leur nombre. */
     private int resumeAt;
+    /** Vrai quand la commande lue se prolonge par une fin de ligne échappée. */
+    private boolean continued;
+    private int commandStart;
     private int multilineLiterals;
     /** Fin de la partie déjà lue par une commande, et nombre de commandes ouvertes depuis dans cette partie. */
     private int readTo;
@@ -87,6 +97,8 @@ final class CommandSecretScanner {
                 && (SecretAssignmentScanner.horizontal(text.charAt(end)) || nextArgument(end) >= 0 && text.charAt(end) == '\\');
         if (!arguments) return end;
         resumeAt = -1;
+        continued = false;
+        commandStart = command;
         rereadings = command < readTo ? rereadings + 1 : 0;
         // Au-delà, la commande finit avec sa ligne et ne fait plus revenir en arrière.
         multilineLiterals = rereadings < MAX_REREADINGS ? 0 : MAX_MULTILINE_LITERALS;
@@ -142,6 +154,7 @@ final class CommandSecretScanner {
             }
         }
         if (first >= 0) {
+            continued = true;
             skippedFrom = first;
             skippedTo = index;
         }
@@ -181,12 +194,48 @@ final class CommandSecretScanner {
     /** Position de la quote qui ferme le littéral ouvert en {@code start}, sur sa ligne ou plus loin, ou {@code -1}. */
     private int argumentClose(int start) {
         int close = literalClose(start);
-        if (close >= 0 || multilineLiterals == MAX_MULTILINE_LITERALS) return close;
+        if (close >= 0) return close;
+        if (multilineLiterals == MAX_MULTILINE_LITERALS) {
+            // La commande ne sera pas lue plus loin : des identifiants qui suivent resteraient en clair.
+            if (credentialsFollow(start) && !isSourceLiteral() && multilineClose(start) >= 0) {
+                throw new OversizedSecretException();
+            }
+            return -1;
+        }
         close = multilineClose(start);
         if (close < 0) return -1;
         multilineLiterals++;
         if (resumeAt < 0) resumeAt = lineEnd(text, start);
         return close;
+    }
+
+    /**
+     * Vrai quand la commande est écrite à l'intérieur d'un littéral de code source (nombre impair de
+     * guillemets devant elle sur sa ligne) sans se prolonger par une fin de ligne échappée. Une commande
+     * citée seule ({@code "curl"}) ou substituée ({@code "$(curl …}) reste une commande ; partout ailleurs,
+     * le doute fait refuser.
+     */
+    private boolean isSourceLiteral() {
+        int end = commandStart + CURL.length();
+        if (continued || end < text.length() && isQuote(text.charAt(end))) return false;
+        int quotes = 0;
+        for (int index = commandStart - 1; index >= 0 && !newline(text.charAt(index)); index--) {
+            // Plus loin, la ligne n'est plus lue : le doute fait refuser.
+            if (commandStart - index > SecretAssignmentScanner.MAX_SECRET_CHARS) return false;
+            char c = text.charAt(index);
+            if (c == '`' || c == '(' && index > 0 && text.charAt(index - 1) == '$') return false;
+            if (c == '"' && (index == 0 || text.charAt(index - 1) != '\\')) quotes++;
+        }
+        return (quotes & 1) == 1;
+    }
+
+    /** La position trouvée est retenue : le contenu n'est cherché qu'une fois. */
+    private boolean credentialsFollow(int from) {
+        if (credentialsAt < from) {
+            Matcher credentials = CREDENTIALS.matcher(text);
+            credentialsAt = credentials.find(from) ? credentials.start() : Integer.MAX_VALUE;
+        }
+        return credentialsAt < Integer.MAX_VALUE;
     }
 
     /** Une apostrophe d'interpréteur n'a pas d'échappement. */
