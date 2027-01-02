@@ -49,6 +49,9 @@ final class CommandSecretScanner {
     private final int[] unclosedQuote = new int[2];
     /** Fin de la première ligne d'un littéral multiligne de la commande lue, ou {@code -1}, et leur nombre. */
     private int resumeAt;
+    /** Vrai quand la commande lue se prolonge par une fin de ligne échappée. */
+    private boolean continued;
+    private int commandStart;
     private int multilineLiterals;
     /** Fin de la partie déjà lue par une commande, et nombre de commandes ouvertes depuis dans cette partie. */
     private int readTo;
@@ -94,6 +97,8 @@ final class CommandSecretScanner {
                 && (SecretAssignmentScanner.horizontal(text.charAt(end)) || nextArgument(end) >= 0 && text.charAt(end) == '\\');
         if (!arguments) return end;
         resumeAt = -1;
+        continued = false;
+        commandStart = command;
         rereadings = command < readTo ? rereadings + 1 : 0;
         // Au-delà, la commande finit avec sa ligne et ne fait plus revenir en arrière.
         multilineLiterals = rereadings < MAX_REREADINGS ? 0 : MAX_MULTILINE_LITERALS;
@@ -149,6 +154,7 @@ final class CommandSecretScanner {
             }
         }
         if (first >= 0) {
+            continued = true;
             skippedFrom = first;
             skippedTo = index;
         }
@@ -191,7 +197,7 @@ final class CommandSecretScanner {
         if (close >= 0) return close;
         if (multilineLiterals == MAX_MULTILINE_LITERALS) {
             // La commande ne sera pas lue plus loin : des identifiants qui suivent resteraient en clair.
-            if (credentialsFollow(start) && isShellWord(start, multilineClose(start))) {
+            if (credentialsFollow(start) && !isSourceLiteral() && multilineClose(start) >= 0) {
                 throw new OversizedSecretException();
             }
             return -1;
@@ -204,17 +210,23 @@ final class CommandSecretScanner {
     }
 
     /**
-     * Vrai quand le littéral {@code [start, close]} est un mot d'interpréteur : précédé d'un blanc ou de
-     * {@code =}, suivi d'un blanc, d'un séparateur de commandes ou de la fin. Des apostrophes de prose ou
-     * de code ne le sont pas et ne font pas refuser le contenu.
+     * Vrai quand la commande est écrite à l'intérieur d'un littéral de code source (nombre impair de
+     * guillemets devant elle sur sa ligne) sans se prolonger par une fin de ligne échappée. Une commande
+     * citée seule ({@code "curl"}) ou substituée ({@code "$(curl …}) reste une commande ; partout ailleurs,
+     * le doute fait refuser.
      */
-    private boolean isShellWord(int start, int close) {
-        if (close < 0 || start == 0) return false;
-        char before = text.charAt(start - 1);
-        if (before != '=' && !SecretAssignmentScanner.blank(before)) return false;
-        int after = close + 1;
-        return after >= text.length() || SecretAssignmentScanner.blank(text.charAt(after))
-                || ";|&".indexOf(text.charAt(after)) >= 0;
+    private boolean isSourceLiteral() {
+        int end = commandStart + CURL.length();
+        if (continued || end < text.length() && isQuote(text.charAt(end))) return false;
+        int quotes = 0;
+        for (int index = commandStart - 1; index >= 0 && !newline(text.charAt(index)); index--) {
+            // Plus loin, la ligne n'est plus lue : le doute fait refuser.
+            if (commandStart - index > SecretAssignmentScanner.MAX_SECRET_CHARS) return false;
+            char c = text.charAt(index);
+            if (c == '`' || c == '(' && index > 0 && text.charAt(index - 1) == '$') return false;
+            if (c == '"' && (index == 0 || text.charAt(index - 1) != '\\')) quotes++;
+        }
+        return (quotes & 1) == 1;
     }
 
     /** La position trouvée est retenue : le contenu n'est cherché qu'une fois. */

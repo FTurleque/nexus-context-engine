@@ -138,15 +138,43 @@ final class SecretAssignmentScanner {
         return end;
     }
 
-    /** {@code [^…} d'une expression rationnelle, ou {@code [`} à l'intérieur d'un code cité. */
+    /** Caractères examinés par la lecture des groupes ouverts dans {@code content}, refus ignorés. */
+    static long groupReadSteps(String content) {
+        long[] steps = {0};
+        for (int open = 0; open < content.length(); open++) {
+            char c = content.charAt(open);
+            if (c != '[' && c != '{') continue;
+            afterFiller(content, open + 1, steps);
+            try {
+                closing(content, open, c, c == '{' ? '}' : ']', steps);
+            } catch (OversizedSecretException refused) {
+                // Seule la lecture est comptée.
+            }
+        }
+        return steps[0];
+    }
+
+    /** Classe niée et quantifiée d'une expression rationnelle, ou {@code [`} à l'intérieur d'un code cité. */
     private static boolean isCodeOrPattern(String content, int start) {
-        return content.startsWith("[^", start) || content.startsWith("[`", start) && closesInlineCode(content, start);
+        return content.startsWith("[^", start) && isQuantifiedClass(content, start)
+                || content.startsWith("[`", start) && closesInlineCode(content, start);
+    }
+
+    /** {@code [^"]*} : sans quantificateur, {@code [^a,b]} peut être une liste de valeurs. */
+    private static boolean isQuantifiedClass(String content, int start) {
+        int limit = Math.min(content.length() - 1, start + MAX_INDEX);
+        for (int index = start + 3; index < limit && !newline(content.charAt(index)); index++) {
+            if (content.charAt(index) == ']') return "*+{?".indexOf(content.charAt(index + 1)) >= 0;
+        }
+        return false;
     }
 
     /** Accolades de littéraux affectées à un tableau déclaré ({@code x[16] = {"a"}}) ou à un nom au pluriel. */
     private static boolean isLiteralBraceGroup(String content, int start) {
-        int first = afterFiller(content, start + 1);
-        if (first >= content.length() || !Scan.isQuote(content.charAt(first))) return false;
+        int first = afterFiller(content, start + 1, null);
+        // Rien de lisible dans la borne : le doute fait refuser.
+        boolean unread = first < content.length() && first - start > MAX_SECRET_CHARS;
+        if (!unread && (first >= content.length() || !Scan.isQuote(content.charAt(first)))) return false;
         int before = start - 1;
         while (before >= 0 && start - before <= MAX_BLANKS && blank(content.charAt(before))) before--;
         if (before < 0 || content.charAt(before) != '=' && content.charAt(before) != ':') return false;
@@ -154,54 +182,80 @@ final class SecretAssignmentScanner {
         while (before >= 0 && start - before <= MAX_BLANKS
                 && (blank(content.charAt(before)) || Scan.isQuote(content.charAt(before)))) before--;
         if (before < 0) return false;
-        if (content.charAt(before) == ']') return true;
+        boolean literals = content.charAt(before) == ']';
         for (String plural : PLURAL_NAMES) {
-            if (content.regionMatches(true, before + 1 - plural.length(), plural, 0, plural.length())) return true;
+            literals |= content.regionMatches(true, before + 1 - plural.length(), plural, 0, plural.length());
         }
-        return false;
+        if (literals && unread) throw new OversizedSecretException();
+        return literals;
     }
 
     /** Position après les blancs, fins de ligne et commentaires. */
-    private static int afterFiller(String content, int from) {
+    private static int afterFiller(String content, int from, long[] steps) {
+        int limit = Math.min(content.length(), from + MAX_SECRET_CHARS);
         int index = from;
-        while (index < content.length() && index - from < MAX_SECRET_CHARS) {
+        while (index < limit) {
             char c = content.charAt(index);
-            if (blank(c) || newline(c)) index++;
-            else if (content.startsWith("/*", index)) index = afterBlockComment(content, index);
-            else if (opensComment(content, index)) index = MultilineSecretValue.lineEnd(content, index);
+            int next;
+            if (blank(c) || newline(c)) next = index + 1;
+            else if (content.startsWith("/*", index)) next = afterBlockComment(content, index, steps);
+            else if (opensComment(content, index)) next = MultilineSecretValue.lineEnd(content, index, limit);
             else break;
+            count(steps, next - index);
+            index = next;
         }
         return index;
     }
 
-    private static int afterBlockComment(String content, int start) {
+    private static void count(long[] steps, int read) {
+        if (steps != null) steps[0] += read;
+    }
+
+    private static int afterBlockComment(String content, int start, long[] steps) {
         int limit = Math.min(content.length(), start + MAX_SECRET_CHARS);
         for (int index = start + 2; index + 1 < limit; index++) {
             if (content.charAt(index) == '*' && content.charAt(index + 1) == '/') return index + 2;
         }
+        count(steps, limit - start);
         return start + 2;
     }
 
-    /** Vrai quand le premier élément du groupe ouvert en {@code open} est un littéral cité. */
-    private static boolean holdsLiterals(String content, int open) {
-        int first = afterFiller(content, open + 1);
-        if (first >= content.length() || !Scan.isQuote(content.charAt(first))) return false;
-        int after = afterFiller(content, afterQuoted(content, first, content.charAt(first)));
-        return after >= content.length() || ",]}+:=".indexOf(content.charAt(after)) >= 0;
+    /**
+     * Vrai pour la seule forme lue sans refus au-delà de la borne : un tableau de routes ou de fonctions
+     * affecté à {@code auth}, dont le premier élément est un objet ou un nom suivi d'une virgule.
+     */
+    private static boolean isRouteList(String content, int open) {
+        if (content.charAt(open) != '[') return false;
+        int before = open - 1;
+        while (before >= 0 && open - before <= MAX_BLANKS && blank(content.charAt(before))) before--;
+        if (before < 0 || content.charAt(before) != '=' && content.charAt(before) != ':') return false;
+        before--;
+        while (before >= 0 && open - before <= MAX_BLANKS
+                && (blank(content.charAt(before)) || Scan.isQuote(content.charAt(before)))) before--;
+        int name = before + 1 - "auth".length();
+        if (name < 0 || !content.regionMatches(true, name, "auth", 0, "auth".length())
+                || name > 0 && isIdentifierCharacter(content.charAt(name - 1))) return false;
+        int first = afterFiller(content, open + 1, null);
+        if (first >= content.length()) return false;
+        if (content.charAt(first) == '{') return true;
+        int end = first;
+        while (end < content.length() && end - first < MAX_SECRET_CHARS && isIdentifierCharacter(content.charAt(end))) end++;
+        int after = afterFiller(content, end, null);
+        return end > first && after < content.length() && content.charAt(after) == ',';
     }
 
     /**
-     * Fin de la liste ouverte en {@code open} et de ce qui lui est collé, ou {@code -1} quand le groupe
-     * dépasse la borne sans porter de littéraux.
+     * Fin de la liste ouverte en {@code open} et de ce qui lui est collé, ou {@code -1} quand un tableau de
+     * routes dépasse la borne.
      */
     private static int listEnd(String content, int open) {
         char opening = content.charAt(open);
-        int close = closing(content, open, opening, opening == '{' ? '}' : ']');
+        int close = closing(content, open, opening, opening == '{' ? '}' : ']', null);
         if (close == TOO_LONG) return -1;
         if (close < 0) return MultilineSecretValue.lineEnd(content, open);
         int end = operandEnd(content, close + 1, close + 1);
         if (end < content.length() && content.charAt(end) == '{') {
-            int brace = closing(content, end, '{', '}');
+            int brace = closing(content, end, '{', '}', null);
             if (brace == TOO_LONG) return -1;
             if (brace >= 0) return brace + 1;
         }
@@ -210,31 +264,34 @@ final class SecretAssignmentScanner {
 
     /**
      * Position du fermant du groupe ouvert en {@code open}, littéraux et commentaires passés, ou {@code -1}
-     * en fin de contenu. Au-delà de {@code MAX_SECRET_CHARS} caractères, un groupe de littéraux fait refuser
-     * le contenu, tout autre retourne {@code TOO_LONG}. Une quote sans fermeture sur sa ligne est un caractère
+     * en fin de contenu. Au-delà de {@code MAX_SECRET_CHARS} caractères, le contenu est refusé, sauf pour un
+     * tableau de routes qui retourne {@code TOO_LONG}. Une quote sans fermeture sur sa ligne est un caractère
      * ordinaire ({@code hunter'2}).
      */
-    private static int closing(String content, int open, char opening, char closer) {
+    private static int closing(String content, int open, char opening, char closer, long[] steps) {
         int depth = 0;
         int index = open;
         int unclosedSingle = 0;
         int unclosedDouble = 0;
+        int bound = Math.min(content.length(), open + MAX_SECRET_CHARS);
+        /* Une fois un {@code /*} resté sans fin, les suivants ne sont plus cherchés. */
+        boolean unterminated = false;
         while (index < content.length()) {
             if (index - open >= MAX_SECRET_CHARS) {
-                if (holdsLiterals(content, open)) throw new OversizedSecretException();
+                if (!isRouteList(content, open)) throw new OversizedSecretException();
                 return TOO_LONG;
             }
             char c = content.charAt(index);
             if (Scan.isQuote(c) && index >= (c == '"' ? unclosedDouble : unclosedSingle)) {
-                int limit = Math.min(content.length(), open + MAX_SECRET_CHARS);
                 int end = index + 1;
-                while (end < limit && content.charAt(end) != c && !newline(content.charAt(end))) {
+                while (end < bound && content.charAt(end) != c && !newline(content.charAt(end))) {
                     end += content.charAt(end) == '\\' ? 2 : 1;
                 }
-                if (end < limit && content.charAt(end) == c) {
+                count(steps, end - index);
+                if (end < bound && content.charAt(end) == c) {
                     index = end + 1;
-                } else if (end >= limit && limit < content.length()) {
-                    index = limit;
+                } else if (end >= bound && bound < content.length()) {
+                    index = bound;
                 } else {
                     if (c == '"') unclosedDouble = end;
                     else unclosedSingle = end;
@@ -242,16 +299,22 @@ final class SecretAssignmentScanner {
                 }
                 continue;
             }
-            if (content.startsWith("/*", index)) {
-                index = afterBlockComment(content, index);
+            if (!unterminated && content.startsWith("/*", index)) {
+                int after = afterBlockComment(content, index, steps);
+                unterminated = after == index + 2;
+                count(steps, after - index);
+                index = after;
                 continue;
             }
             if (index > open && opensComment(content, index)) {
-                index = MultilineSecretValue.lineEnd(content, index);
+                int after = MultilineSecretValue.lineEnd(content, index, bound);
+                count(steps, after - index);
+                index = after;
                 continue;
             }
             if (c == opening) depth++;
             if (c == closer && --depth == 0) return index;
+            count(steps, 1);
             index++;
         }
         return -1;

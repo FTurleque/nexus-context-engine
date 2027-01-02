@@ -945,7 +945,9 @@ Quand un élément de liste est formé d'une seule option au nom sensible, la re
 - **AND** `add_argument("--password", help="x")` reste inchangé
 
 ### Requirement: Une liste affectée à une clé sensible est redigée en entier
-La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDACTED]` jusqu'au `]` correspondant, sur la même ligne ou une ligne suivante, avec l'expression qui lui est collée. Les séparateurs de lignes SHALL être conservés. Sans `]` correspondant, le masquage va jusqu'à la fin de la ligne. Une apostrophe sans fermeture sur sa ligne et le contenu d'un commentaire ne cachent pas le `]`. Une liste de plus de 4 096 caractères dont le premier élément est un littéral cité SHALL faire refuser le contenu ; tout autre groupe de plus de 4 096 caractères SHALL être lu comme une valeur ordinaire. `[^` et, dans du code cité, ``[` `` n'ouvrent pas une liste. Des accolades de littéraux affectées à un tableau déclaré (`x[16] = {…}`) ou à un nom en `passwords` ou `tokens` SHALL être masquées comme une liste.
+La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDACTED]` jusqu'au `]` correspondant, sur la même ligne ou une ligne suivante, avec l'expression qui lui est collée. Les séparateurs de lignes SHALL être conservés. Sans `]` correspondant, le masquage va jusqu'à la fin de la ligne. Une apostrophe sans fermeture sur sa ligne et le contenu d'un commentaire ne cachent pas le `]`. Une liste de plus de 4 096 caractères SHALL faire refuser le contenu. Seule exception : un tableau affecté au nom `auth` dont le premier élément est un objet ou un nom suivi d'une virgule (routes, fonctions), lu comme une valeur ordinaire. Une classe niée et quantifiée (`[^"]*`) et, dans du code cité, ``[` `` n'ouvrent pas une liste. Des accolades de littéraux affectées à un tableau déclaré (`x[16] = {…}`) ou à un nom en `passwords` ou `tokens` SHALL être masquées comme une liste. Des accolades dont le début n'est pas lisible dans les 4 096 premiers caractères SHALL faire refuser le contenu sous ces noms.
+
+Au-delà de quatre littéraux de plusieurs lignes dans une commande `curl` qui porte plus loin une option d'identifiants, le contenu SHALL être refusé, sauf quand la commande est écrite à l'intérieur d'un littéral de code source et ne se prolonge pas par une fin de ligne échappée.
 
 #### Scenario: Liste sur une ligne
 - **GIVEN** `passwords: [FAKE1, FAKE2]` et `{"password": ["FAKE1","FAKE2"], "user": "bob"}`
@@ -977,6 +979,21 @@ La valeur d'une clé sensible ouverte par `[` SHALL être remplacée par `[REDAC
 - **GIVEN** `password = [` suivi de `/* l'un */ "FAKE1"]`, puis `passwords: [` suivi de `hunter'2, FAKE2 ]`
 - **WHEN** la redaction est appliquée
 - **THEN** aucune des valeurs ne reste visible
+
+#### Scenario: Longue liste sous un nom de secret
+- **GIVEN** `passwords`, `api_tokens` ou `password` suivi d'une liste de plus de 4 096 caractères dont le premier élément vaut `b"FAKE1"`, `"FAKE2".to_string()` ou `{ value: 'FAKE3' }`
+- **WHEN** la redaction est appliquée
+- **THEN** le contenu est refusé
+
+#### Scenario: Liste niée qui n'est pas une expression rationnelle
+- **GIVEN** `{"password": [^a,FAKE1]}`
+- **WHEN** la redaction est appliquée
+- **THEN** la valeur n'est pas publiée
+
+#### Scenario: Identifiants de curl derrière plus de quatre littéraux
+- **GIVEN** une commande `curl` portant cinq littéraux de plusieurs lignes, `$'…'`, collés à `-F` ou interpolés, puis `-u bob:FAKE1`
+- **WHEN** la redaction est appliquée
+- **THEN** `FAKE1` n'est pas publié
 
 #### Scenario: Accolades de littéraux
 - **GIVEN** `passwords = {"bob": "FAKE1", "eve": "FAKE2"}` et `char password[16] = {"FAKE3"}`

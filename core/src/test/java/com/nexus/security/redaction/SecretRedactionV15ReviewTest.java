@@ -67,12 +67,12 @@ class SecretRedactionV15ReviewTest {
         String guards = "  requireLogin,\n".repeat(320);
         String prose = "mot ".repeat(1_500);
         return Stream.of(
-                "const auth = [\n" + routes + "];\n",
-                "const auth = [\n" + guards + "];\n",
-                "const auth = [\n" + routes,
+                "const auth = " + "[\n" + routes + "];\n",
+                "const auth = " + "[\n" + guards + "];\n",
+                "const auth = " + "[\n" + routes,
                 "sed 's/token=[^\"]*//' f\n" + prose + "\"fin\"\n",
                 "un `\"password\": [` cité en prose\n" + prose + "\nfin ]\n",
-                "token: [`\n" + prose);
+                "un `token: [` cité\n" + prose);
     }
 
     @ParameterizedTest
@@ -198,6 +198,66 @@ class SecretRedactionV15ReviewTest {
     void anObjectKeepsItsEarlierReading(String content) {
         assertFalse(redact(content).equals("password: [REDACTED]"), redact(content));
         assertTrue(redact(content).endsWith("}"), redact(content));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"token=[ # ", "token=[ //,", "passwords={ #,", "token=[/*,", "auth=[ # ", "auth=[/*,"})
+    void overlongGroupsAreReadWithinABound(String unit) {
+        String tail = "\n{" + "y".repeat(9_000);
+        long single = SecretAssignmentScanner.groupReadSteps("x " + unit.repeat(2_000) + tail);
+        long twice = SecretAssignmentScanner.groupReadSteps("x " + unit.repeat(4_000) + tail);
+
+        assertTrue(twice <= 5 * single / 2, single + " puis " + twice);
+    }
+
+    static Stream<String> longListsHoldingALiteral() {
+        String filler = "a, ".repeat(1_500);
+        return Stream.of("b\"FAKE\"", "\"FAKE\".to_string()", "`FAKE`", "(\"a\", \"FAKE\")", "[\"a\", \"FAKE\"]",
+                        "{ user: 'a', value: 'FAKE' }", "os.environ[\"FAKE\"]", "x, \"FAKE\"")
+                .flatMap(first -> Stream.of("passwords", "api_tokens", "access_tokens", "auth_tokens", "password")
+                        .map(name -> name + " = [" + first + ", " + filler + "]"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("longListsHoldingALiteral")
+    void aLongListUnderASecretNameIsRefused(String content) {
+        assertThrows(OversizedSecretException.class, () -> redact(content));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"passwords: [\n", "api_tokens: [", "auth = [b\"FAKE\", ", "auth = [(\"FAKE\"), ",
+            "auth = [`FAKE`, ", "passwords = {\n" + "# c\n# c\n# c\n# c\n# c\n# c\n# c\n"})
+    void aLongBareOrLiteralListIsRefused(String opening) {
+        String content = opening + (opening.startsWith("passwords = {") ? "# c\n".repeat(1_100) + "\"" : "")
+                + "FAKE,\n".repeat(900);
+
+        assertThrows(OversizedSecretException.class, () -> redact(content));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"password\": [^a,FAKE]}", "password: [^FAKE]"})
+    void aCaretListIsNotAPattern(String content) {
+        assertHidden(content);
+    }
+
+    static Stream<String> curlCommandsBeyondTheLiteralBound() {
+        String json = "curl -d '{\n \"a\": \"'\"$V0\"'\",\n \"b\": \"'\"$V1\"'\",\n \"c\": \"'\"$V2\"'\",\n"
+                + " \"d\": \"'\"$V3\"'\"\n}' -u bob:FAKEpw1 x";
+        String ansi = "curl" + " -F $'a=x\ny'".repeat(5) + " -u bob:FAKEpw1 x";
+        String glued = "curl" + " -F'a=x\ny'".repeat(5) + " -u bob:FAKEpw1 x";
+        String continued = "curl \\\n" + " x'a\nb'".repeat(5) + " -u bob:FAKEpw1 x";
+        return Stream.of(json, ansi, glued, continued);
+    }
+
+    @ParameterizedTest
+    @MethodSource("curlCommandsBeyondTheLiteralBound")
+    void curlCredentialsBeyondTheLiteralBoundAreNeverPublished(String content) {
+        try {
+            String redacted = redact(content);
+            assertFalse(redacted.contains("FAKEpw1"), redacted);
+        } catch (OversizedSecretException refused) {
+            // Le refus est l'issue attendue.
+        }
     }
 
     /** Limite déclarée : le dictionnaire d'un nom au singulier n'est masqué que jusqu'à sa première virgule. */
