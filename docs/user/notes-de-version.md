@@ -2,6 +2,27 @@
 
 Ce que chaque version apporte, ce qu'elle change et ce qu'il faut faire en l'installant.
 
+## 0.4.1
+
+### À faire après la mise à niveau
+
+La recherche et le contexte sont refusés pour chaque projet tant qu'il n'est pas réindexé.
+
+1. Arrêter NEXUS et les assistants qui l'utilisent, puis copier le dossier `NEXUS_HOME` ([emplacement](quickstart.md#où-sont-les-données) ; en Docker, le volume `/data/nexus`).
+2. Installer la nouvelle version.
+3. Lancer `nexus project list`, puis `nexus index <projet>` pour chaque projet.
+4. Cette indexation efface les analyses JDT LS et MINOS. Pour les projets qui s'en servaient, relancer `nexus index <projet> --deep-java`, puis réimporter l'export par `nexus minos-import`.
+
+Pour revenir à la 0.4.0, restaurer la copie de `NEXUS_HOME`.
+
+### Apports
+
+**Sécurité**
+
+- La lecture du statut et des diffs Git ne lance aucune commande définie par le dépôt indexé. Un fichier soumis à un filtre Git est omis du contexte, avec un diagnostic.
+- La redaction couvre davantage de formes de secrets, et les diffs Git sont masqués à partir des fichiers complets. Les [limites connues](../developer/secret-redaction.md#limites-déclarées-de-la-politique-v15) sont publiées.
+- Les fichiers dont le nom annonce des mots de passe, des jetons ou des identifiants ne sont plus indexés.
+
 ## 0.4.0
 
 ### À faire après la mise à niveau
