@@ -78,6 +78,20 @@ class SecretRedactionProbeTest {
             // Hors périmètre (docs/developer/secret-redaction.md) : limite connue épinglée.
             knownLimit("valeur sur la ligne suivante", "\"password\":\n  \"next-line-secret-0123\"", "next-line-secret-0123"),
             knownLimit("clé séparée de sa valeur par un blanc", "password hunter2probe0123", "hunter2probe0123"),
+            knownLimit("pluriel isolé tokens", "tokens = FAKEprobetok0053", "FAKEprobetok0053"),
+            knownLimit("pluriel isolé secrets", "secrets: FAKEprobesec0054", "FAKEprobesec0054"),
+            knownLimit("nom générique APP_KEY", "APP_KEY=FAKEprobeapp0055", "FAKEprobeapp0055"),
+            knownLimit("nom générique OPENAI_KEY", "OPENAI_KEY=FAKEprobeoai0056", "FAKEprobeoai0056"),
+            knownLimit("liste YAML sur la ligne suivante", "passwords:\n  - FAKEprobelst0057", "FAKEprobelst0057"),
+            knownLimit("nom de paire de 255 caractères",
+                    "{\"name\": \"" + "a".repeat(246) + "_password\", \"value\": \"FAKEprobenam0058\"}",
+                    "FAKEprobenam0058"),
+            knownLimit("scalaire à trois propriétés de nœud",
+                    "password: !a !b !c |\n  FAKEprobenod0059", "FAKEprobenod0059"),
+            knownLimit("webhook Teams",
+                    "https://x.webhook.office.com/webhookb2/FAKEprobetms0060", "FAKEprobetms0060"),
+            knownLimit("préfixe de littéral de trois lettres",
+                    "password = rbf\"\"\"\nFAKEprobepre0061\n\"\"\"", "FAKEprobepre0061"),
             knownLimit("option courte sshpass -p", "sshpass -p FAKEprobessh0052 ssh app@hote", "FAKEprobessh0052"),
             // Audit du 16/11/2026, AUD-SEC-01 : clé en tête d'une chaîne citée.
             audit("chaîne C# password=", "String cs = \"password=%s;user=sa\";", "FAKEprobepass0001"),
@@ -190,11 +204,11 @@ class SecretRedactionProbeTest {
 
     @Test
     void probeCountsItsCasesIncludingTheNineteenAuditFormats() {
-        assertEquals(123, PROBES.size());
+        assertEquals(132, PROBES.size());
         assertEquals(19, PROBES.stream().filter(Probe::auditFormat).count());
         // Trois limites connues : valeur sur la ligne suivante, clé séparée par un blanc, option courte -p.
         // Les formes PasswordAuthentication, PGPASSWORD et DB_PASS sont des règles : aucune limite en plus.
-        assertEquals(3, PROBES.stream().filter(probe -> probe.expectation() == Expectation.KNOWN_LIMIT).count());
+        assertEquals(12, PROBES.stream().filter(probe -> probe.expectation() == Expectation.KNOWN_LIMIT).count());
         // Un cas par forme des constats AUD-SEC-01 à AUD-SEC-05 de l'audit du 16/11/2026 : 34 cas, dont
         // password hunter2 (limite connue) ; les 33 autres sont des cas redigés qui portent leur marqueur.
         assertEquals(34, PROBES.stream().filter(Probe::sprintThreeForm).count());

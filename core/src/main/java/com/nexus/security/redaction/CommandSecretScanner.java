@@ -1,5 +1,6 @@
 package com.nexus.security.redaction;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.nexus.security.redaction.MultilineSecretValue.lineEnd;
@@ -32,8 +33,14 @@ final class CommandSecretScanner {
     private static final Pattern VARIABLE = Pattern.compile(
             "\"?+(?:\\$(?:env:)?+\\w++|\\$\\{[\\w:]++}|%\\w++%|\\$?+\\{\\{[^{}]*+}})\"?+");
 
+    /** Option d'identifiants de {@code curl} suivie d'un nom et d'un mot de passe. */
+    private static final Pattern CREDENTIALS = Pattern.compile("(?<![^\\s'\"])(?:--user(?:=|[ \\t]++)"
+            + "|-[sSkLfvigGjnOJRNIlaBpq#0-9]{0,32}+u[ \\t]*+)[\"']?+[^\\s\"':]{0,256}+:[^\\s\"']");
+
     private final String text;
     private final StringBuilder output;
+    /** Première option d'identifiants à partir de la dernière position demandée, ou -1 avant toute recherche. */
+    private int credentialsAt = -1;
     private int copied;
     /** Première option {@code -AsPlainText} à partir de la dernière position demandée, lue une seule fois. */
     private int plainTextOption = -1;
@@ -181,12 +188,26 @@ final class CommandSecretScanner {
     /** Position de la quote qui ferme le littéral ouvert en {@code start}, sur sa ligne ou plus loin, ou {@code -1}. */
     private int argumentClose(int start) {
         int close = literalClose(start);
-        if (close >= 0 || multilineLiterals == MAX_MULTILINE_LITERALS) return close;
+        if (close >= 0) return close;
+        if (multilineLiterals == MAX_MULTILINE_LITERALS) {
+            // La commande ne sera pas lue plus loin : des identifiants qui suivent resteraient en clair.
+            if (credentialsFollow(start) && multilineClose(start) >= 0) throw new OversizedSecretException();
+            return -1;
+        }
         close = multilineClose(start);
         if (close < 0) return -1;
         multilineLiterals++;
         if (resumeAt < 0) resumeAt = lineEnd(text, start);
         return close;
+    }
+
+    /** La position trouvée est retenue : le contenu n'est cherché qu'une fois. */
+    private boolean credentialsFollow(int from) {
+        if (credentialsAt < from) {
+            Matcher credentials = CREDENTIALS.matcher(text);
+            credentialsAt = credentials.find(from) ? credentials.start() : Integer.MAX_VALUE;
+        }
+        return credentialsAt < Integer.MAX_VALUE;
     }
 
     /** Une apostrophe d'interpréteur n'a pas d'échappement. */

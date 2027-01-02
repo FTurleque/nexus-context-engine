@@ -39,6 +39,8 @@ final class MultilineSecretScanner {
     private boolean leading;
     /** Début de la dernière valeur sensible de la ligne examinée, ou {@code -1}. */
     private int lastValue;
+    /** Vrai quand la clé de cette valeur est seule en tête de ligne. */
+    private boolean headValue;
     /** Vrai tant que rien n'a terminé cette valeur. */
     private boolean pending;
     /** Vrai tant qu'une parenthèse ouverte dans cette valeur n'est pas refermée. */
@@ -154,6 +156,7 @@ final class MultilineSecretScanner {
         int column = leading ? keyColumn(lineStart, cursor) : Integer.MAX_VALUE;
         leading = false;
         lastValue = value;
+        headValue = SecretAssignmentScanner.isHeadKey(text, cursor);
         pending = true;
         parenthesized = false;
         MultilineSecretValue.Body body = bodyAt(column, keyEnd, value);
@@ -286,12 +289,13 @@ final class MultilineSecretScanner {
     private boolean continuesAssignment(int value, int end) {
         if (value < 0 || value >= end) return false;
         boolean glued = value == end - 1 || !SecretAssignmentScanner.horizontal(text.charAt(end - 2));
-        return (glued || opensLiteral(value, end)) && SecretAssignmentScanner.reachesLineEnd(text, value, end);
+        return (glued || opensLiteral(value, end))
+                && SecretAssignmentScanner.reachesLineEnd(text, value, end, headValue);
     }
 
     /** Vrai quand la valeur est un littéral cité que sa ligne ne referme pas. */
     private boolean opensLiteral(int value, int end) {
-        return isQuote(text.charAt(value)) && SecretAssignmentScanner.reachesLineEnd(text, value, end);
+        return isQuote(text.charAt(value)) && SecretAssignmentScanner.reachesLineEnd(text, value, end, false);
     }
 
     /** Vrai quand un nombre impair de {@code \} termine la ligne {@code [from, end)}. */
