@@ -118,8 +118,11 @@ Restent aussi visibles : le dictionnaire d'un nom au singulier au-delà de sa pr
 (`password = {"a": "x", "b": "y"}`) ; les éléments qui suivent la première ligne d'un tableau de plus de
 4 096 caractères affecté à `auth` et ouvert par un objet ou un nom (`auth = [ { value: "x" }, …`) ; les
 identifiants de `curl` placés derrière plus de quatre littéraux multilignes quand la commande est écrite
-à l'intérieur d'un littéral (`bash -c "curl …`, ou un guillemet seul devant elle sur sa ligne). Une liste ou
-une accolade trop longue fait refuser le contenu, même en prose ou en code. Entre un élément à préfixe sensible et
+à l'intérieur d'un littéral (`bash -c "curl …`, ou un guillemet seul devant elle sur sa ligne), y compris
+quand une fin de ligne échappée ne vient qu'après le cinquième littéral ; le mot de passe de `curl` appelé par un
+chemin cité (`"/usr/bin/curl" -u …`). Une liste ou une accolade trop longue fait refuser le contenu, même en prose
+ou en code, et même sans longue liste quand son `]` est écrit dans une chaîne (`"token=[" + x + ']'`). L'exception
+`auth` ne vaut que pour ce nom exact : ni `auth_routes`, ni un premier élément qui est un appel ou une fonction. Entre un élément à préfixe sensible et
 une affectation, la règle ne distingue que `Name` : `<token:Name>x</token:Name>` reste visible, y compris si
 `x` est un secret ; les autres éléments sont masqués. Un accent grave ouvert derrière une clé sensible et
 refermé plus de 4 096 caractères plus loin fait refuser le contenu, même en prose. Une valeur vide suivie de `#`
